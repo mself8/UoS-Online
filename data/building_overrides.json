@@ -1,0 +1,45 @@
+{
+  "_설명": "OpenStreetMap 자료에 없거나 틀린 건물 정보를 고치는 파일. 고친 뒤 python3 tools/build_campus.py 를 다시 돌리면 data/campus.json 에 반영된다. levels = 지상 층수, style = modern | brick | stone | glass, roof = flat | dome. source 에는 근거를 적는다.",
+
+  "rename": {
+    "제2공학관": "창의혁신관",
+    "언무관": "시대인재관"
+  },
+
+  "buildings": {
+    "생활관": { "levels": 7, "style": "modern", "source": "서울시립대 생활관 안내: 지상 7층" },
+    "미래관": { "levels": 11, "style": "modern", "source": "항공사진 추정 (옆면 창문 줄 수, 긴 그림자). 확인 필요" },
+    "100주년 기념관": { "levels": 9, "style": "modern", "source": "항공사진 추정 (옆면 창문 줄 수). 확인 필요" },
+    "대강당": { "levels": 3, "roof": "dome", "style": "stone", "source": "항공사진: 둥근 평면에 초록 돔 지붕" },
+    "웰니스센터": { "levels": 3, "style": "modern", "source": "OSM 체육시설 면을 건물로 바꿈. 층수 확인 필요" },
+
+    "정보기술관": { "style": "modern" },
+    "21세기관": { "style": "modern" },
+    "중앙도서관": { "style": "modern" },
+    "시대융합관": { "style": "modern" },
+    "시대인재관": { "style": "modern" },
+    "창의혁신관": { "style": "modern" },
+    "국제학사(신관)": { "style": "modern" },
+    "과학기술관": { "style": "modern" },
+    "미디어관": { "style": "modern" },
+    "국제도시과학대학원": { "style": "modern" },
+    "스마트연구동": { "style": "modern" },
+    "법학관": { "style": "modern" },
+    "창공관": { "style": "modern" },
+    "음악관": { "style": "stone" },
+    "조형관": { "style": "stone" },
+    "국제학사(본관)": { "style": "stone" },
+    "학생회관": { "style": "stone" },
+    "자동화온실": { "levels": 1, "style": "glass" }
+  },
+
+  "fromAreas": [
+    { "area": "웰니스센터", "tag": "leisure=sports_centre" }
+  ],
+
+  "add": [
+    { "name": null, "levels": 1, "style": "glass", "source": "항공사진: 자동화온실 서쪽 온실", "pts": [[70, 50], [100, 50], [100, 65], [70, 65]] },
+    { "name": null, "levels": 1, "style": "glass", "source": "항공사진: 자동화온실 서쪽 온실", "pts": [[68, 69], [100, 69], [100, 86], [68, 86]] },
+    { "name": null, "levels": 1, "style": "glass", "source": "항공사진: 자동화온실 동쪽 온실", "pts": [[147, 52], [167, 52], [167, 92], [147, 92]] }
+  ]
+}

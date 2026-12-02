@@ -1,0 +1,3 @@
+# 지도 원본 캐시 (tools/build_campus.py 가 다시 받는다)
+tools/cache/
+.DS_Store

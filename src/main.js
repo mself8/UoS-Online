@@ -1,0 +1,253 @@
+// 시작점: 불러오기, 렌더러, 빛, 이름표, 타이틀, 루프
+import * as THREE from 'three';
+import { buildWorld, makeSky } from './world.js';
+import { Input, Player, FollowCam } from './player.js';
+import { Crowd, Cats, People } from './npc.js';
+import { Game, hasSave } from './game.js';
+import { COLLEGES, CATS, PEOPLE } from './content.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+const low = params.get('gfx') === 'low' || (isMobile && params.get('gfx') !== 'high');
+
+function progress(p, text) {
+  $('loadbar').style.width = `${Math.round(p * 100)}%`;
+  if (text) $('loadtext').textContent = text;
+}
+
+async function boot() {
+  const canvas = $('scene');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.25 : 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = !low;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const maxTex = renderer.capabilities.maxTextureSize;
+
+  progress(0.08, '캠퍼스 지도를 받는 중…');
+  const res = await fetch('./data/campus.json');
+  if (!res.ok) throw new Error(`campus.json ${res.status}`);
+  const data = await res.json();
+  progress(0.25, '지형을 다지는 중…');
+
+  const opts = {
+    low, shadows: !low,
+    groundSize: low || maxTex < 4096 ? 2048 : 4096,
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+  };
+  const world = await buildWorld(data, opts, progress);
+
+  const scene = new THREE.Scene();
+  scene.add(world.scene);
+  const sky = makeSky();
+  scene.add(sky);
+  scene.fog = new THREE.Fog('#cfe3f5', low ? 180 : 260, low ? 650 : 1100);
+
+  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 4000);
+  const hemi = new THREE.HemisphereLight('#cfe6ff', '#6b5d48', 1.1);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#fff4dd', 2.4);
+  sun.castShadow = !low;
+  sun.shadow.mapSize.set(2048, 2048);
+  const sc = sun.shadow.camera;
+  sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 400;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.6;
+  scene.add(sun, sun.target);
+
+  const input = new Input(canvas);
+  if (input.isTouch) document.body.classList.add('touch');
+  const player = new Player(world, { shirt: '#3f7fd6' }, opts);
+  scene.add(player.obj);
+  const cam = new FollowCam(camera, world);
+
+  const game = new Game({ world, data, player, cam, input, scene, opts });
+  // 인물과 고양이는 장소 위치가 정해진 뒤에
+  const peopleDefs = PEOPLE.map((d, i) => {
+    let at = d.at;
+    const P = game.placeById[d.place];
+    if ((!at || world.isBlocked(at[0], at[1], 0.8)) && P) at = game.offsetSpot(P, 6, 12, i * 1.7);
+    return { ...d, at: at || [0, 0] };
+  });
+  const people = new People(world, peopleDefs);
+  const spots = Object.fromEntries(game.places.map((p, i) => [p.id, game.offsetSpot(p, 10, 18, i * 2.3)]));
+  const cats = new Cats(world, CATS, spots);
+  const crowd = new Crowd(world, data, low ? 14 : 36, opts);
+  scene.add(people.group, cats.group, crowd.group);
+  Object.assign(game, { people, cats, crowd });
+
+  // ------------------------------------------------ 이름표
+  const labelLayer = $('labels');
+  const labels = [];
+  const addLabel = (text, kind, getPos, maxD) => {
+    const el = document.createElement('div');
+    el.className = `lbl ${kind}`;
+    el.textContent = text;
+    el.style.display = 'none';
+    labelLayer.appendChild(el);
+    labels.push({ el, getPos, maxD, kind, shown: false });
+  };
+  for (const l of world.labels) addLabel(l.name, l.kind === 'area' ? 'area' : 'bld', () => [l.x, l.y, l.z], l.kind === 'area' ? 200 : 280);
+  for (const p of people.list) addLabel(p.name, 'npc', () => [p.x, world.terrain.heightAt(p.x, p.z) + 2.25, p.z], 45);
+  for (const c of cats.list) addLabel(c.name, 'cat', () => [c.x, world.terrain.heightAt(c.x, c.z) + 0.85, c.z], 16);
+  for (const st of game.stations) addLabel(`🚲 따릉이 ${st.name.replace('서울시립대 ', '')}`, 'bike', () => [st.x, st.y + 1.9, st.z], 55);
+  for (const P of game.places.filter((p) => p.poi && p.point)) {
+    if (P.id === 'peak') { addLabel(`⛰️ 배봉산 정상`, 'area', () => [P.point[0], world.terrain.heightAt(P.point[0], P.point[1]) + 5, P.point[1]], 400); continue; }
+    addLabel(`${P.icon} ${P.name}`, 'shop', () => [P.point[0], world.terrain.heightAt(P.point[0], P.point[1]) + 3, P.point[1]], 50);
+  }
+  const v = new THREE.Vector3();
+  const updateLabels = () => {
+    const cp = camera.position, W = innerWidth, H = innerHeight;
+    const q = game.s ? game.s.quest : -1;
+    for (const L of labels) {
+      const [x, y, z] = L.getPos();
+      const d = Math.hypot(x - cp.x, z - cp.z);
+      let show = d < L.maxD;
+      if (show) {
+        v.set(x, y, z).project(camera);
+        show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      }
+      if (show !== L.shown) { L.el.style.display = show ? '' : 'none'; L.shown = show; }
+      if (!show) continue;
+      const sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H;
+      L.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+      L.el.style.opacity = Math.min(1, (L.maxD - d) / (L.maxD * 0.35)).toFixed(2);
+    }
+    if (q !== updateLabels.q) {
+      updateLabels.q = q;
+      labels.filter((L) => L.kind === 'npc').forEach((L, i) => L.el.classList.toggle('quest', q === 0 && people.list[i].id === 'senior'));
+    }
+  };
+
+  // ------------------------------------------------ 하루의 빛
+  const C = (h) => new THREE.Color(h);
+  const KEYS = [ // 시각, 하늘 위, 지평선, 햇빛, 햇빛 세기, 주변광, 창 불빛
+    [0, C('#050b1f'), C('#16233f'), C('#9fb4e0'), 0.45, 0.55, 1],
+    [5, C('#0b1630'), C('#2b3150'), C('#9fb4e0'), 0.45, 0.55, 1],
+    [6.3, C('#3d5f99'), C('#f2b38a'), C('#ffb98a'), 1.2, 0.6, 0.6],
+    [8, C('#3f86d8'), C('#c4ddf3'), C('#fff1d6'), 2.3, 1.05, 0],
+    [16, C('#3b82d4'), C('#c9def2'), C('#fff1d6'), 2.4, 1.05, 0],
+    [18.3, C('#4d6fae'), C('#f6b27a'), C('#ffae6b'), 1.5, 0.75, 0.3],
+    [19.5, C('#1e2c5a'), C('#a5617a'), C('#ff9a6b'), 0.6, 0.55, 0.9],
+    [21, C('#081230'), C('#1d2848'), C('#9fb4e0'), 0.45, 0.55, 1],
+    [24, C('#050b1f'), C('#16233f'), C('#9fb4e0'), 0.45, 0.55, 1],
+  ];
+  const tmp = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+  const sunDir = new THREE.Vector3();
+  const lighting = (hour, focus) => {
+    let i = 0;
+    while (i < KEYS.length - 2 && KEYS[i + 1][0] <= hour) i++;
+    const a = KEYS[i], b = KEYS[i + 1], t = (hour - a[0]) / (b[0] - a[0]);
+    tmp[0].copy(a[1]).lerp(b[1], t); tmp[1].copy(a[2]).lerp(b[2], t); tmp[2].copy(a[3]).lerp(b[3], t);
+    const sunI = a[4] + (b[4] - a[4]) * t, amb = a[5] + (b[5] - a[5]) * t, win = a[6] + (b[6] - a[6]) * t;
+    sky.material.uniforms.top.value.copy(tmp[0]);
+    sky.material.uniforms.horizon.value.copy(tmp[1]);
+    sky.material.uniforms.bottom.value.copy(tmp[1]).multiplyScalar(0.8);
+    sky.material.uniforms.stars.value = win > 0.8 ? (win - 0.8) * 5 : 0;
+    scene.fog.color.copy(tmp[1]);
+    // 해: 6시에 동쪽, 12시 반에 남쪽 위, 19시에 서쪽. 밤에는 달처럼 위에서 약하게.
+    const day = hour >= 6 && hour <= 19.5;
+    const ang = day ? ((hour - 6) / 13.5) * Math.PI : ((hour < 6 ? hour + 24 : hour) - 19.5) / 10.5 * Math.PI;
+    sunDir.set(Math.cos(ang), Math.max(0.12, Math.sin(ang)) * (day ? 1 : 0.8), 0.45).normalize();
+    sky.material.uniforms.sunDir.value.copy(day ? sunDir : sunDir.clone().set(0, -1, 0));
+    sky.material.uniforms.sunColor.value.copy(tmp[2]);
+    sun.color.copy(tmp[2]);
+    sun.intensity = sunI;
+    sun.position.set(focus.x + sunDir.x * 150, focus.y + sunDir.y * 150, focus.z + sunDir.z * 150);
+    sun.target.position.set(focus.x, focus.y, focus.z);
+    hemi.intensity = amb;
+    hemi.color.copy(tmp[0]).lerp(C('#ffffff'), 0.55);
+    for (const m of world.facadeMeshes) m.material.emissiveIntensity = win * 0.5;
+    renderer.toneMappingExposure = 1.0 + (1 - Math.min(1, sunI / 2.3)) * 0.25;
+  };
+
+  // ------------------------------------------------ 타이틀
+  const sel = $('in-college'), deptSel = $('in-dept');
+  sel.innerHTML = COLLEGES.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
+  const fillDepts = () => {
+    const col = COLLEGES.find((c) => c.id === sel.value);
+    deptSel.innerHTML = col.depts.map((d) => `<option>${d.name}</option>`).join('');
+  };
+  sel.onchange = fillDepts;
+  fillDepts();
+  const save = hasSave();
+  if (save?.name) {
+    $('btn-continue').classList.remove('hidden');
+    $('save-info').textContent = `${save.name} · ${save.dept || ''} ${save.sid} · Lv.${save.lv} · ${save.credits}학점`;
+  }
+  $('btn-new').onclick = () => { $('title-main').classList.add('hidden'); $('title-new').classList.remove('hidden'); $('in-name').focus(); };
+  $('btn-back').onclick = () => { $('title-new').classList.add('hidden'); $('title-main').classList.remove('hidden'); };
+  let mode = 'title';
+  const begin = () => {
+    $('title').classList.add('hidden');
+    mode = 'play';
+    scene.fog.near = low ? 180 : 260; scene.fog.far = low ? 650 : 1100;
+    game.start();
+  };
+  $('btn-continue').onclick = () => { if (game.load()) begin(); };
+  $('title-new').onsubmit = (e) => {
+    e.preventDefault();
+    const name = $('in-name').value.trim().slice(0, 10) || '새내기';
+    game.newGame(name, sel.value, deptSel.value);
+    begin();
+  };
+
+  // 타이틀 뒤에서 캠퍼스를 빙 도는 카메라
+  const gate = game.placeById.gate;
+  player.place(gate.anchor[0] + 18, gate.anchor[1] - 2, Math.PI / 2);
+  const orbitCenter = new THREE.Vector3(-20, 30, -60);
+
+  scene.fog.near = 500; scene.fog.far = 2200;
+  progress(1, '준비 완료');
+  $('loading').classList.add('hidden');
+  $('title').classList.remove('hidden');
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  // 디버그와 테스트용 손잡이
+  window.__uos = { game, world, player, camera, scene, renderer, data };
+
+  let last = performance.now();
+  let titleT = 0, fpsAcc = 0, fpsN = 0;
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (mode === 'title') {
+      titleT += dt * 0.04;
+      camera.position.set(orbitCenter.x + Math.cos(titleT) * 420, 190, orbitCenter.z + Math.sin(titleT) * 420);
+      camera.lookAt(orbitCenter);
+      lighting(16.5, orbitCenter);
+      crowd.update(dt, orbitCenter);
+      cats.update(dt, { x: 1e9, z: 1e9 });
+      input.endFrame();
+    } else {
+      player.update(dt, input, cam.yaw, game.s.energy);
+      cam.update(dt, input, player.pos);
+      crowd.update(dt, player.pos);
+      cats.update(dt, player.pos);
+      people.update(dt, player.pos);
+      game.update(dt);
+      lighting(game.hour, player.pos);
+      input.endFrame();
+    }
+    sky.position.copy(camera.position);
+    updateLabels();
+    renderer.render(scene, camera);
+    fpsAcc += dt; fpsN++;
+    if (fpsAcc > 1) { window.__uos.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  });
+}
+
+boot().catch((e) => {
+  console.error(e);
+  $('loadtext').textContent = `불러오지 못했어요: ${e.message}. 로컬 서버로 열었는지 확인해 주세요 (README 참고).`;
+});

@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""서울시립대 캠퍼스 데이터 만들기.
+
+OpenStreetMap(Overpass)과 AWS Terrain Tiles(Terrarium)에서 받은 자료를
+게임이 바로 쓰는 data/campus.json 으로 바꾼다.
+
+    python3 tools/build_campus.py           # 캐시가 있으면 캐시 사용
+    python3 tools/build_campus.py --refresh # 새로 받아서 다시 만들기
+
+좌표계: 원점(LAT0, LON0) 기준 미터. x = 동쪽, z = 남쪽 (three.js 기본과 같게 북쪽이 -z).
+"""
+import json, math, os, sys, subprocess, urllib.request, urllib.parse
+
+
+def http(url, data=None, timeout=150):
+    """urllib로 받고, 인증서 문제 등으로 실패하면 curl로 다시 받는다."""
+    try:
+        req = urllib.request.Request(url, data=data, headers={'User-Agent': UA})
+        return urllib.request.urlopen(req, timeout=timeout).read()
+    except Exception as e:
+        print('urllib 실패, curl로 재시도:', e, file=sys.stderr)
+        cmd = ['curl', '-sf', '--max-time', str(timeout), '-A', UA, url]
+        if data is not None:
+            cmd[1:1] = ['--data-binary', '@-']
+        return subprocess.run(cmd, input=data, capture_output=True, check=True).stdout
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.join(ROOT, 'tools', 'cache')
+OUT = os.path.join(ROOT, 'data', 'campus.json')
+OVERRIDES = os.path.join(ROOT, 'data', 'building_overrides.json')
+
+LAT0, LON0 = 37.5831, 127.0595          # 캠퍼스 한가운데쯤
+S, W, N, E = 37.5790, 127.0540, 37.5872, 127.0650
+UNI_WAY = 1012785889                     # OSM: 서울시립대학교 캠퍼스 경계
+OVERPASS = [
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass-api.de/api/interpreter',
+]
+TERRAIN_Z = 15
+UA = 'uos-online-campus-builder/0.1'
+
+KX = math.cos(math.radians(LAT0)) * 111320.0
+KZ = 110574.0
+
+
+def to_xz(lat, lon):
+    return (round((lon - LON0) * KX, 2), round(-(lat - LAT0) * KZ, 2))
+
+
+# ---------------------------------------------------------------- fetch
+def fetch_osm(refresh):
+    path = os.path.join(CACHE, 'osm.json')
+    if os.path.exists(path) and not refresh:
+        return json.load(open(path))
+    bb = f'({S},{W},{N},{E})'
+    q = f"""[out:json][timeout:90];
+way({UNI_WAY});out geom;
+(
+ way["building"]{bb}; relation["building"]{bb};
+ way["highway"]{bb}; way["leisure"]{bb}; way["landuse"]{bb};
+ way["natural"]{bb}; way["amenity"="parking"]{bb}; way["railway"]{bb};
+ node["natural"="tree"]{bb}; node["natural"="peak"]{bb};
+ node["amenity"]{bb}; node["shop"]{bb};
+);
+out geom;"""
+    body = urllib.parse.urlencode({'data': q}).encode()
+    import time
+    for attempt in range(3):  # 공개 서버는 붐비면 504를 준다. 잠깐 쉬었다가 다시.
+        for url in OVERPASS:
+            try:
+                raw = http(url, body)
+                d = json.loads(raw)
+                os.makedirs(CACHE, exist_ok=True)
+                open(path, 'wb').write(raw)
+                return d
+            except Exception as e:  # 다음 미러로
+                print('overpass 실패', url, e, file=sys.stderr)
+        time.sleep(10 * (attempt + 1))
+    sys.exit('OSM 자료를 받지 못했습니다')
+
+
+def tile_xy(lat, lon, z):
+    n = 2 ** z
+    return ((lon + 180) / 360 * n,
+            (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+
+
+def load_terrain(refresh):
+    from PIL import Image
+    tdir = os.path.join(CACHE, 'terrain')
+    os.makedirs(tdir, exist_ok=True)
+    x0, y0 = tile_xy(N, W, TERRAIN_Z)
+    x1, y1 = tile_xy(S, E, TERRAIN_Z)
+    tiles = {}
+    for tx in range(int(x0), int(x1) + 1):
+        for ty in range(int(y0), int(y1) + 1):
+            p = os.path.join(tdir, f'{TERRAIN_Z}_{tx}_{ty}.png')
+            if refresh or not os.path.exists(p):
+                url = f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{TERRAIN_Z}/{tx}/{ty}.png'
+                open(p, 'wb').write(http(url, timeout=60))
+            tiles[(tx, ty)] = Image.open(p).convert('RGB').load()
+
+    def elev(lat, lon):
+        fx, fy = tile_xy(lat, lon, TERRAIN_Z)
+        px, py = fx * 256 - 0.5, fy * 256 - 0.5
+        ix, iy = math.floor(px), math.floor(py)
+        ax, ay = px - ix, py - iy
+
+        def at(gx, gy):
+            t = tiles[(gx // 256, gy // 256)]
+            r, g, b = t[gx % 256, gy % 256]
+            return r * 256 + g + b / 256 - 32768
+        return (at(ix, iy) * (1 - ax) * (1 - ay) + at(ix + 1, iy) * ax * (1 - ay)
+                + at(ix, iy + 1) * (1 - ax) * ay + at(ix + 1, iy + 1) * ax * ay)
+    return elev
+
+
+# ---------------------------------------------------------------- geometry
+def area(ring):
+    a = 0.0
+    for i in range(len(ring)):
+        x1, z1 = ring[i]
+        x2, z2 = ring[(i + 1) % len(ring)]
+        a += x1 * z2 - x2 * z1
+    return a / 2
+
+
+def centroid(ring):
+    a = area(ring)
+    if abs(a) < 1e-6:
+        return (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
+    cx = cz = 0.0
+    for i in range(len(ring)):
+        x1, z1 = ring[i]
+        x2, z2 = ring[(i + 1) % len(ring)]
+        f = x1 * z2 - x2 * z1
+        cx += (x1 + x2) * f
+        cz += (z1 + z2) * f
+    return (round(cx / (6 * a), 2), round(cz / (6 * a), 2))
+
+
+def inside(pt, ring):
+    x, z = pt
+    c = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        xi, zi = ring[i]
+        xj, zj = ring[j]
+        if (zi > z) != (zj > z) and x < (xj - xi) * (z - zi) / (zj - zi + 1e-12) + xi:
+            c = not c
+        j = i
+    return c
+
+
+def ring_from(geom):
+    pts = [to_xz(p['lat'], p['lon']) for p in geom if p]
+    out = []
+    for p in pts:
+        if not out or abs(p[0] - out[-1][0]) + abs(p[1] - out[-1][1]) > 0.05:
+            out.append(p)
+    if len(out) > 1 and out[0] == out[-1]:
+        out.pop()
+    return out
+
+
+def outer_rings(el):
+    if el['type'] == 'way':
+        return [ring_from(el.get('geometry', []))]
+    # relation: 바깥 고리(outer)만, 조각난 고리는 이어 붙인다
+    segs = [ring_from(m['geometry']) for m in el.get('members', [])
+            if m.get('role') == 'outer' and m.get('geometry')]
+    rings = []
+    while segs:
+        cur = segs.pop(0)
+        changed = True
+        while changed and cur[0] != cur[-1]:
+            changed = False
+            for i, s in enumerate(segs):
+                if s[0] == cur[-1]:
+                    cur += s[1:]; segs.pop(i); changed = True; break
+                if s[-1] == cur[-1]:
+                    cur += s[::-1][1:]; segs.pop(i); changed = True; break
+        if len(cur) > 1 and cur[0] == cur[-1]:
+            cur.pop()
+        rings.append(cur)
+    return rings
+
+
+def stable_rand(seed):
+    seed = (seed * 2654435761) & 0xffffffff
+    return (seed % 1000) / 1000.0
+
+
+# ---------------------------------------------------------------- build
+def main():
+    refresh = '--refresh' in sys.argv
+    osm = fetch_osm(refresh)
+    elev = load_terrain(refresh)
+
+    els = osm['elements']
+    uni = next(e for e in els if e['type'] == 'way' and e['id'] == UNI_WAY)
+    uni_ring = ring_from(uni['geometry'])
+
+    # 지형 격자 (5m 간격). 위성 고도는 건물과 나무 높이가 섞여 거칠어서 한 번 부드럽게 편다.
+    step = 5.0
+    xmin, zmin = to_xz(N, W)
+    xmax, zmax = to_xz(S, E)
+    xmin, zmin = math.floor(xmin / step) * step, math.floor(zmin / step) * step
+    nx = int(math.ceil((xmax - xmin) / step)) + 1
+    nz = int(math.ceil((zmax - zmin) / step)) + 1
+    grid = []
+    for j in range(nz):
+        z = zmin + j * step
+        lat = LAT0 - z / KZ
+        row = []
+        for i in range(nx):
+            x = xmin + i * step
+            lon = LON0 + x / KX
+            row.append(elev(lat, lon))
+        grid.append(row)
+    for _ in range(3):  # 3x3 상자 평균 세 번 ~ 가우시안
+        g2 = []
+        for j in range(nz):
+            r = []
+            for i in range(nx):
+                s = c = 0
+                for dj in (-1, 0, 1):
+                    for di in (-1, 0, 1):
+                        jj, ii = j + dj, i + di
+                        if 0 <= jj < nz and 0 <= ii < nx:
+                            s += grid[jj][ii]; c += 1
+                r.append(s / c)
+            g2.append(r)
+        grid = g2
+    base = min(min(r) for r in grid)
+
+    def h_at(x, z):
+        fx = min(max((x - xmin) / step, 0), nx - 1.001)
+        fz = min(max((z - zmin) / step, 0), nz - 1.001)
+        i, j = int(fx), int(fz)
+        ax, az = fx - i, fz - j
+        return (grid[j][i] * (1 - ax) * (1 - az) + grid[j][i + 1] * ax * (1 - az)
+                + grid[j + 1][i] * (1 - ax) * az + grid[j + 1][i + 1] * ax * az) - base
+
+    ov = json.load(open(OVERRIDES)) if os.path.exists(OVERRIDES) else {}
+    rename, ovb = ov.get('rename', {}), ov.get('buildings', {})
+
+    def make_building(bid, ring, name, kind, campus, h=None, lv=None):
+        a = area(ring)
+        if a < 0:  # 반시계 방향(x 동, z 남 기준)으로 맞춘다
+            ring = ring[::-1]
+        c = centroid(ring)
+        o = ovb.get(name, {}) if name else {}
+        if o.get('levels'):
+            lv, h = o['levels'], None
+        r = stable_rand(bid)
+        if h is None:
+            if lv is None:
+                A = abs(a)
+                if campus:
+                    lv = 2 if A < 250 else 3 if A < 700 else 4 + int(r * 2) if A < 2500 else 5 + int(r * 3)
+                elif kind == 'apartments':
+                    lv = 12 + int(r * 8)
+                else:
+                    lv = 2 + int(r * 3) if A < 400 else 4 + int(r * 3)
+            h = lv * (3.8 if campus else 3.0)
+        ys = [h_at(x, z) for x, z in ring]
+        b = {'id': bid, 'name': name, 'kind': kind, 'campus': campus,
+             'h': round(h, 1), 'y0': round(min(ys), 2), 'y1': round(max(ys), 2),
+             'c': c, 'area': round(abs(a)), 'pts': ring}
+        for k in ('style', 'roof'):
+            if o.get(k):
+                b[k] = o[k]
+        return b
+
+    buildings, roads, areas, pois, trees = [], [], [], [], []
+    for e in els:
+        t = e.get('tags', {})
+        if e['type'] in ('way', 'relation') and 'building' in t:
+            for ring in outer_rings(e):
+                if len(ring) < 3:
+                    continue
+                a = area(ring)
+                if abs(a) < 8:
+                    continue
+                campus = inside(centroid(ring), uni_ring)
+                kind = t.get('building')
+                name = rename.get(t.get('name'), t.get('name'))
+                h = lv = None
+                if t.get('height'):
+                    try:
+                        h = float(t['height'].split()[0])
+                    except ValueError:
+                        pass
+                if t.get('building:levels'):
+                    try:
+                        lv = int(float(t['building:levels']))
+                    except ValueError:
+                        pass
+                buildings.append(make_building(e['id'], ring, name, kind, campus, h, lv))
+        elif e['type'] == 'way' and 'highway' in t:
+            hw = t['highway']
+            pts = ring_from(e.get('geometry', [])) if e.get('geometry') else []
+            if e.get('geometry') and e['geometry'][0] == e['geometry'][-1]:
+                pts.append(pts[0])
+            if len(pts) >= 2:
+                roads.append({'t': hw, 'name': t.get('name'), 'pts': pts,
+                              'area': t.get('area') == 'yes'})
+        elif e['type'] == 'way' and e.get('geometry'):
+            cat = None
+            for k in ('leisure', 'landuse', 'natural', 'amenity'):
+                if k in t:
+                    cat = f'{k}={t[k]}'
+                    break
+            if cat in (None, 'amenity=university', 'landuse=residential', 'landuse=construction'):
+                continue
+            ring = ring_from(e['geometry'])
+            if len(ring) < 3:
+                continue
+            if e['geometry'][0] != e['geometry'][-1]:
+                continue  # 닫히지 않은 선(울타리 등)은 면이 아님
+            if area(ring) < 0:
+                ring = ring[::-1]
+            areas.append({'t': cat, 'name': t.get('name'), 'pts': ring, 'c': centroid(ring),
+                          'campus': inside(centroid(ring), uni_ring)})
+        elif e['type'] == 'node':
+            p = to_xz(e['lat'], e['lon'])
+            if t.get('natural') == 'tree':
+                trees.append(p)
+            elif t.get('natural') == 'peak':
+                pois.append({'cat': 'peak', 'name': t.get('name') or '배봉산', 'ele': t.get('ele'), 'p': p,
+                             'campus': False})
+            elif t.get('name') and ('amenity' in t or 'shop' in t):
+                cat = t.get('amenity') or t.get('shop')
+                pois.append({'cat': cat, 'name': t['name'], 'p': p, 'campus': inside(p, uni_ring),
+                             'cuisine': t.get('cuisine')})
+
+    # 덮어쓰기 파일: 건물로 올라 있지 않은 면을 건물로, 지도에 없는 건물 추가
+    names = {b['name'] for b in buildings if b['name']}
+    for fa in ov.get('fromAreas', []):
+        for a in areas:
+            if a['name'] == fa['area'] and a['t'] == fa.get('tag', a['t']) and fa['area'] not in names:
+                buildings.append(make_building(-1 - len(buildings), [tuple(p) for p in a['pts']], a['name'], 'yes', a['campus']))
+                names.add(fa['area'])
+    for i, ad in enumerate(ov.get('add', [])):
+        ring = [tuple(p) for p in ad['pts']]
+        o = {'levels': ad.get('levels'), 'style': ad.get('style'), 'roof': ad.get('roof')}
+        key = ad.get('name') or f'__add{i}'
+        ovb[key] = {k: v for k, v in o.items() if v}
+        b = make_building(-100000 - i, ring, key, 'yes', inside(centroid(ring), uni_ring))
+        b['name'] = ad.get('name')
+        buildings.append(b)
+
+    # 지형: 정수(10cm 단위)로 저장
+    hgrid = [[int(round((v - base) * 10)) for v in row] for row in grid]
+
+    data = {
+        'meta': {
+            'origin': [LAT0, LON0], 'bbox': [S, W, N, E],
+            'attribution': '© OpenStreetMap contributors (ODbL), 고도: AWS Terrain Tiles (Mapzen/Tilezen)',
+            'baseElevation': round(base, 1),
+            'osmTimestamp': osm.get('osm3s', {}).get('timestamp_osm_base'),
+        },
+        'terrain': {'x0': xmin, 'z0': zmin, 'step': step, 'nx': nx, 'nz': nz, 'h': hgrid},
+        'campus': uni_ring,
+        'buildings': buildings, 'roads': roads, 'areas': areas, 'pois': pois, 'trees': trees,
+    }
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, 'w') as f:
+        json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
+    print(f'{OUT}: 건물 {len(buildings)}, 길 {len(roads)}, 면 {len(areas)}, 장소 {len(pois)}, 나무 {len(trees)}, '
+          f'지형 {nx}x{nz}, {os.path.getsize(OUT) // 1024}KB')
+
+
+if __name__ == '__main__':
+    main()

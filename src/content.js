@@ -1,0 +1,365 @@
+// 게임 내용: 단과대, 장소, 퀘스트, 퀴즈, 인물, 고양이, 가게
+// 장소 이름은 OpenStreetMap에 올라 있는 이름과 같아야 위치를 찾는다.
+// 건물마다 어떤 수업을 여는지는 게임용으로 단순하게 정했다. 실제 배치와 다를 수 있다.
+// 시대인재관: 2026-03 인공지능융합대학 개소식이 열린 곳이라 AI 수업을 배치했다 (상주 건물인지는 확인 못 함).
+
+// 2026학년도 기준 9개 단과대학 (입학처 전공 안내, 2026-12 확인)
+// subjects: 학과의 전공 과목. 첫 번째가 주전공이라 퀘스트 길 안내에 쓴다.
+export const COLLEGES = [
+  { id: 'soc', name: '정경대학', color: '#8e5bd6', depts: [
+    { name: '행정학과', subjects: ['soc'] }, { name: '국제관계학과', subjects: ['soc'] }, { name: '경제학부', subjects: ['soc', 'math'] },
+    { name: '사회복지학과', subjects: ['soc'] }, { name: '세무학과', subjects: ['soc', 'biz'] },
+  ] },
+  { id: 'biz', name: '경영대학', color: '#e07b39', depts: [{ name: '경영학부', subjects: ['biz'] }] },
+  { id: 'eng', name: '공과대학', color: '#3f7fd6', depts: [
+    { name: '전자전기컴퓨터공학부', subjects: ['eng', 'cs'] }, { name: '화학공학과', subjects: ['eng', 'sci'] },
+    { name: '기계정보공학과', subjects: ['eng'] }, { name: '신소재공학과', subjects: ['eng', 'sci'] }, { name: '토목공학과', subjects: ['eng', 'urban'] },
+  ] },
+  { id: 'hum', name: '인문대학', color: '#d0504a', depts: [
+    { name: '영어영문학과', subjects: ['hum'] }, { name: '국어국문학과', subjects: ['hum'] }, { name: '국사학과', subjects: ['hum'] },
+    { name: '철학과', subjects: ['hum'] }, { name: '중국어문화학과', subjects: ['hum'] },
+  ] },
+  { id: 'nat', name: '자연과학대학', color: '#21a37a', depts: [
+    { name: '수학과', subjects: ['math'] }, { name: '통계학과', subjects: ['math'] }, { name: '물리학과', subjects: ['sci', 'math'] },
+    { name: '생명과학과', subjects: ['sci'] }, { name: '환경원예학과', subjects: ['sci'] }, { name: '융합응용화학과', subjects: ['sci'] },
+  ] },
+  { id: 'urb', name: '도시과학대학', color: '#5a9b3c', depts: [
+    { name: '건축학부(건축공학)', subjects: ['urban', 'eng'] }, { name: '건축학부(건축학)', subjects: ['urban', 'art'] },
+    { name: '도시공학과', subjects: ['urban'] }, { name: '교통공학과', subjects: ['urban'] }, { name: '조경학과', subjects: ['urban'] },
+    { name: '도시행정학과', subjects: ['urban', 'soc'] }, { name: '도시사회학과', subjects: ['urban', 'soc'] },
+    { name: '공간정보공학과', subjects: ['urban', 'cs'] }, { name: '환경공학부', subjects: ['urban', 'sci'] },
+  ] },
+  { id: 'art', name: '예술체육대학', color: '#d6569a', depts: [
+    { name: '음악학과', subjects: ['music'] }, { name: '디자인학과', subjects: ['art'] },
+    { name: '조각학과', subjects: ['art'] }, { name: '스포츠과학과', subjects: ['sport'] },
+  ] },
+  { id: 'lib', name: '자유융합대학', color: '#e0b43c', depts: [{ name: '자유전공학부', subjects: ['liberal'] }] },
+  { id: 'ai', name: '인공지능융합대학', color: '#12b5c9', depts: [
+    { name: '컴퓨터과학부', subjects: ['cs', 'ai'] }, { name: '인공지능학과', subjects: ['ai', 'cs'] },
+    { name: '첨단융합학부', subjects: ['ai', 'sci', 'eng'] },
+  ] },
+];
+
+export function deptOf(s) {
+  const col = COLLEGES.find((c) => c.id === s.college) || COLLEGES[0];
+  return col.depts.find((d) => d.name === s.dept) || col.depts[0];
+}
+
+export const SUBJECTS = {
+  cs: { name: '컴퓨터', courses: ['자료구조', '컴퓨터프로그래밍', '알고리즘', '운영체제'] },
+  ai: { name: '인공지능', courses: ['인공지능개론', '머신러닝', '딥러닝', '데이터과학'] },
+  sport: { name: '스포츠과학', courses: ['스포츠과학개론', '운동생리학', '스포츠심리학', '트레이닝론'] },
+  eng: { name: '공학', courses: ['회로이론', '공학수학', '전자기학', '신호와 시스템'] },
+  sci: { name: '자연과학', courses: ['일반물리', '일반화학', '생명과학', '지구과학'] },
+  math: { name: '수학', courses: ['미적분학', '선형대수', '확률과 통계', '이산수학'] },
+  hum: { name: '인문', courses: ['국어학개론', '서양철학의 이해', '한국사', '세계문학'] },
+  soc: { name: '정경', courses: ['법학개론', '정치학원론', '경제원론', '행정학개론'] },
+  biz: { name: '경영', courses: ['경영학원론', '회계원리', '마케팅', '재무관리'] },
+  urban: { name: '도시', courses: ['도시계획론', '건축설계', '구조역학', '환경공학'] },
+  art: { name: '예술', courses: ['기초디자인', '색채학', '미술사', '조형실습'] },
+  music: { name: '음악', courses: ['화성학', '서양음악사', '국악의 이해', '합창'] },
+  liberal: { name: '교양', courses: ['대학글쓰기', '세계와 시민', '과학과 기술', '생활 속 통계'] },
+  uos: { name: '시립대 상식', courses: ['시립대 이야기'] },
+};
+
+// 퀴즈: c = 정답 번호 (보기 순서는 화면에서 섞는다)
+export const QUIZ = {
+  cs: [
+    { q: '스택(stack)에서 데이터를 꺼내는 순서는?', a: ['나중에 넣은 것부터 (LIFO)', '먼저 넣은 것부터 (FIFO)', '크기 순서대로', '무작위로'], c: 0 },
+    { q: '이진수 1010을 십진수로 바꾸면?', a: ['10', '12', '8', '5'], c: 0 },
+    { q: '1바이트는 몇 비트일까?', a: ['8비트', '4비트', '16비트', '10비트'], c: 0 },
+    { q: '정렬된 배열에서 이진 탐색의 시간 복잡도는?', a: ['O(log n)', 'O(n)', 'O(n²)', 'O(n log n)'], c: 0 },
+    { q: 'HTML은 무엇의 줄임말일까?', a: ['HyperText Markup Language', 'High Tech Modern Language', 'Home Tool Markup Language', 'Hyper Transfer Machine Language'], c: 0 },
+    { q: '16진수 FF는 십진수로 얼마?', a: ['255', '256', '240', '15'], c: 0 },
+    { q: '큐(queue)에 가장 먼저 넣은 데이터는 언제 나올까?', a: ['가장 먼저 나온다', '가장 나중에 나온다', '나오지 않는다', '무작위로 나온다'], c: 0 },
+  ],
+  ai: [
+    { q: '정답(레이블)이 붙은 데이터로 학습하는 방식은?', a: ['지도학습', '비지도학습', '강화학습', '전이학습'], c: 0 },
+    { q: '보상을 최대로 받도록 시행착오로 배우는 방식은?', a: ['강화학습', '지도학습', '비지도학습', '군집화'], c: 0 },
+    { q: '학습 데이터에만 너무 맞춰져 새 데이터에서 성능이 떨어지는 현상은?', a: ['과적합', '과소적합', '정규화', '데이터 증강'], c: 0 },
+    { q: '오차가 줄어드는 방향으로 가중치를 조금씩 고치는 방법은?', a: ['경사 하강법', '이진 탐색', '퀵 정렬', '해싱'], c: 0 },
+    { q: '"튜링 테스트"를 제안한 사람은?', a: ['앨런 튜링', '존 폰 노이만', '클로드 섀넌', '찰스 배비지'], c: 0 },
+    { q: '이미지 인식에 널리 쓰이는 신경망 구조는?', a: ['합성곱 신경망(CNN)', '연결 리스트', '해시 테이블', '관계형 데이터베이스'], c: 0 },
+    { q: '비슷한 데이터끼리 묶는 비지도학습 기법은?', a: ['군집화(클러스터링)', '선형 회귀', '분류', '강화학습'], c: 0 },
+    { q: '딥러닝에 GPU를 많이 쓰는 가장 큰 이유는?', a: ['병렬 연산에 강해서', '저장 용량이 커서', '전기를 쓰지 않아서', '인터넷이 빨라져서'], c: 0 },
+  ],
+  sport: [
+    { q: '축구 한 팀이 경기장에서 뛰는 선수는 몇 명?', a: ['11명', '9명', '10명', '12명'], c: 0 },
+    { q: '농구 한 팀이 코트에서 뛰는 선수는 몇 명?', a: ['5명', '6명', '7명', '4명'], c: 0 },
+    { q: '마라톤 풀코스의 거리는?', a: ['42.195km', '40km', '21.0975km', '50km'], c: 0 },
+    { q: '산소를 쓰며 오래 하는 걷기, 달리기 같은 운동은?', a: ['유산소 운동', '무산소 운동', '등척성 운동', '정적 스트레칭'], c: 0 },
+    { q: '배구에서 한 팀이 공을 넘기기 전 칠 수 있는 최대 횟수는? (블로킹 제외)', a: ['3번', '2번', '4번', '5번'], c: 0 },
+    { q: '태권도의 종주국은?', a: ['대한민국', '일본', '중국', '태국'], c: 0 },
+  ],
+  eng: [
+    { q: '옴의 법칙에서 전압 V는?', a: ['전류 × 저항', '전류 ÷ 저항', '저항 ÷ 전류', '전류 + 저항'], c: 0 },
+    { q: '전기 저항의 단위는?', a: ['옴(Ω)', '볼트(V)', '암페어(A)', '와트(W)'], c: 0 },
+    { q: '전력의 단위는?', a: ['와트(W)', '쿨롱(C)', '헤르츠(Hz)', '테슬라(T)'], c: 0 },
+    { q: '주파수의 단위는?', a: ['헤르츠(Hz)', '뉴턴(N)', '파스칼(Pa)', '켈빈(K)'], c: 0 },
+    { q: '힘의 단위 1뉴턴(N)과 같은 것은?', a: ['1 kg·m/s²', '1 kg·m/s', '1 kg·m²', '1 J/s'], c: 0 },
+  ],
+  sci: [
+    { q: '물의 화학식은?', a: ['H₂O', 'CO₂', 'O₂', 'NaCl'], c: 0 },
+    { q: '빛의 속도는 대략 1초에 얼마나 갈까?', a: ['약 30만 km', '약 3만 km', '약 300 km', '약 3억 km'], c: 0 },
+    { q: '태양계에서 가장 큰 행성은?', a: ['목성', '토성', '지구', '해왕성'], c: 0 },
+    { q: '원자번호 1번 원소는?', a: ['수소', '헬륨', '산소', '탄소'], c: 0 },
+    { q: '1953년 DNA 이중나선 구조를 발표한 사람들은?', a: ['왓슨과 크릭', '뉴턴과 라이프니츠', '퀴리 부부', '다윈과 월리스'], c: 0 },
+    { q: '식물이 빛 에너지로 양분을 만드는 과정은?', a: ['광합성', '호흡', '증산 작용', '발효'], c: 0 },
+    { q: '1기압에서 물이 끓는 온도는?', a: ['100℃', '90℃', '120℃', '80℃'], c: 0 },
+  ],
+  math: [
+    { q: '1부터 10까지 모두 더하면?', a: ['55', '45', '50', '60'], c: 0 },
+    { q: '2의 10제곱은?', a: ['1024', '1000', '512', '2048'], c: 0 },
+    { q: '직각삼각형의 빗변 c와 두 변 a, b 사이의 관계는?', a: ['a² + b² = c²', 'a + b = c', 'ab = c²', 'a² − b² = c'], c: 0 },
+    { q: '0! (0 팩토리얼)의 값은?', a: ['1', '0', '정의되지 않는다', '무한대'], c: 0 },
+    { q: '주사위 하나를 던져 짝수가 나올 확률은?', a: ['1/2', '1/3', '1/6', '2/3'], c: 0 },
+    { q: 'sin 90°의 값은?', a: ['1', '0', '1/2', '√2/2'], c: 0 },
+  ],
+  hum: [
+    { q: '훈민정음을 만든 임금은?', a: ['세종대왕', '태조', '정조', '영조'], c: 0 },
+    { q: '훈민정음이 반포된 해는?', a: ['1446년', '1392년', '1592년', '1910년'], c: 0 },
+    { q: '"나는 생각한다, 그러므로 나는 존재한다"라고 한 철학자는?', a: ['데카르트', '칸트', '니체', '소크라테스'], c: 0 },
+    { q: '셰익스피어의 작품이 아닌 것은?', a: ['돈키호테', '햄릿', '맥베스', '리어 왕'], c: 0 },
+    { q: '시 「님의 침묵」을 쓴 시인은?', a: ['한용운', '윤동주', '김소월', '이육사'], c: 0 },
+    { q: '『삼국유사』를 쓴 사람은?', a: ['일연', '김부식', '정약용', '이황'], c: 0 },
+  ],
+  soc: [
+    { q: '대한민국 헌법 제1조 1항, "대한민국은 ○○○○이다."', a: ['민주공화국', '연방국가', '입헌군주국', '자유연합'], c: 0 },
+    { q: '삼권분립에서 법을 만드는 곳은?', a: ['국회', '법원', '정부', '헌법재판소'], c: 0 },
+    { q: '대한민국 국회의원의 임기는?', a: ['4년', '5년', '6년', '3년'], c: 0 },
+    { q: '대한민국 대통령의 임기는?', a: ['5년 단임', '4년 중임', '6년 단임', '7년'], c: 0 },
+    { q: '수요는 늘고 공급은 그대로라면 값은 대체로?', a: ['오른다', '내린다', '변하지 않는다', '0이 된다'], c: 0 },
+    { q: '물가가 계속 오르는 현상은?', a: ['인플레이션', '디플레이션', '리세션', '디커플링'], c: 0 },
+  ],
+  biz: [
+    { q: '회계 등식: 자산 = 부채 + ○○', a: ['자본', '매출', '비용', '현금'], c: 0 },
+    { q: '마케팅 4P에 들어가지 않는 것은?', a: ['사람(People)', '제품(Product)', '가격(Price)', '유통(Place)'], c: 0 },
+    { q: '손익분기점이란?', a: ['총수익과 총비용이 같아지는 지점', '매출이 가장 큰 지점', '비용이 0이 되는 지점', '주가가 가장 높은 지점'], c: 0 },
+    { q: 'SWOT 분석에서 W는?', a: ['약점(Weakness)', '가치(Worth)', '지혜(Wisdom)', '주간(Week)'], c: 0 },
+    { q: 'B2C는 누구와 누구의 거래일까?', a: ['기업과 소비자', '기업과 기업', '소비자와 소비자', '정부와 기업'], c: 0 },
+  ],
+  urban: [
+    { q: '콘크리트가 특히 잘 버티는 힘은?', a: ['누르는 힘(압축)', '당기는 힘(인장)', '비트는 힘', '원심력'], c: 0 },
+    { q: '철근콘크리트에서 철근이 주로 맡는 힘은?', a: ['당기는 힘(인장)', '누르는 힘(압축)', '열', '소리'], c: 0 },
+    { q: '도시가 계획 없이 바깥으로 퍼져 나가는 현상은?', a: ['스프롤', '젠트리피케이션', '슬럼화', '압축 도시'], c: 0 },
+    { q: '도심 기온이 주변보다 높은 현상은?', a: ['열섬 현상', '엘니뇨', '푄 현상', '기온 역전'], c: 0 },
+    { q: '동네가 개발되며 원래 살던 사람들이 밀려나는 현상은?', a: ['젠트리피케이션', '스프롤', '도넛 현상', '열섬 현상'], c: 0 },
+    { q: '서울 한가운데를 가로지르는 강은?', a: ['한강', '낙동강', '금강', '영산강'], c: 0 },
+  ],
+  art: [
+    { q: '빛의 삼원색은?', a: ['빨강, 초록, 파랑', '빨강, 노랑, 파랑', '검정, 흰색, 회색', '빨강, 주황, 노랑'], c: 0 },
+    { q: '「별이 빛나는 밤」을 그린 화가는?', a: ['빈센트 반 고흐', '클로드 모네', '파블로 피카소', '살바도르 달리'], c: 0 },
+    { q: '「모나리자」를 그린 화가는?', a: ['레오나르도 다빈치', '미켈란젤로', '라파엘로', '렘브란트'], c: 0 },
+    { q: '인쇄용 색상 CMYK에서 K는?', a: ['검정', '카키색', '켈빈', '코발트'], c: 0 },
+    { q: '입체주의(큐비즘)를 대표하는 화가는?', a: ['파블로 피카소', '클로드 모네', '앤디 워홀', '요하네스 페르메이르'], c: 0 },
+    { q: '풍속화 「씨름」, 「서당」을 그린 조선의 화가는?', a: ['김홍도', '신윤복', '정선', '장승업'], c: 0 },
+  ],
+  music: [
+    { q: '악보의 포르테(f)는 어떻게 연주하라는 뜻?', a: ['세게', '여리게', '빠르게', '느리게'], c: 0 },
+    { q: '"교향곡의 아버지"라 불리는 작곡가는?', a: ['하이든', '베토벤', '모차르트', '바흐'], c: 0 },
+    { q: '교향곡 5번 「운명」을 작곡한 사람은?', a: ['베토벤', '브람스', '차이콥스키', '말러'], c: 0 },
+    { q: '한 옥타브 안에 반음은 모두 몇 개?', a: ['12개', '7개', '8개', '10개'], c: 0 },
+    { q: '보통 피아노 건반은 몇 개?', a: ['88개', '76개', '61개', '100개'], c: 0 },
+    { q: '산조 장단 가운데 가장 느린 것은?', a: ['진양조', '휘모리', '자진모리', '중중모리'], c: 0 },
+  ],
+  liberal: [
+    { q: '지구에서 가장 넓은 바다는?', a: ['태평양', '대서양', '인도양', '북극해'], c: 0 },
+    { q: '올림픽 오륜기의 고리는 몇 개?', a: ['5개', '4개', '6개', '7개'], c: 0 },
+    { q: '1년 가운데 낮이 가장 긴 절기는?', a: ['하지', '동지', '춘분', '추분'], c: 0 },
+    { q: '한글날은 언제일까?', a: ['10월 9일', '10월 3일', '8월 15일', '3월 1일'], c: 0 },
+    { q: '세계에서 가장 높은 산은?', a: ['에베레스트', 'K2', '킬리만자로', '백두산'], c: 0 },
+    { q: '옛 국보 제1호였던 문화유산은?', a: ['숭례문', '흥인지문', '경복궁', '석굴암'], c: 0 },
+  ],
+  uos: [
+    { q: '서울시립대가 있는 자치구는?', a: ['동대문구', '성북구', '중랑구', '광진구'], c: 0 },
+    { q: '캠퍼스 남동쪽에 붙어 있는 산은?', a: ['배봉산', '북한산', '관악산', '인왕산'], c: 0 },
+    { q: '캠퍼스 안 연못의 이름은?', a: ['하늘못', '자하연', '거울못', '달빛못'], c: 0 },
+    { q: '서울시립대가 처음 문을 연 해는?', a: ['1918년', '1946년', '1961년', '1988년'], c: 0 },
+    { q: '서울시립대를 세우고 지원하는 곳은?', a: ['서울특별시', '경기도', '사립 학교법인', '교육부 직할 국립'], c: 0 },
+    { q: '2012년부터 시행해 화제가 된 시립대의 등록금 정책은?', a: ['반값 등록금', '등록금 전액 무료', '등록금 후불제', '등록금 두 배'], c: 0 },
+  ],
+};
+
+// 장소. b = 건물 이름, area = 면 이름, poi = 지점, point = 직접 좌표
+// 행동 type: lecture, study, eat, cafe, shop, sleep, nap, exercise, job, wish, museum, show, idcard, scholarship, view, rest
+export const PLACES = [
+  { id: 'gate', name: '정문', icon: '🚪', point: [-392, -30], r: 22, stamp: true, actions: [] },
+  { id: 'hq', name: '대학본부', icon: '🏛️', b: '대학본부', stamp: true, actions: [
+    { type: 'idcard', label: '학생증 발급받기' },
+    { type: 'scholarship', label: '장학금 신청하기' },
+  ] },
+  { id: 'lib', name: '중앙도서관', icon: '📚', b: '중앙도서관', stamp: true, actions: [
+    { type: 'study', label: '열람실에서 공부하기' },
+    { type: 'nap', label: '엎드려 잠깐 자기' },
+  ] },
+  { id: 'sc', name: '학생회관', icon: '🍚', b: '학생회관', stamp: true, actions: [
+    { type: 'eat', label: '학생식당에서 학식 먹기', price: 5000, energy: 45, open: [8, 19] },
+    { type: 'eat', label: '아느칸에서 한 끼', price: 7000, energy: 55, open: [10, 20] },
+    { type: 'shop', label: '서점 들르기', shop: 'books' },
+    { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2, cost: 22 },
+  ] },
+  { id: 'it', name: '정보기술관', icon: '💻', b: '정보기술관', stamp: true, actions: [
+    { type: 'lecture', subject: 'cs' }, { type: 'lecture', subject: 'eng' },
+  ] },
+  { id: 'c21', name: '21세기관', icon: '🏫', b: '21세기관', stamp: true, actions: [
+    { type: 'lecture', subject: 'liberal' }, { type: 'lecture', subject: 'soc' },
+  ] },
+  { id: 'mirae', name: '미래관', icon: '📈', b: '미래관', actions: [{ type: 'lecture', subject: 'biz' }, { type: 'lecture', subject: 'math' }] },
+  { id: 'law', name: '법학관', icon: '⚖️', b: '법학관', actions: [{ type: 'lecture', subject: 'soc' }] },
+  { id: 'humb', name: '인문학관', icon: '📜', b: '인문학관', actions: [{ type: 'lecture', subject: 'hum' }] },
+  { id: 'natb', name: '자연과학관', icon: '🔬', b: '자연과학관', actions: [
+    { type: 'lecture', subject: 'sci' }, { type: 'lecture', subject: 'math' },
+    { type: 'eat', label: '자연과학관 식당에서 밥 먹기', price: 5000, energy: 45, open: [8, 19] },
+  ] },
+  { id: 'civil', name: '건설공학관', icon: '🏗️', b: '건설공학관', actions: [{ type: 'lecture', subject: 'urban' }] },
+  { id: 'eng2', name: '창의혁신관', icon: '⚙️', b: '창의혁신관', actions: [{ type: 'lecture', subject: 'eng' }] },
+  { id: 'aihall', name: '시대인재관', icon: '🤖', b: '시대인재관', stamp: true, actions: [{ type: 'lecture', subject: 'ai' }, { type: 'lecture', subject: 'cs' }] },
+  { id: 'baebong', name: '배봉관', icon: '🏫', b: '배봉관', actions: [{ type: 'lecture', subject: 'urban' }, { type: 'lecture', subject: 'liberal' }] },
+  { id: 'gsus', name: '국제도시과학대학원', icon: '🌆', b: '국제도시과학대학원', actions: [{ type: 'lecture', subject: 'urban' }] },
+  { id: 'jeonnong', name: '전농관', icon: '🏫', b: '전농관', actions: [{ type: 'lecture', subject: 'liberal' }] },
+  { id: 'gyeongnong', name: '경농관', icon: '🌱', b: '경농관', actions: [{ type: 'lecture', subject: 'sci' }] },
+  { id: 'art', name: '조형관', icon: '🎨', b: '조형관', actions: [{ type: 'lecture', subject: 'art' }] },
+  { id: 'music', name: '음악관', icon: '🎵', b: '음악관', stamp: true, actions: [{ type: 'lecture', subject: 'music' }] },
+  { id: 'scitech', name: '과학기술관', icon: '🧪', b: '과학기술관', actions: [{ type: 'lecture', subject: 'sci' }, { type: 'lecture', subject: 'eng' }] },
+  { id: 'fusion', name: '시대융합관', icon: '🧩', b: '시대융합관', actions: [{ type: 'lecture', subject: 'liberal' }, { type: 'lecture', subject: 'cs' }] },
+  { id: 'changgong', name: '창공관', icon: '🚀', b: '창공관', actions: [{ type: 'lecture', subject: 'biz' }] },
+  { id: 'media', name: '미디어관', icon: '🎬', b: '미디어관', actions: [{ type: 'lecture', subject: 'art' }] },
+  { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }] },
+  { id: 'museum', name: '박물관', icon: '🏺', b: '서울시립대학교박물관', stamp: true, actions: [{ type: 'museum', label: '전시 둘러보기' }] },
+  { id: 'hall', name: '대강당', icon: '🎭', b: '대강당', stamp: true, actions: [{ type: 'show', label: '공연 보기' }] },
+  { id: 'jajak', name: '자작마루', icon: '🪵', b: '자작마루', actions: [{ type: 'rest', label: '잠깐 쉬어 가기' }] },
+  { id: 'greenhouse', name: '자동화온실', icon: '🪴', b: '자동화온실', actions: [{ type: 'rest', label: '식물 구경하기' }] },
+  { id: 'dorm', name: '기숙사', icon: '🛏️', b: ['국제학사(본관)', '국제학사(신관)', '생활관'], stamp: true, actions: [
+    { type: 'sleep', label: '내 방에서 자기' },
+  ] },
+  { id: 'wellness', name: '웰니스센터', icon: '🏋️', b: '웰니스센터', actions: [{ type: 'exercise', label: '운동하기', gain: 2 }, { type: 'lecture', subject: 'sport' }] },
+  { id: 'field', name: '운동장', icon: '⚽', area: '운동장', campus: true, stamp: true, actions: [{ type: 'exercise', label: '트랙 달리기', gain: 1 }] },
+  { id: 'pond', name: '하늘못', icon: '🌊', area: '하늘못', stamp: true, actions: [{ type: 'wish', label: '동전 던지고 소원 빌기' }] },
+  { id: 'jajuteo', name: '자주터', icon: '🌳', area: '자주터', stamp: true, actions: [{ type: 'rest', label: '벤치에 앉아 쉬기' }] },
+  { id: 'peak', name: '배봉산 정상', icon: '⛰️', poi: { cat: 'peak' }, r: 18, stamp: true, actions: [{ type: 'view', label: '서울 내려다보기' }] },
+  { id: 'cvs', name: '편의점', icon: '🏪', poi: { cat: 'convenience', name: '편의점', campus: true }, r: 9, actions: [{ type: 'shop', label: '편의점 들르기', shop: 'cvs' }] },
+  { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', price: 2500, energy: 15 }] },
+  { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', price: 3500, energy: 18 }] },
+];
+
+export const SHOPS = {
+  cvs: [
+    { id: 'churu', name: '고양이 간식', price: 1500, desc: '캠퍼스 고양이와 친해지는 지름길' },
+    { id: 'kimbap', name: '삼각김밥', price: 1300, desc: '체력 +18' },
+    { id: 'energy', name: '에너지 음료', price: 2000, desc: '체력 +28' },
+  ],
+  books: [
+    { id: 'note', name: '요약 노트', price: 3000, desc: '다음 수업 퀴즈에서 오답 하나를 지워 줘요' },
+    { id: 'postcard', name: '캠퍼스 엽서', price: 1000, desc: '기념품. 가방에 쏙' },
+  ],
+};
+
+export const ITEMS = {
+  churu: { name: '고양이 간식', icon: '🐟' },
+  kimbap: { name: '삼각김밥', icon: '🍙', use: { energy: 18 } },
+  energy: { name: '에너지 음료', icon: '🥤', use: { energy: 28 } },
+  note: { name: '요약 노트', icon: '📝' },
+  postcard: { name: '캠퍼스 엽서', icon: '💌' },
+  idcard: { name: '학생증', icon: '🪪' },
+};
+
+// 고양이. home은 PLACES의 id
+export const CATS = [
+  { id: 'cheese', name: '치즈', fur: '#e8a25a', patch: '#f3d2a2', home: 'jajuteo', note: '자주터 터줏대감. 햇볕 드는 자리를 귀신같이 안다.' },
+  { id: 'godeung', name: '고등어', fur: '#7d7f84', patch: '#bfc2c6', home: 'pond', note: '하늘못 물고기를 구경만 한다. 잡지는 않는다.' },
+  { id: 'kkamang', name: '까망이', fur: '#222225', home: 'lib', note: '도서관 앞 계단에서 시험 기간을 함께 버틴다.' },
+  { id: 'samsaek', name: '삼색이', fur: '#f2efe9', patch: '#d78a45', home: 'sc', note: '학식 시간마다 학생회관 근처에 나타난다.' },
+  { id: 'huin', name: '흰둥이', fur: '#f5f5f2', home: 'it', note: '정보기술관 앞 노트북 가방 위에서 자는 걸 좋아한다.' },
+];
+
+// 이름 있는 인물. at 좌표는 OSM 미터 좌표, place 기준이면 placeOffset
+export const PEOPLE = [
+  {
+    id: 'senior', name: '도윤 선배', place: 'gate', at: [-372, -33], face: -Math.PI / 2,
+    look: { shirt: '#1d3a6b', pants: '#2d3440', hair: '#2e2420', bag: '#e3dccf' },
+    talk: [
+      '어서 와, 시립대는 처음이지? 나는 오리엔테이션 도우미 도윤이야.',
+      '움직이는 건 WASD나 방향키, 화면을 끌면 둘러볼 수 있어. 휴대폰이면 왼쪽을 누른 채로 밀면 돼.',
+      '건물 가까이 가서 E를 누르면 수업도 듣고 밥도 먹을 수 있어. M을 누르면 캠퍼스 지도가 나와.',
+      '명소에 가면 도장이 찍혀. 다 모으면 진짜 시립대 사람이지. 먼저 대학본부에 가서 학생증부터 받아 와!',
+    ],
+  },
+  {
+    id: 'club', name: '동아리 홍보 중인 학생', place: 'jajuteo', at: null,
+    look: { shirt: '#f2c14e', pants: '#3b4a6b', hair: '#4a3426', bag: null },
+    talk: [
+      '안녕! 우리 동아리 구경할래? 지금은 홍보 기간이라 전단지만 나눠 주고 있어.',
+      '자주터는 날씨 좋은 날 다들 모여서 쉬는 곳이야. 고양이 치즈도 여기 자주 와.',
+      '동아리 기능은 아직 준비 중이래. 개발자에게 건의하면 생길지도?',
+    ],
+  },
+  {
+    id: 'gradsr', name: '졸업반 선배', place: 'lib', at: null,
+    look: { shirt: '#5a6270', pants: '#1f1f22', hair: '#1d1a19', bag: '#2c4a6e' },
+    talk: [
+      '시험 기간엔 중앙도서관 자리 잡기가 전쟁이야. 미리미리 와.',
+      '공부하면 경험치가 꽤 올라. 수업 퀴즈는 요약 노트가 있으면 훨씬 쉬워져. 학생회관 서점에서 팔아.',
+      '체력이 바닥나면 걸음이 느려져. 학식 먹고, 밤엔 기숙사에서 푹 자.',
+    ],
+  },
+  {
+    id: 'hiker', name: '등산하는 주민', place: 'peak', at: null,
+    look: { shirt: '#c0392b', pants: '#5a4a3c', hair: '#8a8a8a', bag: '#20262e' },
+    talk: [
+      '여기가 배봉산 정상이에요. 학교가 한눈에 보이죠?',
+      '날 좋은 날엔 저 멀리 북한산까지 보인다니까요.',
+    ],
+  },
+];
+
+export const MAIN_QUESTS = [
+  { id: 'q1', title: '입학을 환영해요', desc: '정문 앞 도윤 선배에게 말을 걸어 보세요', goal: { talk: 'senior' }, target: 'npc:senior', reward: { xp: 20 } },
+  { id: 'q2', title: '학생증 받기', desc: '대학본부에서 학생증을 받으세요', goal: { action: 'idcard' }, target: 'place:hq', reward: { xp: 30, money: 10000 } },
+  { id: 'q3', title: '첫 학식', desc: '학생회관 학생식당에서 밥을 먹어 보세요', goal: { action: 'eat', place: 'sc' }, target: 'place:sc', reward: { xp: 30 } },
+  { id: 'q4', title: '도서관 탐방', desc: '중앙도서관에서 한 번 공부해 보세요', goal: { action: 'study' }, target: 'place:lib', reward: { xp: 40 } },
+  { id: 'q5', title: '첫 수업', desc: '강의동에서 수업을 하나 들어 보세요', goal: { action: 'lecture' }, target: 'college', reward: { xp: 40 } },
+  { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
+  { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
+  { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
+  { id: 'q9', title: '첫 학기 마무리', desc: '30학점을 채워 2학년이 되어 보세요', goal: { credits: 30 }, target: 'college', reward: { xp: 150 } },
+  { id: 'q10', title: '졸업까지 달리기', desc: '120학점을 채우면 졸업이에요', goal: { credits: 120 }, target: 'college', reward: { xp: 500 } },
+];
+
+export const DAILY = [
+  { id: 'lec2', text: '수업 2개 듣기', count: 2, ev: 'lecture' },
+  { id: 'eat', text: '밥 한 끼 먹기', count: 1, ev: 'eat' },
+  { id: 'cat', text: '고양이 쓰다듬기', count: 1, ev: 'pet' },
+  { id: 'study', text: '도서관에서 공부하기', count: 1, ev: 'study' },
+  { id: 'walk', text: '캠퍼스 800m 걷기', count: 800, ev: 'walk' },
+  { id: 'bike', text: '따릉이로 500m 달리기', count: 500, ev: 'bike' },
+  { id: 'visit', text: '명소 3곳 들르기', count: 3, ev: 'visit' },
+  { id: 'ex', text: '운동 한 번 하기', count: 1, ev: 'exercise' },
+];
+
+export const WISHES = [
+  '동전이 퐁당. 이번 학기 시간표가 술술 풀릴 것 같은 기분이다.',
+  '물결이 동그랗게 퍼진다. 오늘 학식 메뉴가 맛있을 예감.',
+  '잉어가 한 번 뛰어올랐다. 좋은 일이 생길지도!',
+  '바람이 살랑. 다음 퀴즈는 찍어도 맞을 것 같다.',
+  '소원을 빌었다. 무슨 소원인지는 비밀.',
+  '동전이 물 위에서 한 번 튀었다. 팀플 조원 운이 좋아질 것 같다.',
+];
+
+export const SHOWS = [
+  '동아리 연합 공연이 열렸다. 밴드부의 앵콜 무대에 다 같이 떼창!',
+  '학생 오케스트라의 정기 연주회. 조용히 듣다 보니 마음이 차분해졌다.',
+  '연극 동아리의 창작극. 반전 결말에 박수가 쏟아졌다.',
+  '댄스 동아리 공연. 객석까지 들썩였다.',
+];
+
+export const MUSEUM_FACTS = [
+  '서울시립대학교는 1918년 경성공립농업학교로 처음 문을 열었다고 해요.',
+  '2018년에 개교 100주년을 맞았어요. 캠퍼스의 100주년 기념관이 그 흔적이에요.',
+  '서울특별시가 세우고 지원하는 공립대학이에요.',
+  '2012년부터 반값 등록금을 시행해 큰 관심을 받았어요.',
+];
+
+export const VIEW_LINES = [
+  '숨을 고르고 내려다보니 캠퍼스가 손바닥만 하다. 저기가 중앙도서관, 저기가 운동장.',
+  '바람이 시원하다. 서울 동북쪽 동네들이 한눈에 들어온다.',
+];

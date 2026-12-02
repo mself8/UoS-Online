@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>UoS Online · 시립대 캠퍼스 RPG</title>
+<meta name="description" content="서울시립대학교 캠퍼스를 걸으며 수업 듣고, 학식 먹고, 도장 모으는 3D 캠퍼스 RPG (비공식 팬 프로젝트)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8F%AB%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/BufferGeometryUtils.js": "./vendor/three/BufferGeometryUtils.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="labels"></div>
+
+<!-- 불러오기 -->
+<div id="loading" class="screen">
+  <div class="loading-box">
+    <div class="logo">UoS<span>Online</span></div>
+    <div class="loading-bar"><i id="loadbar"></i></div>
+    <p id="loadtext">캠퍼스 지도를 펼치는 중…</p>
+  </div>
+</div>
+
+<!-- 타이틀 / 입학 -->
+<div id="title" class="screen hidden">
+  <div class="title-card">
+    <div class="logo big">UoS<span>Online</span></div>
+    <p class="sub">서울시립대 캠퍼스 RPG</p>
+    <div id="title-main">
+      <button id="btn-continue" class="btn primary hidden">이어하기</button>
+      <button id="btn-new" class="btn">새로 입학하기</button>
+      <p id="save-info" class="muted small"></p>
+    </div>
+    <form id="title-new" class="hidden" autocomplete="off">
+      <label>이름<input id="in-name" maxlength="10" placeholder="게임에서 쓸 이름" required></label>
+      <label>단과대학<select id="in-college"></select></label>
+      <label>학과, 학부<select id="in-dept"></select></label>
+      <div class="row">
+        <button type="button" id="btn-back" class="btn">뒤로</button>
+        <button type="submit" class="btn primary">입학하기</button>
+      </div>
+      <p class="muted small">실명 대신 별명을 써 주세요. 진행은 이 브라우저에만 저장됩니다.</p>
+    </form>
+  </div>
+  <p class="title-foot">비공식 팬 프로젝트이며 서울시립대학교와 관계가 없습니다. 지도 © OpenStreetMap contributors</p>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="profile" class="panel">
+    <div class="who"><b id="p-name"></b> <span id="p-id" class="muted"></span></div>
+    <div class="muted small" id="p-college"></div>
+    <div class="bar-row"><span>체력</span><div class="bar energy"><i id="b-energy"></i></div><em id="t-energy"></em></div>
+    <div class="bar-row"><span id="t-lv">Lv.1</span><div class="bar xp"><i id="b-xp"></i></div><em id="t-xp"></em></div>
+    <div class="stats"><span id="t-money"></span><span id="t-credit"></span><span id="t-gpa"></span></div>
+  </div>
+
+  <div id="topright">
+    <div id="clock" class="panel"><b id="c-time">08:30</b><span id="c-date"></span></div>
+    <div id="minimap-wrap" class="panel"><canvas id="minimap" width="180" height="180"></canvas><small>© OSM</small></div>
+  </div>
+
+  <div id="quest" class="panel">
+    <div class="q-head">퀘스트</div>
+    <div id="q-title"></div>
+    <div id="q-desc" class="muted small"></div>
+    <div id="q-dist" class="small"></div>
+    <div class="q-head daily">오늘의 할 일</div>
+    <ul id="daily"></ul>
+  </div>
+
+  <div id="where" class="pill"></div>
+  <div id="prompt" class="pill hidden"></div>
+  <div id="toasts"></div>
+
+  <div id="hotkeys" class="muted small">이동 WASD · 달리기 Shift · 점프 Space · 상호작용 E · 지도 M · 도장 B · 가방 I</div>
+  <div id="menu-btns">
+    <button data-open="map" title="지도 (M)">🗺️</button>
+    <button data-open="stamps" title="도장판 (B)">🏅</button>
+    <button data-open="bag" title="가방 (I)">🎒</button>
+    <button data-open="system" title="메뉴">⚙️</button>
+  </div>
+</div>
+
+<!-- 모바일 조작 -->
+<div id="touch" class="hidden">
+  <div id="stick"><i></i></div>
+  <div id="tbtns">
+    <button id="t-act">E</button>
+    <button id="t-jump">⤒</button>
+    <button id="t-run">달리기</button>
+  </div>
+</div>
+
+<!-- 큰 지도 -->
+<div id="mapview" class="overlay hidden">
+  <div class="map-box">
+    <div class="map-head"><b>캠퍼스 지도</b><span class="muted small">장소를 누르면 길 안내 표시가 생겨요</span><button class="x" data-close>✕</button></div>
+    <canvas id="bigmap"></canvas>
+    <div class="map-foot muted small">© OpenStreetMap contributors (ODbL)</div>
+  </div>
+</div>
+
+<!-- 대화 / 선택 -->
+<div id="modal" class="overlay hidden">
+  <div class="modal-box">
+    <div class="modal-head"><b id="m-title"></b><button class="x" data-close>✕</button></div>
+    <div id="m-body"></div>
+    <div id="m-btns"></div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
