@@ -101,6 +101,40 @@ export class Raster {
   }
 }
 
+// 길 덮임 격자 (0.5m): 칸마다 덮은 길 수와 마지막으로 덮은 길 번호. "다른 길 위인가"를 물을 때 쓴다
+class Cover {
+  constructor(terrain, res = 0.5) {
+    this.x0 = terrain.x0; this.z0 = terrain.z0; this.res = res;
+    this.w = Math.ceil(terrain.w / res); this.d = Math.ceil(terrain.d / res);
+    this.n = new Uint8Array(this.w * this.d); this.id = new Uint16Array(this.w * this.d);
+  }
+  // 굵은 선 (양 끝이 둥근 띠)
+  line(pts, r, id) {
+    const res = this.res;
+    for (let s = 1; s < pts.length; s++) {
+      const [ax, az] = pts[s - 1], [bx, bz] = pts[s], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - this.x0) / res)), i1 = Math.min(this.w - 1, Math.floor((Math.max(ax, bx) + r - this.x0) / res));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - this.z0) / res)), j1 = Math.min(this.d - 1, Math.floor((Math.max(az, bz) + r - this.z0) / res));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = this.x0 + (i + 0.5) * res, z = this.z0 + (j + 0.5) * res;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+        const dx = x - ax - ex * t, dz = z - az - ez * t;
+        if (dx * dx + dz * dz > r * r) continue;
+        const k = j * this.w + i;
+        if (this.id[k] === id) continue; // 같은 길이 두 번 세지 않게
+        this.id[k] = id; if (this.n[k] < 255) this.n[k]++;
+      }
+    }
+  }
+  at(x, z) {
+    const i = Math.floor((x - this.x0) / this.res), j = Math.floor((z - this.z0) / this.res);
+    return i < 0 || j < 0 || i >= this.w || j >= this.d ? -1 : j * this.w + i;
+  }
+  any(x, z) { const k = this.at(x, z); return k >= 0 && this.n[k] > 0; }
+  // id 가 아닌 다른 길이 덮고 있나
+  other(x, z, id) { const k = this.at(x, z); return k >= 0 && (this.n[k] > 1 || (this.n[k] === 1 && this.id[k] !== id)); }
+}
+
 // 꺾은선을 촘촘히 다시 나눈다: 각 점의 위치, 진행 방향, 옆 방향(모서리에서는 폭을 늘려 띠가 접히지 않게)
 function resample(pts, step) {
   const out = [];
@@ -132,7 +166,7 @@ function resample(pts, step) {
   return out;
 }
 
-class Builder {
+export class Builder {
   constructor(H, terrain) {
     this.H = H; this.pos = []; this.nor = []; this.col = []; this.pat = []; this.e = 2.0;
     // 지형 밖으로 나간 길은 깔지 않는다 (허공에 뜬다)
@@ -219,7 +253,7 @@ class Builder {
   }
 }
 
-function pavedMaterial(paver, detail, opts, offset, snowU) {
+export function pavedMaterial(paver, detail, opts, offset, snowU) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: offset });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.paverMap = { value: paver };
@@ -245,27 +279,62 @@ function segX(a, b, c, d) {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { p: [a[0] + r[0] * t, a[1] + r[1] * t], t } : null;
 }
 
-export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU }) {
+export const AISLE_W = 5.5; // 주차장 통로 폭
+// 지형 위로 띄우는 높이: 겹치는 면은 위층이 확실히 위에 오도록 몇 cm씩 벌린다 (지형을 따라 휘는 띠끼리는 몇 mm 로는 모자란다)
+const LIFT = { area: 0.02, walk: 0.06, road: 0.075, line: 0.09 };
+export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked }) {
   const H = meshHeight(terrain);
   const step = opts.low ? 2.5 : 1.5;
-  const ground = new Builder(H, terrain), lines = new Builder(H, terrain), base = new Builder(H, terrain);
+  // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
+  const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);
   const UP = new THREE.Vector3(0, 1, 0);
   const C = {
     brick: lin('#9e5646'), edge: lin('#c9c4b8'), walk: lin('#a9a59c'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), white: lin('#ecece6'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), white: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1);
   const campusOf = new Map(roads.map((r) => [r, inCampus(r.pts)]));
-  const hasCurb = (r) => r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary' || (r.t === 'service' && campusOf.get(r)) || (r.t === 'residential' && campusOf.get(r));
+  const idOf = new Map(roads.map((r, i) => [r, i + 1]));
+  const aisle = (r) => r.sv === 'parking_aisle';
+  const widthOf = (r) => (aisle(r) ? AISLE_W : ROAD_W[r.t] || (car[r.t] ? 5 : 2));
+  const walkT = (r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps' || r.t === 'cycleway';
+  const hasCurb = (r) => !aisle(r) && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary' || (r.t === 'service' && campusOf.get(r)) || (r.t === 'residential' && campusOf.get(r)));
 
-  // 경계석을 끊을 자리: 다른 차도 위, 보도가 닿는 곳, 광장
-  const block = new Raster(terrain);
+  // 어디가 무엇으로 덮였나: 보도(선), 차도(선), 광장(면), 주차장(면)
+  const walkC = new Cover(terrain), carC = new Cover(terrain), areaR = new Raster(terrain), lotR = new Raster(terrain);
   for (const r of roads) {
-    if (car[r.t]) block.line(r.pts, (ROAD_W[r.t] || 5) / 2 - 0.15);
-    else if (r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps' || r.t === 'cycleway') block.line(r.pts, (ROAD_W[r.t] || 2) / 2 - 0.1);
+    if (car[r.t]) carC.line(r.pts, widthOf(r) / 2, idOf.get(r));
+    else if (walkT(r)) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r));
   }
-  for (const r of data.roads) if (r.area && r.pts.length > 3) block.poly(r.pts);
+  for (const r of data.roads) if (r.area && r.pts.length > 3) areaR.poly(r.pts);
+  const lots = data.areas.filter((a) => a.t === 'amenity=parking');
+  for (const a of lots) lotR.poly(a.pts);
+  // 띠 조각 가운데 (옆으로 o 만큼)
+  const midOf = (a, b, o) => [(a.x + b.x) / 2 + (a.nx + b.nx) / 2 * o, (a.z + b.z) / 2 + (a.nz + b.nz) / 2 * o];
+
+  // 이음매를 메우는 원판 (지형을 따라 두 고리)
+  const disc = (B, x, z, r, lift, color, pat) => {
+    const n = 16, ring = [], mid = [];
+    for (let k = 0; k < n; k++) { const t = k / n * Math.PI * 2; ring.push([x + Math.cos(t) * r, z + Math.sin(t) * r]); mid.push([x + Math.cos(t) * r * 0.5, z + Math.sin(t) * r * 0.5]); }
+    const Y = ([px, pz]) => [px, H(px, pz) + lift, pz];
+    for (let k = 0; k < n; k++) {
+      const k2 = (k + 1) % n;
+      B.tri([Y([x, z]), Y(mid[k]), Y(mid[k2])], color, pat);
+      B.tri([Y(mid[k]), Y(ring[k]), Y(ring[k2])], color, pat);
+      B.tri([Y(mid[k]), Y(ring[k2]), Y(mid[k2])], color, pat);
+    }
+  };
+  // 크게 꺾이는 꼭짓점 (띠 바깥 모서리가 벌어지는 곳)
+  const sharpVerts = (pts) => {
+    const out = [];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+      const u = [bx - ax, bz - az], v = [cx - bx, cz - bz], lu = Math.hypot(...u) || 1, lv = Math.hypot(...v) || 1;
+      if ((u[0] * v[0] + u[1] * v[1]) / (lu * lv) < 0.64) out.push(pts[i]);
+    }
+    return out;
+  };
 
   // 계단: 지형을 따라 15cm 챌판으로 나누고, 양옆 옆면, 길면 난간
   const rail = lin('#8c9298'), riserC = lin('#a9a59b'), cheek = lin('#b7b3a9');
@@ -320,95 +389,171 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       for (let j = 0; j < k; j++) {
         const t0 = j / k, t1 = (j + 1) / k;
         const p0 = [ax + (bx - ax) * t0, az + (bz - az) * t0], p1 = [ax + (bx - ax) * t1, az + (bz - az) * t1];
-        base.quad([p0, p1, [p1[0] + nx * AW, p1[1] + nz * AW], [p0[0] + nx * AW, p0[1] + nz * AW]].map(([x, z]) => [x, H(x, z) + 0.025, z]), apronC, SLAB);
+        base.quad([p0, p1, [p1[0] + nx * AW, p1[1] + nz * AW], [p0[0] + nx * AW, p0[1] + nz * AW]].map(([x, z]) => [x, H(x, z) + 0.02, z]), apronC, SLAB);
       }
       // 꺾인 곳 메우기
       const [px, pz] = nrm[(i + n - 1) % n];
-      base.tri([[ax, az], [ax + px * AW, az + pz * AW], [ax + nx * AW, az + nz * AW]].map(([x, z]) => [x, H(x, z) + 0.025, z]), apronC, SLAB);
+      base.tri([[ax, az], [ax + px * AW, az + pz * AW], [ax + nx * AW, az + nz * AW]].map(([x, z]) => [x, H(x, z) + 0.02, z]), apronC, SLAB);
     }
   }
   // 광장과 출입구 앞마당 (면)
   for (const r of data.roads) {
     if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
-    base.polygon(r.pts, 0.028, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
+    base.polygon(r.pts, 0.02, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
 
-  // 1) 보도
+  // 광장과 출입구 앞마당 (면)
+  for (const r of data.roads) {
+    if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
+    base.polygon(r.pts, 0.02, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
+  }
+  // 주차장 바닥
+  for (const a of lots) base.polygon(a.pts, 0.02, C.lot, ASPH);
+
+  // 1) 보도: 테두리는 다른 길, 차도, 광장 위에서 끊고, 다른 보도와 만나는 끝은 둥글게 메운다
   for (const r of roads) {
     if (car[r.t]) continue;
-    const w = ROAD_W[r.t] || 2, S = resample(r.pts, step), campus = campusOf.get(r);
-    if (r.t === 'footway' || r.t === 'cycleway') {
-      const e = 0.15;
-      if (campus) {
-        ground.strip(S, -w / 2, w / 2, 0.03, C.brick, BRICK);
-        ground.strip(S, -w / 2 - e, -w / 2, 0.03, C.edge, SLAB);
-        ground.strip(S, w / 2, w / 2 + e, 0.03, C.edge, SLAB);
-      } else ground.strip(S, -w / 2, w / 2, 0.03, C.walk, SLAB);
-    } else if (r.t === 'pedestrian') {
-      ground.strip(S, -w / 2, w / 2, 0.03, C.slab, SLAB);
+    const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
+    if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') {
+      const brick = campus && r.t !== 'pedestrian';
+      const col = brick ? C.brick : r.t === 'pedestrian' ? C.slab : C.walk, pat = brick ? BRICK : SLAB;
+      ground.strip(S, -w / 2, w / 2, LIFT.walk, col, pat);
+      if (brick) {
+        const e = 0.15;
+        for (const side of [-1, 1]) {
+          const keep = (a, b) => { const [mx, mz] = midOf(a, b, side * (w / 2 + e / 2)); return !walkC.other(mx, mz, id) && !carC.any(mx, mz) && !areaR.on(mx, mz); };
+          ground.strip(S, side < 0 ? -w / 2 - e : w / 2, side < 0 ? -w / 2 : w / 2 + e, LIFT.walk, C.edge, SLAB, keep);
+        }
+      }
+      for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (walkC.other(p[0], p[1], id) && !carC.any(p[0], p[1])) disc(ground, p[0], p[1], w / 2, LIFT.walk, col, pat);
+      for (const p of sharpVerts(r.pts)) disc(ground, p[0], p[1], w / 2, LIFT.walk, col, pat);
     } else if (r.t === 'steps') {
       stairs(r.pts, w * 0.95);
     }
   }
 
-  // 2) 차도와 경계석
+  // 2) 차도와 경계석 (주차장 통로는 경계석, 차선 없이)
   const curbH = 0.13, curbW = 0.18;
   for (const r of roads) {
     if (!car[r.t]) continue;
-    const w = ROAD_W[r.t] || 5, S = resample(r.pts, step), campus = campusOf.get(r);
-    const big = r.t === 'secondary' || r.t === 'tertiary' || r.t === 'secondary_link';
-    ground.strip(S, -w / 2, w / 2, 0.035, big || campus ? C.asphalt : C.alley, ASPH);
+    const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
+    const col = C.asphalt; // 색이 다른 차도가 겹치면 얼룩이 진다
+    road.strip(S, -w / 2, w / 2, LIFT.road, col, ASPH);
+    for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (carC.other(p[0], p[1], id)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
+    for (const p of sharpVerts(r.pts)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     if (!hasCurb(r)) continue;
     for (const side of [-1, 1]) {
       const o0 = side * w / 2, o1 = side * (w / 2 + curbW);
       const keep = (a, b) => {
-        const mx = (a.x + b.x) / 2 + (a.nx + b.nx) / 2 * (o0 + o1) / 2, mz = (a.z + b.z) / 2 + (a.nz + b.nz) / 2 * (o0 + o1) / 2;
-        return !block.on(mx, mz);
+        const [mx, mz] = midOf(a, b, (o0 + o1) / 2);
+        return !carC.other(mx, mz, id) && !walkC.any(mx, mz) && !areaR.on(mx, mz) && !lotR.on(mx, mz);
       };
-      ground.strip(S, Math.min(o0, o1), Math.max(o0, o1), 0.035 + curbH, C.curb, NONE, keep);
-      // 차도 쪽 옆면
+      road.strip(S, Math.min(o0, o1), Math.max(o0, o1), LIFT.road + curbH, C.curb, NONE, keep);
+      // 차도 쪽 옆면과 바깥 옆면
       for (let k = 0; k < S.length - 1; k++) {
         const a = S[k], b = S[k + 1];
         if (!keep(a, b)) continue;
         const A = [a.x + a.nx * o0, a.z + a.nz * o0], B = [b.x + b.nx * o0, b.z + b.nz * o0];
-        const ya = H(A[0], A[1]) + 0.035, yb = H(B[0], B[1]) + 0.035;
-        ground.wall(A, B, ya - 0.02, ya + curbH, yb - 0.02, yb + curbH, C.curb, new THREE.Vector3(-a.nx * side, 0, -a.nz * side).normalize());
+        const ya = H(A[0], A[1]) + LIFT.road, yb = H(B[0], B[1]) + LIFT.road;
+        road.wall(A, B, ya - 0.02, ya + curbH, yb - 0.02, yb + curbH, C.curb);
         const A2 = [a.x + a.nx * o1, a.z + a.nz * o1], B2 = [b.x + b.nx * o1, b.z + b.nz * o1];
         const ya2 = H(A2[0], A2[1]), yb2 = H(B2[0], B2[1]);
-        ground.wall(A2, B2, ya2 - 0.05, ya2 + 0.035 + curbH, yb2 - 0.05, yb2 + 0.035 + curbH, C.curb, new THREE.Vector3(a.nx * side, 0, a.nz * side).normalize());
+        road.wall(A2, B2, ya2 - 0.05, ya2 + LIFT.road + curbH, yb2 - 0.05, yb2 + LIFT.road + curbH, C.curb);
       }
     }
   }
 
-  // 3) 차선
+  // 3) 차선: 교차로(다른 차도 위)와 주차장 안은 비운다
   const dashed = (len, gap) => (a, b) => ((a.s + b.s) / 2) % (len + gap) < len;
   for (const r of roads) {
-    if (!car[r.t]) continue;
-    const w = ROAD_W[r.t] || 5, campus = campusOf.get(r);
+    if (!car[r.t] || aisle(r)) continue;
+    const w = widthOf(r), campus = campusOf.get(r), id = idOf.get(r);
     const S = resample(r.pts, step);
     const L = S.length ? S[S.length - 1].s : 0;
     if (L < 6) continue;
-    // 교차로 근처는 비운다 (끝에서 4m)
-    const inner = (a, b) => a.s > 4 && b.s < L - 4;
+    const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz); };
     const both = (f, g) => (a, b) => f(a, b) && g(a, b);
     if (r.t === 'secondary' || r.t === 'tertiary') {
-      lines.strip(S, -0.27, -0.12, 0.04, C.yellow, NONE, inner);
-      lines.strip(S, 0.12, 0.27, 0.04, C.yellow, NONE, inner);
+      lines.strip(S, -0.27, -0.12, LIFT.line, C.yellow, NONE, clear(-0.2));
+      lines.strip(S, 0.12, 0.27, LIFT.line, C.yellow, NONE, clear(0.2));
       for (const side of [-1, 1]) {
         const eo = side * (w / 2 - 0.45);
-        lines.strip(S, Math.min(eo, eo + side * 0.15), Math.max(eo, eo + side * 0.15), 0.04, C.white, NONE, inner);
+        lines.strip(S, Math.min(eo, eo + side * 0.15), Math.max(eo, eo + side * 0.15), LIFT.line, C.white, NONE, clear(eo));
         if (r.t === 'secondary') {
           const lo = side * w / 4 + side * 0.4;
-          lines.strip(S, lo - 0.075, lo + 0.075, 0.04, C.white, NONE, both(inner, dashed(3, 5)));
+          lines.strip(S, lo - 0.075, lo + 0.075, LIFT.line, C.white, NONE, both(clear(lo), dashed(3, 5)));
         }
       }
     } else if (campus && r.t === 'service' || campus && r.t === 'residential') {
-      lines.strip(S, -0.075, 0.075, 0.04, C.yellow, NONE, both(inner, dashed(4, 3)));
+      lines.strip(S, -0.075, 0.075, LIFT.line, C.yellow, NONE, both(clear(0), dashed(4, 3)));
+    }
+  }
+
+  // 4) 주차 칸: 통로 양옆에 직각으로, 통로 없는 주차장은 가장자리를 따라. 흰 선은 양옆과 뒤
+  const stalls = [], SW = 2.5, SD = 5.0;
+  const taken = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+  const near = (x, z) => {
+    const i = Math.floor(x / 4), j = Math.floor(z / 4);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const q of taken.get(`${i + di},${j + dj}`) || []) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2.3 * 2.3) return true;
+    return false;
+  };
+  const lotOf = (x, z) => lots.find((a) => pointInPoly(x, z, a.pts));
+  // 칸 하나: 통로 쪽 가장자리 가운데 (ox, oz), 통로 방향 (ux, uz), 안쪽 방향 (nx, nz)
+  const tryStall = (ox, oz, ux, uz, nx, nz, selfId, lot) => {
+    const P = (a, b) => [ox + ux * a + nx * b, oz + uz * a + nz * b];
+    const cx = ox + nx * SD / 2, cz = oz + nz * SD / 2;
+    if (near(cx, cz)) return false;
+    for (const [a, b] of [[-SW / 2 + 0.2, 0.3], [SW / 2 - 0.2, 0.3], [-SW / 2 + 0.2, SD - 0.3], [SW / 2 - 0.2, SD - 0.3], [0, SD / 2]]) {
+      const [x, z] = P(a, b);
+      if (lot ? !pointInPoly(x, z, lot.pts) : !lotR.on(x, z)) return false;
+      if (isBlocked && isBlocked(x, z, 0.3)) return false;
+      if (walkC.any(x, z) || areaR.on(x, z)) return false;
+      if (selfId ? carC.other(x, z, selfId) : carC.any(x, z)) return false;
+    }
+    const lineQ = (a0, b0, a1, b1, t) => {
+      const dx = a1 - a0, db = b1 - b0, L = Math.hypot(dx, db) || 1, pa = -db / L * t / 2, pb = dx / L * t / 2;
+      const n = Math.max(1, Math.ceil(L / 2));
+      for (let k = 0; k < n; k++) {
+        const s0 = k / n, s1 = (k + 1) / n;
+        lines.quad([[a0 + dx * s0 - pa, b0 + db * s0 - pb], [a0 + dx * s1 - pa, b0 + db * s1 - pb], [a0 + dx * s1 + pa, b0 + db * s1 + pb], [a0 + dx * s0 + pa, b0 + db * s0 + pb]]
+          .map(([a, b]) => { const [x, z] = P(a, b); return [x, H(x, z) + LIFT.line, z]; }), C.white, NONE);
+      }
+    };
+    lineQ(-SW / 2, 0.2, -SW / 2, SD, 0.12); lineQ(SW / 2, 0.2, SW / 2, SD, 0.12); lineQ(-SW / 2, SD - 0.06, SW / 2, SD - 0.06, 0.12);
+    stalls.push({ x: cx, z: cz, ax: ux, az: uz, nx, nz });
+    const k = key(cx, cz); if (!taken.has(k)) taken.set(k, []); taken.get(k).push([cx, cz]);
+    return true;
+  };
+  for (const r of roads) {
+    if (!aisle(r) && !(r.t === 'service' && lotOf(...r.pts[Math.floor(r.pts.length / 2)]))) continue;
+    const w = widthOf(r), id = idOf.get(r);
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
+      if (L < SW) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L;
+      for (let t = SW / 2 + 0.5; t <= L - SW / 2 - 0.5; t += SW) {
+        const x = ax + ux * t, z = az + uz * t;
+        for (const sd of [-1, 1]) {
+          const nx = -uz * sd, nz = ux * sd;
+          tryStall(x + nx * (w / 2), z + nz * (w / 2), ux, uz, nx, nz, id, null);
+        }
+      }
+    }
+  }
+  for (const lot of lots) {
+    const pts = lot.pts;
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+      if (L < SW + 1) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L;
+      let nx = -uz, nz = ux;
+      if (!pointInPoly((ax + bx) / 2 + nx * 0.6, (az + bz) / 2 + nz * 0.6, pts)) { nx = -nx; nz = -nz; }
+      for (let t = SW / 2 + 0.6; t <= L - SW / 2 - 0.6; t += SW) tryStall(ax + ux * t + nx * 0.4, az + uz * t + nz * 0.4, ux, uz, nx, nz, 0, lot);
     }
   }
 
   // 4) 횡단보도: 보행로가 차도를 건너는 곳. 줄은 차가 다니는 방향으로 길게, 길을 가로질러 늘어선다
-  const cars = roads.filter((r) => car[r.t] && (r.t !== 'service' || campusOf.get(r)) && (r.t !== 'residential' || campusOf.get(r)) || r.t === 'secondary' || r.t === 'tertiary');
+  const cars = roads.filter((r) => car[r.t] && !aisle(r) && (r.t !== 'service' || campusOf.get(r)) && (r.t !== 'residential' || campusOf.get(r)) || r.t === 'secondary' || r.t === 'tertiary');
   const walks = roads.filter((r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps');
   const bb = (pts) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return [a, b, c, d]; };
   const wbs = walks.map((wk) => bb(wk.pts));
@@ -431,7 +576,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
           const cx = P[0] + nx * k, cz = P[1] + nz * k;
           for (const [s0, s1] of [[-half, 0], [0, half]]) {
-            const q = [[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => { const x = cx + dx * s + nx * t, z = cz + dz * s + nz * t; return [x, H(x, z) + 0.04, z]; });
+            const q = [[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => { const x = cx + dx * s + nx * t, z = cz + dz * s + nz * t; return [x, H(x, z) + LIFT.line, z]; });
             lines.quad(q, C.white, NONE);
           }
         }
@@ -440,14 +585,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
 
   const group = new THREE.Group();
-  const bm = new THREE.Mesh(base.geometry(), pavedMaterial(paver, detail, opts, -1, snowU));
-  bm.receiveShadow = opts.shadows;
-  group.add(bm);
-  const gm = new THREE.Mesh(ground.geometry(), pavedMaterial(paver, detail, opts, -2, snowU));
-  gm.receiveShadow = opts.shadows;
-  const lm = new THREE.Mesh(lines.geometry(), pavedMaterial(paver, detail, opts, -5, snowU));
-  lm.receiveShadow = opts.shadows;
-  lm.renderOrder = 1;
-  group.add(gm, lm);
-  return { group, crossings, tris: (ground.pos.length + lines.pos.length + base.pos.length) / 9 };
+  const add = (B, offset, order = 0) => {
+    const m = new THREE.Mesh(B.geometry(), pavedMaterial(paver, detail, opts, offset, snowU));
+    m.receiveShadow = opts.shadows; m.renderOrder = order;
+    group.add(m);
+  };
+  add(base, -1); add(ground, -2); add(road, -3); add(lines, -5, 1);
+  return { group, crossings, stalls, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
 }

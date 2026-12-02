@@ -326,8 +326,10 @@ def main():
             if e.get('geometry') and e['geometry'][0] == e['geometry'][-1]:
                 pts.append(pts[0])
             if len(pts) >= 2:
-                roads.append({'t': hw, 'name': t.get('name'), 'pts': pts,
-                              'area': t.get('area') == 'yes'})
+                rd = {'t': hw, 'name': t.get('name'), 'pts': pts, 'area': t.get('area') == 'yes'}
+                if t.get('service'):
+                    rd['sv'] = t['service']  # parking_aisle, driveway …
+                roads.append(rd)
         elif e['type'] == 'way' and e.get('geometry'):
             cat = None
             for k in ('leisure', 'landuse', 'natural', 'amenity'):
@@ -336,6 +338,8 @@ def main():
                     break
             if cat in (None, 'amenity=university', 'landuse=residential', 'landuse=construction'):
                 continue
+            if cat == 'amenity=parking' and (t.get('parking') in ('underground', 'multi-storey') or 'building' in t):
+                continue  # 지하, 주차 건물은 바닥에 그리지 않는다
             ring = ring_from(e['geometry'])
             if len(ring) < 3:
                 continue
@@ -343,8 +347,12 @@ def main():
                 continue  # 닫히지 않은 선(울타리 등)은 면이 아님
             if area(ring) < 0:
                 ring = ring[::-1]
-            areas.append({'t': cat, 'name': t.get('name'), 'pts': ring, 'c': centroid(ring),
-                          'campus': inside(centroid(ring), uni_ring)})
+            ar = {'t': cat, 'name': t.get('name'), 'pts': ring, 'c': centroid(ring),
+                  'campus': inside(centroid(ring), uni_ring)}
+            for k in ('sport', 'surface'):
+                if t.get(k):
+                    ar[k] = t[k]
+            areas.append(ar)
         elif e['type'] == 'node':
             p = to_xz(e['lat'], e['lon'])
             if t.get('natural') == 'tree':

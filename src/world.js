@@ -5,6 +5,8 @@ import { buildLandscape, ROAD_W, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern } from './paths.js';
 import { grassTint } from './season.js';
 import { planEntrances, entranceWalks, buildEntrances, surfaceHeight } from './entrances.js';
+import { buildCourts } from './courts.js';
+import { buildCars } from './cars.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -196,7 +198,10 @@ function paintGround(data, terrain, size) {
       case 'amenity=parking': fill(a.pts, '#55575a', 'asphalt'); break;
       case 'leisure=pitch': {
         const nm = a.name || '';
-        const color = nm.includes('농구') || nm.includes('테니스') ? '#3d7a6c' : nm === '운동장' && a.campus ? '#5f9a46' : '#5c9446';
+        // 테니스장, 농구장은 courts.js 가 코트를 그린다. 바닥 그림은 멀리서 보일 색만
+        if (a.sport === 'tennis') { fill(a.pts, '#a8644e', 'none'); break; }
+        if (a.sport === 'basketball') { fill(a.pts, '#557f66', 'none'); break; }
+        const color = nm === '운동장' && a.campus ? '#5f9a46' : '#5c9446';
         fill(a.pts, color);
         path(g, a.pts, true); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(1, 0.25 * sx); g.stroke();
         break;
@@ -593,8 +598,12 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   ground.receiveShadow = opts.shadows;
   scene.add(ground);
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow });
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked });
   scene.add(paths.group);
+  const K = buildCourts(data, terrain, opts);
+  scene.add(K.group);
+  const V = buildCars(paths.stalls, terrain, opts);
+  scene.add(V.group);
   const E = buildEntrances(EP.list, terrain, opts);
   scene.add(E.group);
   // 걸을 수 있는 면 (출입구 단과 계단)
@@ -611,7 +620,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow });
   scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
@@ -640,7 +649,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
 
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
-    labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount,
+    labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
     update: L.update, setNight: (win) => { L.setNight(win); E.setNight(win); }, groundAt, entrances: EP.list,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
