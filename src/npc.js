@@ -156,7 +156,7 @@ export class Crowd {
     }
     if (gate) {
       const n = this.nodeNear(gate[0], gate[1], 50);
-      if (n >= 0) doors.push({ kind: 'gate', name: '정문', x: gate[0], z: gate[1], y: W.groundAt(gate[0], gate[1]), node: n, w: 3.2, nx: 0, nz: 0 });
+      if (n >= 0) doors.push({ kind: 'gate', name: '정문', x: gate[0], z: gate[1], y: W.groundAt(gate[0], gate[1]), node: n, w: 2.6, nx: 0, nz: 0 });
     }
     const ex = [];
     for (const n of this.exits) {
@@ -201,19 +201,22 @@ export class Crowd {
     const key = Math.floor(hour * 12) + wd * 1000;
     if (key === this.wKey) return;
     this.wKey = key;
-    const lunch = hour >= 11.3 && hour < 13.7, dinner = hour >= 17.3 && hour < 19, night = hour >= 21 || hour < 7, edge = hour < 10 || hour >= 17;
+    const lunch = hour >= 11.3 && hour < 13.7, dinner = hour >= 17.3 && hour < 19, night = hour >= 21 || hour < 7;
+    // 정문과 길 끝: 아침엔 들어오는 사람이, 저녁엔 나가는 사람이 많다
+    const inbound = hour < 10 ? 2.2 : 1, outbound = hour >= 17 ? 2.2 : hour < 10 ? 0.5 : 1;
     this.w = this.doors.map((d) => {
       let w = d.w;
       if (FOOD.has(d.name) && (lunch || dinner)) w *= d.name === '학생회관' ? 3 : 1.8;
       if (DORM.test(d.name)) w *= night ? 4 : 0.8;
       else if (d.name === '중앙도서관') w *= hour >= 18 || wd >= 5 ? 2 : 1;
       else if (d.kind === 'door' && night) w *= 0.25;
-      if (d.kind !== 'door' && edge) w *= 2;
       return w;
     });
+    this.wFrom = this.w.map((w, i) => (this.doors[i].kind === 'door' ? w : w * inbound));
+    this.wTo = this.w.map((w, i) => (this.doors[i].kind === 'door' ? w : w * outbound));
   }
-  pickDoor(from, avoid) {
-    const w = this.w, D = this.doors, ok = (d) => d !== avoid && (from < 0 || (d.node !== from && this.comp[d.node] === this.comp[from]));
+  pickDoor(from, avoid, w = this.wTo) {
+    const D = this.doors, ok = (d) => d !== avoid && (from < 0 || (d.node !== from && this.comp[d.node] === this.comp[from]));
     let sum = 0;
     for (let i = 0; i < D.length; i++) if (ok(D[i])) sum += w[i];
     let x = this.r() * sum;
@@ -254,7 +257,7 @@ export class Crowd {
       n.t = r();
       return;
     }
-    const d = this.pickDoor(-1, null);
+    const d = this.pickDoor(-1, null, init ? this.wTo : this.wFrom);
     if (!d) return;
     if (init) { // 문 앞에서 머무는 중
       const p = this.spot(d);
