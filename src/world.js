@@ -5,7 +5,7 @@ import { buildLandscape, ROAD_W, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern } from './paths.js';
 import { grassTint } from './season.js';
 import { planEntrances, entranceWalks, buildEntrances, surfaceHeight, LOOKS } from './entrances.js';
-import { buildCourts } from './courts.js';
+import { planCourts, buildCourts } from './courts.js';
 import { planStadium, buildStadium } from './stadium.js';
 import { planBridges, buildBridges } from './bridges.js';
 import { buildCars } from './cars.js';
@@ -106,6 +106,21 @@ export class Terrain {
         if (d > edge + blend) continue;
         const t = Math.max(0, d - edge) / blend, s = t * t * (3 - 2 * t), k = j * this.nx + i, h0 = this.h[k];
         this.h[k] = Math.min(h0 + maxDiff, Math.max(h0 - maxDiff, level * (1 - s) + h0 * s));
+      }
+    }
+  }
+  // 면 안(가장자리 한 칸까지)의 땅을 y 아래로 (단 밑으로 땅이 삐져나오지 않게)
+  clampBelow(pts, y) {
+    const b = polyBounds(pts), edge = this.step * 0.75;
+    for (let j = 0; j < this.nz; j++) {
+      const z = this.z0 + j * this.step;
+      if (z < b.minz - edge || z > b.maxz + edge) continue;
+      for (let i = 0; i < this.nx; i++) {
+        const x = this.x0 + i * this.step;
+        if (x < b.minx - edge || x > b.maxx + edge) continue;
+        if (!pointInPoly(x, z, pts) && closestOnPoly(x, z, pts).d > edge) continue;
+        const k = j * this.nx + i;
+        this.h[k] = Math.min(this.h[k], y);
       }
     }
   }
@@ -334,7 +349,8 @@ function gableShape(pts, top, opt = {}) {
 }
 
 // 건물 터: 1층 바닥(base)은 둘레 땅 높이의 가운데값 + 입구 단 높이. 캠퍼스 건물은 둘레 땅을 그 높이로 다진다
-// (실제 캠퍼스처럼 건물 앞은 평평하다). 깎고 메우는 깊이는 6m 까지, 그보다 낮은 쪽은 창 없는 기단이 드러난다.
+// (실제 캠퍼스처럼 건물 앞은 평평하다). 깎고 메우는 깊이는 1.5m 까지: 큰 비탈에 걸친 건물은 낮은 쪽에 지하층(창)이
+// 드러나고, 한 층이 안 되는 틈은 창 없는 기단이다.
 function perimeterHeights(b, terrain, out = 1.5) {
   let pts = b.pts;
   if (polyArea(pts) < 0) pts = pts.slice().reverse();
@@ -361,7 +377,7 @@ function gradeSites(data, terrain, waters) {
   }
   // 작은 건물부터 다져 큰 건물이 나중에 이기게
   for (const b of list.filter((o) => o.grade).sort((a, c) => a.area - c.area)) {
-    terrain.grade(b.pts, b.ground, Math.min(14, Math.max(5, b.span * 1.3)), 6);
+    terrain.grade(b.pts, b.ground, Math.min(8, Math.max(4, b.span)), 1.5);
   }
 }
 // 지형을 다 다진 뒤: 건물 바닥의 가장 낮은 곳, 높은 곳
@@ -427,9 +443,14 @@ function buildBuildings(data, terrain, opts) {
     const n = Math.max(1, Math.round(region / floorH));
     const fh = region / n;
     const bands = []; // [아래 y, 위 y, 아래 v, 위 v]
-    // 기단: 난간 띠 아래쪽(민벽)을 0.9m 마다 쌓는다
+    // 1층 바닥 아래: 땅이 한 층 넘게 낮으면 지하층(보통 층 창), 그 아래 남는 틈은 기단(난간 띠 아래쪽 민벽을 0.9m 마다)
+    const nb = Math.max(0, Math.floor((base - b.y0 - 0.5) / fh)), plinthTop = base - nb * fh;
+    for (let f = 0; f < nb; f += 4) {
+      const cnt = Math.min(4, nb - f);
+      bands.push([plinthTop + f * fh, plinthTop + (f + cnt) * fh, ROWS.typ[0], ROWS.typ[0] + cnt * RV]);
+    }
     const pv0 = ROWS.para[0] + (ROWS.para[1] - ROWS.para[0]) * 0.08, pv1 = ROWS.para[0] + (ROWS.para[1] - ROWS.para[0]) * 0.7;
-    for (let y = base; y > bottom + 1e-3; y -= 0.9) bands.push([Math.max(bottom, y - 0.9), y, pv1 - (pv1 - pv0) * Math.min(1, (y - Math.max(bottom, y - 0.9)) / 0.9), pv1]);
+    for (let y = plinthTop; y > bottom + 1e-3; y -= 0.9) bands.push([Math.max(bottom, y - 0.9), y, pv1 - (pv1 - pv0) * Math.min(1, (y - Math.max(bottom, y - 0.9)) / 0.9), pv1]);
     bands.push([base, base + fh, 0, RV]);
     for (let f = 1; f <= n - 2; f += 4) {
       const cnt = Math.min(4, n - 1 - f);
@@ -581,7 +602,9 @@ export async function buildWorld(data, opts, progress) {
     waters.push({ ...a, level });
   }
   // 건물 터와 대운동장: 바닥을 평평하게 다진다
+  planCourts(data, terrain); // 테니스장 단 높이는 다지기 전 땅으로
   gradeSites(data, terrain, waters);
+  for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
   planBridges(data, terrain, waters);
@@ -686,7 +709,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of BR.walls) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));

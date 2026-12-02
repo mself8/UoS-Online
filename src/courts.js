@@ -1,6 +1,7 @@
 // 테니스장과 농구장 (OSM leisure=pitch 의 sport=tennis, basketball).
 // 테니스: 붉은 바깥 바닥에 초록 코트(항공사진의 하드코트 색), 흰 선, 네트, 철망 울타리(출입문 하나).
 // 농구: 초록 바닥에 붉은 제한구역, 흰 선, 양 끝 골대.
+// 비탈의 테니스장은 평평한 단(붙은 코트는 한 단) 위에 놓고, 낮은 쪽은 옹벽, 출입문 앞은 계단.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight, Builder } from './paths.js';
@@ -46,6 +47,44 @@ function orientedRect(pts) {
   return { cx, cz, ux, uz, vx: -uz, vz: ux, hu, hv };
 }
 
+// 테니스장 단: 붙어 있는 테니스장끼리 한 단, 단 높이는 땅이 가장 높은 곳보다 조금 위.
+// 근거: 항공사진에서 중앙도서관 서쪽 테니스장 두 면의 남쪽 가장자리에 옹벽 그림자 (사용자: 테니스장은 지대가 더 높다).
+export function planCourts(data, terrain) {
+  const H = meshHeight(terrain);
+  const tennis = data.areas.filter((a) => a.t === 'leisure=pitch' && a.sport === 'tennis' && a.pts.length >= 3);
+  const inB = (x, z) => x > terrain.x0 + 2 && x < terrain.x0 + terrain.w - 2 && z > terrain.z0 + 2 && z < terrain.z0 + terrain.d - 2;
+  const perim = (pts, step) => {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+      for (let s = 0; s < L; s += step) out.push([ax + (bx - ax) * s / L, az + (bz - az) * s / L]);
+    }
+    return out;
+  };
+  // 둘레의 12% 넘게 다른 코트에 닿으면 붙은 코트
+  const par = tennis.map((_, i) => i), find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
+  for (let i = 0; i < tennis.length; i++) for (let j = i + 1; j < tennis.length; j++) {
+    const ps = perim(tennis[i].pts, 1);
+    const touch = ps.filter(([x, z]) => pointInPoly(x, z, tennis[j].pts) || distToPoly(x, z, tennis[j].pts) < 1.2).length;
+    if (touch > ps.length * 0.12) par[find(i)] = find(j);
+  }
+  const groups = new Map();
+  tennis.forEach((a, i) => { const g = find(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a); });
+  for (const [gi, list] of groups) {
+    const pts = [];
+    for (const a of list) {
+      pts.push(...perim(a.pts, 1.5));
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const [x, z] of a.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) if (pointInPoly(x, z, a.pts)) pts.push([x, z]);
+    }
+    if (!pts.every(([x, z]) => inB(x, z))) continue;
+    const hs = pts.map(([x, z]) => H(x, z)), lo = Math.min(...hs), hi = Math.max(...hs);
+    if (hi - lo > 7) continue;
+    for (const a of list) { a.level = hi + 0.1; a.grp = gi; }
+  }
+}
+
 // 철망 무늬 (마름모)
 function meshTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -57,8 +96,14 @@ function meshTexture() {
 }
 
 export function buildCourts(data, terrain, opts) {
-  const H = meshHeight(terrain);
-  const group = new THREE.Group(), colliders = [];
+  const H0 = meshHeight(terrain);
+  // 단 위 코트는 단 높이 (가장자리 25cm 까지: 울타리 기둥)
+  const plats = data.areas.filter((a) => a.level !== undefined);
+  const H = (x, z) => {
+    for (const a of plats) if (pointInPoly(x, z, a.pts) || distToPoly(x, z, a.pts) < 0.25) return a.level;
+    return H0(x, z);
+  };
+  const group = new THREE.Group(), colliders = [], surfaces = [];
   const surround = new Builder(H, terrain), court = new Builder(H, terrain), lines = new Builder(H, terrain);
   const col = (h) => new THREE.Color(h);
   const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea') };
@@ -130,13 +175,14 @@ export function buildCourts(data, terrain, opts) {
       }
       // 울타리: 윤곽을 따라 3.6m 철망. 이웃 테니스장과 붙은 변은 빼고, 길에 가장 가까운 변 가운데에 문
       const pts = a.pts, FH = 3.6;
+      const shared = (x, z) => tennis.some((o) => o !== a && (pointInPoly(x, z, o.pts) || distToPoly(x, z, o.pts) < 1.2));
       let gate = null, gd = Infinity;
       pts.forEach((p, i) => {
         const q = pts[(i + 1) % pts.length], mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
-        if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 4) return;
+        if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 4 || shared(mx, mz)) return;
         for (const w of walks) for (const [x, z] of w.pts) { const d = Math.hypot(x - mx, z - mz); if (d < gd) { gd = d; gate = i; } }
       });
-      const shared = (x, z) => tennis.some((o) => o !== a && (pointInPoly(x, z, o.pts) || distToPoly(x, z, o.pts) < 1.2));
+      a.gate = gate;
       for (let i = 0; i < pts.length; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
         const n = Math.max(1, Math.round(L / 3));
@@ -203,6 +249,72 @@ export function buildCourts(data, terrain, opts) {
     }
   }
 
+  // 단: 걸을 수 있는 면, 낮은 쪽 옹벽(위에 갓돌), 출입문 앞 계단
+  const wallQ = [];
+  // 네 점 면: 법선이 nrm 쪽을 보도록 감는다 (앞면만 그려 그림자 얼룩이 없게)
+  const quadG = (a, b, c, d, nrm) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const dot = (uy * vz - uz * vy) * nrm[0] + (uz * vx - ux * vz) * nrm[1] + (ux * vy - uy * vx) * nrm[2];
+    if (dot >= 0) wallQ.push(a, b, c, a, c, d); else wallQ.push(a, c, b, a, d, c);
+  };
+  const UP = [0, 1, 0];
+  const boxY = (cx, cz, ux, uz, hu, hv, y0, y1) => {
+    const C = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => [cx + ux * u - uz * v, cz + uz * u + ux * v]);
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = C[i], [bx, bz] = C[(i + 1) % 4];
+      quadG([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [(ax + bx) / 2 - cx, 0, (az + bz) / 2 - cz]);
+    }
+    quadG([C[0][0], y1, C[0][1]], [C[1][0], y1, C[1][1]], [C[2][0], y1, C[2][1]], [C[3][0], y1, C[3][1]], UP);
+  };
+  const bounds = (s, P) => { s.minx = Math.min(...P.map((p) => p[0])) - 1; s.maxx = Math.max(...P.map((p) => p[0])) + 1; s.minz = Math.min(...P.map((p) => p[1])) - 1; s.maxz = Math.max(...P.map((p) => p[1])) + 1; return s; };
+  for (const a of plats) {
+    const R = orientedRect(a.pts), top = a.level + 0.1, O = 0.3;
+    const e = { x: R.cx, z: R.cz, tx: R.ux, tz: R.uz, nx: R.vx, nz: R.vz };
+    surfaces.push(bounds({ e, u0: -R.hu, u1: R.hu, v0: -R.hv, v1: R.hv, y: top }, [[-R.hu, -R.hv], [R.hu, -R.hv], [R.hu, R.hv], [-R.hu, R.hv]].map(([u, v]) => [R.cx + R.ux * u + R.vx * v, R.cz + R.uz * u + R.vz * v])));
+    let pts = a.pts, ar = 0;
+    for (let i = 0; i < pts.length; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length]; ar += x0 * z1 - x1 * z0; }
+    const sgn = ar > 0 ? -1 : 1; // 바깥쪽 법선 방향
+    const mates = plats.filter((o) => o !== a && o.grp === a.grp);
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.5) continue;
+      const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz * sgn, nz = dx * sgn;
+      const n = Math.max(1, Math.ceil(L / 1.5));
+      for (let k = 0; k < n; k++) {
+        const s0 = k === 0 ? -O : L * k / n, s1 = k === n - 1 ? L + O : L * (k + 1) / n;
+        const x0 = ax + dx * s0, z0 = az + dz * s0, x1 = ax + dx * s1, z1 = az + dz * s1;
+        const mx = (x0 + x1) / 2 + nx * 0.6, mz = (z0 + z1) / 2 + nz * 0.6;
+        if (mates.some((o) => pointInPoly(mx, mz, o.pts))) continue;
+        const g0 = H0(x0 + nx * (O + 0.2), z0 + nz * (O + 0.2)), g1 = H0(x1 + nx * (O + 0.2), z1 + nz * (O + 0.2));
+        if (top - Math.min(g0, g1) < 0.15) continue;
+        const o0 = [x0 + nx * O, z0 + nz * O], o1 = [x1 + nx * O, z1 + nz * O];
+        quadG([o0[0], Math.min(g0, top) - 0.4, o0[1]], [o1[0], Math.min(g1, top) - 0.4, o1[1]], [o1[0], top + 0.08, o1[1]], [o0[0], top + 0.08, o0[1]], [nx, 0, nz]);
+        quadG([x0, top + 0.08, z0], [x1, top + 0.08, z1], [o1[0], top + 0.08, o1[1]], [o0[0], top + 0.08, o0[1]], UP);
+      }
+      // 출입문 앞 계단 (단 높이 16cm, 너비 32cm)
+      if (i !== a.gate) continue;
+      const cx = (ax + bx) / 2, cz = (az + bz) / 2;
+      let drop = top - H0(cx + nx * (O + 1), cz + nz * (O + 1));
+      for (let it = 0; it < 2; it++) { const run = Math.ceil(Math.max(0, drop) / 0.16) * 0.32; drop = top - H0(cx + nx * (O + run + 0.3), cz + nz * (O + run + 0.3)); }
+      if (drop < 0.25) continue;
+      const ns = Math.ceil(drop / 0.16), rise = drop / ns, tr = 0.32, se = { x: cx, z: cz, tx: dx, tz: dz, nx, nz };
+      surfaces.push(bounds({ e: se, u0: -1, u1: 1, v0: -0.05, v1: O, y: top }, [[cx - dx + nx * O, cz - dz + nz * O], [cx + dx, cz + dz]]));
+      for (let k = 0; k < ns - 1; k++) {
+        const y = top - (k + 1) * rise, v0 = O + k * tr, v1 = v0 + tr, vm = (v0 + v1) / 2;
+        const gx = cx + nx * vm, gz = cz + nz * vm;
+        boxY(gx, gz, dx, dz, 0.95, tr / 2, Math.min(H0(gx, gz), y) - 0.4, y);
+        surfaces.push(bounds({ e: se, u0: -0.95, u1: 0.95, v0, v1, y }, [[cx - dx + nx * v0, cz - dz + nz * v0], [cx + dx + nx * v1, cz + dz + nz * v1]]));
+      }
+    }
+  }
+  if (wallQ.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(wallQ.flat(), 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#a8a49b', roughness: 0.92 }));
+    m.castShadow = opts.shadows; m.receiveShadow = opts.shadows; group.add(m);
+  }
+
   const flat = (offset) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: offset });
   const addB = (B, offset, order) => {
     if (!B.pos.length) return;
@@ -228,5 +340,5 @@ export function buildCourts(data, terrain, opts) {
     posts.forEach(([x, y, z], i) => pm.setMatrixAt(i, m.makeTranslation(x, y, z)));
     pm.castShadow = opts.shadows; group.add(pm);
   }
-  return { group, colliders, count: courts.length };
+  return { group, colliders, surfaces, count: courts.length };
 }
