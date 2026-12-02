@@ -1,5 +1,6 @@
 // 시작점: 불러오기, 렌더러, 빛, 이름표, 타이틀, 루프
 import * as THREE from 'three';
+import { seasonState, seasonSetting, fallingOf, SUN_HEIGHT } from './season.js';
 import { buildWorld, makeSky } from './world.js';
 import { Input, Player, FollowCam } from './player.js';
 import { Crowd, Cats, People } from './npc.js';
@@ -138,6 +139,14 @@ async function boot() {
   ];
   const tmp = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
   const sunDir = new THREE.Vector3();
+  // 계절: 게임 날짜(또는 설정)로 정하고, 바뀔 때만 잎 그림과 바닥 색을 다시 칠한다
+  let seasonKey = '', seasonNow = 'blossom';
+  const applySeason = (st) => {
+    const k = `${st.season}|${st.snowing}|${st.cover}`;
+    if (k === seasonKey) return;
+    seasonKey = k; seasonNow = st.season;
+    world.setSeason(st.season, { snow: st.cover, falling: fallingOf(st.season, st.snowing) });
+  };
   const lighting = (hour, focus) => {
     let i = 0;
     while (i < KEYS.length - 2 && KEYS[i + 1][0] <= hour) i++;
@@ -152,7 +161,8 @@ async function boot() {
     // 해: 6시에 동쪽, 12시 반에 남쪽 위, 19시에 서쪽. 밤에는 달처럼 위에서 약하게.
     const day = hour >= 6 && hour <= 19.5;
     const ang = day ? ((hour - 6) / 13.5) * Math.PI : ((hour < 6 ? hour + 24 : hour) - 19.5) / 10.5 * Math.PI;
-    sunDir.set(Math.cos(ang), Math.max(0.12, Math.sin(ang)) * (day ? 0.85 : 0.7), 0.6).normalize(); // 한낮 고도 약 55도
+    // 한낮 고도: 봄가을 약 55도, 여름은 높고 겨울은 낮다
+    sunDir.set(Math.cos(ang), Math.max(0.12, Math.sin(ang)) * (day ? 0.85 * (SUN_HEIGHT[seasonNow] || 1) : 0.7), 0.6).normalize();
     sky.material.uniforms.sunDir.value.copy(day ? sunDir : sunDir.clone().set(0, -1, 0));
     sky.material.uniforms.sunColor.value.copy(tmp[2]);
     sun.color.copy(tmp[2]);
@@ -222,7 +232,11 @@ async function boot() {
     const now = performance.now();
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-    world.update?.(now / 1000);
+    if (mode === 'title') {
+      // 타이틀 화면은 자동일 때 벚꽃 철로 보여 준다
+      applySeason(seasonSetting() === 'auto' || !game.s ? { season: 'blossom', snowing: false, cover: 0 } : seasonState(game.day));
+    } else applySeason(seasonState(game.day));
+    world.update?.(now / 1000, camera.position);
     if (mode === 'title') {
       titleT += dt * 0.04;
       camera.position.set(orbitCenter.x + Math.cos(titleT) * 420, 190, orbitCenter.z + Math.sin(titleT) * 420);

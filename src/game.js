@@ -1,6 +1,7 @@
 // 게임 규칙과 화면: 상태, 상호작용, 퀘스트, 할 일, 도장, 지도, 저장
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly, polyBounds } from './world.js';
+import { SEASONS, SEASON_LABEL, SETTING_LABEL, seasonSetting, setSeasonSetting, seasonState, dateOfDay } from './season.js';
 import { makeBike } from './player.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
@@ -208,7 +209,8 @@ export class Game {
   }
   dateText() {
     const d = this.day, sem = Math.floor(d / 112), week = Math.floor((d % 112) / 7) + 1;
-    return `${2026 + Math.floor(sem / 2)}년 ${sem % 2 + 1}학기 ${week}주차 ${DAYS[d % 7]}`;
+    const st = seasonState(d);
+    return `${2026 + Math.floor(sem / 2)}년 ${sem % 2 + 1}학기 ${week}주차 ${DAYS[d % 7]} · ${SEASON_LABEL[st.season]}${st.snowing ? ' 눈' : ''}`;
   }
   timeText() {
     const m = Math.floor(this.minuteOfDay);
@@ -759,6 +761,7 @@ export class Game {
     const gfx = new URLSearchParams(location.search).get('gfx');
     this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p>`, [
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
+      { label: `계절: ${SETTING_LABEL(seasonSetting())}`, sub: '바꾸기', keep: true, onClick: () => this.openSeason() },
       { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
       { label: '처음부터 다시 하기', sub: '저장이 지워져요', keep: true, onClick: () => {
         this.modal('정말 지울까요?', '<p>지금까지의 진행이 모두 사라져요.</p>', [
@@ -767,6 +770,14 @@ export class Game {
         ]);
       } },
     ]);
+  }
+
+  // 계절 고르기: 자동이면 학사 일정(1학기 3월~6월, 2학기 9월~12월)을 따른다
+  openSeason() {
+    const d = dateOfDay(this.day), now = seasonSetting();
+    const opts = ['auto', ...SEASONS, 'snow'];
+    this.modal('🍂 계절', `<p class="muted small">오늘은 ${d.month}월 ${d.date}일이에요. 자동으로 두면 학사 일정에 따라 초봄 → 벚꽃 → 봄 → 여름 → 초가을 → 단풍 → 늦가을 → 겨울로 바뀌어요.</p>`,
+      opts.map((v) => ({ label: `${v === now ? '✓ ' : ''}${SETTING_LABEL(v)}`, onClick: () => { setSeasonSetting(v); this.refreshHUD(); } })));
   }
 
   bindUI() {

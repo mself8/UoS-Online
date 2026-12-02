@@ -1,0 +1,87 @@
+// 계절. 게임 달력(한 학기 112일, 1학기는 3월 2일, 2학기는 9월 1일에 시작)을 실제 날짜로 바꿔 계절을 정한다.
+// 서울 기준: 3월 초봄(맨가지, 개나리), 4월 초 벚꽃, 4월 말~5월 봄(철쭉), 6~9월 여름, 9월 말 초가을, 10월 말~11월 초 단풍,
+// 11월 말 늦가을(잎이 진다), 12월 겨울(눈 오는 날도 있다).
+export const SEASONS = ['early', 'blossom', 'spring', 'summer', 'autumn', 'foliage', 'late', 'winter'];
+export const SEASON_LABEL = {
+  early: '초봄', blossom: '벚꽃', spring: '봄', summer: '여름', autumn: '초가을', foliage: '단풍', late: '늦가을', winter: '겨울',
+};
+
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+// 게임 날(0부터) → { year, month(1~12), date }
+export function dateOfDay(day) {
+  const sem = Math.floor(day / 112);
+  let month = sem % 2 === 0 ? 3 : 9, date = sem % 2 === 0 ? 2 : 1, left = day % 112;
+  while (left > 0) {
+    const room = MONTH_DAYS[month - 1] - date;
+    if (left <= room) { date += left; left = 0; } else { left -= room + 1; date = 1; month = month % 12 + 1; }
+  }
+  return { year: 2026 + Math.floor(sem / 2), month, date };
+}
+
+export function seasonOf(month, date) {
+  const md = month * 100 + date;
+  if (md >= 301 && md < 401) return 'early';
+  if (md >= 401 && md < 419) return 'blossom';
+  if (md >= 419 && md < 601) return 'spring';
+  if (md >= 601 && md < 921) return 'summer';
+  if (md >= 921 && md < 1019) return 'autumn';
+  if (md >= 1019 && md < 1116) return 'foliage';
+  if (md >= 1116 && md < 1201) return 'late';
+  return 'winter';
+}
+
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+// 겨울 날 중 열에 넷은 눈이 온다
+export function snowDay(day) {
+  const d = dateOfDay(day);
+  return seasonOf(d.month, d.date) === 'winter' && hash(day) < 0.4;
+}
+
+// 잔디 색 (여름을 1로 둔 배율, 선형 색 공간): 겨울 잔디(들잔디)는 누렇게 마른다
+const GRASS = {
+  early: '#8f8a5a', blossom: '#809a52', spring: '#72984d', summer: '#6e8f4e',
+  autumn: '#7a8f4e', foliage: '#8c8c52', late: '#958859', winter: '#9a8b63',
+};
+const toLin = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const rgb = (hex) => [1, 3, 5].map((i) => toLin(parseInt(hex.slice(i, i + 2), 16)));
+export function grassTint(season) {
+  const a = rgb(GRASS[season]), b = rgb(GRASS.summer);
+  return a.map((v, i) => v / b[i]);
+}
+
+// 한낮 해 높이 배율 (봄가을 = 1): 서울의 한낮 고도는 여름 76도, 봄가을 52도, 겨울 29도쯤
+export const SUN_HEIGHT = { early: 0.85, blossom: 1, spring: 1.12, summer: 1.25, autumn: 1, foliage: 0.88, late: 0.78, winter: 0.62 };
+
+// 떨어지는 것: 벚꽃잎, 낙엽, 눈
+export function fallingOf(season, snowing) {
+  if (snowing) return 'snow';
+  if (season === 'blossom') return 'petal';
+  if (season === 'foliage' || season === 'late') return 'leaf';
+  return null;
+}
+
+// 설정에서 고른 계절 (localStorage). 'auto' 면 게임 달력을 따른다. 'snow' 는 눈 오는 겨울날
+export const SEASON_KEY = 'uos-online-season';
+let cached = null;
+export function seasonSetting() {
+  if (cached) return cached;
+  const q = new URLSearchParams(location.search).get('season');
+  if (q && (SEASONS.includes(q) || q === 'snow')) return (cached = q);
+  try { cached = localStorage.getItem(SEASON_KEY) || 'auto'; } catch { cached = 'auto'; }
+  return cached;
+}
+export function setSeasonSetting(v) {
+  cached = v;
+  try { localStorage.setItem(SEASON_KEY, v); } catch { /* 저장 못 하면 이번만 */ }
+}
+export const SETTING_LABEL = (v) => (v === 'auto' ? '자동 (학사 일정)' : v === 'snow' ? '눈 오는 겨울날' : SEASON_LABEL[v]);
+
+// 지금 보여 줄 계절: { season, snowing(눈이 내리는 중), cover(쌓인 눈 0~1) }
+export function seasonState(day) {
+  const set = seasonSetting();
+  if (set === 'snow') return { season: 'winter', snowing: true, cover: 1 };
+  if (set !== 'auto') return { season: set, snowing: false, cover: 0 };
+  const d = dateOfDay(day), snowing = snowDay(day);
+  return { season: seasonOf(d.month, d.date), snowing, cover: snowing ? 1 : snowDay(day - 1) ? 0.55 : 0 };
+}

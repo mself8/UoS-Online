@@ -79,6 +79,26 @@ out geom;"""
     sys.exit('OSM 자료를 받지 못했습니다')
 
 
+def fetch_entrances(refresh):
+    """건물 출입구 점 (entrance=*). 따로 받아 둔다."""
+    path = os.path.join(CACHE, 'entrances.json')
+    if os.path.exists(path) and not refresh:
+        return json.load(open(path))
+    q = f'[out:json][timeout:60];node["entrance"]({S},{W},{N},{E});out;'
+    body = urllib.parse.urlencode({'data': q}).encode()
+    for url in OVERPASS:
+        try:
+            raw = http(url, body)
+            d = json.loads(raw)
+            os.makedirs(CACHE, exist_ok=True)
+            open(path, 'wb').write(raw)
+            return d
+        except Exception as e:
+            print('overpass 실패 (출입구)', url, e, file=sys.stderr)
+    print('출입구 자료 없이 진행합니다', file=sys.stderr)
+    return {'elements': []}
+
+
 def tile_xy(lat, lon, z):
     n = 2 ** z
     return ((lon + 180) / 360 * n,
@@ -270,7 +290,7 @@ def main():
         b = {'id': bid, 'name': name, 'kind': kind, 'campus': campus,
              'h': round(h, 1), 'y0': round(min(ys), 2), 'y1': round(max(ys), 2),
              'c': c, 'area': round(abs(a)), 'pts': ring}
-        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch'):
+        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances'):
             if o.get(k):
                 b[k] = o[k]
         return b
@@ -382,6 +402,14 @@ def main():
             nid -= 1
             buildings.append(nb)
 
+    # 출입구: OSM 의 entrance 점 [x, z, 종류(main, yes, ...)]
+    entrances = []
+    for e in fetch_entrances(refresh)['elements']:
+        if e.get('type') != 'node':
+            continue
+        x, z = to_xz(e['lat'], e['lon'])
+        entrances.append([round(x, 1), round(z, 1), e.get('tags', {}).get('entrance', 'yes')])
+
     # 지형: 정수(10cm 단위)로 저장
     hgrid = [[int(round((v - base) * 10)) for v in row] for row in grid]
 
@@ -395,11 +423,12 @@ def main():
         'terrain': {'x0': xmin, 'z0': zmin, 'step': step, 'nx': nx, 'nz': nz, 'h': hgrid},
         'campus': uni_ring,
         'buildings': buildings, 'roads': roads, 'areas': areas, 'pois': pois, 'trees': trees,
+        'entrances': entrances,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
-    print(f'{OUT}: 건물 {len(buildings)}, 길 {len(roads)}, 면 {len(areas)}, 장소 {len(pois)}, 나무 {len(trees)}, '
+    print(f'{OUT}: 건물 {len(buildings)}, 길 {len(roads)}, 면 {len(areas)}, 장소 {len(pois)}, 나무 {len(trees)}, 출입구 {len(entrances)}, '
           f'지형 {nx}x{nz}, {os.path.getsize(OUT) // 1024}KB')
 
 

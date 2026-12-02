@@ -237,20 +237,31 @@ function plan(data, terrain, isBlocked, opts) {
       const len = Math.hypot(x1 - x0, z1 - z0);
       if (len < 4) continue;
       const nx = (z1 - z0) / len, nz = -(x1 - x0) / len;
-      const azaleaRun = r() < 0.35;
-      for (let s = 1.5; s < len - 1; s += 1.9) {
+      const roll = r(), runKind = roll < 0.35 ? 'azalea' : roll < 0.55 ? 'forsythia' : 'boxwood';
+      for (let s = 1.5; s < len - 1; s += runKind === 'forsythia' ? 2.4 : 1.9) {
         if (r() < 0.25) continue;
         const off = 2.0 + r() * 0.5;
         const x = x0 + (x1 - x0) * s / len + nx * off, z = z0 + (z1 - z0) * s / len + nz * off;
         if (!inWorld(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.8) || nearLandmark(x, z) || !sp.ok(x, z, 0.8)) continue;
-        const kind = azaleaRun ? 'azalea' : 'boxwood';
-        shrubs.push({ sp: kind, x, z, s: 0.8 + r() * 0.35 }); sp.add(x, z, 0.8);
+        shrubs.push({ sp: runKind, x, z, s: 0.8 + r() * 0.35 }); sp.add(x, z, 0.8);
       }
       // 모퉁이에 향나무
       if (r() < 0.3) {
         const x = x0 + nx * 3 + (x1 - x0) / len * 2, z = z0 + nz * 3 + (z1 - z0) / len * 2;
         if (inWorld(x, z) && !mask.on(x, z, 0.5) && !isBlocked(x, z, 1) && sp.ok(x, z, 1)) { shrubs.push({ sp: 'juniper', x, z, s: 0.9 + r() * 0.4 }); sp.add(x, z, 1); }
       }
+    }
+  }
+  // 캠퍼스 보도 몇 곳에는 한쪽에 개나리 울타리
+  for (const rd of data.roads) {
+    if (rd.area || rd.t !== 'footway' || hashStr(rd.pts.flat().join(',')) % 4 !== 0) continue;
+    const m = rd.pts[Math.floor(rd.pts.length / 2)];
+    if (!inCampus(m[0], m[1])) continue;
+    const side = hashStr(String(rd.pts.length)) % 2 ? 1 : -1, off = (ROAD_W.footway / 2 + 1.5) * side;
+    for (const p of along(rd.pts, 2.3, 1.5)) {
+      const x = p.x + p.nx * off, z = p.z + p.nz * off;
+      if (!inWorld(x, z) || mask.on(x, z, 0.3) || isBlocked(x, z, 0.8) || nearLandmark(x, z) || !sp.ok(x, z, 0.9)) continue;
+      shrubs.push({ sp: 'forsythia', x, z, s: 0.8 + r() * 0.3 }); sp.add(x, z, 0.9);
     }
   }
   // 정문 원형 화단: 가운데 향나무, 둘레 철쭉
@@ -418,19 +429,85 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   }
 
   // 상징물
-  group.add(buildLandmarks(terrain, opts, colliders, P.mask));
+  const waters = data.areas.filter((a) => a.t === 'natural=water');
+  const wet = (x, z) => waters.some((a) => [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => pointInPoly(x + dx, z + dz, a.pts)));
+  group.add(buildLandmarks(terrain, opts, colliders, P.mask, wet));
 
-  const update = (t) => { T.time.value = t; };
+  const fall = makeFalling(opts);
+  group.add(fall.points);
+  let lastT = null;
+  const update = (t, cam) => {
+    T.time.value = t;
+    const dt = lastT === null ? 0 : Math.min(0.1, t - lastT); lastT = t;
+    if (cam) fall.update(dt, t, cam);
+  };
+  const setSeason = (season, falling) => { T.setSeason(season); fall.setKind(falling); };
   const setNight = (win) => {
     lampMat.emissiveIntensity = win * 2.2;
     glows.visible = win > 0.05;
     glowMat.opacity = win * 0.55;
   };
-  return { group, update, setNight, treeCount: P.trees.length, lampCount: P.lamps.length, colliders, roadMask: P.mask };
+  return { group, update, setNight, setSeason, treeCount: P.trees.length, lampCount: P.lamps.length, colliders, roadMask: P.mask };
+}
+
+// ---------------------------------------------------------------- 떨어지는 것 (벚꽃잎, 낙엽, 눈)
+// 카메라 둘레 상자 안에서 내려오고, 상자를 벗어나면 반대편으로 돌아온다
+function makeFalling(opts) {
+  const N = opts.low ? 260 : 700, BX = 44, BY = 24;
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), seed = new Float32Array(N);
+  const r = rng(404);
+  for (let i = 0; i < N; i++) { pos[i * 3] = (r() - 0.5) * BX; pos[i * 3 + 1] = r() * BY; pos[i * 3 + 2] = (r() - 0.5) * BX; seed[i] = r(); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const sprite = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 32; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const tex = {
+    petal: sprite((g) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(16, 16, 11, 6, 0.6, 0, Math.PI * 2); g.fill(); }),
+    leaf: sprite((g) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(16, 3); g.quadraticCurveTo(30, 16, 16, 29); g.quadraticCurveTo(2, 16, 16, 3); g.fill(); }),
+    snow: sprite((g) => { const gr = g.createRadialGradient(16, 16, 0, 16, 16, 14); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); }),
+  };
+  const mat = new THREE.PointsMaterial({ size: 0.2, vertexColors: true, transparent: true, alphaTest: 0.35, depthWrite: false, sizeAttenuation: true });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false; points.visible = false;
+  const KIND = {
+    petal: { size: 0.16, speed: 0.7, sway: 0.9, cols: ['#ffd9e4', '#ffe6ee', '#f7c3d3'] },
+    leaf: { size: 0.24, speed: 1.1, sway: 1.2, cols: ['#e3b12f', '#d9822b', '#b8562a', '#f0cf45', '#9c5a2c'] },
+    snow: { size: 0.11, speed: 1.3, sway: 0.4, cols: ['#ffffff'] },
+  };
+  let kind = null, center = null;
+  const setKind = (k) => {
+    if (k === kind) return;
+    kind = k; points.visible = !!k;
+    if (!k) return;
+    const K = KIND[k], c = new THREE.Color();
+    for (let i = 0; i < N; i++) { c.set(K.cols[i % K.cols.length]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    geo.attributes.color.needsUpdate = true;
+    mat.map = tex[k]; mat.size = K.size; mat.needsUpdate = true;
+  };
+  const update = (dt, t, cam) => {
+    if (!kind) return;
+    const K = KIND[kind];
+    center = cam;
+    for (let i = 0; i < N; i++) {
+      const s = seed[i];
+      let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      y -= K.speed * (0.7 + s * 0.6) * dt;
+      x += Math.sin(t * (0.8 + s) + s * 40) * K.sway * dt + 0.25 * dt;
+      z += Math.cos(t * (0.7 + s) + s * 17) * K.sway * dt;
+      // 카메라 둘레 상자 안으로 감싸기
+      const wx = (v, c, B) => v - c > B / 2 ? v - B : v - c < -B / 2 ? v + B : v;
+      x = wx(x, cam.x, BX); z = wx(z, cam.z, BX);
+      if (y < cam.y - BY * 0.45) y += BY;
+      if (y > cam.y + BY * 0.55) y -= BY;
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
+  return { points, setKind, update };
 }
 
 // ---------------------------------------------------------------- 상징물
-function buildLandmarks(terrain, opts, colliders, mask) {
+function buildLandmarks(terrain, opts, colliders, mask, wet) {
   const g = new THREE.Group();
   const L = LANDMARKS;
   const white = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.6 });
@@ -500,7 +577,8 @@ function buildLandmarks(terrain, opts, colliders, mask) {
         const t0 = A.a0 + (A.a1 - A.a0) * k / segs, t1 = A.a0 + (A.a1 - A.a0) * (k + 1) / segs;
         const mid = (t0 + t1) / 2;
         if (Math.abs((mid - gapA) * rr) < gapW) continue;
-        if (mask.on(A.x + Math.cos(mid) * (rr + 0.2), A.z + Math.sin(mid) * (rr + 0.2), 0)) continue; // 길이 지나는 곳은 비운다
+        const mx = A.x + Math.cos(mid) * (rr + 0.2), mz = A.z + Math.sin(mid) * (rr + 0.2);
+        if (mask.on(mx, mz, 0) || wet(mx, mz)) continue; // 길이나 못이 있는 곳은 비운다
         const pts = [t0, t1].map((t) => [A.x + Math.cos(t) * rr, A.z + Math.sin(t) * rr]);
         const out = [t0, t1].map((t) => [A.x + Math.cos(t) * (rr + 0.45), A.z + Math.sin(t) * (rr + 0.45)]);
         const y0 = terrain.heightAt(...pts[0]), y1 = terrain.heightAt(...pts[1]);
@@ -521,7 +599,7 @@ function buildLandmarks(terrain, opts, colliders, mask) {
     const water = new THREE.MeshStandardMaterial({ color: '#4d86a6', roughness: 0.1, metalness: 0.2 });
     for (let rr = A.r0 - 2; rr < A.r1 + 1; rr += 1.1) {
       const x = A.x + Math.cos(gapA) * rr, z = A.z + Math.sin(gapA) * rr, y = terrain.heightAt(x, z);
-      if (mask.on(x, z, 0)) continue;
+      if (mask.on(x, z, 0) || wet(x, z)) continue;
       const edge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 1.15), granite); edge.position.set(x, y + 0.05, z); g.add(shadow(edge));
       const w = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 1.15), water); w.position.set(x, y + 0.21, z); g.add(w);
     }

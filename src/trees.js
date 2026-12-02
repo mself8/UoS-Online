@@ -1,7 +1,8 @@
 // 나무와 관목.
 // 실제 캠퍼스 사진에서 자주 보이는 수종을 따로 만든다: 느티나무, 은행나무, 벚나무, 소나무, 메타세쿼이아,
-// 배봉산의 참나무와 잣나무, 건물 앞 둥근 회양목과 철쭉, 구름 모양으로 다듬은 향나무.
-// 나뭇잎은 코드로 그린 잎 묶음 그림을 여러 장의 판에 붙여 덩어리를 만들고(멀리서 비어 보이지 않게 안쪽에 잎 잎 그림을 붙인 어두운 덩어리를 하나 더 둔다),
+// 배봉산의 참나무와 잣나무, 건물 앞 둥근 회양목과 철쭉, 개나리, 구름 모양으로 다듬은 향나무.
+// 나뭇잎은 코드로 그린 잎 묶음 그림을 여러 장의 판에 붙여 덩어리를 만들고(안쪽 판일수록 어둡게), 잎 그림은 계절마다 다시 그린다
+// (초봄과 겨울엔 맨가지, 4월 초 벚꽃, 가을 단풍).
 // 판의 법선을 수관 바깥쪽으로 맞춰 부드럽게 빛을 받게 한다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
@@ -11,98 +12,199 @@ function rng(seed) {
   return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 
-// ---------------------------------------------------------------- 잎 그림 (4 x 2 칸)
-const CELL = 256;
-const CELLS = { zelkova: 0, ginkgo: 1, blossom: 2, oak: 3, pine: 4, meta: 5, boxwood: 6, azalea: 7 };
+// ---------------------------------------------------------------- 잎 그림 (4 x 3 칸, 계절마다 다시 그린다)
+const CELL = 256, COLS = 4, ROWS = 3;
+const CELLS = { zelkova: 0, ginkgo: 1, cherry: 2, oak: 3, pine: 4, meta: 5, boxwood: 6, azalea: 7, forsythia: 8 };
 
 function hsl(h, s, l) { return `hsl(${h},${s}%,${l}%)`; }
 
-function paintLeaves() {
-  const c = document.createElement('canvas'); c.width = CELL * 4; c.height = CELL * 2;
+function makeAtlas() {
+  const c = document.createElement('canvas'); c.width = CELL * COLS; c.height = CELL * ROWS;
   const g = c.getContext('2d');
-  const r = rng(77);
-  const cellXY = (k) => [(k % 4) * CELL, Math.floor(k / 4) * CELL];
-  // 둥근 잎 묶음: 가장자리로 갈수록 성기게
-  const cluster = (k, n, drawLeaf, edge = 0.78) => {
-    const [x0, y0] = cellXY(k), cx = x0 + CELL / 2, cy = y0 + CELL / 2, R = CELL / 2 - 14;
-    for (let i = 0; i < n; i++) {
-      const a = r() * Math.PI * 2, d = R * Math.sqrt(r());
-      if (d > R * edge && r() < 0.55) continue;
-      const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-      const lit = 1 - ((y - cy) / R) * 0.18 - ((x - cx) / R) * 0.06; // 위쪽이 밝다
-      g.save(); g.translate(x, y); g.rotate(r() * Math.PI * 2);
-      drawLeaf(lit);
-      g.restore();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const cellXY = (k) => [(k % COLS) * CELL, Math.floor(k / COLS) * CELL];
+
+  const paint = (season) => {
+    g.clearRect(0, 0, c.width, c.height);
+    const r = rng(77);
+    const pick = (list) => list[Math.floor(r() * list.length)];
+    const within = (k, fn) => { const [x0, y0] = cellXY(k); g.save(); g.beginPath(); g.rect(x0 + 3, y0 + 3, CELL - 6, CELL - 6); g.clip(); fn(x0, y0); g.restore(); };
+    // 둥근 잎 묶음: 가장자리로 갈수록 성기게. density 는 잎 양 (계절)
+    const cluster = (k, n, drawLeaf, edge = 0.78, density = 1) => within(k, (x0, y0) => {
+      const cx = x0 + CELL / 2, cy = y0 + CELL / 2, R = CELL / 2 - 14;
+      for (let i = 0; i < n; i++) {
+        const a = r() * Math.PI * 2, d = R * Math.sqrt(r());
+        if (d > R * edge && r() < 0.55) continue;
+        if (r() > density) continue;
+        const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        const lit = 1 - ((y - cy) / R) * 0.18 - ((x - cx) / R) * 0.06; // 위쪽이 밝다
+        g.save(); g.translate(x, y); g.rotate(r() * Math.PI * 2);
+        drawLeaf(lit);
+        g.restore();
+      }
+    });
+    // 맨가지: 칸 가장자리에서 안쪽으로 갈라지는 잔가지 (겨울, 초봄, 잎이 덜 난 때)
+    const twigs = (k, [h, s, l], { n = 12, w = 4.4, tip = null } = {}) => within(k, (x0, y0) => {
+      const cx = x0 + CELL / 2, cy = y0 + CELL / 2, R = CELL / 2 - 12;
+      g.lineCap = 'round';
+      const branch = (x, y, a, len, wd, depth) => {
+        const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+        if (Math.hypot(x2 - cx, y2 - cy) > R) { if (tip) tip(x, y); return; }
+        const mx = (x + x2) / 2 + (r() - 0.5) * len * 0.3, my = (y + y2) / 2 + (r() - 0.5) * len * 0.3;
+        g.strokeStyle = hsl(h + (r() - 0.5) * 8, s, l * (0.8 + r() * 0.4) * (1 - (y2 - cy) / R * 0.12));
+        g.lineWidth = wd; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, x2, y2); g.stroke();
+        if (depth >= 5 || len < 7) { if (tip) tip(x2, y2); return; }
+        const kids = 2 + (r() < 0.35 ? 1 : 0);
+        for (let i = 0; i < kids; i++) branch(x2, y2, a + (r() - 0.5) * 1.5, len * (0.58 + r() * 0.18), Math.max(0.9, wd * 0.62), depth + 1);
+      };
+      for (let i = 0; i < n; i++) {
+        const a = r() * Math.PI * 2;
+        branch(cx + Math.cos(a) * R * 0.92, cy + Math.sin(a) * R * 0.92, a + Math.PI + (r() - 0.5) * 1.0, R * 0.42, w, 0);
+      }
+    });
+    const dot = (col, rad) => (x, y) => { g.fillStyle = typeof col === 'function' ? col() : col; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill(); };
+    // 불투명 관목 칸: 바탕을 칠하고 잎이나 꽃을 흩뿌린다
+    const filled = (k, base, n, drawLeaf) => within(k, (x0, y0) => {
+      g.fillStyle = base; g.fillRect(x0, y0, CELL, CELL);
+      for (let i = 0; i < n; i++) { g.save(); g.translate(x0 + r() * CELL, y0 + r() * CELL); g.rotate(r() * 6.28); drawLeaf(); g.restore(); }
+    });
+    const ell = (rx, ry) => { g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
+    const S = season;
+    const bare = S === 'winter' || S === 'early';
+
+    // 느티나무: 작고 끝이 뾰족한 잎. 가을엔 적갈색과 주황
+    {
+      const k = CELLS.zelkova;
+      const col = {
+        blossom: () => hsl(70 + r() * 15, 60 + r() * 10, 44 + r() * 8),
+        spring: (lit) => hsl(76 + r() * 16, 50 + r() * 12, (32 + r() * 12) * lit),
+        summer: (lit) => hsl(78 + r() * 18, 38 + r() * 18, (26 + r() * 14) * lit),
+        autumn: (lit) => (r() < 0.28 ? hsl(38 + r() * 12, 60, 42 * lit) : hsl(78 + r() * 18, 38 + r() * 14, (27 + r() * 12) * lit)),
+        foliage: (lit) => (r() < 0.2 ? hsl(5 + r() * 8, 55, 34 * lit) : hsl(16 + r() * 22, 55 + r() * 15, (32 + r() * 13) * lit)),
+        late: () => hsl(24 + r() * 10, 38, 28 + r() * 8),
+      }[S];
+      if (bare || S === 'blossom' || S === 'late') twigs(k, [28, 10, 42], { tip: S === 'early' ? dot(() => hsl(70, 35, 45), 1.6) : null });
+      if (col) cluster(k, 1400, (lit) => { g.fillStyle = col(lit); ell((7 + r() * 3) * (S === 'blossom' ? 0.7 : 1), 3.2); }, 0.78, { blossom: 0.4, late: 0.28 }[S] ?? 1);
     }
+    // 은행나무: 부채꼴 잎. 가을엔 샛노랗게
+    {
+      const k = CELLS.ginkgo;
+      const col = {
+        blossom: () => hsl(72 + r() * 10, 60, 48 + r() * 6),
+        spring: (lit) => hsl(70 + r() * 12, 55 + r() * 10, (38 + r() * 10) * lit),
+        summer: (lit) => hsl(74 + r() * 12, 45 + r() * 15, (32 + r() * 12) * lit),
+        autumn: (lit) => (r() < 0.4 ? hsl(55 + r() * 8, 65, 46 * lit) : hsl(74 + r() * 12, 45 + r() * 12, (33 + r() * 10) * lit)),
+        foliage: (lit) => hsl(46 + r() * 8, 85 + r() * 10, (50 + r() * 10) * Math.min(1.05, lit)),
+        late: () => hsl(47 + r() * 6, 85, 52 + r() * 8),
+      }[S];
+      if (bare || S === 'blossom' || S === 'late') twigs(k, [30, 8, 44], { n: 10 });
+      if (col) cluster(k, 1050, (lit) => { g.fillStyle = col(lit); g.beginPath(); g.moveTo(0, 4); g.arc(0, 4, (9 + r() * 3) * (S === 'blossom' ? 0.6 : 1), -2.4, -0.75); g.closePath(); g.fill(); }, 0.78, { blossom: 0.3, late: 0.22 }[S] ?? 1);
+    }
+    // 벚나무: 4월 초 연분홍 꽃, 여름 짙은 잎, 가을 붉은 잎
+    {
+      const k = CELLS.cherry;
+      if (bare || S === 'late') twigs(k, [10, 14, 26], { tip: S === 'early' ? dot(() => hsl(352, 28, 44), 1.4) : null });
+      if (S === 'blossom') {
+        cluster(k, 1500, (lit) => {
+          if (r() < 0.15) { g.fillStyle = hsl(90, 40, 34 * lit); ell(6, 2.6); return; }
+          g.fillStyle = hsl(345 + r() * 10, 60 + r() * 20, (84 + r() * 8) * Math.min(1.02, lit));
+          for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.beginPath(); g.arc(Math.cos(a) * 3, Math.sin(a) * 3, 2.6, 0, Math.PI * 2); g.fill(); }
+          g.fillStyle = '#e9b8a0'; g.beginPath(); g.arc(0, 0, 1.2, 0, Math.PI * 2); g.fill();
+        });
+      } else {
+        const col = {
+          spring: (lit) => (r() < 0.05 ? hsl(350, 60, 85) : hsl(84 + r() * 14, 42 + r() * 10, (30 + r() * 10) * lit)),
+          summer: (lit) => hsl(90 + r() * 14, 36 + r() * 10, (24 + r() * 10) * lit),
+          autumn: (lit) => (r() < 0.5 ? hsl(10 + r() * 22, 62 + r() * 12, (40 + r() * 10) * lit) : hsl(88 + r() * 14, 36, (25 + r() * 9) * lit)),
+          foliage: (lit) => hsl(r() * 40, 65 + r() * 15, (38 + r() * 14) * lit),
+          late: () => hsl(8 + r() * 14, 50, 32 + r() * 8),
+        }[S];
+        if (col) cluster(k, 1200, (lit) => { g.fillStyle = col(lit); ell(7 + r() * 2, 3.4); }, 0.78, { foliage: 0.75, late: 0.2 }[S] ?? 1);
+      }
+    }
+    // 참나무: 크고 짙은 잎. 가을엔 황갈색, 마른 잎이 겨울까지 조금 남는다
+    {
+      const k = CELLS.oak;
+      const col = {
+        blossom: () => hsl(68 + r() * 10, 50, 46),
+        spring: (lit) => hsl(78 + r() * 14, 45 + r() * 10, (30 + r() * 10) * lit),
+        summer: (lit) => hsl(84 + r() * 16, 32 + r() * 14, (22 + r() * 12) * lit),
+        autumn: (lit) => hsl(78 + r() * 16, 32 + r() * 12, (24 + r() * 11) * lit),
+        foliage: (lit) => hsl(28 + r() * 14, 48 + r() * 14, (30 + r() * 11) * lit),
+        late: () => hsl(26 + r() * 8, 38 + r() * 8, 26 + r() * 7),
+        winter: () => hsl(26 + r() * 6, 32, 26 + r() * 6),
+      }[S];
+      if (bare || S === 'blossom' || S === 'late') twigs(k, [26, 10, 30]);
+      if (col) cluster(k, 950, (lit) => { g.fillStyle = col(lit); ell(10 + r() * 3, 4.5); g.beginPath(); g.ellipse(4, 2, 4, 3, 0, 0, Math.PI * 2); g.fill(); }, 0.78, { blossom: 0.15, late: 0.55, winter: 0.16 }[S] ?? 1);
+    }
+    // 소나무, 잣나무: 늘 푸르다 (겨울엔 조금 칙칙하게)
+    cluster(CELLS.pine, 340, (lit) => {
+      g.lineWidth = 1.6; g.lineCap = 'round';
+      for (let q = 0; q < 14; q++) {
+        const a = (q / 14) * Math.PI * 2 + r() * 0.3, L = 10 + r() * 9;
+        g.strokeStyle = bare ? hsl(85 + r() * 25, 22 + r() * 12, (19 + r() * 9) * lit) : hsl(100 + r() * 30, 30 + r() * 15, (20 + r() * 10) * lit);
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * L, Math.sin(a) * L); g.stroke();
+      }
+    }, 0.85);
+    // 메타세쿼이아: 깃털 모양 잎. 가을엔 적갈색
+    {
+      const k = CELLS.meta;
+      const hue = { blossom: [78, 55, 46], spring: [82, 48, 38], summer: [82, 42, 32], autumn: [76, 42, 34], foliage: [22, 58, 40], late: [20, 45, 32] }[S];
+      if (bare || S === 'blossom' || S === 'late') twigs(k, [16, 18, 34], { n: 14, w: 3 });
+      if (hue) cluster(k, 320, (lit) => {
+        const L = 16 + r() * 8;
+        g.strokeStyle = hsl(hue[0] + r() * 10, hue[1] - 5, hue[2] * 0.8 * lit); g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke();
+        g.strokeStyle = hsl(hue[0] - 4 + r() * 14, hue[1] + r() * 12, (hue[2] + r() * 10) * lit); g.lineWidth = 1.4;
+        for (let t = -L + 2; t < L; t += 2.6) { const w = 5 * (1 - Math.abs(t) / L) + 1.5; g.beginPath(); g.moveTo(t, -w); g.lineTo(t, w); g.stroke(); }
+      }, 0.85, { blossom: 0.35, late: 0.4 }[S] ?? 1);
+    }
+    // 회양목 (꽉 찬 칸: 관목은 불투명). 겨울엔 구릿빛이 돈다
+    filled(CELLS.boxwood, hsl(95, 35, 17), 2600, () => { g.fillStyle = bare && r() < 0.4 ? hsl(45 + r() * 20, 30, 20 + r() * 10) : hsl(85 + r() * 25, 35 + r() * 15, 16 + r() * 16); ell(3.5, 2); });
+    // 철쭉: 4월 말~5월 꽃, 가을 붉은 잎, 겨울 갈색
+    {
+      const k = CELLS.azalea;
+      const flowers = ['#e0457f', '#f28cb6', '#d63a4a', '#f3eef2', '#c94fb0'];
+      const leaf = {
+        early: () => hsl(25 + r() * 10, 22, 18 + r() * 10), winter: () => hsl(30 + r() * 30, 25, 16 + r() * 10),
+        foliage: () => (r() < 0.7 ? hsl(r() * 25, 55 + r() * 10, 26 + r() * 14) : hsl(85, 30, 20)), late: () => hsl(5 + r() * 15, 40, 20 + r() * 8),
+      }[S] || (() => hsl(85 + r() * 25, 35, 16 + r() * 14));
+      filled(k, S === 'early' || S === 'winter' ? hsl(25, 20, 15) : hsl(95, 35, 18), 1600, () => { g.fillStyle = leaf(); ell(3.5, 2); });
+      const nf = { blossom: 70, spring: 700 }[S] || 0;
+      within(k, (x0, y0) => {
+        for (let i = 0; i < nf; i++) {
+          g.fillStyle = pick(flowers);
+          const x = x0 + r() * CELL, y = y0 + r() * CELL;
+          for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.beginPath(); g.arc(x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4, 2.2, 0, Math.PI * 2); g.fill(); }
+        }
+      });
+    }
+    // 개나리: 3월 말~4월 초 노란 꽃, 여름 연두 잎
+    {
+      const k = CELLS.forsythia;
+      const brown = S === 'winter' || S === 'late', bloom = S === 'early' || S === 'blossom';
+      // 꽃 필 때는 잎보다 꽃이 먼저라 가지 사이도 누르스름하게 보인다
+      filled(k, brown ? hsl(28, 22, 18) : bloom ? hsl(46, 48, 37) : hsl(90, 35, 20), 1500, () => {
+        if (brown || bloom) {
+          g.strokeStyle = bloom ? hsl(44 + r() * 10, 50, 40 + r() * 12) : hsl(28 + r() * 8, 22, 22 + r() * 12);
+          g.lineWidth = 1.4; g.beginPath(); g.moveTo(-8, 0); g.lineTo(8, 0); g.stroke(); return;
+        }
+        g.fillStyle = S === 'foliage' ? (r() < 0.5 ? hsl(330 + r() * 30, 30, 28) : hsl(50, 50, 36)) : hsl(80 + r() * 20, 40 + r() * 10, 24 + r() * 14);
+        ell(4.5, 1.8);
+      });
+      const nf = { early: 1100, blossom: 1500, spring: 40 }[S] || 0;
+      within(k, (x0, y0) => {
+        for (let i = 0; i < nf; i++) {
+          g.fillStyle = hsl(48 + r() * 8, 90, 52 + r() * 10);
+          const x = x0 + r() * CELL, y = y0 + r() * CELL;
+          for (let p = 0; p < 4; p++) { const a = p * 1.5708 + r(); g.beginPath(); g.ellipse(x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4, 2.6, 1.3, a, 0, Math.PI * 2); g.fill(); }
+        }
+      });
+    }
+    tex.needsUpdate = true;
   };
-  // 느티나무: 작고 끝이 뾰족한 잎
-  cluster(CELLS.zelkova, 1400, (lit) => {
-    g.fillStyle = hsl(78 + r() * 18, 38 + r() * 18, (26 + r() * 14) * lit);
-    g.beginPath(); g.ellipse(0, 0, 7 + r() * 3, 3.2, 0, 0, Math.PI * 2); g.fill();
-  });
-  // 은행나무: 부채꼴 잎
-  cluster(CELLS.ginkgo, 1050, (lit) => {
-    g.fillStyle = hsl(74 + r() * 12, 45 + r() * 15, (32 + r() * 12) * lit);
-    g.beginPath(); g.moveTo(0, 4); g.arc(0, 4, 9 + r() * 3, -2.4, -0.75); g.closePath(); g.fill();
-  });
-  // 벚꽃: 연분홍 꽃잎 다섯 장, 어린 잎 조금
-  cluster(CELLS.blossom, 1500, (lit) => {
-    if (r() < 0.15) { g.fillStyle = hsl(90, 40, 34 * lit); g.beginPath(); g.ellipse(0, 0, 6, 2.6, 0, 0, Math.PI * 2); g.fill(); return; }
-    g.fillStyle = hsl(345 + r() * 10, 60 + r() * 20, (84 + r() * 8) * Math.min(1.02, lit));
-    for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.beginPath(); g.arc(Math.cos(a) * 3, Math.sin(a) * 3, 2.6, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = '#e9b8a0'; g.beginPath(); g.arc(0, 0, 1.2, 0, Math.PI * 2); g.fill();
-  });
-  // 참나무: 크고 짙은 잎
-  cluster(CELLS.oak, 950, (lit) => {
-    g.fillStyle = hsl(84 + r() * 16, 32 + r() * 14, (22 + r() * 12) * lit);
-    g.beginPath(); g.ellipse(0, 0, 10 + r() * 3, 4.5, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(4, 2, 4, 3, 0, 0, Math.PI * 2); g.fill();
-  });
-  // 소나무: 바늘잎 다발
-  cluster(CELLS.pine, 340, (lit) => {
-    g.lineWidth = 1.6; g.lineCap = 'round';
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2 + r() * 0.3, L = 10 + r() * 9;
-      g.strokeStyle = hsl(100 + r() * 30, 30 + r() * 15, (20 + r() * 10) * lit);
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * L, Math.sin(a) * L); g.stroke();
-    }
-  }, 0.85);
-  // 메타세쿼이아: 깃털 모양 잎
-  cluster(CELLS.meta, 320, (lit) => {
-    const L = 16 + r() * 8;
-    g.strokeStyle = hsl(85 + r() * 15, 40, 26 * lit); g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke();
-    g.strokeStyle = hsl(80 + r() * 20, 42 + r() * 12, (32 + r() * 10) * lit); g.lineWidth = 1.4;
-    for (let t = -L + 2; t < L; t += 2.6) { const w = 5 * (1 - Math.abs(t) / L) + 1.5; g.beginPath(); g.moveTo(t, -w); g.lineTo(t, w); g.stroke(); }
-  }, 0.85);
-  // 회양목 (꽉 찬 칸: 관목은 불투명)
-  {
-    const [x0, y0] = cellXY(CELLS.boxwood);
-    g.fillStyle = hsl(95, 35, 17); g.fillRect(x0, y0, CELL, CELL);
-    for (let i = 0; i < 2600; i++) {
-      g.fillStyle = hsl(85 + r() * 25, 35 + r() * 15, 16 + r() * 16);
-      g.save(); g.translate(x0 + r() * CELL, y0 + r() * CELL); g.rotate(r() * 6.28);
-      g.beginPath(); g.ellipse(0, 0, 3.5, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
-    }
-  }
-  // 철쭉: 잎 위에 분홍, 진분홍, 흰 꽃
-  {
-    const [x0, y0] = cellXY(CELLS.azalea);
-    g.fillStyle = hsl(95, 35, 18); g.fillRect(x0, y0, CELL, CELL);
-    for (let i = 0; i < 1600; i++) {
-      g.fillStyle = hsl(85 + r() * 25, 35, 16 + r() * 14);
-      g.beginPath(); g.ellipse(x0 + r() * CELL, y0 + r() * CELL, 3.5, 2, r() * 3, 0, Math.PI * 2); g.fill();
-    }
-    const cols = ['#e0457f', '#f28cb6', '#d63a4a', '#f3eef2', '#c94fb0'];
-    for (let i = 0; i < 700; i++) {
-      g.fillStyle = cols[Math.floor(r() * cols.length)];
-      const x = x0 + r() * CELL, y = y0 + r() * CELL;
-      for (let p = 0; p < 5; p++) { const a = p * 1.2566; g.beginPath(); g.arc(x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4, 2.2, 0, Math.PI * 2); g.fill(); }
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return { tex: t };
+  return { tex, paint };
 }
 
 // 나무껍질: 세로로 갈라진 결 (회색조, 줄기 색과 곱한다)
@@ -128,8 +230,8 @@ function paintBark() {
 }
 
 function cellUV(k, inset = 6 / CELL) {
-  const u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / 2;
-  return [u0 + inset / 4, v1 - 0.5 + inset / 2, u0 + 0.25 - inset / 4, v1 - inset / 2];
+  const u0 = (k % COLS) / COLS, v1 = 1 - Math.floor(k / COLS) / ROWS;
+  return [u0 + inset / COLS, v1 - 1 / ROWS + inset / ROWS, u0 + 1 / COLS - inset / COLS, v1 - inset / ROWS];
 }
 
 // ---------------------------------------------------------------- 수관 (잎판 묶음)
@@ -260,7 +362,7 @@ function makeSpecies(low) {
       { c: [0, 4.6, 0], r: [3.6, 1.9, 3.6], n: 40 * K, s: [1.5, 2.4] },
       { c: [1.4, 5.4, -0.8], r: [2.2, 1.4, 2.2], n: 14 * K, s: [1.3, 2.0] },
     ];
-    S.cherry = { cell: 'blossom', blobs, bark: '#5a4a44', wood: [[[0, 0, 0], [0.2, 1.9, 0], 0.24, 0.2], ...forks([0.2, 1.9, 0], 4, 2.6, 2.2, 0.13, 4)] };
+    S.cherry = { cell: 'cherry', blobs, bark: '#5a4a44', wood: [[[0, 0, 0], [0.2, 1.9, 0], 0.24, 0.2], ...forks([0.2, 1.9, 0], 4, 2.6, 2.2, 0.13, 4)] };
   }
   // 참나무 (배봉산 숲)
   {
@@ -335,6 +437,8 @@ function makeShrubs() {
     boxwood: ball('boxwood', [[0, 0.45, 0, 0.75, 0.55, 0.75]], 1),
     azalea: ball('azalea', [[0, 0.3, 0, 1.1, 0.5, 0.9], [0.8, 0.25, 0.3, 0.7, 0.4, 0.6]], 2),
     // 가이즈카향나무: 위로 갈수록 작아지는 뭉치 몇 개
+    // 개나리: 가지가 늘어지는 낮고 넓은 덤불
+    forsythia: ball('forsythia', [[0, 0.6, 0, 1.25, 0.75, 1.0], [0.8, 0.45, 0.35, 0.85, 0.55, 0.7], [-0.75, 0.42, -0.3, 0.85, 0.5, 0.7]], 4),
     juniper: ball('boxwood', [[0, 0.7, 0, 0.9, 0.7, 0.9], [0.1, 1.8, 0.1, 0.75, 0.6, 0.75], [-0.1, 2.7, 0, 0.55, 0.5, 0.55], [0.6, 1.3, -0.3, 0.5, 0.4, 0.5], [0, 3.4, 0, 0.32, 0.4, 0.32]], 3),
   };
 }
@@ -369,7 +473,7 @@ function foliageMaterial(map, opts, time) {
         float fadeN = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
         if (fadeD < 1.5 + fadeN * 4.0) discard;`)
       // 멀리서 밉맵 때문에 잎이 성겨지지 않게 알파를 키운다
-      .replace('#include <alphatest_fragment>', `vec2 lodX = dFdx(vMapUv * vec2(1024.0, 512.0)), lodY = dFdy(vMapUv * vec2(1024.0, 512.0));
+      .replace('#include <alphatest_fragment>', `vec2 lodX = dFdx(vMapUv * vec2(1024.0, 768.0)), lodY = dFdy(vMapUv * vec2(1024.0, 768.0));
         float lodL = max(0.0, 0.5 * log2(max(dot(lodX, lodX), dot(lodY, lodY))));
         diffuseColor.a *= 1.0 + lodL * 0.28;
         #include <alphatest_fragment>`)
@@ -379,8 +483,15 @@ function foliageMaterial(map, opts, time) {
   return m;
 }
 
-function fadeOnly(m) {
+function fadeOnly(m, snowU) {
   m.onBeforeCompile = (sh) => {
+    if (snowU) {
+      // 눈 오는 날 관목 윗면이 하얘진다
+      sh.uniforms.uSnow = snowU;
+      sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowUp = normal.y;').replace('#include <common>', '#include <common>\nvarying float vSnowUp;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow; varying float vSnowUp;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.97), uSnow * smoothstep(0.3, 0.7, vSnowUp));');
+    }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeWP;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 fadeWP = vec4(transformed, 1.0);
@@ -401,12 +512,14 @@ function fadeOnly(m) {
 // plan: [{ sp: 수종 이름, x, z, s: 배율, rot }]
 export function buildTreeMeshes(plan, terrain, opts) {
   const time = { value: 0 };
-  const { tex: atlas } = paintLeaves();
+  const atlasObj = makeAtlas();
+  atlasObj.paint(opts.season || 'summer');
+  const atlas = atlasObj.tex;
   const S = makeSpecies(opts.low);
   const SH = makeShrubs();
   const leafMat = foliageMaterial(atlas, opts, time);
   const woodMat = fadeOnly(new THREE.MeshLambertMaterial({ map: paintBark(), vertexColors: true }));
-  const shrubMat = fadeOnly(new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true }));
+  const shrubMat = fadeOnly(new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true }), opts.snowU);
   const group = new THREE.Group();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
   const up = new THREE.Vector3(0, 1, 0);
@@ -437,7 +550,9 @@ export function buildTreeMeshes(plan, terrain, opts) {
       group.add(mesh);
     }
   }
-  return { group, time, count: plan.length };
+  let current = opts.season || 'summer';
+  const setSeason = (season) => { if (season !== current) { current = season; atlasObj.paint(season); } };
+  return { group, time, count: plan.length, setSeason };
 }
 
-export const SPECIES_R = { zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, juniper: 0.9 };
+export const SPECIES_R = { zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, forsythia: 1.3, juniper: 0.9 };

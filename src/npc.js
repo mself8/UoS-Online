@@ -56,7 +56,7 @@ export class Crowd {
       if (far) continue;
       const px = -(b[1] - a[1]) / L * n.side, pz = (b[0] - a[0]) / L * n.side;
       const x = a[0] + (b[0] - a[0]) * n.t + px, z = a[1] + (b[1] - a[1]) * n.t + pz;
-      n.ch.root.position.set(x, this.world.terrain.heightAt(x, z), z);
+      n.ch.root.position.set(x, this.world.groundAt(x, z), z);
       n.ch.root.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
       animateWalk(n.ch, n.speed, dt);
     }
@@ -139,7 +139,7 @@ export class People {
     this.list = defs.map((d) => {
       const ch = makeCharacter({ ...d.look, shadows: true });
       const [x, z] = d.at;
-      ch.root.position.set(x, world.terrain.heightAt(x, z), z);
+      ch.root.position.set(x, world.groundAt(x, z), z);
       ch.root.rotation.y = d.face ?? 0;
       this.group.add(ch.root);
       return { ...d, ch, x, z, base: d.face ?? 0, t: Math.random() * 6 };

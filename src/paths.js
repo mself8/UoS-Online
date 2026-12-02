@@ -66,10 +66,11 @@ export const PATTERN_GLSL = `
   vec3 pvT = texture2D(paverMap, vWorldXZ / 1.2).rgb;
   float patF = pat.x * mix(1.0, pvT.r / 0.5, 0.6) + pat.y * mix(1.0, pvT.g / 0.5, 0.6) + pat.z * mix(1.0, pvT.b / 0.44, 0.5) + (1.0 - pat.x - pat.y - pat.z);
   float dnT = texture2D(detailMap, vWorldXZ * 0.35).r * 0.6 + texture2D(detailMap, vWorldXZ * 0.08).r * 0.4;
-  diffuseColor.rgb *= patF * (0.92 + dnT * 0.16);`;
+  diffuseColor.rgb *= patF * (0.92 + dnT * 0.16);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95), uSnow * (0.45 - pat.z * 0.3) * smoothstep(0.35, 0.75, dnT));`;
 
 // 길 격자 (0.5m): 경계석을 끊을 자리
-class Raster {
+export class Raster {
   constructor(terrain, res = 0.5) {
     this.x0 = terrain.x0; this.z0 = terrain.z0; this.res = res;
     this.w = Math.ceil(terrain.w / res); this.d = Math.ceil(terrain.d / res);
@@ -167,12 +168,45 @@ class Builder {
     const order = up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
     for (const i of order) { const p = P[i]; this.vert(p[0], p[1], p[2], normal || this.normalAt(p[0], p[2]), color, pat); }
   }
-  // 세운 면 (경계석 옆면)
-  wall(A, B, y0a, y1a, y0b, y1b, color, n) {
+  // 세운 면 (경계석 옆면, 계단 챌판): 양면. 법선은 모양에서 구한다
+  wall(A, B, y0a, y1a, y0b, y1b, color) {
     if (!this.inB(A[0], A[1]) || !this.inB(B[0], B[1])) return;
+    const ex = B[0] - A[0], ez = B[1] - A[1], L = Math.hypot(ex, ez) || 1;
+    const n = new THREE.Vector3(-ez / L, 0, ex / L), m = n.clone().negate();
     const P = [[A[0], y0a, A[1]], [B[0], y0b, B[1]], [B[0], y1b, B[1]], [A[0], y1a, A[1]]];
     for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i][0], P[i][1], P[i][2], n, color, [0, 0, 0]);
-    for (const i of [0, 2, 1, 0, 3, 2]) this.vert(P[i][0], P[i][1], P[i][2], n.clone().negate(), color, [0, 0, 0]);
+    for (const i of [0, 2, 1, 0, 3, 2]) this.vert(P[i][0], P[i][1], P[i][2], m, color, [0, 0, 0]);
+  }
+  tri(P, color, pat) {
+    if (!P.every((p) => this.inB(p[0], p[2]))) return;
+    const ux = P[1][0] - P[0][0], uz = P[1][2] - P[0][2], vx = P[2][0] - P[0][0], vz = P[2][2] - P[0][2];
+    const order = uz * vx - ux * vz > 0 ? [0, 1, 2] : [0, 2, 1];
+    for (const i of order) { const p = P[i]; this.vert(p[0], p[1], p[2], this.normalAt(p[0], p[2]), color, pat); }
+  }
+  // 면(광장, 앞마당): 2.5m 칸으로 잘라 지형을 따라 깐다
+  polygon(pts, lift, color, pat, cell = 2.5) {
+    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+    const clip = (poly, axis, v, keepLess) => {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        const ia = keepLess ? a[axis] <= v : a[axis] >= v, ib = keepLess ? b[axis] <= v : b[axis] >= v;
+        if (ia) out.push(a);
+        if (ia !== ib) { const t = (v - a[axis]) / (b[axis] - a[axis]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+      }
+      return out;
+    };
+    const Y = (x, z) => this.H(x, z) + lift;
+    for (let x = Math.floor(minx / cell) * cell; x < maxx; x += cell) for (let z = Math.floor(minz / cell) * cell; z < maxz; z += cell) {
+      let q = clip(pts, 0, x, false); if (q.length < 3) continue;
+      q = clip(q, 0, x + cell, true); if (q.length < 3) continue;
+      q = clip(q, 1, z, false); if (q.length < 3) continue;
+      q = clip(q, 1, z + cell, true); if (q.length < 3) continue;
+      let tris;
+      try { tris = THREE.ShapeUtils.triangulateShape(q.map(([a, b]) => new THREE.Vector2(a, b)), []); } catch (e) { continue; }
+      for (const t of tris) this.tri(t.map((i) => [q[i][0], Y(q[i][0], q[i][1]), q[i][1]]), color, pat);
+    }
   }
   geometry() {
     const g = new THREE.BufferGeometry();
@@ -185,14 +219,15 @@ class Builder {
   }
 }
 
-function pavedMaterial(paver, detail, opts, offset) {
+function pavedMaterial(paver, detail, opts, offset, snowU) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: offset });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.paverMap = { value: paver };
     sh.uniforms.detailMap = { value: detail };
+    sh.uniforms.uSnow = snowU || { value: 0 };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pat; varying vec3 vPat; varying vec2 vWorldXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPat = pat; vWorldXZ = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D paverMap; uniform sampler2D detailMap; varying vec3 vPat; varying vec2 vWorldXZ;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D paverMap; uniform sampler2D detailMap; uniform float uSnow; varying vec3 vPat; varying vec2 vWorldXZ;')
       .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 pat = vPat;' + PATTERN_GLSL);
   };
   return m;
@@ -210,10 +245,11 @@ function segX(a, b, c, d) {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { p: [a[0] + r[0] * t, a[1] + r[1] * t], t } : null;
 }
 
-export function buildPaths(data, terrain, opts, { paver, detail, inCampus }) {
+export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU }) {
   const H = meshHeight(terrain);
   const step = opts.low ? 2.5 : 1.5;
-  const ground = new Builder(H, terrain), lines = new Builder(H, terrain);
+  const ground = new Builder(H, terrain), lines = new Builder(H, terrain), base = new Builder(H, terrain);
+  const UP = new THREE.Vector3(0, 1, 0);
   const C = {
     brick: lin('#9e5646'), edge: lin('#c9c4b8'), walk: lin('#a9a59c'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
     asphalt: lin('#47494c'), alley: lin('#55575a'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), white: lin('#ecece6'),
@@ -231,6 +267,72 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus }) {
   }
   for (const r of data.roads) if (r.area && r.pts.length > 3) block.poly(r.pts);
 
+  // 계단: 지형을 따라 15cm 챌판으로 나누고, 양옆 옆면, 길면 난간
+  const rail = lin('#8c9298'), riserC = lin('#a9a59b'), cheek = lin('#b7b3a9');
+  const stairs = (pts, w) => {
+    const S = resample(pts, 0.34);
+    if (S.length < 2) return;
+    const h0 = H(S[0].x, S[0].z), R = 0.15;
+    const q = S.map((p) => h0 + Math.round((H(p.x, p.z) - h0) / R) * R + 0.07);
+    const side = (p, k) => [p.x + p.nx * k, p.z + p.nz * k];
+    for (let k = 0; k < S.length - 1; k++) {
+      const a = S[k], b = S[k + 1], y = q[k];
+      ground.quad([side(a, -w / 2), side(b, -w / 2), side(b, w / 2), side(a, w / 2)].map(([x, z]) => [x, y, z]), C.steps, SLAB, UP);
+      if (q[k + 1] !== y) ground.wall(side(b, -w / 2), side(b, w / 2), Math.min(y, q[k + 1]), Math.max(y, q[k + 1]), Math.min(y, q[k + 1]), Math.max(y, q[k + 1]), riserC);
+      for (const sg of [-1, 1]) {
+        const A = side(a, sg * w / 2), B = side(b, sg * w / 2);
+        ground.wall(A, B, H(A[0], A[1]) - 0.3, y, H(B[0], B[1]) - 0.3, y, cheek);
+      }
+    }
+    // 난간: 높이 차가 60cm 넘는 계단 양옆
+    if (Math.abs(q[q.length - 1] - q[0]) < 0.6 || S[S.length - 1].s < 3) return;
+    for (const sg of [-1, 1]) {
+      const o = sg * (w / 2 - 0.12);
+      let last = null;
+      for (let k = 0; k < S.length; k++) {
+        const p = S[k], isPost = k === 0 || k === S.length - 1 || Math.round(p.s / 0.34) % 7 === 0;
+        const [x, z] = side(p, o), y = q[Math.min(k, q.length - 2)];
+        if (last) lines.wall(last.xz, [x, z], last.y + 0.86, last.y + 0.93, y + 0.86, y + 0.93, rail);
+        if (isPost) {
+          lines.wall([x - p.dx * 0.025, z - p.dz * 0.025], [x + p.dx * 0.025, z + p.dz * 0.025], y, y + 0.93, y, y + 0.93, rail);
+          lines.wall([x - p.nx * 0.025, z - p.nz * 0.025], [x + p.nx * 0.025, z + p.nz * 0.025], y, y + 0.93, y, y + 0.93, rail);
+        }
+        last = { xz: [x, z], y };
+      }
+    }
+  };
+
+  // 건물 둘레 포장 (캠퍼스 건물, 폭 1.8m)
+  const apronC = lin('#bab6ad');
+  for (const b of data.buildings) {
+    if (!b.campus || b.area < 60) continue;
+    const pts = b.pts, n = pts.length, AW = 1.8;
+    const nrm = [];
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n], L = Math.hypot(bx - ax, bz - az) || 1;
+      let nx = (bz - az) / L, nz = -(bx - ax) / L;
+      if (pointInPoly((ax + bx) / 2 + nx * 0.3, (az + bz) / 2 + nz * 0.3, pts)) { nx = -nx; nz = -nz; }
+      nrm.push([nx, nz, L]);
+    }
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n], [nx, nz, L] = nrm[i];
+      const k = Math.max(1, Math.ceil(L / 2.5));
+      for (let j = 0; j < k; j++) {
+        const t0 = j / k, t1 = (j + 1) / k;
+        const p0 = [ax + (bx - ax) * t0, az + (bz - az) * t0], p1 = [ax + (bx - ax) * t1, az + (bz - az) * t1];
+        base.quad([p0, p1, [p1[0] + nx * AW, p1[1] + nz * AW], [p0[0] + nx * AW, p0[1] + nz * AW]].map(([x, z]) => [x, H(x, z) + 0.025, z]), apronC, SLAB);
+      }
+      // 꺾인 곳 메우기
+      const [px, pz] = nrm[(i + n - 1) % n];
+      base.tri([[ax, az], [ax + px * AW, az + pz * AW], [ax + nx * AW, az + nz * AW]].map(([x, z]) => [x, H(x, z) + 0.025, z]), apronC, SLAB);
+    }
+  }
+  // 광장과 출입구 앞마당 (면)
+  for (const r of data.roads) {
+    if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
+    base.polygon(r.pts, 0.028, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
+  }
+
   // 1) 보도
   for (const r of roads) {
     if (car[r.t]) continue;
@@ -245,17 +347,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus }) {
     } else if (r.t === 'pedestrian') {
       ground.strip(S, -w / 2, w / 2, 0.03, C.slab, SLAB);
     } else if (r.t === 'steps') {
-      ground.strip(S, -w / 2, w / 2, 0.035, C.steps, SLAB);
-      // 계단 턱마다 그늘 줄
-      for (let k = 0; k < S.length - 1; k++) {
-        const a = S[k], b = S[k + 1], L = Math.hypot(b.x - a.x, b.z - a.z);
-        for (let t = 0.35; t < L; t += 0.35) {
-          const x = a.x + (b.x - a.x) * t / L, z = a.z + (b.z - a.z) * t / L;
-          const p0 = [x - a.nx * w / 2, z - a.nz * w / 2], p1 = [x + a.nx * w / 2, z + a.nz * w / 2];
-          const q = [[p0[0], p0[1]], [p1[0], p1[1]], [p1[0] + a.dx * 0.06, p1[1] + a.dz * 0.06], [p0[0] + a.dx * 0.06, p0[1] + a.dz * 0.06]];
-          lines.quad(q.map(([qx, qz]) => [qx, H(qx, qz) + 0.04, qz]), lin('#8f8b82'), NONE);
-        }
-      }
+      stairs(r.pts, w * 0.95);
     }
   }
 
@@ -348,11 +440,14 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus }) {
   }
 
   const group = new THREE.Group();
-  const gm = new THREE.Mesh(ground.geometry(), pavedMaterial(paver, detail, opts, -2));
+  const bm = new THREE.Mesh(base.geometry(), pavedMaterial(paver, detail, opts, -1, snowU));
+  bm.receiveShadow = opts.shadows;
+  group.add(bm);
+  const gm = new THREE.Mesh(ground.geometry(), pavedMaterial(paver, detail, opts, -2, snowU));
   gm.receiveShadow = opts.shadows;
-  const lm = new THREE.Mesh(lines.geometry(), pavedMaterial(paver, detail, opts, -5));
+  const lm = new THREE.Mesh(lines.geometry(), pavedMaterial(paver, detail, opts, -5, snowU));
   lm.receiveShadow = opts.shadows;
   lm.renderOrder = 1;
   group.add(gm, lm);
-  return { group, crossings, tris: (ground.pos.length + lines.pos.length) / 9 };
+  return { group, crossings, tris: (ground.pos.length + lines.pos.length + base.pos.length) / 9 };
 }

@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
 import { buildLandscape, ROAD_W, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern } from './paths.js';
+import { grassTint } from './season.js';
+import { planEntrances, entranceWalks, buildEntrances, surfaceHeight } from './entrances.js';
+
+// 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
+const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
 
 // ------------------------------------------------------------ 작은 도구
 export function rng(seed) {
@@ -203,7 +208,7 @@ function paintGround(data, terrain, size) {
 
   // 건물 앞 포장: 캠퍼스는 화강석 판석
   for (const b of data.buildings) {
-    if (b.campus) { stroke([...b.pts, b.pts[0]], '#b8b3a9', 4.5, 'slab'); fill(b.pts, '#b8b3a9', 'slab'); }
+    if (b.campus) { stroke([...b.pts, b.pts[0]], '#bab6ad', 3.2, 'slab'); fill(b.pts, '#bab6ad', 'slab'); }
     else { stroke([...b.pts, b.pts[0]], '#9b9589', 2); fill(b.pts, '#9d978b'); }
   }
 
@@ -431,7 +436,15 @@ function buildBuildings(data, terrain, opts) {
   rg.setAttribute('position', new THREE.Float32BufferAttribute(roof.pos, 3));
   rg.setAttribute('normal', new THREE.Float32BufferAttribute(roof.nor, 3));
   rg.setAttribute('color', new THREE.Float32BufferAttribute(roof.col, 3));
-  const roofMesh = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
+  const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+  // 눈 오는 날엔 위를 보는 지붕 면이 하얘진다
+  roofMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSnow = SEASON_U.uSnow;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUpN;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUpN = abs(normal.y);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow; varying float vUpN;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.97), uSnow * smoothstep(0.55, 0.85, vUpN));');
+  };
+  const roofMesh = new THREE.Mesh(rg, roofMat);
   roofMesh.receiveShadow = opts.shadows;
   roofMesh.castShadow = opts.shadows;
   group.add(roofMesh);
@@ -518,43 +531,8 @@ export async function buildWorld(data, opts, progress) {
   tg.setIndex(new THREE.BufferAttribute(idx, 1));
   tg.computeVertexNormals();
 
-  const G = paintGround(data, terrain, opts.groundSize);
-  const groundCanvas = G.canvas;
-  const groundTex = new THREE.CanvasTexture(G.canvas);
-  groundTex.colorSpace = THREE.SRGBColorSpace;
-  groundTex.anisotropy = opts.anisotropy;
-  const maskTex = new THREE.CanvasTexture(G.mask);
-  const paver = new THREE.CanvasTexture(paverPattern());
-  paver.wrapS = paver.wrapT = THREE.RepeatWrapping;
-  paver.anisotropy = opts.anisotropy;
-  const detail = new THREE.CanvasTexture(noiseCanvas(128, 3, 70));
-  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-  const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0 });
-  groundMat.onBeforeCompile = (sh) => {
-    sh.uniforms.detailMap = { value: detail };
-    sh.uniforms.maskMap = { value: maskTex };
-    sh.uniforms.paverMap = { value: paver };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetailUv;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; varying vec2 vDetailUv;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-vec3 mk = texture2D(maskMap, vMapUv).rgb;
-vec3 pv = texture2D(paverMap, vDetailUv / 1.2).rgb;
-float paved = clamp(mk.r + mk.g + mk.b, 0.0, 1.0);
-float pat = mk.r * mix(1.0, pv.r / 0.5, 0.6) + mk.g * mix(1.0, pv.g / 0.5, 0.6) + mk.b * mix(1.0, pv.b / 0.44, 0.5) + (1.0 - paved);
-float dn = texture2D(detailMap, vDetailUv * 0.35).r * 0.6 + texture2D(detailMap, vDetailUv * 0.08).r * 0.4;
-float greenish = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 9.0, 0.0, 1.0);
-diffuseColor.rgb *= pat * mix(0.93 + dn * 0.14, 0.78 + dn * 0.44, greenish * (1.0 - paved));`);
-  };
-  const ground = new THREE.Mesh(tg, groundMat);
-  ground.receiveShadow = opts.shadows;
-  scene.add(ground);
-  const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus });
-  scene.add(paths.group);
-  progress(0.55, '건물을 세우는 중…');
+  progress(0.45, '건물을 세우는 중…');
   await tick();
-
   const B = buildBuildings(data, terrain, opts);
   scene.add(B.group);
   const grid = new Grid(24);
@@ -572,13 +550,68 @@ diffuseColor.rgb *= pat * mix(0.93 + dn * 0.14, 0.78 + dn * 0.44, greenish * (1.
     }
     return null;
   };
+  // 출입구 자리: 앞마당과 이어지는 보도를 길 목록에 더해 바닥 그림, 띠, 나무 자리에 함께 쓴다
+  const EP = planEntrances(data, terrain, isBlocked);
+  data.roads.push(...entranceWalks(EP.list, EP.walk, isBlocked));
+  progress(0.6, '길을 까는 중…');
+  await tick();
+
+  const G = paintGround(data, terrain, opts.groundSize);
+  const groundCanvas = G.canvas;
+  const groundTex = new THREE.CanvasTexture(G.canvas);
+  groundTex.colorSpace = THREE.SRGBColorSpace;
+  groundTex.anisotropy = opts.anisotropy;
+  const maskTex = new THREE.CanvasTexture(G.mask);
+  const paver = new THREE.CanvasTexture(paverPattern());
+  paver.wrapS = paver.wrapT = THREE.RepeatWrapping;
+  paver.anisotropy = opts.anisotropy;
+  const detail = new THREE.CanvasTexture(noiseCanvas(128, 3, 70));
+  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0 });
+  groundMat.onBeforeCompile = (sh) => {
+    sh.uniforms.detailMap = { value: detail };
+    sh.uniforms.maskMap = { value: maskTex };
+    sh.uniforms.paverMap = { value: paver };
+    sh.uniforms.uGrass = SEASON_U.uGrass;
+    sh.uniforms.uSnow = SEASON_U.uSnow;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetailUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+vec3 mk = texture2D(maskMap, vMapUv).rgb;
+vec3 pv = texture2D(paverMap, vDetailUv / 1.2).rgb;
+float paved = clamp(mk.r + mk.g + mk.b, 0.0, 1.0);
+float pat = mk.r * mix(1.0, pv.r / 0.5, 0.6) + mk.g * mix(1.0, pv.g / 0.5, 0.6) + mk.b * mix(1.0, pv.b / 0.44, 0.5) + (1.0 - paved);
+float dn = texture2D(detailMap, vDetailUv * 0.35).r * 0.6 + texture2D(detailMap, vDetailUv * 0.08).r * 0.4;
+float greenish = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 9.0, 0.0, 1.0);
+diffuseColor.rgb *= pat * mix(0.93 + dn * 0.14, 0.78 + dn * 0.44, greenish * (1.0 - paved));
+diffuseColor.rgb *= mix(vec3(1.0), uGrass, greenish * (1.0 - paved));
+float snowK = uSnow * (1.0 - paved * 0.75) * smoothstep(0.25, 0.75, dn + 0.35 * uSnow);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.1), snowK);`);
+  };
+  const ground = new THREE.Mesh(tg, groundMat);
+  ground.receiveShadow = opts.shadows;
+  scene.add(ground);
+  const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow });
+  scene.add(paths.group);
+  const E = buildEntrances(EP.list, terrain, opts);
+  scene.add(E.group);
+  // 걸을 수 있는 면 (출입구 단과 계단)
+  const surf = new Grid(12);
+  for (const sf of E.surfaces) surf.add(sf, sf);
+  const groundAt = (x, z) => {
+    let y = terrain.heightAt(x, z);
+    for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
+    return y;
+  };
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, opts);
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow });
   scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of L.colliders) {
+  for (const p of [...L.colliders, ...E.colliders]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
@@ -608,7 +641,13 @@ diffuseColor.rgb *= pat * mix(0.93 + dn * 0.14, 0.78 + dn * 0.44, greenish * (1.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount,
-    update: L.update, setNight: L.setNight,
+    update: L.update, setNight: (win) => { L.setNight(win); E.setNight(win); }, groundAt, entrances: EP.list,
+    // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
+    setSeason: (season, { snow = 0, falling = null } = {}) => {
+      L.setSeason(season, falling);
+      SEASON_U.uGrass.value.set(...grassTint(season));
+      SEASON_U.uSnow.value = snow;
+    },
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
   };
 }

@@ -215,7 +215,7 @@ export class Player {
     this.moved = 0; // 이번 프레임에 움직인 거리
   }
   place(x, z, heading = 0) {
-    this.pos.set(x, this.world.terrain.heightAt(x, z), z);
+    this.pos.set(x, this.world.groundAt ? this.world.groundAt(x, z) : this.world.terrain.heightAt(x, z), z);
     this.heading = heading;
     this.resolve();
     this.sync();
@@ -266,7 +266,7 @@ export class Player {
     this.running = mv.run && this.speed > 5 && !this.riding;
 
     // 점프와 중력
-    const gy = t.heightAt(this.pos.x, this.pos.z);
+    const gy = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z) : t.heightAt(this.pos.x, this.pos.z); // 출입구 단과 계단 위도 딛는다
     if (input.enabled && input.consume(' ') && this.onGround && !this.riding) { this.vy = 6.2; this.onGround = false; }
     this.vy -= 20 * dt;
     this.pos.y += this.vy * dt;
