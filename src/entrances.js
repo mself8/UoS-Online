@@ -152,7 +152,7 @@ export function planEntrances(data, terrain, isBlocked) {
     }
     chosen.forEach((e, k) => {
       const main = k === 0 && b.area >= 250;
-      out.push({ x: e.x, z: e.z, nx: e.nx, nz: e.nz, tx: e.nz, tz: -e.nx, W: e.W, main, name: b.name, look: lookOf(b, main) });
+      out.push({ x: e.x, z: e.z, nx: e.nx, nz: e.nz, tx: e.nz, tz: -e.nx, W: e.W, main, name: b.name, look: lookOf(b, main), floor: b.base });
     });
   }
   return { list: out, walk };
@@ -304,7 +304,8 @@ export function buildEntrances(ents, terrain, opts) {
     const rise = L.rise ?? (e.main ? 0.3 : 0.15);
     // 단: 바닥에서 가장 높은 곳보다 rise 만큼 위
     const corners = [[-LW / 2, 0.1], [LW / 2, 0.1], [-LW / 2, LD], [LW / 2, LD], [0, LD / 2]].map(([u, v]) => H(...W2(e, u, v)));
-    const top = Math.max(...corners) + Math.max(0.06, rise), bottom = Math.min(...corners) - 0.4;
+    // 건물 1층 바닥(e.floor)에 맞추되, 땅보다는 위에
+    const top = e.floor !== undefined ? Math.max(Math.max(...corners) + 0.06, e.floor) : Math.max(...corners) + Math.max(0.06, rise), bottom = Math.min(...corners) - 0.4;
     stone.push(boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD));
     surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0: 0, v1: LD, y: top });
     // 앞 계단 (단 폭 그대로)

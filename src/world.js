@@ -4,7 +4,7 @@ import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
 import { buildLandscape, ROAD_W, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern } from './paths.js';
 import { grassTint } from './season.js';
-import { planEntrances, entranceWalks, buildEntrances, surfaceHeight } from './entrances.js';
+import { planEntrances, entranceWalks, buildEntrances, surfaceHeight, LOOKS } from './entrances.js';
 import { buildCourts } from './courts.js';
 import { planStadium, buildStadium } from './stadium.js';
 import { buildCars } from './cars.js';
@@ -93,7 +93,7 @@ export class Terrain {
     }
   }
   // 다각형 안을 level 높이로 평평하게 다지고, 바깥 blend m 안에서 원래 땅으로 부드럽게 잇는다 (운동장, 건물 터)
-  grade(pts, level, blend = 8) {
+  grade(pts, level, blend = 8, maxDiff = Infinity) {
     const b = polyBounds(pts), pad = blend + this.step, edge = this.step * 0.75;
     for (let j = 0; j < this.nz; j++) {
       const z = this.z0 + j * this.step;
@@ -103,8 +103,8 @@ export class Terrain {
         if (x < b.minx - pad || x > b.maxx + pad) continue;
         const d = pointInPoly(x, z, pts) ? 0 : closestOnPoly(x, z, pts).d;
         if (d > edge + blend) continue;
-        const t = Math.max(0, d - edge) / blend, s = t * t * (3 - 2 * t), k = j * this.nx + i;
-        this.h[k] = level * (1 - s) + this.h[k] * s;
+        const t = Math.max(0, d - edge) / blend, s = t * t * (3 - 2 * t), k = j * this.nx + i, h0 = this.h[k];
+        this.h[k] = Math.min(h0 + maxDiff, Math.max(h0 - maxDiff, level * (1 - s) + h0 * s));
       }
     }
   }
@@ -332,6 +332,49 @@ function gableShape(pts, top, opt = {}) {
   return { ring, H, rise, halves: [clip(1), clip(-1)] };
 }
 
+// 건물 터: 1층 바닥(base)은 둘레 땅 높이의 가운데값 + 입구 단 높이. 캠퍼스 건물은 둘레 땅을 그 높이로 다진다
+// (실제 캠퍼스처럼 건물 앞은 평평하다). 깎고 메우는 깊이는 6m 까지, 그보다 낮은 쪽은 창 없는 기단이 드러난다.
+function perimeterHeights(b, terrain, out = 1.5) {
+  let pts = b.pts;
+  if (polyArea(pts) < 0) pts = pts.slice().reverse();
+  const hs = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 0.01) continue;
+    const nx = (z1 - z0) / L, nz = -(x1 - x0) / L;
+    for (let s = 0; s < L; s += 2) hs.push(terrain.heightAt(x0 + (x1 - x0) * s / L + nx * out, z0 + (z1 - z0) * s / L + nz * out));
+  }
+  return hs.sort((a, c) => a - c);
+}
+function gradeSites(data, terrain, waters) {
+  const nearWater = (b) => waters.some((w) => b.pts.some(([x, z]) => pointInPoly(x, z, w.pts) || closestOnPoly(x, z, w.pts).d < 4));
+  const list = data.buildings.filter((b) => b.pts.length >= 3);
+  for (const b of list) {
+    const hs = perimeterHeights(b, terrain);
+    if (!hs.length) continue;
+    const med = hs[Math.floor(hs.length / 2)];
+    b.ground = med;                                   // 둘레 땅 (다진 높이)
+    b.base = med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥
+    b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !nearWater(b);
+    b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
+  }
+  // 작은 건물부터 다져 큰 건물이 나중에 이기게
+  for (const b of list.filter((o) => o.grade).sort((a, c) => a.area - c.area)) {
+    terrain.grade(b.pts, b.ground, Math.min(14, Math.max(5, b.span * 1.3)), 6);
+  }
+}
+// 지형을 다 다진 뒤: 건물 바닥의 가장 낮은 곳, 높은 곳
+function siteHeights(data, terrain) {
+  for (const b of data.buildings) {
+    if (b.pts.length < 3) continue;
+    let lo = Infinity, hi = -Infinity;
+    for (const [x, z] of b.pts) { const h = terrain.heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    for (const h of perimeterHeights(b, terrain, 0.3)) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    b.y0 = lo; b.y1 = hi;
+    if (b.base === undefined) b.base = lo;
+  }
+}
+
 function buildBuildings(data, terrain, opts) {
   const parts = {}; // 외관 이름 -> 벽 정점
   const specs = {};
@@ -365,8 +408,8 @@ function buildBuildings(data, terrain, opts) {
     const floorH = b.floor || S.floor || 3.8;
     const bay = S.bay || 3.4;
     const roofType = b.roof || S.roofType || 'flat';
-    const bottom = b.y0 - 2;
-    const top = Math.max(b.y0 + b.h, b.y1 + floorH * 0.9);
+    const bottom = Math.min(b.y0, b.base) - 2, base = b.base ?? b.y0;
+    const top = Math.max(base + b.h, b.y1 + floorH * 0.9);
     const r = rng(b.id);
     const P = push(key);
     const tv = S.tint ?? 0.06;
@@ -377,18 +420,21 @@ function buildBuildings(data, terrain, opts) {
     // 지붕 모양
     let ring = pts, H = () => top, rise = 0, gable = null;
     if (roofType === 'gable') { gable = gableShape(pts, top, { pitch: b.pitch ?? 0.55 }); ring = gable.ring; H = gable.H; rise = gable.rise; }
-    const paraH = roofType === 'flat' && style !== 'glass' ? Math.min(0.9, (top - b.y0) * 0.12) : 0;
-    // 층 나누기: 1층, 보통 층(4개씩 반복), 꼭대기 층, 난간
-    const region = top - paraH - b.y0;
+    const paraH = roofType === 'flat' && style !== 'glass' ? Math.min(0.9, (top - base) * 0.12) : 0;
+    // 층 나누기: 기단(1층 바닥 아래, 창 없음), 1층, 보통 층(4개씩 반복), 꼭대기 층, 난간
+    const region = top - paraH - base;
     const n = Math.max(1, Math.round(region / floorH));
     const fh = region / n;
     const bands = []; // [아래 y, 위 y, 아래 v, 위 v]
-    bands.push([bottom, b.y0 + fh, (bottom - b.y0) / fh * RV, RV]);
+    // 기단: 난간 띠 아래쪽(민벽)을 0.9m 마다 쌓는다
+    const pv0 = ROWS.para[0] + (ROWS.para[1] - ROWS.para[0]) * 0.08, pv1 = ROWS.para[0] + (ROWS.para[1] - ROWS.para[0]) * 0.7;
+    for (let y = base; y > bottom + 1e-3; y -= 0.9) bands.push([Math.max(bottom, y - 0.9), y, pv1 - (pv1 - pv0) * Math.min(1, (y - Math.max(bottom, y - 0.9)) / 0.9), pv1]);
+    bands.push([base, base + fh, 0, RV]);
     for (let f = 1; f <= n - 2; f += 4) {
       const cnt = Math.min(4, n - 1 - f);
-      bands.push([b.y0 + f * fh, b.y0 + (f + cnt) * fh, ROWS.typ[0], ROWS.typ[0] + cnt * RV]);
+      bands.push([base + f * fh, base + (f + cnt) * fh, ROWS.typ[0], ROWS.typ[0] + cnt * RV]);
     }
-    if (n >= 2) bands.push([b.y0 + (n - 1) * fh, b.y0 + n * fh, ROWS.top[0], ROWS.top[1]]);
+    if (n >= 2) bands.push([base + (n - 1) * fh, base + n * fh, ROWS.top[0], ROWS.top[1]]);
     if (paraH > 0) bands.push([top - paraH, top, ROWS.para[0], ROWS.para[1]]);
 
     let perim = 0;
@@ -533,8 +579,10 @@ export async function buildWorld(data, opts, progress) {
     terrain.carve(a.pts, level);
     waters.push({ ...a, level });
   }
-  // 대운동장: 바닥을 평평하게 다진다
+  // 건물 터와 대운동장: 바닥을 평평하게 다진다
+  gradeSites(data, terrain, waters);
   const ST = planStadium(data, terrain);
+  siteHeights(data, terrain);
   progress(0.35, '지형을 다지는 중…');
   await tick();
 
