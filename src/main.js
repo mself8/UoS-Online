@@ -30,7 +30,9 @@ async function boot() {
   const maxTex = renderer.capabilities.maxTextureSize;
 
   progress(0.08, '캠퍼스 지도를 받는 중…');
-  const res = await fetch('./data/campus.json');
+  // 식단표와 교과과정은 없어도 게임은 돈다
+  const side = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [res, menus, courses] = await Promise.all([fetch('./data/campus.json'), side('./data/menus.json'), side('./data/courses.json')]);
   if (!res.ok) throw new Error(`campus.json ${res.status}`);
   const data = await res.json();
   progress(0.25, '지형을 다지는 중…');
@@ -66,7 +68,7 @@ async function boot() {
   scene.add(player.obj);
   const cam = new FollowCam(camera, world);
 
-  const game = new Game({ world, data, player, cam, input, scene, opts });
+  const game = new Game({ world, data, player, cam, input, scene, opts, menus, courses });
   // 인물과 고양이는 장소 위치가 정해진 뒤에
   const peopleDefs = PEOPLE.map((d, i) => {
     let at = d.at;
@@ -77,7 +79,8 @@ async function boot() {
   const people = new People(world, peopleDefs);
   const spots = Object.fromEntries(game.places.map((p, i) => [p.id, game.offsetSpot(p, 10, 18, i * 2.3)]));
   const cats = new Cats(world, CATS, spots);
-  const crowd = new Crowd(world, data, low ? 14 : 36, opts);
+  // 군중: 낮은 화질은 90명, 보통은 280명까지 (시각에 따라 이 중 일부만 나와 있다)
+  const crowd = new Crowd(world, data, { count: low ? 90 : 280, low, gate: game.placeById.gate?.point });
   scene.add(people.group, cats.group, crowd.group);
   Object.assign(game, { people, cats, crowd });
 
@@ -146,6 +149,7 @@ async function boot() {
     if (k === seasonKey) return;
     seasonKey = k; seasonNow = st.season;
     world.setSeason(st.season, { snow: st.cover, falling: fallingOf(st.season, st.snowing) });
+    crowd.setSeason(st.season);
   };
   const lighting = (hour, focus) => {
     let i = 0;
@@ -228,6 +232,7 @@ async function boot() {
 
   let last = performance.now();
   let titleT = 0, fpsAcc = 0, fpsN = 0;
+  const TITLE_CLOCK = { hour: 12.2, wd: 1, t: -1e6 };
   renderer.setAnimationLoop(() => {
     const now = performance.now();
     const dt = Math.min((now - last) / 1000, 0.05);
@@ -242,13 +247,13 @@ async function boot() {
       camera.position.set(orbitCenter.x + Math.cos(titleT) * 420, 190, orbitCenter.z + Math.sin(titleT) * 420);
       camera.lookAt(orbitCenter);
       lighting(16.5, orbitCenter);
-      crowd.update(dt, orbitCenter);
+      crowd.update(dt, camera, TITLE_CLOCK);
       cats.update(dt, { x: 1e9, z: 1e9 });
       input.endFrame();
     } else {
       player.update(dt, input, cam.yaw, game.s.energy);
       cam.update(dt, input, player.pos);
-      crowd.update(dt, player.pos);
+      crowd.update(dt, camera, { hour: game.hour, wd: game.weekday, t: game.s.t });
       cats.update(dt, player.pos);
       people.update(dt, player.pos);
       game.update(dt);

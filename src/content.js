@@ -181,7 +181,9 @@ export const QUIZ = {
 };
 
 // 장소. b = 건물 이름, area = 면 이름, poi = 지점, point = 직접 좌표
-// 행동 type: lecture, study, eat, cafe, shop, sleep, nap, exercise, job, wish, museum, show, idcard, scholarship, view, rest
+// 행동 type: lecture(청강), study, eat, cafe, shop, sleep, nap, exercise, job, wish, museum, show, idcard, scholarship, view, rest
+// eat의 rest는 data/menus.json의 식당 id (학교 식단표: 학생회관 1층 학생식당 sc1, 2층 양식당 아느칸 sc2, 자연과학관 식당 nat, 100주년 기념관 이룸라운지 irum)
+// 시간표 수업은 data/courses.json + src/timetable.js가 정한 건물에서 열린다 (건물이 있는 장소면 어디서나)
 export const PLACES = [
   { id: 'gate', name: '정문', icon: '🚪', point: [-392, -30], r: 22, stamp: true, actions: [] },
   { id: 'hq', name: '대학본부', icon: '🏛️', b: '대학본부', stamp: true, actions: [
@@ -193,8 +195,7 @@ export const PLACES = [
     { type: 'nap', label: '엎드려 잠깐 자기' },
   ] },
   { id: 'sc', name: '학생회관', icon: '🍚', b: '학생회관', stamp: true, actions: [
-    { type: 'eat', label: '학생식당에서 학식 먹기', price: 5000, energy: 45, open: [8, 19] },
-    { type: 'eat', label: '아느칸에서 한 끼', price: 7000, energy: 55, open: [10, 20] },
+    { type: 'eat', rest: 'sc1' }, { type: 'eat', rest: 'sc2' },
     { type: 'shop', label: '서점 들르기', shop: 'books' },
     { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2, cost: 22 },
   ] },
@@ -209,7 +210,7 @@ export const PLACES = [
   { id: 'humb', name: '인문학관', icon: '📜', b: '인문학관', actions: [{ type: 'lecture', subject: 'hum' }] },
   { id: 'natb', name: '자연과학관', icon: '🔬', b: '자연과학관', actions: [
     { type: 'lecture', subject: 'sci' }, { type: 'lecture', subject: 'math' },
-    { type: 'eat', label: '자연과학관 식당에서 밥 먹기', price: 5000, energy: 45, open: [8, 19] },
+    { type: 'eat', rest: 'nat' },
   ] },
   { id: 'civil', name: '건설공학관', icon: '🏗️', b: '건설공학관', actions: [{ type: 'lecture', subject: 'urban' }] },
   { id: 'eng2', name: '창의혁신관', icon: '⚙️', b: '창의혁신관', actions: [{ type: 'lecture', subject: 'eng' }] },
@@ -224,7 +225,7 @@ export const PLACES = [
   { id: 'fusion', name: '시대융합관', icon: '🧩', b: '시대융합관', actions: [{ type: 'lecture', subject: 'liberal' }, { type: 'lecture', subject: 'cs' }] },
   { id: 'changgong', name: '창공관', icon: '🚀', b: '창공관', actions: [{ type: 'lecture', subject: 'biz' }] },
   { id: 'media', name: '미디어관', icon: '🎬', b: '미디어관', actions: [{ type: 'lecture', subject: 'art' }] },
-  { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }] },
+  { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }, { type: 'eat', rest: 'irum' }] },
   { id: 'museum', name: '박물관', icon: '🏺', b: '서울시립대학교박물관', stamp: true, actions: [{ type: 'museum', label: '전시 둘러보기' }] },
   { id: 'hall', name: '대강당', icon: '🎭', b: '대강당', stamp: true, actions: [{ type: 'show', label: '공연 보기' }] },
   { id: 'jajak', name: '자작마루', icon: '🪵', b: '자작마루', actions: [{ type: 'rest', label: '잠깐 쉬어 가기' }] },
@@ -276,7 +277,7 @@ export const CATS = [
 export const PEOPLE = [
   {
     id: 'senior', name: '도윤 선배', place: 'gate', at: [-372, -33], face: -Math.PI / 2,
-    look: { shirt: '#1d3a6b', pants: '#2d3440', hair: '#2e2420', bag: '#e3dccf' },
+    look: { shirt: '#1d3a6b', pants: '#2d3440', hair: '#2e2420', bag: '#e3dccf', hairStyle: 0, outer: 2, inner: '#f2f2f0' },
     talk: [
       '어서 와, 시립대는 처음이지? 나는 오리엔테이션 도우미 도윤이야.',
       '움직이는 건 WASD나 방향키, 화면을 끌면 둘러볼 수 있어. 휴대폰이면 왼쪽을 누른 채로 밀면 돼.',
@@ -286,7 +287,7 @@ export const PEOPLE = [
   },
   {
     id: 'club', name: '동아리 홍보 중인 학생', place: 'jajuteo', at: null,
-    look: { shirt: '#f2c14e', pants: '#3b4a6b', hair: '#4a3426', bag: null },
+    look: { shirt: '#f2c14e', pants: '#3b4a6b', hair: '#4a3426', bag: null, hairStyle: 2, outer: 1, inner: '#ffffff' },
     talk: [
       '안녕! 우리 동아리 구경할래? 지금은 홍보 기간이라 전단지만 나눠 주고 있어.',
       '자주터는 날씨 좋은 날 다들 모여서 쉬는 곳이야. 고양이 치즈도 여기 자주 와.',
@@ -295,7 +296,7 @@ export const PEOPLE = [
   },
   {
     id: 'gradsr', name: '졸업반 선배', place: 'lib', at: null,
-    look: { shirt: '#5a6270', pants: '#1f1f22', hair: '#1d1a19', bag: '#2c4a6e' },
+    look: { shirt: '#5a6270', pants: '#1f1f22', hair: '#1d1a19', bag: '#2c4a6e', hairStyle: 3, outer: 2, inner: '#d9d2c3', sling: true },
     talk: [
       '시험 기간엔 중앙도서관 자리 잡기가 전쟁이야. 미리미리 와.',
       '공부하면 경험치가 꽤 올라. 수업 퀴즈는 요약 노트가 있으면 훨씬 쉬워져. 학생회관 서점에서 팔아.',
@@ -304,7 +305,7 @@ export const PEOPLE = [
   },
   {
     id: 'hiker', name: '등산하는 주민', place: 'peak', at: null,
-    look: { shirt: '#c0392b', pants: '#5a4a3c', hair: '#8a8a8a', bag: '#20262e' },
+    look: { shirt: '#c0392b', pants: '#5a4a3c', hair: '#8a8a8a', bag: '#20262e', hairStyle: 4, outer: 2, inner: '#e8e0c8', shoe: '#6b4a33' },
     talk: [
       '여기가 배봉산 정상이에요. 학교가 한눈에 보이죠?',
       '날 좋은 날엔 저 멀리 북한산까지 보인다니까요.',
@@ -317,12 +318,13 @@ export const MAIN_QUESTS = [
   { id: 'q2', title: '학생증 받기', desc: '대학본부에서 학생증을 받으세요', goal: { action: 'idcard' }, target: 'place:hq', reward: { xp: 30, money: 10000 } },
   { id: 'q3', title: '첫 학식', desc: '학생회관 학생식당에서 밥을 먹어 보세요', goal: { action: 'eat', place: 'sc' }, target: 'place:sc', reward: { xp: 30 } },
   { id: 'q4', title: '도서관 탐방', desc: '중앙도서관에서 한 번 공부해 보세요', goal: { action: 'study' }, target: 'place:lib', reward: { xp: 40 } },
-  { id: 'q5', title: '첫 수업', desc: '강의동에서 수업을 하나 들어 보세요', goal: { action: 'lecture' }, target: 'college', reward: { xp: 40 } },
+  { id: 'q5', title: '첫 수업', desc: '시간표(T)에서 수강신청을 하고, 수업 시간에 강의 건물에서 출석해 보세요', goal: { action: 'class' }, target: 'college', reward: { xp: 40 } },
   { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
   { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
-  { id: 'q9', title: '첫 학기 마무리', desc: '30학점을 채워 2학년이 되어 보세요', goal: { credits: 30 }, target: 'college', reward: { xp: 150 } },
-  { id: 'q10', title: '졸업까지 달리기', desc: '120학점을 채우면 졸업이에요', goal: { credits: 120 }, target: 'college', reward: { xp: 500 } },
+  // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)
+  { id: 'q9', title: '1학년 수료', desc: '졸업 학점의 4분의 1을 채워 2학년이 되어 보세요', goal: { year: 2 }, target: 'college', reward: { xp: 150 } },
+  { id: 'q10', title: '졸업까지 달리기', desc: '졸업 학점(130학점, 건축학전공 158학점)을 채우면 졸업이에요', goal: { grad: true }, target: 'college', reward: { xp: 500 } },
 ];
 
 export const DAILY = [

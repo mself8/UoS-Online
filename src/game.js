@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { pointInPoly, closestOnPoly, polyBounds } from './world.js';
 import { SEASONS, SEASON_LABEL, SETTING_LABEL, seasonSetting, setSeasonSetting, seasonState, dateOfDay } from './season.js';
 import { makeBike } from './player.js';
+import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
+import { Catalog, clash, gridHTML, attNeed, gradeOf, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
   WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES,
@@ -16,6 +18,7 @@ const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const GRADES = [['F', 0], ['D+', 1.5], ['B0', 3.0], ['A+', 4.5]];
+const TERM_DAYS = 112; // 한 학기 = 게임 112일 (season.js와 같다)
 
 export function hasSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; }
@@ -23,7 +26,9 @@ export function hasSave() {
 
 export class Game {
   constructor(ctx) {
-    Object.assign(this, ctx); // world, data, player, cam, input, scene, crowd?, opts
+    Object.assign(this, ctx); // world, data, player, cam, input, scene, crowd?, opts, menus, courses
+    this.dining = new Dining(this.menus);
+    this.catalog = new Catalog(this.courses);
     this.modalOpen = false;
     this.mapOpen = false;
     this.zoneOf = new Map();
@@ -156,12 +161,13 @@ export class Game {
     const ci = COLLEGES.indexOf(col);
     const sid = `2026${String(ci + 10).padStart(2, '0')}${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
     this.s = {
-      v: 1, name, sid, college: col.id, dept: dept.name,
-      look: { shirt: col.color, pants: '#2d3440', hair: '#2e2420' },
+      v: 2, name, sid, college: col.id, dept: dept.name,
+      look: { shirt: col.color, pants: '#2d3440', hair: '#2e2420', hairStyle: 0, outer: 1, inner: '#f2f2f0', shoe: '#f2f2f0', bag: '#20262e' },
       lv: 1, xp: 0, energy: 100, maxEnergy: 100, money: 50000,
       credits: 0, gp: 0, gc: 0, t: 8 * 60 + 30,
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
+      tt: { term: 0, list: [], prev: null, hist: [] },
     };
     const gate = this.placeById.gate;
     this.player.setLook(this.s.look);
@@ -172,7 +178,8 @@ export class Game {
   load() {
     const s = hasSave();
     if (!s) return false;
-    this.s = s;
+    this.s = migrate(s);
+    if (s.tt.term !== this.term) this.closeTerm();
     this.player.setLook(s.look);
     if (s.pos) this.player.place(s.pos[0], s.pos[1], s.pos[2]);
     this.player.setRiding(!!s.riding);
@@ -202,13 +209,17 @@ export class Game {
   get day() { return Math.floor(this.s.t / 1440); }
   get minuteOfDay() { return this.s.t % 1440; }
   get hour() { return this.minuteOfDay / 60; }
+  get term() { return Math.floor(this.day / TERM_DAYS); }
+  get weekday() { return this.day % 7; }
+  termText(term = this.term) { return `${2026 + Math.floor(term / 2)}년 ${term % 2 + 1}학기`; }
   advance(min) {
-    const before = this.day;
+    const before = this.day, tb = this.term;
     this.s.t += min;
     if (this.day !== before) this.rollDaily();
+    if (this.term !== tb) this.closeTerm();
   }
   dateText() {
-    const d = this.day, sem = Math.floor(d / 112), week = Math.floor((d % 112) / 7) + 1;
+    const d = this.day, sem = Math.floor(d / TERM_DAYS), week = Math.floor((d % TERM_DAYS) / 7) + 1;
     const st = seasonState(d);
     return `${2026 + Math.floor(sem / 2)}년 ${sem % 2 + 1}학기 ${week}주차 ${DAYS[d % 7]} · ${SEASON_LABEL[st.season]}${st.snowing ? ' 눈' : ''}`;
   }
@@ -244,6 +255,7 @@ export class Game {
       if (k('m', 'ㅡ')) this.openMap();
       if (k('b', 'ㅠ')) this.openStamps();
       if (k('i', 'ㅑ')) this.openBag();
+      if (k('t', 'ㅅ')) this.openTimetable();
     } else if (k('escape')) { this.closeModal(); this.closeMap(); }
     else if (this.modalOpen) {
       for (let i = 1; i <= 9; i++) if (k(String(i))) { const b = $('m-btns').children[i - 1]; if (b && !b.disabled) b.click(); }
@@ -371,26 +383,66 @@ export class Game {
 
   placeMenu(list) {
     const P = list[0], multi = list.length > 1;
-    const btns = list.flatMap((Q) => Q.actions.map((a) => {
+    const btns = [...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
       const b = this.actionButton(Q, a);
       if (multi) b.label = `${Q.icon} ${b.label}`;
       return b;
-    }));
+    }))];
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
     this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `<p class="muted small">${desc} ${this.timeText()}, 체력 ${Math.round(this.s.energy)}</p>`, btns);
+  }
+
+  // 시간표 수업: 지금 이 건물에서 내 수업이 열리면 출석, 다른 건물이면 알려 준다
+  classButtons(list) {
+    const s = this.s, wd = this.weekday, m = Math.floor(this.minuteOfDay), out = [];
+    if (wd >= 5) return out;
+    const placeOf = (b) => list.find((Q) => [].concat(Q.b || []).includes(b));
+    for (const e of s.tt.list) {
+      if (e.done) continue;
+      for (const x of e.days) {
+        if (x.d !== wd) continue;
+        const Q = placeOf(e.b), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 출석 ${e.att}/${attNeed(e.cr)}`;
+        const went = e.last === `${this.day}:${x.s}`;
+        if (m >= x.s - EARLY && m <= x.s + LATE) {
+          if (Q) out.push({ label: `📗 ${e.name} 출석하기${m > x.s ? ' (지각)' : ''}`, sub: went ? '이번 수업은 출석했어요' : `${info} · 체력 12`, cls: 'primary', keep: true,
+            disabled: went || s.energy < 12, onClick: () => this.lecture(Q, e.subj, e.name, e.cat === 'major', { e, x }) });
+          else if (!went) out.push({ label: `📗 지금 ${e.name} 수업 중`, sub: `${e.b} ${e.room}에서 해요`, disabled: true });
+        } else if (Q && x.s > m && x.s - m <= 120) out.push({ label: `🕘 ${hm(x.s)} ${e.name}`, sub: `${EARLY}분 전부터 출석할 수 있어요 · ${e.room}`, disabled: true });
+      }
+    }
+    return out;
+  }
+
+  // 이 건물에서 지금 열리는 실제 교과목 하나 (청강용, 모든 학과의 가상 시간표에서)
+  auditCourse(P) {
+    const term = this.term;
+    if (this._aud?.term !== term) {
+      const by = {};
+      const semBit = term % 2 === 0 ? 1 : 2;
+      for (const [dn, D] of Object.entries(this.catalog.data.depts)) {
+        for (const c of D.courses) if (c[4] & semBit) { const x = this.catalog.section(c, 'major', term, 1, dn, null); (by[x.b] ||= []).push(x); }
+      }
+      for (const g of this.catalog.data.general) if (g[4] & semBit) { const x = this.catalog.section(g, 'general', term, 1, null, null); (by[x.b] ||= []).push(x); }
+      this._aud = { term, by };
+    }
+    const wd = this.weekday, m = this.minuteOfDay;
+    const now = [].concat(P.b || []).flatMap((b) => this._aud.by[b] || []).filter((x) => x.days.some((d) => d.d === wd && m >= d.s && m < d.s + d.dur));
+    return now.length ? now[(this.day + Math.floor(m / 75)) % now.length] : null;
   }
 
   actionButton(P, a) {
     const s = this.s, h = this.hour;
     const majors = deptOf(s).subjects;
     switch (a.type) {
-      case 'lecture': {
+      case 'lecture': { // 청강: 학점 없이 경험치만
+        const real = wdOK(this.weekday) && this.auditCourse(P);
         const sub = SUBJECTS[a.subject];
-        const course = sub.courses[(this.day + P.id.length) % sub.courses.length];
-        const major = majors.includes(a.subject);
+        const course = real ? real.name : sub.courses[(this.day + P.id.length) % sub.courses.length];
+        const subj = real ? real.subj : a.subject;
+        const major = majors.includes(subj);
         const open = h >= 9 && h < 18;
-        return { label: `${course} 수업 듣기${major ? ' (전공)' : ''}`, sub: open ? '체력 12, 75분' : '수업 시간 09~18시', disabled: !open || s.energy < 12,
-          onClick: () => this.lecture(P, a.subject, course, major), keep: true };
+        return { label: `${course} 청강하기${major ? ' (전공 분야)' : ''}`, sub: open ? `${real ? (real.dept || real.area) + ' · ' : ''}체력 8, 75분, 학점 없음` : '수업 시간 09~18시',
+          disabled: !open || s.energy < 8, onClick: () => this.lecture(P, subj, course, major, null), keep: true };
       }
       case 'study': {
         const open = h >= 7 || h < 1;
@@ -405,12 +457,12 @@ export class Game {
       case 'nap':
         return { label: a.label, sub: '체력 +20, 1시간', onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 20); this.advance(60); this.toast('책상에 엎드려 꿀잠을 잤다. 침 자국 주의.'); } };
       case 'eat': {
-        const open = h >= a.open[0] && h < a.open[1];
-        return { label: a.label, sub: open ? `${won(a.price)}, 체력 +${a.energy}` : `영업 ${a.open[0]}~${a.open[1]}시`, disabled: !open || s.money < a.price, onClick: () => {
-          s.money -= a.price; s.energy = Math.min(s.maxEnergy, s.energy + a.energy); this.advance(30); s.stats.meals++;
-          this.toast(pick(['든든하게 한 끼 먹었다.', '오늘 메뉴 성공적!', '밥 먹으니 살 것 같다.']));
-          this.emit('eat', 1); this.emit('action', { type: 'eat', place: P.id });
-        } };
+        const r = this.dining.byId[a.rest];
+        if (!r) return { label: a.label || '식당', disabled: true, sub: '식단 자료를 못 불러왔어요' };
+        const st = this.dining.status(r, this.day, h);
+        const sub = st.weekend ? '주말에는 쉬어요' : st.open.length ? `${st.open[0].meal} 영업 중 · ${this.dining.priceRange(st.open)}`
+          : st.next ? `쉬는 시간 · ${st.next.meal} ${fmtH(st.next.t[0])}부터` : '오늘 영업 끝';
+        return { label: `🍚 ${r.short} (${r.floor})`, sub, keep: true, onClick: () => this.restaurantMenu(P, r) };
       }
       case 'cafe':
         return { label: a.label, sub: `${won(a.price)}, 체력 +${a.energy}`, disabled: s.money < a.price, onClick: () => {
@@ -470,8 +522,8 @@ export class Game {
       case 'scholarship': {
         const week = Math.floor(this.day / 7);
         const gpa = s.gc ? s.gp / s.gc : 0;
-        const ok = s.flags.scholarWeek !== week && gpa >= 3.5 && s.gc >= 3;
-        return { label: a.label, sub: s.flags.scholarWeek === week ? '이번 주는 이미 받았어요' : `평점 3.5 이상, 수업 3개 이상 (지금 ${gpa.toFixed(2)})`, disabled: !ok, onClick: () => {
+        const ok = s.flags.scholarWeek !== week && gpa >= 3.5 && s.gc >= 9;
+        return { label: a.label, sub: s.flags.scholarWeek === week ? '이번 주는 이미 받았어요' : `평점 3.5 이상, 9학점 이상 (지금 ${gpa.toFixed(2)})`, disabled: !ok, onClick: () => {
           s.flags.scholarWeek = week; s.money += 50000; this.toast('🎓 성적 장학금 ₩50,000 지급!', 'gold');
         } };
       }
@@ -493,6 +545,50 @@ export class Game {
     return { label: a.label || a.type, disabled: true };
   }
 
+  // 식당: 오늘 식단(조식, 중식, 석식)과 지금 열린 코너
+  restaurantMenu(P, r) {
+    const s = this.s, h = this.hour, st = this.dining.status(r, this.day, h), d = st.day;
+    let html = `<p class="muted small">📍 ${esc(r.b)} ${esc(r.floor)} · ${esc(r.hours)}</p>`;
+    if (!d) html += '<p>주말에는 문을 닫아요. 평일에 다시 와 주세요.</p>';
+    else {
+      html += `<div class="menu-date">${this.dining.dayLabel(this.day)}요일 식단 <span class="muted small">학교 식단표 ${esc(d.date)} 그대로</span></div>`;
+      for (const meal of MEALS) {
+        const cs = d.meals[meal];
+        if (!cs) continue;
+        const now = cs.some((c) => c.t && h >= c.t[0] && h < c.t[1]);
+        html += `<div class="menu-meal ${now ? 'now' : ''}"><div class="mm-head">${meal}${now ? ' <span class="pill-now">지금</span>' : ''}</div>${menuRows(cs)}</div>`;
+      }
+    }
+    if (r.note) html += `<p class="muted small">${esc(r.note)}</p>`;
+    const btns = st.open.map((c) => {
+      const e = mealEnergy(c);
+      return { label: `${c.c} ${c.menu[0]}`, sub: `${won(c.p)} · 체력 +${e}`, disabled: s.money < c.p, onClick: () => this.eatMeal(P, r, c, e) };
+    });
+    if (!btns.length) btns.push({ label: st.weekend ? '주말 휴무' : st.next ? '지금은 영업 시간이 아니에요' : '오늘 영업이 끝났어요', sub: st.next ? `${st.next.meal} ${fmtH(st.next.t[0])}부터` : '', disabled: true });
+    btns.push({ label: '📅 이번 주 식단', keep: true, onClick: () => this.weekMenu(P, r) });
+    this.modal(`🍚 ${r.name}`, html, btns, { wide: true });
+  }
+  weekMenu(P, r) {
+    const w0 = this.day - this.weekday;
+    const rows = [0, 1, 2, 3, 4].map((i) => {
+      const d = this.dining.dayOf(r, w0 + i);
+      if (!d) return '';
+      const cells = MEALS.map((m) => `<td>${(d.meals[m] || []).filter((c) => c.p >= 2000).map((c) => esc(c.menu[0])).filter((v, k, a) => a.indexOf(v) === k).slice(0, 3).join('<br>') || '<span class="muted">-</span>'}</td>`).join('');
+      return `<tr class="${i === this.weekday ? 'today' : ''}"><th>${WEEKDAYS[i]}<br><small class="muted">${esc(d.date)}</small></th>${cells}</tr>`;
+    }).join('');
+    this.modal(`📅 ${r.short} 이번 주 식단`, `<table class="menu-week"><tr><th></th>${MEALS.map((m) => `<th>${m}</th>`).join('')}</tr>${rows}</table>
+      <p class="muted small">출처: 서울시립대 식당 및 식단표 (${esc(this.dining.src.weeks?.join(', ') || '')} 주). 게임 주마다 번갈아 보여 줘요.</p>`,
+    [{ label: '← 오늘 메뉴로', keep: true, onClick: () => this.restaurantMenu(P, r) }], { wide: true });
+  }
+  eatMeal(P, r, c, e) {
+    const s = this.s;
+    s.money -= c.p; s.energy = Math.min(s.maxEnergy, s.energy + e);
+    const meal = c.p >= 2000;
+    this.advance(meal ? 30 : 10);
+    this.toast(`${c.menu[0]} ${pick(meal ? ['한 그릇 뚝딱!', '오늘 메뉴 성공적!', '든든하게 먹었다.'] : ['냠냠.', '입가심 완료.'])} 체력 +${e}`);
+    if (meal) { s.stats.meals++; this.emit('eat', 1); this.emit('action', { type: 'eat', place: P.id }); }
+  }
+
   shopMenu(P, shopId) {
     const s = this.s;
     const items = SHOPS[shopId];
@@ -502,22 +598,25 @@ export class Game {
     })));
   }
 
-  // 수업: 퀴즈 3문제
-  lecture(P, subject, course, major) {
+  // 수업: 퀴즈 3문제. cls가 있으면 시간표 수업(출석, 성적), 없으면 청강(경험치만)
+  lecture(P, subject, course, major, cls) {
     const s = this.s;
-    s.energy -= 12;
-    const pool = shuffle(QUIZ[subject]).slice(0, 3);
+    s.energy -= cls ? 12 : 8;
+    const pool = shuffle(QUIZ[subject] || QUIZ.liberal).slice(0, 3);
     if (Math.random() < 0.25) pool[2] = pick(QUIZ.uos);
     const useNote = (s.inv.note || 0) > 0;
     if (useNote) s.inv.note--;
+    const late = cls && this.minuteOfDay > cls.x.s;
+    if (cls) cls.e.last = `${this.day}:${cls.x.s}`;
     let n = 0, right = 0;
     const ask = () => {
       const q = pool[n];
       const order = shuffle(q.a.map((t, i) => ({ t, ok: i === q.c })));
       if (useNote) { const wrong = order.findIndex((o) => !o.ok); order[wrong].removed = true; }
-      const html = `<div class="quiz-meta"><span>${esc(course)}${major ? ' · 전공' : ''}</span><span>${n + 1} / 3${useNote ? ' · 📝 요약 노트' : ''}</span></div><div class="quiz-q">${esc(q.q)}</div>`;
+      const tag = cls ? (major ? ' · 전공' : cls.e.cat === 'general' ? ' · 교양' : ' · 일반선택') : ' · 청강';
+      const html = `<div class="quiz-meta"><span>${esc(course)}${tag}</span><span>${n + 1} / 3${useNote ? ' · 📝 요약 노트' : ''}</span></div><div class="quiz-q">${esc(q.q)}</div>`;
       let answered = false;
-      this.modal(`${P.icon} ${P.name} 강의실`, html, order.map((o, i) => ({
+      this.modal(`${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}`, html, order.map((o, i) => ({
         label: `${i + 1}. ${o.removed ? '<s class="muted">' + esc(o.t) + '</s>' : esc(o.t)}`, raw: true, disabled: o.removed, keep: true,
         onClick: (btn) => {
           if (answered) return;
@@ -530,24 +629,43 @@ export class Game {
       })), { noClose: true });
     };
     const finish = () => {
-      const [g, pts] = GRADES[right];
-      this.advance(75);
-      const xp = Math.round((20 + right * 12) * (major ? 1.25 : 1));
       s.stats.lectures++;
-      let txt = '';
-      if (right > 0) {
-        const lv0 = Math.min(4, 1 + Math.floor(s.credits / 30));
-        s.credits += 3; s.gp += pts; s.gc += 1;
-        const lv1 = Math.min(4, 1 + Math.floor(s.credits / 30));
-        txt = `<p>3학점 이수! 지금까지 ${s.credits}학점.</p>`;
-        if (lv1 > lv0) setTimeout(() => this.toast(`🎉 ${lv1}학년으로 진급했어요!`, 'gold'), 600);
-      } else txt = '<p>아쉽지만 이번 수업은 이수하지 못했어요. 다음엔 요약 노트를 챙겨 보세요.</p>';
-      this.modal('수업 끝', `<div class="grade">${g}</div><p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}</p>${txt}`, [{ label: '확인', cls: 'primary next' }]);
+      if (!cls) { // 청강
+        this.advance(75);
+        const xp = Math.round((12 + right * 8) * (major ? 1.2 : 1));
+        this.modal('청강 끝', `<p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}</p><p class="muted small">청강은 학점이 없어요. 학점은 🗓️ 시간표(T)에 넣은 수업에 출석해야 받아요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+        this.gainXP(xp);
+        this.emit('lecture', 1);
+        this.emit('action', { type: 'lecture', place: P.id });
+        this.save();
+        return;
+      }
+      const { e, x } = cls;
+      this.advance(Math.max(30, x.s + x.dur - Math.floor(this.minuteOfDay)));
+      e.att++; e.pts += right;
+      const need = attNeed(e.cr);
+      const xp = Math.round((20 + right * 12) * (major ? 1.25 : 1) * (late ? 0.8 : 1));
+      let txt = `<p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}${late ? ' (지각)' : ''}</p><p style="text-align:center">출석 ${e.att} / ${need}</p>`;
+      let big = GRADES[right][0];
+      if (e.att >= need) {
+        const [g, pts] = gradeOf((e.pts / e.att / 3) * 4.5);
+        const y0 = this.catalog.yearOf(s);
+        e.done = true; e.grade = g; e.gpts = pts;
+        s.gp += pts * e.cr; s.gc += e.cr;
+        if (g !== 'F') s.credits += e.cr;
+        s.tt.hist.push({ term: this.term, code: e.code, name: e.name, cr: e.cr, grade: g });
+        big = g;
+        txt += g !== 'F' ? `<p>🎉 <b>${esc(e.name)}</b> 이수! ${e.cr}학점, 성적 ${g}. 지금까지 ${s.credits}학점.</p>` : `<p><b>${esc(e.name)}</b> 성적 F. 학점을 받지 못했어요.</p>`;
+        const y1 = this.catalog.yearOf(s);
+        if (y1 > y0) setTimeout(() => this.toast(`🎉 ${y1}학년이 되었어요! (졸업 학점의 ${y1 - 1}/${this.catalog.gradCredits(s) > 140 ? 5 : 4} 이수)`, 'gold'), 600);
+      } else txt += `<p class="muted small">${need - e.att}번 더 출석하면 성적이 나와요.</p>`;
+      this.modal('수업 끝', `<div class="grade">${big}</div>${txt}`, [{ label: '확인', cls: 'primary next' }]);
       this.gainXP(xp);
       this.emit('lecture', 1);
       this.emit('action', { type: 'lecture', place: P.id });
+      this.emit('action', { type: 'class', place: P.id });
       this.checkQuest();
-      if (s.credits >= 120 && !s.graduated) { s.graduated = true; setTimeout(() => this.graduate(), 900); }
+      if (s.credits >= this.catalog.gradCredits(s) && !s.graduated) { s.graduated = true; setTimeout(() => this.graduate(), 900); }
       this.save();
     };
     ask();
@@ -576,7 +694,7 @@ export class Game {
   graduate() {
     const s = this.s;
     const gpa = s.gc ? (s.gp / s.gc).toFixed(2) : '0.00';
-    this.modal('🎓 졸업을 축하해요!', `<p>${esc(s.name)}님, 120학점을 모두 채웠어요.</p>
+    this.modal('🎓 졸업을 축하해요!', `<p>${esc(s.name)}님, 졸업 학점 ${this.catalog.gradCredits(s)}학점을 모두 채웠어요.</p>
       <ul class="list"><li><span>평점</span><b>${gpa} / 4.5</b></li><li><span>들은 수업</span><b>${s.stats.lectures}개</b></li>
       <li><span>모은 도장</span><b>${Object.keys(s.stamps).length}개</b></li><li><span>걸은 거리</span><b>${(s.stats.walk / 1000).toFixed(1)}km</b></li></ul>
       <p class="muted small">졸업 뒤에도 캠퍼스를 계속 돌아다닐 수 있어요.</p>`, [{ label: '계속하기', cls: 'primary next' }]);
@@ -620,7 +738,9 @@ export class Game {
   checkQuest() {
     const s = this.s, q = MAIN_QUESTS[s.quest];
     if (!q) return;
-    if ((q.goal.stamps && Object.keys(s.stamps).length >= q.goal.stamps) || (q.goal.credits && s.credits >= q.goal.credits)) this.completeQuest();
+    const g = q.goal;
+    if ((g.stamps && Object.keys(s.stamps).length >= g.stamps) || (g.credits && s.credits >= g.credits)
+      || (g.year && this.catalog.yearOf(s) >= g.year) || (g.grad && s.credits >= this.catalog.gradCredits(s))) this.completeQuest();
   }
   completeQuest() {
     const s = this.s, q = MAIN_QUESTS[s.quest];
@@ -640,7 +760,8 @@ export class Game {
   rollDaily() {
     const s = this.s;
     if (!s || s.daily.day === this.day) return;
-    s.daily = { day: this.day, tasks: shuffle(DAILY).slice(0, 3).map((d) => ({ id: d.id, prog: 0, done: false })), visited: [] };
+    const pool = this.weekday >= 5 ? DAILY.filter((d) => d.id !== 'eat' && d.id !== 'lec2') : DAILY;
+    s.daily = { day: this.day, tasks: shuffle(pool).slice(0, 3).map((d) => ({ id: d.id, prog: 0, done: false })), visited: [] };
     if (this.running) this.toast('📅 새로운 하루! 오늘의 할 일이 바뀌었어요');
   }
 
@@ -653,6 +774,8 @@ export class Game {
     if (q.target.startsWith('place:')) { const P = this.placeById[q.target.slice(6)]; return P ? P.spot : null; }
     const nearest = (list) => list.sort((a, b) => Math.hypot(a.spot[0] - p.x, a.spot[1] - p.z) - Math.hypot(b.spot[0] - p.x, b.spot[1] - p.z))[0]?.spot || null;
     if (q.target === 'college') {
+      const nc = this.nextClass(), P = nc && this.placeOfBuilding(nc.e.b);
+      if (P) return P.spot;
       const sub = deptOf(s).subjects[0];
       return nearest(this.places.filter((P) => P.actions.some((a) => a.type === 'lecture' && a.subject === sub)));
     }
@@ -667,7 +790,7 @@ export class Game {
     const col = COLLEGES.find((c) => c.id === s.college);
     $('p-name').textContent = s.name;
     $('p-id').textContent = s.sid;
-    const year = Math.min(4, 1 + Math.floor(s.credits / 30));
+    const year = this.catalog.yearOf(s);
     $('p-college').textContent = `${deptOf(s).name} ${s.graduated ? '졸업생' : `${year}학년`}`;
     $('p-college').title = col.name;
     $('b-energy').style.width = `${(s.energy / s.maxEnergy) * 100}%`;
@@ -682,7 +805,9 @@ export class Game {
     $('c-date').textContent = this.dateText();
     const q = MAIN_QUESTS[s.quest];
     $('q-title').textContent = this.waypoint ? '📌 길 안내 중' : q ? q.title : '모든 퀘스트 완료!';
-    $('q-desc').textContent = this.waypoint ? '지도에서 고른 곳으로 가는 중이에요. (지도에서 다시 누르면 취소)' : q ? q.desc : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
+    $('q-desc').textContent = this.waypoint ? '지도에서 고른 곳으로 가는 중이에요. (지도에서 다시 누르면 취소)'
+      : q && q.goal.action === 'class' && !s.tt.list.length ? '🗓️ 먼저 시간표(T)에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? q.desc : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
+    $('q-next').textContent = this.nextClassText();
     const tg = this.targetPos();
     if (tg) {
       const d = Math.hypot(tg[0] - this.player.pos.x, tg[1] - this.player.pos.z);
@@ -708,6 +833,10 @@ export class Game {
   modal(title, html, buttons = [], opt = {}) {
     $('m-title').textContent = title;
     $('m-body').innerHTML = html;
+    $('m-body').onclick = null;
+    const mb = $('modal').querySelector('.modal-box');
+    mb.classList.toggle('wide', !!opt.wide);
+    mb.scrollTop = 0;
     const box = $('m-btns');
     box.innerHTML = '';
     for (const b of buttons) {
@@ -734,6 +863,153 @@ export class Game {
     this.modalOpen = false;
   }
   forceCloseModal() { this.modalNoClose = false; this.closeModal(); }
+
+  // ---------------------------------------------------------- 수강신청, 시간표
+  placeOfBuilding(b) { return this.places.find((P) => [].concat(P.b || []).includes(b)); }
+  // 다음 수업 (지금 출석할 수 있는 것 포함)
+  nextClass() {
+    const s = this.s, list = s.tt.list.filter((e) => !e.done), m = this.minuteOfDay;
+    if (!list.length) return null;
+    for (let off = 0; off < 7; off++) {
+      const wd = (this.day + off) % 7;
+      if (wd >= 5) continue;
+      let best = null;
+      for (const e of list) for (const x of e.days) {
+        if (x.d !== wd || (off === 0 && (m > x.s + LATE || e.last === `${this.day}:${x.s}`))) continue;
+        if (!best || x.s < best.x.s) best = { e, x, off };
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  nextClassText() {
+    const s = this.s;
+    if (!this.catalog.ok) return '';
+    if (!s.tt.list.length) return '🗓️ 아직 수강신청 전이에요 · 눌러서 시간표 (T)';
+    const nc = this.nextClass();
+    if (!nc) return '🗓️ 이번 학기 수업을 모두 마쳤어요';
+    const { e, x, off } = nc, m = this.minuteOfDay;
+    const when = off === 0 ? (m >= x.s - EARLY ? '지금' : '오늘') : off === 1 ? '내일' : `${WEEKDAYS[x.d]}요일`;
+    return `🗓️ ${when} ${hm(x.s)} ${e.name} · ${e.b} ${e.room}`;
+  }
+  offerCache(term) {
+    if (this._off?.term !== term || this._off.dept !== this.s.dept) this._off = { term, dept: this.s.dept, data: this.catalog.offer(this.s, term) };
+    return this._off.data;
+  }
+  passedCodes() { return new Set(this.s.tt.hist.filter((h) => h.grade !== 'F').map((h) => h.code)); }
+  // 담을 수 없는 까닭 ('' = 담을 수 있음, 'in' = 이미 담음)
+  whyNot(c, lim, passed) {
+    const list = this.s.tt.list, used = list.reduce((a, e) => a + e.cr, 0);
+    if (list.some((e) => e.key === c.key)) return 'in';
+    if (list.some((e) => e.code === c.code)) return '다른 분반을 담았어요';
+    if (passed.has(c.code)) return '이미 이수했어요';
+    if (used + c.cr > lim.max) return `학점 초과 (최대 ${lim.max})`;
+    const k = list.find((e) => !e.done && clash(e, c));
+    if (k) return `시간 겹침: ${k.name}`;
+    return '';
+  }
+  enroll(key, quiet) {
+    const off = this.offerCache(this.term);
+    const c = [...off.major, ...off.general, ...off.other].find((x) => x.key === key);
+    if (!c || this.whyNot(c, this.catalog.limit(this.s), this.passedCodes())) return false;
+    this.s.tt.list.push({ ...c, att: 0, pts: 0, done: false });
+    if (!quiet) this.toast(`🗓️ ${c.name} (${c.cr}학점) 담았어요`);
+    this.emit('action', { type: 'enroll' });
+    return true;
+  }
+  dropCourse(key) {
+    const tt = this.s.tt, e = tt.list.find((x) => x.key === key);
+    if (!e || e.done) return;
+    tt.list = tt.list.filter((x) => x !== e);
+    this.toast(`${e.name} 수강을 취소했어요`);
+  }
+  // 추천 시간표: 교양필수(1학년) + 내 학년 전공(전필 먼저) + 교양선택으로 17학점 안팎
+  autoFill() {
+    const s = this.s, C = this.catalog, off = this.offerCache(this.term), lim = C.limit(s), year = C.yearOf(s), passed = this.passedCodes();
+    const target = Math.min(lim.max, C.rule.std + 1);
+    const used = () => s.tt.list.reduce((a, e) => a + e.cr, 0);
+    const take = (c) => { if (used() + c.cr <= target && !this.whyNot(c, lim, passed)) this.enroll(c.key, true); };
+    const hum = ['soc', 'biz', 'hum', 'art', 'lib'].includes(s.college) || /도시행정|도시사회/.test(s.dept);
+    if (year === 1) {
+      const want = ['대학글쓰기', '대학영어(R)', hum ? '인문사회AISW기초' : '자연공학AISW기초', 'UOS미래디자인'];
+      if (!hum) want.push('대학수학1');
+      for (const w of want) { const c = off.general.find((g) => g.name === w && !passed.has(g.code)); if (c) take(c); }
+    }
+    const mj = off.major.filter((c) => c.yr === year).sort((a, b) => (a.kind === '전필' ? 0 : 1) - (b.kind === '전필' ? 0 : 1));
+    for (const c of [...mj, ...off.major.filter((c) => c.yr === year + 1)]) take(c);
+    if (s.dept === '자유전공학부') for (const c of off.other) take(c);
+    for (const c of off.general.filter((g) => ['인문사회', '창의', '소통', '자연공학'].includes(g.area))) take(c);
+    this.toast(`✨ 추천 시간표: ${s.tt.list.length}과목 ${used()}학점`, 'good');
+  }
+  nextTerm() {
+    const target = (this.term + 1) * TERM_DAYS * 1440 + 8.5 * 60;
+    this.player.setRiding(false);
+    this.advance(target - this.s.t);
+    this.s.energy = this.s.maxEnergy;
+    this.save();
+  }
+  // 학기가 바뀌면: 지난 학기 성적을 정리하고(다음 학기 학점 제한에 쓰인다) 시간표를 비운다
+  closeTerm() {
+    const s = this.s, tt = s.tt;
+    if (tt.term === this.term) return;
+    const done = tt.list.filter((e) => e.done), drop = tt.list.length - done.length;
+    if (done.length) {
+      const gcr = done.reduce((a, e) => a + e.cr, 0), gp = done.reduce((a, e) => a + e.gpts * e.cr, 0);
+      tt.prev = { term: tt.term, cr: done.filter((e) => e.grade !== 'F').reduce((a, e) => a + e.cr, 0), gpa: gcr ? gp / gcr : 0, f: done.filter((e) => e.grade === 'F').length };
+    } else tt.prev = null;
+    tt.list = []; tt.term = this.term;
+    if (this.running) {
+      this.toast(`📚 ${this.termText()} 개강! 🗓️ 시간표(T)에서 수강신청을 해 주세요`, 'gold');
+      if (drop) setTimeout(() => this.toast(`지난 학기에 다 듣지 못한 ${drop}과목은 이수하지 못했어요`), 1500);
+    }
+  }
+  openTimetable(view = 'grid', f = this._ttf || { cat: 'major', yr: 0, area: '' }) {
+    const s = this.s, C = this.catalog;
+    if (!C.ok) { this.modal('🗓️ 시간표', '<p>교과과정 자료(data/courses.json)를 불러오지 못했어요.</p>', []); return; }
+    this._ttf = f;
+    const term = this.term, list = s.tt.list, lim = C.limit(s), passed = this.passedCodes();
+    const used = list.reduce((a, e) => a + e.cr, 0), year = C.yearOf(s);
+    let html = `<div class="tt-top"><div><b class="${used > lim.max ? 'bad' : ''}">${used}</b> / ${lim.max}학점 <span class="muted small">· 최소 ${C.rule.min} · ${esc(s.dept)} ${year}학년</span></div><div class="muted small">${esc(lim.why)}</div></div>
+      <div class="tabs"><button data-tt="grid" class="${view === 'grid' ? 'on' : ''}">내 시간표 (${list.length})</button><button data-tt="reg" class="${view === 'reg' ? 'on' : ''}">수강신청</button></div>`;
+    if (view === 'grid') {
+      html += gridHTML(list, { wd: this.weekday, m: Math.floor(this.minuteOfDay) });
+      html += list.length ? `<div class="tt-list">${list.map((e) => `<div class="tt-item ${e.done ? 'done' : ''}"><div><b>${esc(e.name)}</b> <span class="tag ${/필/.test(e.kind) ? 'req' : ''}">${esc(e.kind)}</span> ${e.cr}학점<br><small>${daysText(e)} · ${esc(e.b)} ${esc(e.room)}</small></div>`
+        + `<div class="tt-side">${e.done ? `<span class="grade-s">${e.grade}</span>` : `<small>출석 ${e.att}/${attNeed(e.cr)}</small><button class="mini" data-drop="${e.key}">취소</button>`}</div></div>`).join('')}</div>`
+        : '<p class="muted" style="margin-top:10px">아직 담은 과목이 없어요. 수강신청 탭에서 과목을 담거나, 아래 추천 시간표 버튼을 눌러 보세요.</p>';
+      html += '<p class="muted small">교과목명, 학점, 개설 학년과 학기는 2026 대학요람 그대로이고 요일, 시각, 강의실은 게임이 정한 가상 배정이에요. 학점만큼(최대 3번) 출석하면 성적이 나와요.</p>';
+    } else {
+      const off = this.offerCache(term);
+      const cats = [['major', `전공 ${off.major.length}`], ['general', `교양 ${off.general.length}`], ['other', `${s.dept === '자유전공학부' ? '진학 탐색' : '타과 전공'} ${off.other.length}`]];
+      html += `<div class="chips">${cats.map(([k, t]) => `<button data-cat="${k}" class="${f.cat === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+      const AREAS = ['', '교필', '인문사회', '자연공학', '창의', '소통', '외국어', '자기계발', '학문기초'];
+      if (f.cat === 'general') html += `<div class="chips sm">${AREAS.map((a) => `<button data-area="${a}" class="${(f.area || '') === a ? 'on' : ''}">${a || '전체'}</button>`).join('')}</div>`;
+      else html += `<div class="chips sm">${[0, 1, 2, 3, 4].map((y) => `<button data-yr="${y}" class="${f.yr === y ? 'on' : ''}">${y ? y + '학년' : '전체'}</button>`).join('')}</div>`;
+      const rows = off[f.cat].filter((c) => (f.cat === 'general' ? !f.area || (f.area === '교필' ? c.kind === '교필' : c.area === f.area) : !f.yr || c.yr === f.yr));
+      html += `<div class="tt-list">${rows.map((c) => {
+        const why = this.whyNot(c, lim, passed);
+        const meta = c.yr ? ` · ${c.yr}학년` : c.area ? ` · ${esc(c.area)}` : '';
+        return `<div class="tt-item"><div><b>${esc(c.name)}</b> <span class="tag ${/필/.test(c.kind) ? 'req' : ''}">${esc(c.kind)}</span> ${c.cr}학점${meta}${c.cat === 'other' ? ` · <span class="muted">${esc(c.dept)}</span>` : ''}${c.sec > 1 ? ' · 2분반' : ''}`
+          + `<br><small>${daysText(c)} · ${esc(c.b)} ${esc(c.room)}</small></div><div class="tt-side">${why === 'in' ? '<small class="ok">담았어요 ✓</small>'
+          : `<button class="mini ${why ? '' : 'add'}" data-add="${c.key}" ${why ? 'disabled' : ''}>담기</button>${why ? `<small class="muted">${esc(why)}</small>` : ''}`}</div></div>`;
+      }).join('') || '<p class="muted">조건에 맞는 과목이 없어요.</p>'}</div>`;
+    }
+    const btns = [];
+    if (!list.length) btns.push({ label: '✨ 추천 시간표 채우기', sub: `${year}학년 전공${year === 1 ? ' + 교양필수' : ''}, ${C.rule.std}학점 안팎`, keep: true, onClick: () => { this.autoFill(); this.openTimetable('grid', f); } });
+    if (list.length && list.every((e) => e.done)) btns.push({ label: '🏖️ 방학 건너뛰고 다음 학기로', sub: `${this.termText(term + 1)} 첫날 아침`, cls: 'primary', onClick: () => this.nextTerm() });
+    this.modal(`🗓️ ${this.termText()} 시간표`, html, btns, { wide: true });
+    $('m-body').onclick = (ev) => {
+      const t = ev.target.closest('button');
+      if (!t || t.disabled) return;
+      const box = $('modal').querySelector('.modal-box'), top = box.scrollTop, d = t.dataset;
+      if (d.tt) this.openTimetable(d.tt, f);
+      else if (d.cat) this.openTimetable('reg', { ...f, cat: d.cat });
+      else if (d.yr !== undefined) this.openTimetable('reg', { ...f, yr: +d.yr });
+      else if (d.area !== undefined) this.openTimetable('reg', { ...f, area: d.area });
+      else if (d.add) { this.enroll(d.add); this.openTimetable('reg', f); box.scrollTop = top; }
+      else if (d.drop) { this.dropCourse(d.drop); this.openTimetable('grid', f); box.scrollTop = top; }
+      this.refreshHUD();
+    };
+  }
 
   openStamps() {
     const s = this.s;
@@ -786,9 +1062,10 @@ export class Game {
     $('mapview').addEventListener('click', (e) => { if (e.target.id === 'mapview') this.closeMap(); });
     $('prompt').addEventListener('click', () => this.interact());
     $('minimap-wrap').addEventListener('click', () => this.openMap());
+    $('q-next').addEventListener('click', () => { if (!this.modalOpen) this.openTimetable(); });
     document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
       const w = b.dataset.open;
-      if (w === 'map') this.openMap(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else this.openSystem();
+      if (w === 'map') this.openMap(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else if (w === 'tt') this.openTimetable(); else this.openSystem();
     }));
     $('bigmap').addEventListener('pointerdown', (e) => this.mapClick(e));
     addEventListener('resize', () => { if (this.mapOpen) this.drawBigMap(); });
@@ -922,6 +1199,39 @@ export class Game {
     this.drawBigMap();
     this.refreshHUD();
   }
+}
+
+const wdOK = (wd) => wd < 5;
+// "월·수 10:30~11:45" 처럼
+function daysText(c) {
+  const g = {};
+  for (const x of c.days) (g[`${x.s}-${x.dur}`] ||= []).push(WEEKDAYS[x.d]);
+  return Object.entries(g).map(([k, ds]) => { const [s0, d0] = k.split('-').map(Number); return `${ds.join('·')} ${hm(s0)}~${hm(s0 + d0)}`; }).join(', ');
+}
+
+// 식단 코너 줄: 같은 코너, 같은 시간의 단품(라면, 양식당 메뉴)은 한 줄로 묶는다
+function menuRows(cs) {
+  const groups = [];
+  for (const c of cs) {
+    const single = c.menu.length === 1;
+    const g = single && groups.find((x) => x.single && x.c === c.c && String(x.t) === String(c.t));
+    if (g) g.items.push(c); else groups.push({ c: c.c, t: c.t, single, items: [c] });
+  }
+  return groups.map((g) => {
+    const time = g.t ? `${fmtH(g.t[0])}~${fmtH(g.t[1])}` : '';
+    const first = g.items[0];
+    const body = g.single ? g.items.map((c) => `<b>${esc(c.menu[0])}</b> ${won(c.p)}`).join(' · ')
+      : `<b>${esc(first.menu[0])}</b> <span class="muted">${esc(first.menu.slice(1).join(', '))}</span>`;
+    return `<div class="menu-corner"><span class="mc-head">${esc(g.c)} <small class="muted">${time}</small>${g.single ? '' : ` <em>${won(first.p)}</em>`}</span>`
+      + `<span class="mc-menu">${body}${!g.single && first.kcal ? ` <small class="muted">${first.kcal}kcal</small>` : ''}</span></div>`;
+  }).join('');
+}
+
+// 옛 저장(v1: 수업 하나 = 3학점, 평점은 수업 수로 나눔)을 v2(학점 가중 평점, 시간표)로
+function migrate(s) {
+  if ((s.v || 1) < 2) { s.gp = (s.gp || 0) * 3; s.gc = (s.gc || 0) * 3; s.v = 2; }
+  s.tt ||= { term: Math.floor(Math.floor(s.t / 1440) / TERM_DAYS), list: [], prev: null, hist: [] };
+  return s;
 }
 
 function area(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return Math.abs(a / 2); }
