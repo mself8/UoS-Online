@@ -1,7 +1,8 @@
 // 캠퍼스 세계 만들기: 지형, 바닥 그림, 건물, 나무, 물, 충돌 정보
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
+import { buildLandscape, ROAD_W, LANDMARKS } from './landscape.js';
+import { buildPaths, paverPattern } from './paths.js';
 
 // ------------------------------------------------------------ 작은 도구
 export function rng(seed) {
@@ -113,10 +114,6 @@ export class Grid {
 }
 
 // ------------------------------------------------------------ 색, 무늬
-const ROAD_W = {
-  secondary: 15, secondary_link: 8, tertiary: 10, residential: 6.5, unclassified: 6, service: 4.6,
-  pedestrian: 5, living_street: 5, footway: 2.6, path: 1.8, steps: 3.2, cycleway: 2.2, track: 3,
-};
 
 function noiseCanvas(size, seed, amp = 40) {
   const c = document.createElement('canvas');
@@ -134,23 +131,37 @@ function noiseCanvas(size, seed, amp = 40) {
 }
 
 // 바닥 그림: 땅, 잔디, 숲, 운동장, 길을 한 장의 큰 텍스처에 그린다
+// 바닥 그림: 잔디, 숲, 운동장, 주차장, 건물 앞 화강석 포장, 광장, 흙길.
+// 보도와 차도도 같은 색으로 조금 좁게 칠해 두고, 또렷한 모양은 paths.js 의 띠가 그 위에 덮는다.
+// mask 캔버스에는 재료를 칠해 두고(빨강 = 벽돌, 초록 = 판석, 파랑 = 아스팔트) 바닥 셰이더가 무늬를 입힌다.
+
 function paintGround(data, terrain, size) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const mc = document.createElement('canvas'); mc.width = mc.height = size / 2;
+  const g = c.getContext('2d'), gm = mc.getContext('2d');
   const sx = size / terrain.w, sz = size / terrain.d;
   const X = (x) => (x - terrain.x0) * sx, Z = (z) => (z - terrain.z0) * sz;
-  const path = (pts, close) => {
-    g.beginPath();
-    pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))));
-    if (close) g.closePath();
+  const path = (ctx, pts, close) => {
+    ctx.beginPath();
+    pts.forEach(([x, z], i) => (i ? ctx.lineTo(X(x), Z(z)) : ctx.moveTo(X(x), Z(z))));
+    if (close) ctx.closePath();
   };
-  const fill = (pts, color) => { path(pts, true); g.fillStyle = color; g.fill(); };
+  gm.setTransform(0.5, 0, 0, 0.5, 0, 0);
+  gm.fillStyle = '#000'; gm.fillRect(0, 0, size, size);
+  const MAT = { brick: '#ff0000', slab: '#00ff00', asphalt: '#0000ff', none: '#000000' };
+  const fill = (pts, color, mat) => {
+    path(g, pts, true); g.fillStyle = color; g.fill();
+    if (mat) { path(gm, pts, true); gm.fillStyle = MAT[mat]; gm.fill(); }
+  };
+  const stroke = (pts, color, w, mat, dash) => {
+    path(g, pts, false); g.strokeStyle = color; g.lineWidth = w * sx; if (dash) g.setLineDash(dash.map((v) => v * sx)); g.stroke(); if (dash) g.setLineDash([]);
+    if (mat) { path(gm, pts, false); gm.strokeStyle = MAT[mat]; gm.lineWidth = w * sx; gm.stroke(); }
+  };
+  g.lineJoin = gm.lineJoin = 'round'; g.lineCap = gm.lineCap = 'round';
+  const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
 
-  // 동네 바닥
-  g.fillStyle = '#8d877b';
-  g.fillRect(0, 0, size, size);
-  // 캠퍼스는 잔디
+  // 동네 바닥, 캠퍼스 잔디
+  g.fillStyle = '#86847e'; g.fillRect(0, 0, size, size);
   fill(data.campus, '#6e8f4e');
 
   const order = {
@@ -171,22 +182,18 @@ function paintGround(data, terrain, size) {
         for (let i = 0; i < 160; i++) {
           const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
           if (!pointInPoly(x, z, a.pts)) continue;
-          g.fillStyle = cols[i % 4];
-          g.fillRect(X(x), Z(z), 2, 2);
+          g.fillStyle = cols[i % 4]; g.fillRect(X(x), Z(z), 2, 2);
         }
         break;
       }
       case 'leisure=playground': fill(a.pts, '#c7a26b'); break;
-      case 'leisure=sports_centre': fill(a.pts, '#b9b2a3'); break;
-      case 'amenity=parking': {
-        fill(a.pts, '#5f5f60');
-        break;
-      }
+      case 'leisure=sports_centre': fill(a.pts, '#b9b2a3', 'slab'); break;
+      case 'amenity=parking': fill(a.pts, '#55575a', 'asphalt'); break;
       case 'leisure=pitch': {
         const nm = a.name || '';
         const color = nm.includes('농구') || nm.includes('테니스') ? '#3d7a6c' : nm === '운동장' && a.campus ? '#5f9a46' : '#5c9446';
         fill(a.pts, color);
-        path(a.pts, true); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(1, 0.25 * sx); g.stroke();
+        path(g, a.pts, true); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(1, 0.25 * sx); g.stroke();
         break;
       }
       case 'leisure=track': fill(a.pts, '#b4513c'); break;
@@ -194,49 +201,46 @@ function paintGround(data, terrain, size) {
     }
   }
 
-  // 건물 둘레 포장 (건물 앞 보도)
-  g.lineJoin = 'round'; g.lineCap = 'round';
+  // 건물 앞 포장: 캠퍼스는 화강석 판석
   for (const b of data.buildings) {
-    path(b.pts, true);
-    g.fillStyle = b.campus ? '#b7ad9c' : '#9d978b';
-    g.fill();
-    g.strokeStyle = b.campus ? '#b9ae9c' : '#9b9488';
-    g.lineWidth = (b.campus ? 7 : 3) * sx;
-    g.stroke();
+    if (b.campus) { stroke([...b.pts, b.pts[0]], '#b8b3a9', 4.5, 'slab'); fill(b.pts, '#b8b3a9', 'slab'); }
+    else { stroke([...b.pts, b.pts[0]], '#9b9589', 2); fill(b.pts, '#9d978b'); }
   }
 
-  // 길: 보행로 먼저, 차도 나중
-  const pedestrianAreas = data.roads.filter((r) => r.area && r.pts.length > 3);
-  for (const r of pedestrianAreas) fill(r.pts, '#c2b49c');
+  // 보행 광장(면)
+  for (const r of data.roads.filter((r) => r.area && r.pts.length > 3)) fill(r.pts, inCampus(r.pts) ? '#bcb7ad' : '#b0aba1', 'slab');
+
   const rank = { footway: 0, path: 0, steps: 1, cycleway: 0, pedestrian: 1, track: 0, service: 2, living_street: 2, unclassified: 3, residential: 3, tertiary: 4, secondary_link: 4, secondary: 5 };
   const roads = data.roads.filter((r) => !r.area && rank[r.t] !== undefined).sort((a, b) => rank[a.t] - rank[b.t]);
+  const isCar = (t) => rank[t] >= 2;
+  // 보행로 (띠보다 조금 좁게)
   for (const r of roads) {
-    const w = (ROAD_W[r.t] || 4) * sx;
-    path(r.pts, false);
-    if (r.t === 'footway' || r.t === 'pedestrian' || r.t === 'cycleway') {
-      g.strokeStyle = '#c9b89a'; g.lineWidth = w; g.stroke();
-    } else if (r.t === 'path' || r.t === 'track') {
-      g.strokeStyle = '#a58e6a'; g.lineWidth = w; g.stroke();
-    } else if (r.t === 'steps') {
-      g.strokeStyle = '#d6cbb8'; g.lineWidth = w; g.stroke();
-      g.setLineDash([0.35 * sx, 0.3 * sx]); g.strokeStyle = '#8e8574'; g.lineWidth = w; g.stroke(); g.setLineDash([]);
-    } else {
-      g.strokeStyle = '#a7a196'; g.lineWidth = w + 1.6 * sx; g.stroke(); // 연석
-      path(r.pts, false); g.strokeStyle = '#4b4c4f'; g.lineWidth = w; g.stroke();
-      if (r.t === 'secondary') {
-        path(r.pts, false); g.strokeStyle = '#e0b43c'; g.lineWidth = 0.3 * sx; g.stroke();
-      }
-    }
+    if (isCar(r.t)) continue;
+    const w = ROAD_W[r.t] || 2, campus = inCampus(r.pts);
+    if (r.t === 'footway' || r.t === 'cycleway') stroke(r.pts, campus ? '#9e5646' : '#a9a59c', w - 0.2, campus ? 'brick' : 'slab');
+    else if (r.t === 'pedestrian') stroke(r.pts, campus ? '#bcb7ad' : '#b0aba1', w - 0.2, 'slab');
+    else if (r.t === 'path' || r.t === 'track') stroke(r.pts, campus ? '#c0a77f' : '#8d7759', w);
+    else if (r.t === 'steps') stroke(r.pts, '#c4c0b6', w - 0.2, 'slab');
+  }
+  // 차도
+  for (const r of roads) if (isCar(r.t)) stroke(r.pts, '#47494c', (ROAD_W[r.t] || 4) - 0.3, 'asphalt');
+  // 5) 정문 안쪽 원형 화단
+  {
+    const gc = LANDMARKS.gateCircle, pts = [];
+    for (let k = 0; k < 48; k++) { const a = (k / 48) * Math.PI * 2; pts.push([gc.x + Math.cos(a) * gc.r, gc.z + Math.sin(a) * gc.r]); }
+    fill(pts, '#c4c1b9', 'none');
+    const inner = pts.map(([x, z]) => [gc.x + (x - gc.x) * 0.95, gc.z + (z - gc.z) * 0.95]);
+    fill(inner, '#6f9a4e', 'none');
   }
 
   // 결 (자글자글한 질감)
   g.globalCompositeOperation = 'overlay';
-  g.globalAlpha = 0.35;
+  g.globalAlpha = 0.18;
   g.fillStyle = g.createPattern(noiseCanvas(256, 7, 50), 'repeat');
   g.fillRect(0, 0, size, size);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
-  return c;
+  return { canvas: c, mask: mc };
 }
 
 // ------------------------------------------------------------ 건물
@@ -454,102 +458,6 @@ function buildBuildings(data, terrain, opts) {
   return { group, colliders, labels: [...byName.values()] };
 }
 
-// ------------------------------------------------------------ 나무
-function buildTrees(data, terrain, isBlocked, opts) {
-  const r = rng(2026);
-  const spots = [];
-  for (const [x, z] of data.trees) spots.push([x, z, 1.1 + r() * 0.3]);
-  const dens = { 'landuse=forest': 55, 'natural=wood': 55, 'leisure=park': 140, 'leisure=garden': 110 };
-  for (const a of data.areas) {
-    const per = dens[a.t];
-    if (!per) continue;
-    const b = polyBounds(a.pts);
-    const n = Math.min(Math.abs(polyArea(a.pts)) / per, 1400);
-    for (let k = 0; k < n * 1.6 && k < 3000; k++) {
-      const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-      if (!pointInPoly(x, z, a.pts) || isBlocked(x, z, 2.5)) continue;
-      spots.push([x, z, 0.8 + r() * 0.7]);
-    }
-  }
-  // 캠퍼스 안 길가 가로수
-  for (const rd of data.roads) {
-    if (!['service', 'pedestrian', 'footway'].includes(rd.t)) continue;
-    for (let i = 1; i < rd.pts.length; i++) {
-      const [x0, z0] = rd.pts[i - 1], [x1, z1] = rd.pts[i];
-      const L = Math.hypot(x1 - x0, z1 - z0);
-      const nx = -(z1 - z0) / (L || 1), nz = (x1 - x0) / (L || 1);
-      const off = (ROAD_W[rd.t] || 3) / 2 + 2.2;
-      for (let s = 6; s < L; s += 13) {
-        const t = s / L, cx = x0 + (x1 - x0) * t, cz = z0 + (z1 - z0) * t;
-        for (const side of [-1, 1]) {
-          const x = cx + nx * off * side, z = cz + nz * off * side;
-          if (!pointInPoly(x, z, data.campus) || isBlocked(x, z, 3) || r() < 0.35) continue;
-          spots.push([x, z, 0.9 + r() * 0.35]);
-        }
-      }
-    }
-  }
-  const max = opts.low ? 1600 : 4200;
-  if (spots.length > max) {
-    for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
-    spots.length = max;
-  }
-
-  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 2.6, 6); trunkGeo.translate(0, 1.3, 0);
-  const leafGeo = mergeGeometries([
-    new THREE.IcosahedronGeometry(1.9, 1).translate(0, 3.6, 0),
-    new THREE.IcosahedronGeometry(1.3, 0).translate(0.7, 4.7, 0.3),
-  ]);
-  const pineGeo = mergeGeometries([
-    new THREE.ConeGeometry(1.7, 3.2, 7).translate(0, 3.4, 0),
-    new THREE.ConeGeometry(1.25, 2.6, 7).translate(0, 5.0, 0),
-  ]);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#5b4331', roughness: 1 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true });
-  fadeNearCamera(trunkMat); fadeNearCamera(leafMat);
-  const broad = spots.filter((_, i) => i % 10 < 7), pine = spots.filter((_, i) => i % 10 >= 7);
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
-  const leaves = new THREE.InstancedMesh(leafGeo, leafMat, broad.length);
-  const pines = new THREE.InstancedMesh(pineGeo, leafMat, pine.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
-  const up = new THREE.Vector3(0, 1, 0);
-  const place = (mesh, list, offset, colorFn) => {
-    list.forEach(([x, z, sc], i) => {
-      q.setFromAxisAngle(up, r() * Math.PI * 2);
-      s.set(sc, sc * (0.9 + r() * 0.25), sc);
-      p.set(x, terrain.heightAt(x, z) - 0.1, z);
-      m.compose(p, q, s);
-      mesh.setMatrixAt(i, m);
-      if (offset !== null) trunks.setMatrixAt(i + offset, m);
-      if (colorFn) { colorFn(col, x, z); mesh.setColorAt(i, col); }
-    });
-  };
-  const blossom = (x, z) => pointInPoly(x, z, data.campus) && r() < 0.12;
-  place(leaves, broad, 0, (c, x, z) => blossom(x, z) ? c.setHSL(0.94, 0.55, 0.78) : c.setHSL(0.24 + r() * 0.08, 0.45 + r() * 0.2, 0.26 + r() * 0.1));
-  place(pines, pine, broad.length, (c) => c.setHSL(0.3 + r() * 0.05, 0.35, 0.2 + r() * 0.06));
-  for (const im of [trunks, leaves, pines]) { im.castShadow = opts.shadows; im.receiveShadow = false; im.instanceMatrix.needsUpdate = true; }
-  const g = new THREE.Group(); g.add(trunks, leaves, pines);
-  return { group: g, count: spots.length, spots };
-}
-
-// 카메라 바로 앞의 나무가 화면을 가리지 않게, 가까우면 점점이 뚫어 보이게 한다
-function fadeNearCamera(mat) {
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeWP;')
-      .replace('#include <project_vertex>', `#include <project_vertex>
-        vec4 fadeWP = vec4(transformed, 1.0);
-        #ifdef USE_INSTANCING
-          fadeWP = instanceMatrix * fadeWP;
-        #endif
-        vFadeWP = (modelMatrix * fadeWP).xyz;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeWP;')
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float fadeD = distance(vFadeWP, cameraPosition);
-        float fadeN = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
-        if (fadeD < 1.5 + fadeN * 4.0) discard;`);
-  };
-}
-
 // ------------------------------------------------------------ 하늘
 export function makeSky() {
   const geo = new THREE.SphereGeometry(1800, 32, 16);
@@ -610,23 +518,40 @@ export async function buildWorld(data, opts, progress) {
   tg.setIndex(new THREE.BufferAttribute(idx, 1));
   tg.computeVertexNormals();
 
-  const groundCanvas = paintGround(data, terrain, opts.groundSize);
-  const groundTex = new THREE.CanvasTexture(groundCanvas);
+  const G = paintGround(data, terrain, opts.groundSize);
+  const groundCanvas = G.canvas;
+  const groundTex = new THREE.CanvasTexture(G.canvas);
   groundTex.colorSpace = THREE.SRGBColorSpace;
   groundTex.anisotropy = opts.anisotropy;
+  const maskTex = new THREE.CanvasTexture(G.mask);
+  const paver = new THREE.CanvasTexture(paverPattern());
+  paver.wrapS = paver.wrapT = THREE.RepeatWrapping;
+  paver.anisotropy = opts.anisotropy;
   const detail = new THREE.CanvasTexture(noiseCanvas(128, 3, 70));
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0 });
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: detail };
+    sh.uniforms.maskMap = { value: maskTex };
+    sh.uniforms.paverMap = { value: paver };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetailUv;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz * 0.35;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; varying vec2 vDetailUv;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat dn = texture2D(detailMap, vDetailUv).r * 0.6 + texture2D(detailMap, vDetailUv * 0.23).r * 0.4;\ndiffuseColor.rgb *= 0.78 + dn * 0.44;');
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; varying vec2 vDetailUv;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+vec3 mk = texture2D(maskMap, vMapUv).rgb;
+vec3 pv = texture2D(paverMap, vDetailUv / 1.2).rgb;
+float paved = clamp(mk.r + mk.g + mk.b, 0.0, 1.0);
+float pat = mk.r * mix(1.0, pv.r / 0.5, 0.6) + mk.g * mix(1.0, pv.g / 0.5, 0.6) + mk.b * mix(1.0, pv.b / 0.44, 0.5) + (1.0 - paved);
+float dn = texture2D(detailMap, vDetailUv * 0.35).r * 0.6 + texture2D(detailMap, vDetailUv * 0.08).r * 0.4;
+float greenish = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 9.0, 0.0, 1.0);
+diffuseColor.rgb *= pat * mix(0.93 + dn * 0.14, 0.78 + dn * 0.44, greenish * (1.0 - paved));`);
   };
   const ground = new THREE.Mesh(tg, groundMat);
   ground.receiveShadow = opts.shadows;
   scene.add(ground);
+  const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus });
+  scene.add(paths.group);
   progress(0.55, '건물을 세우는 중…');
   await tick();
 
@@ -650,8 +575,14 @@ export async function buildWorld(data, opts, progress) {
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const T = buildTrees(data, terrain, isBlocked, opts);
-  scene.add(T.group);
+  const L = buildLandscape(data, terrain, isBlocked, opts);
+  scene.add(L.group);
+  // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
+  for (const p of L.colliders) {
+    const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
+    const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
+    B.colliders.push(c); grid.add(c, c);
+  }
 
   // 수면
   const waterMat = new THREE.MeshStandardMaterial({ color: '#3f7ea3', roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.88 });
@@ -676,7 +607,8 @@ export async function buildWorld(data, opts, progress) {
 
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
-    labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: T.count,
+    labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount,
+    update: L.update, setNight: L.setNight,
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
   };
 }

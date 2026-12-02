@@ -1,0 +1,530 @@
+// 조경과 거리 시설: 나무 심기 계획, 가로등, 벤치, 건물 안내판, 상징물.
+// 캠퍼스 사진(위키미디어 공용, 학교 캠퍼스맵)과 항공사진을 보고 정했다.
+// - 캠퍼스 길가에는 같은 수종을 줄지어 심는다 (은행나무, 느티나무, 벚나무, 메타세쿼이아)
+// - 건물 앞에는 둥근 회양목, 철쭉, 구름 모양 향나무
+// - 배봉산 숲은 참나무, 잣나무, 소나무
+// - 가로등은 짙은 회색 기둥에 흰 공 모양 등 (캠퍼스), 큰길은 높은 가로등
+// - 상징물: 정문 앞 시립대학교탑(흰 Λ 모양), 동문탑(독수리를 얹은 흰 기둥), 노천극장(잔디 계단과 물길)
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { buildTreeMeshes, SPECIES_R } from './trees.js';
+
+function rng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+}
+function pointInPoly(x, z, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function polyArea(pts) {
+  let a = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+  return a / 2;
+}
+function bounds(pts) {
+  let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+  for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+  return { minx, maxx, minz, maxz };
+}
+
+export const ROAD_W = {
+  secondary: 15, secondary_link: 8, tertiary: 10, residential: 6.5, unclassified: 6, service: 4.6,
+  pedestrian: 5, living_street: 5, footway: 2.6, path: 1.8, steps: 3.2, cycleway: 2.2, track: 3,
+};
+
+// 상징물 위치 (항공사진과 사진으로 추정한 곳)
+export const LANDMARKS = {
+  uosTower: { x: -397, z: -44, rot: 0.35 },         // 정문 앞 시립대학교탑
+  gateCircle: { x: -360, z: -45, r: 8.5 },          // 정문 안쪽 원형 화단
+  alumniTower: { x: -188, z: -136 },                 // 동문탑 (미래관과 대학본부 사이)
+  amphitheater: { x: 197, z: -112, r0: 20, r1: 29, a0: -2.75, a1: -0.4 }, // 노천극장 (하늘못 북쪽 잔디 계단)
+};
+
+// ---------------------------------------------------------------- 길 격자 (나무, 시설이 길 위에 서지 않게)
+class RoadMask {
+  constructor(terrain, roads) {
+    this.x0 = terrain.x0; this.z0 = terrain.z0; this.res = 1;
+    this.w = Math.ceil(terrain.w); this.d = Math.ceil(terrain.d);
+    this.a = new Uint8Array(this.w * this.d);
+    for (const r of roads) {
+      if (r.area) { this.fillPoly(r.pts); continue; }
+      const w = (ROAD_W[r.t] || 3) / 2;
+      for (let i = 1; i < r.pts.length; i++) {
+        const [x0, z0] = r.pts[i - 1], [x1, z1] = r.pts[i];
+        const L = Math.hypot(x1 - x0, z1 - z0);
+        for (let s = 0; s <= L; s += 0.7) this.disc(x0 + (x1 - x0) * s / (L || 1), z0 + (z1 - z0) * s / (L || 1), w);
+      }
+    }
+  }
+  disc(x, z, r) {
+    const ci = Math.round(x - this.x0), cj = Math.round(z - this.z0), R = Math.ceil(r);
+    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
+      if (i < 0 || j < 0 || i >= this.w || j >= this.d) continue;
+      if ((i - (x - this.x0)) ** 2 + (j - (z - this.z0)) ** 2 <= r * r + 0.5) this.a[j * this.w + i] = 1;
+    }
+  }
+  fillPoly(pts) {
+    const b = bounds(pts);
+    for (let z = Math.floor(b.minz); z <= b.maxz; z++) for (let x = Math.floor(b.minx); x <= b.maxx; x++) if (pointInPoly(x, z, pts)) this.disc(x, z, 0.5);
+  }
+  on(x, z, pad = 0) {
+    const R = Math.ceil(pad);
+    const ci = Math.round(x - this.x0), cj = Math.round(z - this.z0);
+    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
+      if (i < 0 || j < 0 || i >= this.w || j >= this.d) return true;
+      if (this.a[j * this.w + i]) return true;
+    }
+    return false;
+  }
+}
+
+// 이미 놓인 것과 너무 가깝지 않은지
+class Spacing {
+  constructor() { this.m = new Map(); }
+  key(i, j) { return i * 73856093 ^ j * 19349663; }
+  ok(x, z, r) {
+    const i = Math.floor(x / 6), j = Math.floor(z / 6);
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const l = this.m.get(this.key(i + di, j + dj));
+      if (l) for (const o of l) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (Math.min(r, o.r) * 0.75 + 0.6) ** 2) return false;
+    }
+    return true;
+  }
+  add(x, z, r) {
+    const k = this.key(Math.floor(x / 6), Math.floor(z / 6));
+    if (!this.m.has(k)) this.m.set(k, []);
+    this.m.get(k).push({ x, z, r });
+  }
+}
+
+// 길을 따라 간격마다 (x, z, 길 방향 dx dz, 길 옆 방향 nx nz)
+function* along(pts, step, start = step / 2) {
+  let carry = start;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 0.01) continue;
+    const dx = (x1 - x0) / L, dz = (z1 - z0) / L;
+    for (let s = carry; s < L; s += step) yield { x: x0 + dx * s, z: z0 + dz * s, dx, dz, nx: -dz, nz: dx };
+    carry = (carry - L) % step; if (carry < 0) carry += step;
+  }
+}
+function lengthOf(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
+function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+// ---------------------------------------------------------------- 계획 세우기
+function plan(data, terrain, isBlocked, opts) {
+  const r = rng(2026);
+  const mask = new RoadMask(terrain, data.roads);
+  const sp = new Spacing();
+  const inCampus = (x, z) => pointInPoly(x, z, data.campus);
+  const inWorld = (x, z) => x > terrain.x0 + 3 && z > terrain.z0 + 3 && x < terrain.x0 + terrain.w - 3 && z < terrain.z0 + terrain.d - 3;
+  const lamps = [], trees = [], shrubs = [], benches = [], signs = [];
+  const L = LANDMARKS;
+  const nearLandmark = (x, z) => Math.hypot(x - L.gateCircle.x, z - L.gateCircle.z) < L.gateCircle.r + 1.5
+    || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6
+    || (() => { const d = Math.hypot(x - L.amphitheater.x, z - L.amphitheater.z); return d > L.amphitheater.r0 - 3 && d < L.amphitheater.r1 + 2 && z < L.amphitheater.z; })();
+  const freeSpot = (x, z, pad, rad) => inWorld(x, z) && !mask.on(x, z, pad) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
+
+  // 1) 가로등
+  for (const rd of data.roads) {
+    if (rd.area) continue;
+    const w = ROAD_W[rd.t] || 3;
+    const campusRoad = ['service', 'pedestrian', 'footway'].includes(rd.t);
+    if (campusRoad) {
+      if (!rd.pts.some(([x, z]) => inCampus(x, z))) continue;
+      if (rd.t === 'footway' && lengthOf(rd.pts) < 25) continue;
+      let k = 0;
+      for (const s of along(rd.pts, rd.t === 'footway' ? 26 : 24)) {
+        const side = rd.t === 'footway' ? 1 : (k++ % 2 ? 1 : -1);
+        const x = s.x + s.nx * (w / 2 + 0.6) * side, z = s.z + s.nz * (w / 2 + 0.6) * side;
+        if (!inCampus(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.6) || !sp.ok(x, z, 1)) continue;
+        lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1);
+      }
+    } else if (['secondary', 'secondary_link', 'tertiary', 'residential'].includes(rd.t)) {
+      const big = rd.t !== 'residential';
+      let k = 0;
+      for (const s of along(rd.pts, big ? 30 : 34)) {
+        const side = big ? (k++ % 2 ? 1 : -1) : 1;
+        const x = s.x + s.nx * (w / 2 + 0.5) * side, z = s.z + s.nz * (w / 2 + 0.5) * side;
+        if (!inWorld(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1)) continue;
+        lamps.push({ x, z, type: big ? 'tall' : 'alley', ax: -s.nx * side, az: -s.nz * side }); sp.add(x, z, 1);
+      }
+    }
+  }
+
+  // 2) 상징물 자리 비워 두기
+  sp.add(L.uosTower.x, L.uosTower.z, 6); sp.add(L.alumniTower.x, L.alumniTower.z, 4);
+
+  const maxTrees = opts.low ? 1900 : 4800;
+  const pick = (table) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
+  const addTree = (name, x, z, s, pad, radK = 0.55) => {
+    const rad = SPECIES_R[name] * radK;
+    if (trees.length >= maxTrees || !freeSpot(x, z, pad, rad)) return false;
+    trees.push({ sp: name, x, z, s }); sp.add(x, z, rad); return true;
+  };
+  // 3) 캠퍼스 길가 가로수: 길마다 한 수종, 일정한 간격
+  const street = ['ginkgo', 'zelkova', 'cherry', 'meta', 'zelkova', 'ginkgo', 'cherry'];
+  for (const rd of data.roads) {
+    if (rd.area || !['service', 'pedestrian', 'footway'].includes(rd.t)) continue;
+    const len = lengthOf(rd.pts);
+    if (len < 35 || !rd.pts.some(([x, z]) => inCampus(x, z))) continue;
+    const name = street[hashStr(rd.pts[0].join(',')) % street.length];
+    const gap = name === 'meta' ? 6.5 : name === 'cherry' ? 8 : 9.5;
+    const w = ROAD_W[rd.t] || 3;
+    for (const s of along(rd.pts, gap)) {
+      for (const side of rd.t === 'footway' ? [r() < 0.5 ? -1 : 1] : [-1, 1]) {
+        const off = w / 2 + (name === 'meta' ? 1.4 : 1.8);
+        const x = s.x + s.nx * off * side + (r() - 0.5) * 0.4, z = s.z + s.nz * off * side + (r() - 0.5) * 0.4;
+        if (inCampus(x, z)) addTree(name, x, z, 0.85 + r() * 0.3, 1);
+      }
+    }
+  }
+  for (const [x, z] of data.trees) addTree('zelkova', x, z, 1 + r() * 0.2, 0.5);
+  // 4) 캠퍼스 잔디밭 곳곳 (항공사진에서 캠퍼스는 나무가 빽빽하다)
+  {
+    const b = bounds(data.campus);
+    const n = Math.abs(polyArea(data.campus)) / 260;
+    for (let k = 0, made = 0; k < n * 3 && made < n; k++) {
+      const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
+      if (!inCampus(x, z)) continue;
+      if (addTree(pick([['zelkova', 30], ['pine', 30], ['cherry', 15], ['ginkgo', 10], ['meta', 6], ['oak', 9]]), x, z, 0.8 + r() * 0.35, 2)) made++;
+    }
+  }
+  // 공원, 정원, 큰길 가로수, 마지막으로 숲 (남은 수만큼)
+  const kinds = {
+    'leisure=park': { per: 110, table: [['zelkova', 35], ['cherry', 22], ['pine', 28], ['ginkgo', 15]] },
+    'leisure=garden': { per: 90, table: [['pine', 45], ['zelkova', 25], ['cherry', 30]] },
+    'landuse=forest': { per: 42, table: [['oak', 55], ['conifer', 25], ['pine', 20]] },
+    'natural=wood': { per: 42, table: [['oak', 55], ['conifer', 25], ['pine', 20]] },
+  };
+  const fillAreas = (types) => {
+    for (const a of data.areas) {
+      if (!types.includes(a.t)) continue;
+      const K = kinds[a.t], b = bounds(a.pts);
+      const n = Math.min(Math.abs(polyArea(a.pts)) / K.per, 1500);
+      for (let k = 0, made = 0; k < n * 2.2 && made < n; k++) {
+        const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
+        if (pointInPoly(x, z, a.pts) && addTree(pick(K.table), x, z, 0.75 + r() * 0.45, 1.2, 0.5)) made++;
+      }
+    }
+  };
+  fillAreas(['leisure=park', 'leisure=garden']);
+  // 큰길 가로수 (서울 큰길의 은행나무, 느티나무)
+  for (const rd of data.roads) {
+    if (rd.area || !['secondary', 'tertiary'].includes(rd.t)) continue;
+    const w = ROAD_W[rd.t];
+    const name = hashStr(rd.pts[0].join(',')) % 3 ? 'ginkgo' : 'zelkova';
+    for (const s of along(rd.pts, 10)) for (const side of [-1, 1]) {
+      addTree(name, s.x + s.nx * (w / 2 + 1.3) * side, s.z + s.nz * (w / 2 + 1.3) * side, 0.8 + r() * 0.25, 0.5, 0.4);
+    }
+  }
+  fillAreas(['landuse=forest', 'natural=wood']);
+
+  // 5) 건물 앞 관목 (회양목 줄, 철쭉 무리, 모퉁이 향나무)
+  const maxShrubs = opts.low ? 1200 : 4200;
+  for (const bld of data.buildings) {
+    if (!bld.campus || bld.area < 150) continue;
+    let pts = bld.pts;
+    if (polyArea(pts) < 0) pts = pts.slice().reverse();
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 4) continue;
+      const nx = (z1 - z0) / len, nz = -(x1 - x0) / len;
+      const azaleaRun = r() < 0.35;
+      for (let s = 1.5; s < len - 1; s += 1.9) {
+        if (r() < 0.25) continue;
+        const off = 2.0 + r() * 0.5;
+        const x = x0 + (x1 - x0) * s / len + nx * off, z = z0 + (z1 - z0) * s / len + nz * off;
+        if (!inWorld(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.8) || nearLandmark(x, z) || !sp.ok(x, z, 0.8)) continue;
+        const kind = azaleaRun ? 'azalea' : 'boxwood';
+        shrubs.push({ sp: kind, x, z, s: 0.8 + r() * 0.35 }); sp.add(x, z, 0.8);
+      }
+      // 모퉁이에 향나무
+      if (r() < 0.3) {
+        const x = x0 + nx * 3 + (x1 - x0) / len * 2, z = z0 + nz * 3 + (z1 - z0) / len * 2;
+        if (inWorld(x, z) && !mask.on(x, z, 0.5) && !isBlocked(x, z, 1) && sp.ok(x, z, 1)) { shrubs.push({ sp: 'juniper', x, z, s: 0.9 + r() * 0.4 }); sp.add(x, z, 1); }
+      }
+    }
+  }
+  // 정문 원형 화단: 가운데 향나무, 둘레 철쭉
+  {
+    const c = L.gateCircle;
+    shrubs.push({ sp: 'juniper', x: c.x, z: c.z, s: 1.5 });
+    for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; shrubs.push({ sp: 'azalea', x: c.x + Math.cos(a) * (c.r - 1.6), z: c.z + Math.sin(a) * (c.r - 1.6), s: 0.9, rot: a }); }
+  }
+  if (shrubs.length > maxShrubs) shrubs.length = maxShrubs;
+
+  // 6) 벤치: 캠퍼스 보행로와 공원 길가
+  for (const rd of data.roads) {
+    if (rd.area || !['footway', 'pedestrian', 'path'].includes(rd.t) || lengthOf(rd.pts) < 30) continue;
+    const w = ROAD_W[rd.t] || 2;
+    for (const s of along(rd.pts, 34, 12)) {
+      if (r() < 0.4) continue;
+      const side = r() < 0.5 ? -1 : 1;
+      const x = s.x + s.nx * (w / 2 + 0.7) * side, z = s.z + s.nz * (w / 2 + 0.7) * side;
+      if (!inCampus(x, z) || !freeSpot(x, z, 0.2, 1)) continue;
+      benches.push({ x, z, rot: Math.atan2(-s.nx * side, -s.nz * side) }); sp.add(x, z, 1);
+      if (benches.length > 140) break;
+    }
+  }
+
+  // 7) 건물 안내판: 큰 캠퍼스 건물마다 길에서 가장 가까운 벽 앞에 파란 세로 안내판
+  const seen = new Set();
+  const named = data.buildings.filter((b) => b.campus && b.name && b.area > 300).sort((a, b) => b.area - a.area);
+  for (const bld of named) {
+    if (seen.has(bld.name)) continue;
+    seen.add(bld.name);
+    let pts = bld.pts;
+    if (polyArea(pts) < 0) pts = pts.slice().reverse();
+    let best = null;
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 6) continue;
+      const nx = (z1 - z0) / len, nz = -(x1 - x0) / len;
+      for (const t of [0.3, 0.5, 0.7]) {
+        const x = x0 + (x1 - x0) * t + nx * 3.2, z = z0 + (z1 - z0) * t + nz * 3.2;
+        // 길까지 거리: 바깥쪽으로 걸어가며 길을 만나는 거리
+        let d = 99;
+        for (let k = 1; k < 30; k++) if (mask.on(x + nx * k, z + nz * k, 0)) { d = k; break; }
+        if (mask.on(x, z, 0) || isBlocked(x, z, 0.6)) continue;
+        if (!best || d < best.d) best = { x, z, d, rot: Math.atan2(nx, nz) };
+      }
+    }
+    if (best && best.d < 30) { signs.push({ ...best, name: bld.name }); sp.add(best.x, best.z, 1); }
+  }
+  return { lamps, trees: [...trees, ...shrubs], benches, signs, mask };
+}
+
+// ---------------------------------------------------------------- 만들기
+function instanced(geo, mat, items, terrain, opts, place) {
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  items.forEach((it, i) => {
+    const o = place ? place(it) : it;
+    q.setFromAxisAngle(up, o.rot || 0);
+    p.set(o.x, terrain.heightAt(o.x, o.z) + (o.dy || 0), o.z);
+    s.setScalar(o.s || 1);
+    m.compose(p, q, s); mesh.setMatrixAt(i, m);
+  });
+  mesh.count = items.length;
+  mesh.castShadow = opts.shadows; mesh.receiveShadow = opts.shadows;
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+function cyl(r0, r1, h, seg, y0 = 0, x = 0, z = 0) { const g = new THREE.CylinderGeometry(r1, r0, h, seg); g.translate(x, y0 + h / 2, z); return g; }
+function box(w, h, d, x, y, z) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; }
+function colored(geo, hex) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  return g;
+}
+
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,220,160,1)'); grd.addColorStop(0.4, 'rgba(255,200,130,.45)'); grd.addColorStop(1, 'rgba(255,190,120,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function signTexture(names) {
+  const cols = 8, rows = Math.ceil(names.length / cols) || 1, W = 96, H = 224;
+  const c = document.createElement('canvas'); c.width = cols * W; c.height = rows * H;
+  const g = c.getContext('2d');
+  names.forEach((n, i) => {
+    const x = (i % cols) * W, y = Math.floor(i / cols) * H;
+    g.fillStyle = '#1d4f9c'; g.fillRect(x, y, W, H);
+    g.fillStyle = '#163e7c'; g.fillRect(x, y + H - 40, W, 40);
+    g.fillStyle = '#ffffff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center';
+    // 세로로 한 글자씩
+    const chars = [...n.replace(/\s/g, '')].slice(0, 7);
+    chars.forEach((ch, k) => g.fillText(ch, x + W / 2, y + 34 + k * 24));
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '13px sans-serif'; g.fillText('UOS', x + W / 2, y + H - 15);
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { tex: t, cols, rows };
+}
+
+export function buildLandscape(data, terrain, isBlocked, opts) {
+  const P = plan(data, terrain, isBlocked, opts);
+  const group = new THREE.Group();
+  const T = buildTreeMeshes(P.trees, terrain, opts);
+  group.add(T.group);
+  const colliders = [];
+  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
+
+  // 가로등
+  const globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type !== 'globe');
+  const globePole = mergeGeometries([colored(cyl(0.16, 0.13, 0.6, 8), '#33373b'), colored(cyl(0.065, 0.055, 3.7, 8, 0.6), '#3a3e43'), colored(cyl(0.1, 0.12, 0.18, 8, 4.25), '#2c3034')]);
+  const globeGeo = new THREE.SphereGeometry(0.27, 16, 10); globeGeo.translate(0, 4.68, 0);
+  const tallPole = mergeGeometries([colored(cyl(0.13, 0.09, 7.5, 8), '#7d8288'), colored(box(0.08, 0.08, 1.6, 0, 7.4, 0.75), '#7d8288'), colored(box(0.32, 0.12, 0.6, 0, 7.36, 1.55), '#5e6267')]);
+  const tallHead = new THREE.BoxGeometry(0.26, 0.04, 0.5); tallHead.translate(0, 7.29, 1.55);
+  const lampMat = new THREE.MeshStandardMaterial({ color: '#f4f1ea', emissive: '#ffe2b0', emissiveIntensity: 0, roughness: 0.3 });
+  const ang = (l) => Math.atan2(l.ax || 0, l.az || 1);
+  group.add(instanced(globePole, solid, globeLamps, terrain, opts));
+  const globes = instanced(globeGeo, lampMat, globeLamps, terrain, opts); globes.castShadow = false; group.add(globes);
+  group.add(instanced(tallPole, solid, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })));
+  const heads = instanced(tallHead, lampMat, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })); heads.castShadow = false; group.add(heads);
+  // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
+  const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
+  const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'globe' ? 9 : 13, dy: 0.08 }));
+  glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
+  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: 0.25 });
+
+  // 벤치: 나무 판 + 콘크리트 다리
+  const benchGeo = mergeGeometries([
+    colored(box(1.8, 0.06, 0.12, 0, 0.45, -0.18), '#8a5b3a'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0), '#94633f'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0.18), '#8a5b3a'),
+    colored(box(1.8, 0.12, 0.05, 0, 0.72, 0.3), '#94633f'), colored(box(1.8, 0.12, 0.05, 0, 0.88, 0.32), '#8a5b3a'),
+    colored(box(0.12, 0.42, 0.5, -0.75, 0.21, 0.05), '#a9a7a1'), colored(box(0.12, 0.42, 0.5, 0.75, 0.21, 0.05), '#a9a7a1'),
+    colored(box(0.08, 0.5, 0.06, -0.75, 0.62, 0.31), '#a9a7a1'), colored(box(0.08, 0.5, 0.06, 0.75, 0.62, 0.31), '#a9a7a1'),
+  ]);
+  group.add(instanced(benchGeo, solid, P.benches, terrain, opts));
+
+  // 건물 안내판
+  if (P.signs.length) {
+    const st = signTexture(P.signs.map((s) => s.name));
+    const signMat = new THREE.MeshStandardMaterial({ map: st.tex, roughness: 0.5 });
+    const postMat = new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.4, metalness: 0.4 });
+    const sg = new THREE.Group();
+    P.signs.forEach((s, i) => {
+      const g = new THREE.BoxGeometry(0.62, 1.7, 0.1);
+      const u0 = (i % st.cols) / st.cols, v1 = 1 - Math.floor(i / st.cols) / st.rows, du = 1 / st.cols, dv = 1 / st.rows;
+      const uv = g.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * du, v1 - dv + uv.getY(k) * dv);
+      const face = new THREE.Mesh(g, signMat);
+      face.position.set(s.x, terrain.heightAt(s.x, s.z) + 1.3, s.z); face.rotation.y = s.rot;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.18), postMat);
+      base.position.set(s.x, terrain.heightAt(s.x, s.z) + 0.22, s.z); base.rotation.y = s.rot;
+      face.castShadow = base.castShadow = opts.shadows;
+      sg.add(face, base);
+      colliders.push({ x: s.x, z: s.z, r: 0.4 });
+    });
+    group.add(sg);
+  }
+
+  // 상징물
+  group.add(buildLandmarks(terrain, opts, colliders, P.mask));
+
+  const update = (t) => { T.time.value = t; };
+  const setNight = (win) => {
+    lampMat.emissiveIntensity = win * 2.2;
+    glows.visible = win > 0.05;
+    glowMat.opacity = win * 0.55;
+  };
+  return { group, update, setNight, treeCount: P.trees.length, lampCount: P.lamps.length, colliders, roadMask: P.mask };
+}
+
+// ---------------------------------------------------------------- 상징물
+function buildLandmarks(terrain, opts, colliders, mask) {
+  const g = new THREE.Group();
+  const L = LANDMARKS;
+  const white = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.6 });
+  const granite = new THREE.MeshStandardMaterial({ color: '#b9b6ae', roughness: 0.8 });
+  const bronze = new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 0.45, metalness: 0.6 });
+  const shadow = (m) => { m.castShadow = opts.shadows; m.receiveShadow = opts.shadows; return m; };
+
+  // 시립대학교탑: 바닥판 위에서 두 다리가 기울어 꼭대기에서 만나는 흰 Λ
+  {
+    const t = L.uosTower, y = terrain.heightAt(t.x, t.z);
+    const tower = new THREE.Group();
+    tower.add(shadow(new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.5, 2.6), granite)).translateY(0.25));
+    const H = 11, spread = 2.6;
+    for (const sgn of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.75, Math.hypot(H, spread), 0.9), white);
+      leg.position.set(sgn * spread / 2, 0.5 + H / 2, 0); leg.rotation.z = sgn * Math.atan2(spread, H);
+      tower.add(shadow(leg));
+    }
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.6), white); cap.position.set(0, 0.5 + H + 0.4, 0); tower.add(shadow(cap));
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 0.12), bronze); plate.position.set(0, 0.8, 1.32); tower.add(plate);
+    tower.position.set(t.x, y, t.z); tower.rotation.y = t.rot;
+    g.add(tower);
+    colliders.push({ x: t.x, z: t.z, r: 2.6, h: 12 });
+  }
+  // 정문 원형 화단 테두리
+  {
+    const c = L.gateCircle, y = terrain.heightAt(c.x, c.z);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(c.r, 0.18, 6, 48), granite);
+    ring.rotation.x = Math.PI / 2; ring.position.set(c.x, y + 0.12, c.z); ring.scale.z = 0.8;
+    g.add(shadow(ring));
+  }
+  // 동문탑: 흰 기둥, 둥근 머리, 날개 편 독수리
+  {
+    const t = L.alumniTower, y = terrain.heightAt(t.x, t.z);
+    const a = new THREE.Group();
+    a.add(shadow(new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.35, 32), granite)).translateY(0.17));
+    a.add(shadow(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 1.5), granite)).translateY(0.8));
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 6.2, 20), white); col.position.y = 1.25 + 3.1; a.add(shadow(col));
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.6, 0.55, 24), white); head.position.y = 7.6; a.add(shadow(head));
+    // 독수리: 몸통, 머리, 펼친 두 날개
+    const eagle = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), bronze); body.scale.set(0.8, 1.3, 0.7); body.position.y = 0.55; eagle.add(body);
+    const neck = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), bronze); neck.position.set(0, 1.15, 0.12); eagle.add(neck);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 6), bronze); beak.rotation.x = Math.PI / 2; beak.position.set(0, 1.12, 0.36); eagle.add(beak);
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Shape();
+      wing.moveTo(0, 0); wing.lineTo(1.1, 0.55); wing.lineTo(1.9, 1.35); wing.lineTo(1.5, 0.75); wing.lineTo(1.65, 0.55); wing.lineTo(1.2, 0.3); wing.lineTo(1.3, 0.05); wing.lineTo(0.5, -0.2);
+      const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.06, bevelEnabled: false });
+      const w = new THREE.Mesh(wg, bronze); w.scale.x = s; w.position.set(s * 0.18, 0.55, -0.03); w.rotation.y = s * 0.25;
+      eagle.add(w);
+    }
+    eagle.position.y = 7.88; a.add(eagle);
+    for (const m of eagle.children) shadow(m);
+    a.position.set(t.x, y, t.z);
+    g.add(a);
+    colliders.push({ x: t.x, z: t.z, r: 1.2, h: 8.5 });
+  }
+  // 노천극장: 비탈을 따라 휘어진 돌 계단 턱, 가운데 물길
+  {
+    const A = L.amphitheater;
+    const pos = [], nor = [];
+    const quad = (p0, p1, p2, p3, n) => { for (const p of [p0, p1, p2, p0, p2, p3]) { pos.push(...p); nor.push(...n); } };
+    const gapA = -Math.PI / 2, gapW = 1.2; // 물길 자리
+    for (let rr = A.r0; rr <= A.r1; rr += 2.2) {
+      const segs = Math.ceil((A.a1 - A.a0) * rr / 1.2);
+      for (let k = 0; k < segs; k++) {
+        const t0 = A.a0 + (A.a1 - A.a0) * k / segs, t1 = A.a0 + (A.a1 - A.a0) * (k + 1) / segs;
+        const mid = (t0 + t1) / 2;
+        if (Math.abs((mid - gapA) * rr) < gapW) continue;
+        if (mask.on(A.x + Math.cos(mid) * (rr + 0.2), A.z + Math.sin(mid) * (rr + 0.2), 0)) continue; // 길이 지나는 곳은 비운다
+        const pts = [t0, t1].map((t) => [A.x + Math.cos(t) * rr, A.z + Math.sin(t) * rr]);
+        const out = [t0, t1].map((t) => [A.x + Math.cos(t) * (rr + 0.45), A.z + Math.sin(t) * (rr + 0.45)]);
+        const y0 = terrain.heightAt(...pts[0]), y1 = terrain.heightAt(...pts[1]);
+        const h = 0.42;
+        // 앞면 (안쪽, 무대를 향함)
+        const nx = -Math.cos(mid), nz = -Math.sin(mid);
+        quad([pts[0][0], y0 - 0.2, pts[0][1]], [pts[1][0], y1 - 0.2, pts[1][1]], [pts[1][0], y1 + h, pts[1][1]], [pts[0][0], y0 + h, pts[0][1]], [nx, 0, nz]);
+        // 윗면
+        quad([pts[0][0], y0 + h, pts[0][1]], [pts[1][0], y1 + h, pts[1][1]], [out[1][0], y1 + h, out[1][1]], [out[0][0], y0 + h, out[0][1]], [0, 1, 0]);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    const steps = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#c8c4ba', roughness: 0.85, side: THREE.DoubleSide }));
+    g.add(shadow(steps));
+    // 물길: 돌 테두리 + 물
+    const water = new THREE.MeshStandardMaterial({ color: '#4d86a6', roughness: 0.1, metalness: 0.2 });
+    for (let rr = A.r0 - 2; rr < A.r1 + 1; rr += 1.1) {
+      const x = A.x + Math.cos(gapA) * rr, z = A.z + Math.sin(gapA) * rr, y = terrain.heightAt(x, z);
+      if (mask.on(x, z, 0)) continue;
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 1.15), granite); edge.position.set(x, y + 0.05, z); g.add(shadow(edge));
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 1.15), water); w.position.set(x, y + 0.21, z); g.add(w);
+    }
+  }
+  return g;
+}

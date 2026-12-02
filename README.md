@@ -32,6 +32,8 @@ python3 -m http.server 8000
 
 - **실제 캠퍼스**: 건물 약 570개, 길 518개, 하늘못, 운동장, 배봉산까지 OSM 자료 그대로. 지형 고도 반영.
 - **실제와 닮은 외관**: 캠퍼스 건물마다 사진을 보고 벽 재료와 색(붉은 벽돌, 베이지 타일, 노출 콘크리트, 흰 세로 루버 등), 창 모양, 지붕(경농관 박공지붕, 대강당 팔각 지붕, 옥상 정원)을 맞췄습니다. 층수는 학교 캠퍼스맵의 층별 안내를 따릅니다.
+- **실제와 닮은 조경**: 느티나무, 은행나무, 벚나무, 메타세쿼이아, 배봉산 참나무와 소나무를 따로 만들고, 잎 묶음 판을 겹쳐 수관을 만들어 바람에 흔들립니다. 건물 앞 회양목과 철쭉, 정문 원형 화단과 향나무.
+  캠퍼스 보도는 붉은 벽돌(헤링본)에 화강석 테두리, 광장과 건물 앞은 화강석 판석, 차도는 아스팔트에 화강석 경계석, 노란 중앙선과 횡단보도. 공처럼 생긴 캠퍼스 가로등과 큰길 가로등은 밤에 켜지고, 벤치와 파란 건물 안내판, 시립대학교탑, 동문탑, 노천극장(잔디 계단과 물길)을 사진대로 세웠습니다.
 - **입학**: 이름, 단과대학, 학과를 고르면 학번이 나옵니다. 2026학년도 기준 9개 단과대학(인공지능융합대학 포함)과 학과를 그대로 넣었어요. 진행은 브라우저(localStorage)에 자동 저장.
 - **본 퀘스트 10개**: 선배와 인사 → 학생증 → 첫 학식 → 도서관 → 첫 수업 → 하늘못 → 배봉산 정상 → 도장 10개 → 2학년 진급 → 졸업(120학점).
 - **수업**: 강의동마다 과목이 있고, 3문제 퀴즈로 학점(A+ ~ F)을 받습니다. 내 학과의 전공 과목은 경험치 보너스. 요약 노트를 쓰면 오답 하나가 지워집니다.
@@ -47,8 +49,11 @@ python3 -m http.server 8000
 index.html            화면 뼈대 (HUD, 대화창, 지도)
 src/style.css         화면 스타일
 src/main.js           시작점: 렌더러, 빛과 하루 주기, 이름표, 타이틀, 루프
-src/world.js          지형, 바닥 그림, 건물, 나무, 연못, 충돌 격자
+src/world.js          지형, 바닥 그림, 건물, 연못, 충돌 격자
 src/facades.js        건물 외관 그리기와 외관 목록(FACADES)  ← 외관 고칠 땐 여기
+src/trees.js          수종별 나무 모양, 잎 그림, 관목
+src/landscape.js      나무 심을 자리, 가로등, 벤치, 안내판, 상징물(시립대학교탑, 동문탑, 노천극장)
+src/paths.js          보도, 차도, 경계석, 차선, 횡단보도를 지형 위에 까는 띠
 src/player.js         캐릭터 모양, 키보드/터치 조작, 3인칭 카메라
 src/npc.js            걸어 다니는 학생, 고양이, 이름 있는 인물
 src/game.js           게임 규칙: 상호작용, 퀘스트, 할 일, 도장, 지도, 저장
@@ -87,6 +92,12 @@ vendor/three/         three.js r187 (MIT)
 
 외관 하나는 캔버스 한 장(가로 4칸, 세로는 1층, 보통 층 4개, 꼭대기 층, 옥상 난간)에 코드로 그립니다. `src/facades.js`의 `FACADES`에서 벽 색(`wall`), 재료(`mat`: brick, tile, panel, stone, concrete, stucco, metal), 창 모양(`win`: punched, pair, ribbon, curtain, fins, grid, arch, round, slit), 1층(`ground`), 꼭대기 층(`top`) 등을 바꾸면 그 외관을 쓰는 건물이 모두 바뀝니다. 사진 파일은 쓰지 않고 색과 창 배치만 참고했습니다.
 
+### 나무와 길 고치기
+
+- 나무 모양: `src/trees.js`의 `makeSpecies`에서 수종마다 잎 덩어리(`blobs`: 중심, 반지름, 판 수, 판 크기)와 줄기, 가지(`wood`), 껍질 색(`bark`)을 바꿉니다. 잎 색과 모양은 `paintLeaves`.
+- 어디에 무엇을 심을지: `src/landscape.js`의 `plan`. 길마다 한 수종의 가로수, 잔디밭, 공원, 숲 순서로 심습니다. 상징물 위치는 `LANDMARKS`.
+- 길 재료와 색: `src/paths.js`의 `buildPaths` (보도 색, 경계석 높이, 차선, 횡단보도), 바닥 무늬는 `paverPattern`.
+
 ### 캠퍼스 자료 다시 만들기
 
 OSM에 건물이나 이름이 새로 올라가면 다시 받아서 만들 수 있습니다. (Python 3, Pillow 필요)
@@ -112,5 +123,6 @@ OSM에서 건물 이름이나 층수(`building:levels`)를 직접 고치면 게�
 - 지도: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL. `data/campus.json`은 OSM에서 가공한 자료이므로 ODbL을 따릅니다.
 - 고도: AWS Terrain Tiles (Mapzen/Tilezen, 원 출처 SRTM 등)
 - 3D 엔진: [three.js](https://threejs.org) (MIT, `vendor/three/LICENSE`)
+- 조경과 상징물 참고: 같은 위키미디어 분류의 사진과 항공사진 (나무 수종, 보도 재료, 시립대학교탑, 동문탑, 노천극장 모양과 위치).
 - 건물 외관과 층수 참고: [위키미디어 공용 University of Seoul 분류](https://commons.wikimedia.org/wiki/Category:University_of_Seoul)의 사진(CC BY-SA), [서울시립대 캠퍼스맵](https://www.uos.ac.kr/kor/html/auos/guide/map/map_view01.do) 건물 안내, 항공사진. 사진은 저장소에 넣지 않았고, 보고 색과 창 모양을 따라 그렸습니다.
 - 아이디어: [관악 RPG](https://github.com/yj-yu/gwanak-rpg)에서 영감을 받았습니다. 코드와 에셋은 이 프로젝트를 위해 새로 작성했습니다.

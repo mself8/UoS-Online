@@ -35,7 +35,7 @@ async function boot() {
   progress(0.25, '지형을 다지는 중…');
 
   const opts = {
-    low, shadows: !low,
+    low, shadows: !low, msaa: !low,
     groundSize: low || maxTex < 4096 ? 2048 : 4096,
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
   };
@@ -162,6 +162,7 @@ async function boot() {
     hemi.intensity = amb;
     hemi.color.copy(tmp[0]).lerp(C('#ffffff'), 0.55);
     for (const m of world.facadeMeshes) m.material.emissiveIntensity = win * 0.5;
+    world.setNight?.(win);
     renderer.toneMappingExposure = 1.0 + (1 - Math.min(1, sunI / 2.3)) * 0.25;
   };
 
@@ -221,6 +222,7 @@ async function boot() {
     const now = performance.now();
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
+    world.update?.(now / 1000);
     if (mode === 'title') {
       titleT += dt * 0.04;
       camera.position.set(orbitCenter.x + Math.cos(titleT) * 420, 190, orbitCenter.z + Math.sin(titleT) * 420);
