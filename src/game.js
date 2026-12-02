@@ -162,7 +162,7 @@ export class Game {
     const sid = `2026${String(ci + 10).padStart(2, '0')}${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
     this.s = {
       v: 2, name, sid, college: col.id, dept: dept.name,
-      look: { shirt: col.color, pants: '#2d3440', hair: '#2e2420' },
+      look: { shirt: col.color, pants: '#2d3440', hair: '#2e2420', hairStyle: 0, outer: 1, inner: '#f2f2f0', shoe: '#f2f2f0', bag: '#20262e' },
       lv: 1, xp: 0, energy: 100, maxEnergy: 100, money: 50000,
       credits: 0, gp: 0, gc: 0, t: 8 * 60 + 30,
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},

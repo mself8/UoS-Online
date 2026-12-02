@@ -277,7 +277,7 @@ export const CATS = [
 export const PEOPLE = [
   {
     id: 'senior', name: '도윤 선배', place: 'gate', at: [-372, -33], face: -Math.PI / 2,
-    look: { shirt: '#1d3a6b', pants: '#2d3440', hair: '#2e2420', bag: '#e3dccf' },
+    look: { shirt: '#1d3a6b', pants: '#2d3440', hair: '#2e2420', bag: '#e3dccf', hairStyle: 0, outer: 2, inner: '#f2f2f0' },
     talk: [
       '어서 와, 시립대는 처음이지? 나는 오리엔테이션 도우미 도윤이야.',
       '움직이는 건 WASD나 방향키, 화면을 끌면 둘러볼 수 있어. 휴대폰이면 왼쪽을 누른 채로 밀면 돼.',
@@ -287,7 +287,7 @@ export const PEOPLE = [
   },
   {
     id: 'club', name: '동아리 홍보 중인 학생', place: 'jajuteo', at: null,
-    look: { shirt: '#f2c14e', pants: '#3b4a6b', hair: '#4a3426', bag: null },
+    look: { shirt: '#f2c14e', pants: '#3b4a6b', hair: '#4a3426', bag: null, hairStyle: 2, outer: 1, inner: '#ffffff' },
     talk: [
       '안녕! 우리 동아리 구경할래? 지금은 홍보 기간이라 전단지만 나눠 주고 있어.',
       '자주터는 날씨 좋은 날 다들 모여서 쉬는 곳이야. 고양이 치즈도 여기 자주 와.',
@@ -296,7 +296,7 @@ export const PEOPLE = [
   },
   {
     id: 'gradsr', name: '졸업반 선배', place: 'lib', at: null,
-    look: { shirt: '#5a6270', pants: '#1f1f22', hair: '#1d1a19', bag: '#2c4a6e' },
+    look: { shirt: '#5a6270', pants: '#1f1f22', hair: '#1d1a19', bag: '#2c4a6e', hairStyle: 3, outer: 2, inner: '#d9d2c3', sling: true },
     talk: [
       '시험 기간엔 중앙도서관 자리 잡기가 전쟁이야. 미리미리 와.',
       '공부하면 경험치가 꽤 올라. 수업 퀴즈는 요약 노트가 있으면 훨씬 쉬워져. 학생회관 서점에서 팔아.',
@@ -305,7 +305,7 @@ export const PEOPLE = [
   },
   {
     id: 'hiker', name: '등산하는 주민', place: 'peak', at: null,
-    look: { shirt: '#c0392b', pants: '#5a4a3c', hair: '#8a8a8a', bag: '#20262e' },
+    look: { shirt: '#c0392b', pants: '#5a4a3c', hair: '#8a8a8a', bag: '#20262e', hairStyle: 4, outer: 2, inner: '#e8e0c8', shoe: '#6b4a33' },
     talk: [
       '여기가 배봉산 정상이에요. 학교가 한눈에 보이죠?',
       '날 좋은 날엔 저 멀리 북한산까지 보인다니까요.',

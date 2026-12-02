@@ -2,80 +2,59 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { pointInPoly, closestOnPoly } from './world.js';
+import { figureParts, paletteOf, bake, JOINT, makeBike } from './figure.js';
 
-const SKIN = ['#f1c9a5', '#e8b98f', '#d9a57a', '#c68c5f'];
-const HAIR = ['#1d1a19', '#2e2420', '#4a3426', '#6b4a33', '#8a8a8a', '#3a2f5a'];
+export { makeBike };
 
-function colored(geo, color) {
-  const c = new THREE.Color(color), n = geo.attributes.position.count, arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
-  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return geo;
-}
-
-// 사람 하나. 몸통은 한 덩어리로 합치고 팔다리만 따로 움직인다.
+// 사람 하나 (플레이어, 이름 있는 인물). 몸통은 한 덩어리, 팔과 다리(허벅지, 무릎 아래)만 따로 움직인다.
+// o: shirt, pants, hair, skin, bag(색, null이면 없음), hairStyle(0~5), outer(0 없음, 1 후드, 2 겉옷), inner, shoe, skirt, sling
+const charMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+let HQ = null;
 export function makeCharacter(o = {}) {
-  const shirt = o.shirt || '#3f7fd6', pants = o.pants || '#2d3440';
-  const skin = o.skin || SKIN[0], hair = o.hair || HAIR[0], bag = o.bag ?? '#20262e';
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+  const P = (HQ ||= figureParts(1));
+  const look = { ...o, bag: o.bag === undefined ? '#20262e' : o.bag };
+  const pal = paletteOf(look, o.season);
   const root = new THREE.Group();
-  const bodyParts = [
-    colored(new THREE.CapsuleGeometry(0.21, 0.42, 4, 10).translate(0, 1.16, 0), shirt),
-    colored(new THREE.SphereGeometry(0.215, 16, 12).translate(0, 1.66, 0), skin),
-    colored(new THREE.SphereGeometry(0.228, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 1.685, -0.012), hair),
-    colored(new THREE.SphereGeometry(0.028, 6, 6).translate(-0.075, 1.68, 0.195), '#1a1a1a'),
-    colored(new THREE.SphereGeometry(0.028, 6, 6).translate(0.075, 1.68, 0.195), '#1a1a1a'),
-    colored(new THREE.CylinderGeometry(0.07, 0.08, 0.1, 8).translate(0, 1.43, 0), skin),
-  ];
-  if (bag) bodyParts.push(colored(new THREE.BoxGeometry(0.34, 0.42, 0.16).translate(0, 1.18, -0.25), bag));
-  const body = new THREE.Mesh(mergeGeometries(bodyParts), mat);
+  const geos = [P.core, P.hair[look.hairStyle ?? 0] || P.hair[0]];
+  if (look.outer === 1) geos.push(P.hood); else if (look.outer === 2) geos.push(P.jacket);
+  if (look.skirt) geos.push(P.skirt);
+  if (look.bag) geos.push(look.sling ? P.sling : P.pack);
+  const body = new THREE.Mesh(bake(mergeGeometries(geos.map((g) => g.clone())), pal), charMat);
   root.add(body);
-  const limb = (len, r, color, x, y) => {
+  const limb = (geo, x, y, parent) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
-    const m = new THREE.Mesh(colored(new THREE.CapsuleGeometry(r, len, 3, 8).translate(0, -len / 2 - r * 0.4, 0), color), mat);
-    pivot.add(m);
-    root.add(pivot);
+    pivot.add(new THREE.Mesh(bake(geo.clone(), pal), charMat));
+    parent.add(pivot);
     return pivot;
   };
-  const legL = limb(0.5, 0.085, pants, -0.1, 0.82), legR = limb(0.5, 0.085, pants, 0.1, 0.82);
-  const armL = limb(0.42, 0.065, shirt, -0.28, 1.36), armR = limb(0.42, 0.065, shirt, 0.28, 1.36);
-  root.traverse((m) => { if (m.isMesh) { m.castShadow = !!o.shadows; } });
-  return { root, legL, legR, armL, armR, body, phase: 0 };
+  const J = JOINT;
+  const legL = limb(P.thigh, -J.hipX, J.hipY, root), legR = limb(P.thigh, J.hipX, J.hipY, root);
+  const kneeL = limb(P.shin, 0, -J.thigh, legL), kneeR = limb(P.shin, 0, -J.thigh, legR);
+  const armL = limb(P.armL, -J.armX, J.armY, root), armR = limb(P.armR, J.armX, J.armY, root);
+  root.traverse((m) => { if (m.isMesh) m.castShadow = !!o.shadows; });
+  return { root, legL, legR, kneeL, kneeR, armL, armR, body, phase: 0 };
 }
 
+export const RIDE_LIFT = 0.2; // 따릉이 안장 높이만큼 몸을 올린다
 export function animateWalk(ch, speed, dt, seated = false) {
-  if (seated) {
-    ch.legL.rotation.x = ch.legR.rotation.x = -1.2;
-    ch.armL.rotation.x = ch.armR.rotation.x = -0.9;
+  if (seated) { // 페달 밟기
+    ch.phase += dt * Math.min(speed, 11) * 1.1;
+    const s = Math.sin(ch.phase);
+    ch.legL.rotation.x = -1.05 + 0.3 * s; ch.legR.rotation.x = -1.05 - 0.3 * s;
+    ch.kneeL.rotation.x = 1.25 - 0.3 * s; ch.kneeR.rotation.x = 1.25 + 0.3 * s;
+    ch.armL.rotation.x = ch.armR.rotation.x = -0.6;
     ch.body.position.y = 0;
     return;
   }
-  const s = Math.min(speed / 4.5, 2);
-  ch.phase += dt * (5 + speed * 1.4);
-  const a = Math.sin(ch.phase) * 0.7 * Math.min(s, 1.2);
-  ch.legL.rotation.x = a; ch.legR.rotation.x = -a;
-  ch.armL.rotation.x = -a * 0.8; ch.armR.rotation.x = a * 0.8;
-  ch.body.position.y = Math.abs(Math.cos(ch.phase)) * 0.04 * Math.min(s, 1);
-}
-
-export function makeBike() {
-  const g = new THREE.Group();
-  const tire = new THREE.MeshStandardMaterial({ color: '#1b1b1b', roughness: 0.9 });
-  const frame = new THREE.MeshStandardMaterial({ color: '#2fa35b', roughness: 0.5, metalness: 0.3 });
-  const w1 = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.04, 6, 18), tire);
-  const w2 = w1.clone();
-  w1.position.set(0, 0.36, 0.52); w2.position.set(0, 0.36, -0.52);
-  w1.rotation.y = w2.rotation.y = Math.PI / 2;
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.05), frame); bar.position.set(0, 0.72, 0);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.26), tire); seat.position.set(0, 0.92, -0.25);
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), frame); post.position.set(0, 0.62, -0.3);
-  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.75, 0.05), frame); fork.position.set(0, 0.72, 0.5);
-  const hb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 0.04), tire); hb.position.set(0, 1.08, 0.46);
-  const basket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.26), frame); basket.position.set(0, 0.98, 0.7);
-  g.add(w1, w2, bar, seat, post, fork, hb, basket);
-  g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-  return g;
+  const s = Math.min(speed / 4.6, 1.6), run = speed > 6;
+  if (speed > 0.05) ch.phase += dt * (4 + speed * 1.3);
+  const A = (run ? 0.8 : 0.5) * Math.min(s, 1.2), B = (run ? 1.3 : 0.7) * Math.min(s, 1);
+  const sn = Math.sin(ch.phase), cs = Math.cos(ch.phase);
+  ch.legL.rotation.x = A * sn; ch.legR.rotation.x = -A * sn;
+  ch.kneeL.rotation.x = 0.04 + B * Math.max(0, -cs); ch.kneeR.rotation.x = 0.04 + B * Math.max(0, cs);
+  ch.armL.rotation.x = -A * sn * 0.85; ch.armR.rotation.x = A * sn * 0.85;
+  ch.body.position.y = Math.abs(cs) * 0.04 * Math.min(s, 1);
 }
 
 // ------------------------------------------------------------ 조작
@@ -204,6 +183,7 @@ export class Player {
     this.obj = this.ch.root;
     this.bike = makeBike();
     this.bike.visible = false;
+    this.bike.position.y = -RIDE_LIFT;
     this.obj.add(this.bike);
     this.pos = new THREE.Vector3();
     this.vy = 0;
@@ -224,6 +204,7 @@ export class Player {
     const parent = this.obj.parent;
     const p = this.obj.position.clone(), r = this.obj.rotation.y;
     parent?.remove(this.obj);
+    this.obj.remove(this.bike); // 따릉이 도형은 여럿이 같이 쓴다
     this.obj.traverse((m) => m.geometry?.dispose?.());
     this.ch = makeCharacter({ ...look, shadows: true });
     this.obj = this.ch.root;
@@ -275,12 +256,12 @@ export class Player {
     else this.onGround = false;
 
     animateWalk(this.ch, this.onGround ? this.speed : 0, dt, this.riding);
-    if (!this.onGround) { this.ch.legL.rotation.x = 0.5; this.ch.legR.rotation.x = -0.3; }
+    if (!this.onGround) { const c = this.ch; c.legL.rotation.x = 0.5; c.legR.rotation.x = -0.4; c.kneeL.rotation.x = 0.3; c.kneeR.rotation.x = 0.7; }
     this.sync();
   }
   sync() {
     this.obj.position.copy(this.pos);
-    if (this.riding) this.obj.position.y += 0.42;
+    if (this.riding) this.obj.position.y += RIDE_LIFT;
     this.obj.rotation.y = this.heading;
   }
   // 건물, 연못과 겹치면 밀어낸다
