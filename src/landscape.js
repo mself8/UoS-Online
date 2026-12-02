@@ -122,7 +122,7 @@ function plan(data, terrain, isBlocked, opts) {
   const r = rng(2026);
   const mask = new RoadMask(terrain, data.roads);
   // 운동장, 코트, 주차장에는 나무와 시설을 두지 않는다
-  for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'amenity=parking') mask.fillPoly(a.pts);
+  for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'leisure=stadium' || a.t === 'amenity=parking') mask.fillPoly(a.pts);
   const sp = new Spacing();
   const inCampus = (x, z) => pointInPoly(x, z, data.campus);
   const inWorld = (x, z) => x > terrain.x0 + 3 && z > terrain.z0 + 3 && x < terrain.x0 + terrain.w - 3 && z < terrain.z0 + terrain.d - 3;

@@ -6,6 +6,7 @@ import { buildPaths, paverPattern } from './paths.js';
 import { grassTint } from './season.js';
 import { planEntrances, entranceWalks, buildEntrances, surfaceHeight } from './entrances.js';
 import { buildCourts } from './courts.js';
+import { planStadium, buildStadium } from './stadium.js';
 import { buildCars } from './cars.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
@@ -88,6 +89,22 @@ export class Terrain {
         const inside = pointInPoly(x, z, pts);
         const near = inside || closestOnPoly(x, z, pts).d < this.step * 0.8;
         if (near) this.h[j * this.nx + i] = Math.min(this.h[j * this.nx + i], inside ? level - 1.2 : level - 0.2);
+      }
+    }
+  }
+  // 다각형 안을 level 높이로 평평하게 다지고, 바깥 blend m 안에서 원래 땅으로 부드럽게 잇는다 (운동장, 건물 터)
+  grade(pts, level, blend = 8) {
+    const b = polyBounds(pts), pad = blend + this.step, edge = this.step * 0.75;
+    for (let j = 0; j < this.nz; j++) {
+      const z = this.z0 + j * this.step;
+      if (z < b.minz - pad || z > b.maxz + pad) continue;
+      for (let i = 0; i < this.nx; i++) {
+        const x = this.x0 + i * this.step;
+        if (x < b.minx - pad || x > b.maxx + pad) continue;
+        const d = pointInPoly(x, z, pts) ? 0 : closestOnPoly(x, z, pts).d;
+        if (d > edge + blend) continue;
+        const t = Math.max(0, d - edge) / blend, s = t * t * (3 - 2 * t), k = j * this.nx + i;
+        this.h[k] = level * (1 - s) + this.h[k] * s;
       }
     }
   }
@@ -513,6 +530,8 @@ export async function buildWorld(data, opts, progress) {
     terrain.carve(a.pts, level);
     waters.push({ ...a, level });
   }
+  // 대운동장: 바닥을 평평하게 다진다
+  const ST = planStadium(data, terrain);
   progress(0.35, '지형을 다지는 중…');
   await tick();
 
@@ -602,13 +621,15 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(paths.group);
   const K = buildCourts(data, terrain, opts);
   scene.add(K.group);
+  const SD = ST ? buildStadium(ST, terrain, opts) : { group: new THREE.Group(), colliders: [], surfaces: [] };
+  scene.add(SD.group);
   const V = buildCars(paths.stalls, terrain, opts);
   scene.add(V.group);
   const E = buildEntrances(EP.list, terrain, opts);
   scene.add(E.group);
   // 걸을 수 있는 면 (출입구 단과 계단)
   const surf = new Grid(12);
-  for (const sf of E.surfaces) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
@@ -620,7 +641,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow });
   scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);

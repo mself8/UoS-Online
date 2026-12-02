@@ -92,8 +92,8 @@ export function buildCourts(data, terrain, opts) {
         lines.quad(q, C.white, NONE);
       }
     };
-    const tn = a.sport === 'tennis';
-    surround.polygon(a.pts, 0.1, tn ? C.clay : C.bball, NONE);
+    const tn = a.sport === 'tennis', pal = a.palette;
+    surround.polygon(a.pts, 0.1, tn ? C.clay : pal ? col(pal.surround) : C.bball, NONE);
 
     if (tn) {
       // 규격: 23.77 x 10.97 (단식 8.23), 서비스 라인은 네트에서 6.40
@@ -165,12 +165,19 @@ export function buildCourts(data, terrain, opts) {
       const L = Math.min(28, 2 * R.hu / n - 2), Wc = Math.min(15, 2 * R.hv - 2);
       for (let k = 0; k < n; k++) {
         const cu = (k - (n - 1) / 2) * (2 * R.hu / n), cv = 0;
+        // 색을 칠한 코트 (대운동장 새단장): 동쪽, 서쪽 코트 색이 다르고 밝은 줄무늬
+        let key = C.key;
+        if (pal) {
+          const base = col(P(cu, 0)[0] > R.cx ? pal.east : pal.west), light = base.clone().lerp(C.white, pal.stripe);
+          for (let i = 0; i < 9; i++) { const u0 = -L / 2 - 1 + (L + 2) * i / 9; rectQ(court, cu, cv, u0, u0 + (L + 2) / 9, -Wc / 2 - 1, Wc / 2 + 1, 0.11, i % 2 ? light : base); }
+          key = null; // 제한구역은 선만
+        }
         for (const s of [-1, 1]) {
           lineV(cu, cv, s * L / 2, -Wc / 2, Wc / 2);
           lineU(cu, cv, s * Wc / 2, -L / 2, L / 2);
           // 제한구역 (붉은 칠)과 자유투 원
           const kd = Math.min(5.8, L / 2 - 2), kw = Math.min(4.9, Wc - 2);
-          rectQ(court, cu, cv, s > 0 ? L / 2 - kd : -L / 2, s > 0 ? L / 2 : -L / 2 + kd, -kw / 2, kw / 2, 0.11, C.key);
+          if (key) rectQ(court, cu, cv, s > 0 ? L / 2 - kd : -L / 2, s > 0 ? L / 2 : -L / 2 + kd, -kw / 2, kw / 2, 0.11, key);
           lineV(cu, cv, s * (L / 2 - kd), -kw / 2, kw / 2);
           lineU(cu, cv, -kw / 2, s > 0 ? L / 2 - kd : -L / 2, s > 0 ? L / 2 : -L / 2 + kd);
           lineU(cu, cv, kw / 2, s > 0 ? L / 2 - kd : -L / 2, s > 0 ? L / 2 : -L / 2 + kd);
