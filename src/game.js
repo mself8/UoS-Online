@@ -5,6 +5,7 @@ import { SEASONS, SEASON_LABEL, SETTING_LABEL, seasonSetting, setSeasonSetting, 
 import { makeBike } from './player.js';
 import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
 import { Catalog, clash, gridHTML, attNeed, gradeOf, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
+import { Router, RouteLine, WALK_SPEED } from './route.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
   WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES,
@@ -37,12 +38,17 @@ export class Game {
     this.saveTimer = 0;
     this.miniTimer = 0;
     this.waypoint = null;
+    this.dest = null;      // 길 안내 목적지 { name, x, z }
+    this.route = null;     // { pts, len }
+    this.routeTimer = 0;
     this.current = null; // 지금 상호작용할 대상
     this.nearPlaces = [];
     this.resolvePlaces();
     this.buildBikes();
     this.buildBeacon();
     this.buildMapBase();
+    this.routeLine = new RouteLine(this.scene, this.world);
+    this.buildDestinations();
     this.bindUI();
   }
 
@@ -142,6 +148,63 @@ export class Game {
       this.stations.push({ name: p.name, x, z, y });
     }
     this.scene.add(g);
+  }
+
+  // ---------------------------------------------------------- 길 안내
+  // 목적지 목록: 이름 있는 캠퍼스 건물(주출입구 앞), 게임 장소(정문, 광장, 매점 …)
+  buildDestinations() {
+    const W = this.world, out = [], seen = new Set();
+    // 출입구 앞 2m (주출입구 먼저). 길 안내는 이 가운데 가장 빨리 닿는 문으로 간다
+    const doors = (name) => (W.entrances || []).filter((e) => e.name === name).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0))
+      .map((e) => [e.x + e.nx * 2, e.z + e.nz * 2]).filter(free);
+    const free = ([x, z]) => !W.isBlocked(x, z, 0.3) && W.terrain.inBounds(x, z, 5);
+    // 출입구 자료가 없는 건물: 벽 바깥 2.5m 를 따라 10m 마다
+    const around = (pts) => {
+      const res = [];
+      for (let i = 0; i < pts.length; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+        for (let k = 0.5; k < L / 10; k++) {
+          const t = k * 10 / L, x = ax + (bx - ax) * t, z = az + (bz - az) * t, nx = -(bz - az) / L, nz = (bx - ax) / L;
+          for (const sg of [1, -1]) { const q = [x + nx * 2.5 * sg, z + nz * 2.5 * sg]; if (!pointInPoly(q[0], q[1], pts) && free(q)) { res.push(q); break; } }
+        }
+      }
+      return res.slice(0, 16);
+    };
+    const blds = this.data.buildings.filter((b) => b.campus && b.name && b.area > 60).sort((a, b) => b.area - a.area);
+    for (const b of blds) {
+      if (seen.has(b.name)) continue;
+      seen.add(b.name);
+      const ds = doors(b.name), spot = ds[0] || this.walkableNear({ anchor: b.c, b: null });
+      out.push({ name: b.name, x: spot[0], z: spot[1], kind: 'bld', icon: '🏫', pts: b.pts, doors: ds.length ? ds : [spot, ...around(b.pts)] });
+    }
+    for (const P of this.places) {
+      if (seen.has(P.name)) continue;
+      seen.add(P.name);
+      // 표시 자리가 건물이나 못 안이면 둘레 여러 곳을 도착 후보로
+      const ring = W.isBlocked(P.anchor[0], P.anchor[1], 0) ? [6, 12].flatMap((r) => [...Array(8)].map((_, k) => [P.anchor[0] + Math.cos(k * Math.PI / 4) * r, P.anchor[1] + Math.sin(k * Math.PI / 4) * r])).filter(free) : [];
+      out.push({ name: P.name, x: P.spot[0], z: P.spot[1], kind: 'place', icon: P.icon || '📍', doors: [P.spot, ...ring] });
+    }
+    this.dests = out;
+  }
+  setDest(d) {
+    this.dest = d; this.waypoint = [d.x, d.z]; this.routeTimer = 0;
+    this.updateRoute();
+    const r = this.route;
+    this.toast(`📌 ${d.name}(으)로 길 안내${r ? ` · ${fmtDist(r.len)}, 걸어서 약 ${walkMin(r.len)}분` : ''}`);
+    this.refreshHUD();
+  }
+  clearDest(msg) {
+    this.dest = null; this.waypoint = null; this.route = null; this.routeLine.hide();
+    if (msg) this.toast(msg);
+    this.refreshHUD();
+  }
+  updateRoute() {
+    if (!this.waypoint) return;
+    this.router ||= new Router(this.data, this.world);
+    const p = this.player.pos, goals = this.dest && this.dest.doors || [[this.dest ? this.dest.x : this.waypoint[0], this.dest ? this.dest.z : this.waypoint[1]]];
+    const r = this.router.route(p.x, p.z, goals);
+    this.route = r;
+    if (r) { this.waypoint = r.end; this.routeLine.set(r.pts); } else this.routeLine.hide();
   }
 
   // ---------------------------------------------------------- 목표 표시 기둥
@@ -269,8 +332,14 @@ export class Game {
       this.beacon.visible = near > 6;
       this.beacon.position.set(tg[0], this.world.terrain.heightAt(tg[0], tg[1]), tg[1]);
       this.beacon.material.opacity = (0.22 + Math.sin(performance.now() / 300) * 0.08) * Math.min(1, Math.max(0, (near - 6) / 30));
-      if (this.waypoint && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) < 10) { this.waypoint = null; this.toast('목적지에 도착했어요'); }
+      if (this.waypoint && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) < 8) this.clearDest(`${this.dest ? this.dest.name + '에 ' : '목적지에 '}도착했어요`);
     } else this.beacon.visible = false;
+    // 길 안내: 1초마다 지금 자리에서 다시 찾는다
+    if (this.waypoint) {
+      this.routeTimer -= dt;
+      if (this.routeTimer <= 0) { this.routeTimer = 1; this.updateRoute(); }
+      this.routeLine.tick(dt);
+    }
 
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.refreshHUD(); }
@@ -804,14 +873,15 @@ export class Game {
     $('c-time').textContent = this.timeText();
     $('c-date').textContent = this.dateText();
     const q = MAIN_QUESTS[s.quest];
-    $('q-title').textContent = this.waypoint ? '📌 길 안내 중' : q ? q.title : '모든 퀘스트 완료!';
-    $('q-desc').textContent = this.waypoint ? '지도에서 고른 곳으로 가는 중이에요. (지도에서 다시 누르면 취소)'
+    $('q-title').textContent = this.waypoint ? `📌 ${this.dest ? this.dest.name + '(으)로 ' : ''}길 안내 중` : q ? q.title : '모든 퀘스트 완료!';
+    $('q-desc').textContent = this.waypoint ? '바닥의 주황 화살표를 따라가요. 지도(M)에서 다른 곳을 고르거나 "길 안내 끄기"로 끝내요.'
       : q && q.goal.action === 'class' && !s.tt.list.length ? '🗓️ 먼저 시간표(T)에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? q.desc : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
     $('q-next').textContent = this.nextClassText();
     const tg = this.targetPos();
     if (tg) {
       const d = Math.hypot(tg[0] - this.player.pos.x, tg[1] - this.player.pos.z);
-      $('q-dist').textContent = `목표까지 ${d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km'} · 노란 빛기둥을 따라가요`;
+      $('q-dist').textContent = this.waypoint && this.route ? `길 따라 ${fmtDist(this.route.len)} · 실제 걸음으로 약 ${walkMin(this.route.len)}분`
+        : `목표까지 ${fmtDist(d)} · 노란 빛기둥을 따라가요`;
     } else $('q-dist').textContent = '';
     $('daily').innerHTML = s.daily.tasks.map((t) => {
       const d = DAILY.find((x) => x.id === t.id);
@@ -1068,6 +1138,13 @@ export class Game {
       if (w === 'map') this.openMap(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else if (w === 'tt') this.openTimetable(); else this.openSystem();
     }));
     $('bigmap').addEventListener('pointerdown', (e) => this.mapClick(e));
+    $('map-search').addEventListener('input', (e) => this.searchDest(e.target.value));
+    $('map-search').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { const h = this.searchDest(e.target.value); if (h.length) this.pickDest(h[0]); }
+      if (e.key === 'Escape') { const had = e.target.value; e.target.value = ''; $('map-results').classList.add('hidden'); e.target.blur(); if (!had) this.closeMap(); }
+    });
+    $('map-results').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) this.pickDest(this.dests[+b.dataset.i]); });
+    $('map-clear').addEventListener('click', () => { this.clearDest('길 안내를 껐어요'); $('map-clear').classList.add('hidden'); this.drawBigMap(); });
     addEventListener('resize', () => { if (this.mapOpen) this.drawBigMap(); });
     addEventListener('beforeunload', () => this.save());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
@@ -1119,6 +1196,15 @@ export class Game {
       g.fillStyle = q && q.target === `npc:${pp.id}` ? '#ff9f1c' : '#f6c453';
       g.beginPath(); g.arc(mx, my, 3.5, 0, Math.PI * 2); g.fill();
     }
+    // 길 안내 선
+    if (this.route) {
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const [w, c] of [[6, '#ffffff'], [3.5, '#ff8a00']]) {
+        g.strokeStyle = c; g.lineWidth = w; g.beginPath();
+        this.route.pts.forEach(([x, z], i) => { const [mx, my] = toMini(x, z); if (i) g.lineTo(mx, my); else g.moveTo(mx, my); });
+        g.stroke();
+      }
+    }
     // 목표
     const tg = this.targetPos();
     if (tg) {
@@ -1142,8 +1228,29 @@ export class Game {
     g.fillStyle = 'rgba(0,0,0,.55)'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillText('N', R, 13);
   }
 
-  openMap() { this.mapOpen = true; $('mapview').classList.remove('hidden'); this.drawBigMap(); }
-  closeMap() { this.mapOpen = false; $('mapview').classList.add('hidden'); }
+  openMap() {
+    this.mapOpen = true; $('mapview').classList.remove('hidden'); this.drawBigMap();
+    $('map-clear').classList.toggle('hidden', !this.waypoint);
+  }
+  closeMap() { this.mapOpen = false; $('mapview').classList.add('hidden'); $('map-results').classList.add('hidden'); $('map-search').blur(); }
+  // 지도 검색: 이름에 글자가 들어간 건물, 장소 (최대 8개)
+  searchDest(q) {
+    const box = $('map-results');
+    q = q.trim().replace(/\s+/g, '');
+    if (!q) { box.classList.add('hidden'); return []; }
+    const p = this.player.pos;
+    const hits = this.dests.filter((d) => d.name.replace(/\s+/g, '').includes(q))
+      .sort((a, b) => (a.name.startsWith(q) ? 0 : 1) - (b.name.startsWith(q) ? 0 : 1) || Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, 8);
+    box.innerHTML = hits.length ? hits.map((d, i) => `<button data-i="${this.dests.indexOf(d)}">${d.icon} ${esc(d.name)} <small class="muted">${fmtDist(Math.hypot(d.x - p.x, d.z - p.z))}</small></button>`).join('')
+      : '<div class="muted small">찾는 곳이 없어요</div>';
+    box.classList.remove('hidden');
+    return hits;
+  }
+  pickDest(d) {
+    this.setDest(d);
+    $('map-search').value = ''; $('map-search').blur(); $('map-results').classList.add('hidden'); $('map-clear').classList.remove('hidden');
+    this.drawBigMap();
+  }
   drawBigMap() {
     const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
     cv.width = r.width * dpr; cv.height = r.height * dpr;
@@ -1174,6 +1281,14 @@ export class Game {
       g.fillText(label, x, y + fs * 0.75);
       g.fillStyle = '#000';
     }
+    if (this.route) {
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const [w, c] of [[7, '#ffffff'], [4, '#ff8a00']]) {
+        g.strokeStyle = c; g.lineWidth = w * dpr; g.beginPath();
+        this.route.pts.forEach(([x, z], i) => { const [sx, sy] = toS(x, z); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
+        g.stroke();
+      }
+    }
     const tg = this.targetPos();
     if (tg) {
       const [x, y] = toS(tg[0], tg[1]);
@@ -1191,17 +1306,23 @@ export class Game {
     const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = cv.width / r.width;
     const { k, ox, oz, vx0, vz0 } = this.bigView;
     const x = ((e.clientX - r.left) * dpr - ox) / k + vx0, z = ((e.clientY - r.top) * dpr - oz) / k + vz0;
+    // 가까운 장소 표시(30m 안) > 누른 건물 > 누른 자리
     let best = null, bd = 30;
     for (const P of this.places) { const d = Math.hypot(P.anchor[0] - x, P.anchor[1] - z); if (d < bd) { bd = d; best = P; } }
-    if (this.waypoint && !best && Math.hypot(this.waypoint[0] - x, this.waypoint[1] - z) < 30) { this.waypoint = null; this.toast('길 안내를 껐어요'); }
-    else if (best) { this.waypoint = best.spot; this.toast(`📌 ${best.name}(으)로 길 안내를 시작해요`); }
-    else { this.waypoint = [x, z]; this.toast('📌 고른 곳으로 길 안내를 시작해요'); }
+    const bld = !best && this.dests.find((d) => d.kind === 'bld' && pointInPoly(x, z, d.pts));
+    if (this.waypoint && !best && !bld && Math.hypot(this.waypoint[0] - x, this.waypoint[1] - z) < 20) this.clearDest('길 안내를 껐어요');
+    else if (best) this.setDest(this.dests.find((d) => d.name === best.name) || { name: best.name, x: best.spot[0], z: best.spot[1] });
+    else if (bld) this.setDest(bld);
+    else if (this.world.terrain.inBounds(x, z, 10)) this.setDest({ name: '고른 곳', x, z });
+    $('map-clear').classList.toggle('hidden', !this.waypoint);
     this.drawBigMap();
     this.refreshHUD();
   }
 }
 
 const wdOK = (wd) => wd < 5;
+const fmtDist = (d) => (d < 1000 ? `${Math.round(d)}m` : `${(d / 1000).toFixed(1)}km`);
+const walkMin = (d) => Math.max(1, Math.round(d / WALK_SPEED / 60));
 // "월·수 10:30~11:45" 처럼
 function daysText(c) {
   const g = {};

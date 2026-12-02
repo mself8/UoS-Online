@@ -134,7 +134,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .grade { font-size: 44px; font-weight: 800; text-align: center; color: var(--warm); margin: 6px 0; }
 
 .map-box { width: min(920px, 96vw); height: min(760px, 92vh); display: flex; flex-direction: column; padding: 14px 16px; border-radius: 16px; background: rgba(14,26,50,.97); border: 1px solid var(--line); }
+.map-body { position: relative; flex: 1; min-height: 0; display: flex; }
 #bigmap { flex: 1; width: 100%; min-height: 0; border-radius: 10px; background: #8f8b80; cursor: crosshair; touch-action: none; }
+#map-search { width: 190px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: inherit; font: inherit; font-size: 14px; }
+#map-results { position: absolute; top: 6px; right: 6px; width: 250px; max-height: calc(100% - 12px); overflow: auto; padding: 6px; border-radius: 10px; background: rgba(14,26,50,.96); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+#map-results button { text-align: left; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+#map-results button:hover { background: rgba(255,255,255,.1); }
+#map-clear { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; white-space: nowrap; }
 .map-foot { margin-top: 6px; text-align: right; }
 
 /* 넓은 겹창 (식단, 시간표) */
@@ -227,6 +233,8 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   .lbl { font-size: 10.5px; padding: 2px 7px; }
   .map-box { padding: 10px; }
   .map-head .muted { display: none; }
+  #map-search { flex: 1; width: auto; min-width: 0; }
+  .map-head { gap: 6px; }
   #q-next { font-size: 10.5px; }
   .menu-corner { grid-template-columns: 1fr; gap: 0; }
   .tt-grid { height: 46vh; }

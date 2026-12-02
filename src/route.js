@@ -1,0 +1,228 @@
+// 길 안내: 걸을 수 있는 길(보도, 계단, 다리, 광장 둘레, 차도 가장자리) 그래프에서 A* 최단 경로.
+// 땅 위 화살표 띠, 미니맵과 큰 지도의 선, 남은 거리와 걷는 시간을 game.js 가 이 결과로 그린다.
+import * as THREE from 'three';
+
+// 걸을 수 있는 길과 걷기 비용 배율 (보도를 조금 더 좋아하게)
+const COST = {
+  footway: 1, pedestrian: 1, path: 1.05, cycleway: 1.05, steps: 1.15, living_street: 1.05, track: 1.1,
+  service: 1.15, residential: 1.15, unclassified: 1.15, tertiary: 1.2, secondary: 1.25, secondary_link: 1.25,
+};
+export const WALK_SPEED = 1.25; // m/s (걸어서 몇 분)
+
+export class Router {
+  constructor(data, world) {
+    const X = [], Z = [], adj = [], key = new Map();
+    const node = (x, z) => {
+      const k = `${Math.round(x * 2)},${Math.round(z * 2)}`;
+      let i = key.get(k);
+      if (i === undefined) { i = X.length; X.push(x); Z.push(z); adj.push([]); key.set(k, i); }
+      return i;
+    };
+    const link = (a, b, f) => {
+      if (a === b) return;
+      const d = Math.hypot(X[a] - X[b], Z[a] - Z[b]) * f;
+      adj[a].push([b, d]); adj[b].push([a, d]);
+    };
+    const solid = (x, z) => { const c = world.isBlocked(x, z, 0); return !!c && !c.prop && !c.water; };
+    for (const r of data.roads) {
+      const f = COST[r.t];
+      if (!f || r.pts.length < 2) continue;
+      const pts = r.area ? [...r.pts, r.pts[0]] : r.pts; // 광장은 둘레를 걷는다
+      // 긴 구간은 8m 마다 점을 넣는다 (길 한가운데서도 가까운 점이 잡히게)
+      let prev = node(...pts[0]);
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 8));
+        for (let k = 1; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); link(prev, id, f); prev = id; }
+      }
+    }
+    // 격자 (가까운 점 찾기)
+    const C = 8, cell = new Map();
+    for (let i = 0; i < X.length; i++) { const k = `${Math.floor(X[i] / C)},${Math.floor(Z[i] / C)}`; if (!cell.has(k)) cell.set(k, []); cell.get(k).push(i); }
+    const near = (x, z, R) => {
+      const out = [], q = Math.ceil(R / C), cx = Math.floor(x / C), cz = Math.floor(z / C);
+      for (let a = -q; a <= q; a++) for (let b = -q; b <= q; b++) {
+        const L = cell.get(`${cx + a},${cz + b}`);
+        if (L) for (const i of L) { const d = Math.hypot(X[i] - x, Z[i] - z); if (d <= R) out.push([d, i]); }
+      }
+      return out.sort((p, q2) => p[0] - q2[0]);
+    };
+    const clear = (x0, z0, x1, z1) => {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1);
+      for (let s = 1; s < n; s++) if (solid(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
+      return true;
+    };
+    // 끊긴 끝점(이웃 하나)은 5m 안의 다른 길 점에 잇는다 (OSM 에서 살짝 떨어진 이음매)
+    for (let i = 0; i < X.length; i++) {
+      if (adj[i].length !== 1) continue;
+      for (const [d, j] of near(X[i], Z[i], 5)) {
+        if (j === i || adj[i].some(([k]) => k === j) || d < 0.01) continue;
+        if (!clear(X[i], Z[i], X[j], Z[j])) continue;
+        link(i, j, 1.1); break;
+      }
+    }
+    // 떨어진 조각(광장 둘레, 짧은 샛길)은 본 길망에서 가장 가까운 점에 잇는다 (20m 안, 막힘 없이)
+    const comps = () => {
+      const comp = new Int32Array(X.length).fill(-1), size = [];
+      for (let i = 0; i < X.length; i++) {
+        if (comp[i] >= 0) continue;
+        const st = [i], c = size.length; comp[i] = c; let n = 0;
+        while (st.length) { const u = st.pop(); n++; for (const [v] of adj[u]) if (comp[v] < 0) { comp[v] = c; st.push(v); } }
+        size.push(n);
+      }
+      return { comp, size, main: size.indexOf(Math.max(...size)) };
+    };
+    let { comp, size, main } = comps();
+    for (let c = 0; c < size.length; c++) {
+      if (c === main) continue;
+      let best = null;
+      for (let i = 0; i < X.length; i++) {
+        if (comp[i] !== c) continue;
+        for (const [d, j] of near(X[i], Z[i], 20)) {
+          if (comp[j] !== main) continue;
+          if (best && d >= best[0]) break;
+          if (clear(X[i], Z[i], X[j], Z[j])) { best = [d, i, j]; break; }
+        }
+      }
+      if (best) link(best[1], best[2], 1.1);
+    }
+    ({ comp, main } = comps());
+    Object.assign(this, { X, Z, adj, near, clear, solid, comp, main });
+  }
+
+  // 본 길망 위에서 (x, z) 에 곧게 닿는 가까운 점들 (최대 8개): [[거리, 점], …]
+  cands(x, z) {
+    const ok = (i) => this.comp[i] === this.main;
+    for (const R of [25, 60, 150]) {
+      const out = [];
+      for (const [d, i] of this.near(x, z, R)) {
+        if (!ok(i) || !this.clear(x, z, this.X[i], this.Z[i])) continue;
+        out.push([d, i]);
+        if (out.length >= 8) break;
+      }
+      if (out.length) return out;
+    }
+    const n = this.near(x, z, 300).filter(([, i]) => ok(i));
+    return n.length ? [n[0]] : [];
+  }
+
+  // 출발점에서 도착점(하나, 또는 [[x, z], …] 가운데 가장 가까운 곳)까지: { pts: [[x, z], …], len, end }
+  // 길 밖 구간은 1.2배로 쳐서, 가까운 길 점 여러 개를 모두 출발, 도착 후보로 둔다
+  route(x0, z0, x1, z1) {
+    const goals = Array.isArray(x1) ? x1 : [[x1, z1]];
+    const { X, Z, adj } = this, N = X.length, OFF = 1.2;
+    // 30m 안에 곧게 보이는 도착점이면 바로 간다
+    for (const end of goals) {
+      const len = Math.hypot(end[0] - x0, end[1] - z0);
+      if (len < 30 && this.clear(x0, z0, end[0], end[1])) return { pts: [[x0, z0], end], len, end };
+    }
+    const src = this.cands(x0, z0);
+    const tcost = new Map(), tgoal = new Map();
+    goals.forEach(([gx, gz], j) => {
+      for (const [d, i] of this.cands(gx, gz)) if (!(tcost.get(i) <= d * OFF)) { tcost.set(i, d * OFF); tgoal.set(i, j); }
+    });
+    if (!src.length || !tcost.size) return null;
+    const g = new Float64Array(N + 1).fill(Infinity), prev = new Int32Array(N + 1).fill(-1), done = new Uint8Array(N + 1);
+    const h = (i) => { let m = Infinity; for (const [gx, gz] of goals) m = Math.min(m, Math.hypot(X[i] - gx, Z[i] - gz)); return m; };
+    // 이진 힙
+    const hi = [], hf = [];
+    const push = (i, f) => {
+      hi.push(i); hf.push(f); let c = hi.length - 1;
+      while (c > 0) { const p = (c - 1) >> 1; if (hf[p] <= hf[c]) break; [hi[p], hi[c]] = [hi[c], hi[p]]; [hf[p], hf[c]] = [hf[c], hf[p]]; c = p; }
+    };
+    const pop = () => {
+      const top = hi[0], li = hi.pop(), lf = hf.pop();
+      if (hi.length) {
+        hi[0] = li; hf[0] = lf; let c = 0;
+        for (;;) {
+          const l = c * 2 + 1, r = l + 1; let m = c;
+          if (l < hi.length && hf[l] < hf[m]) m = l;
+          if (r < hi.length && hf[r] < hf[m]) m = r;
+          if (m === c) break;
+          [hi[m], hi[c]] = [hi[c], hi[m]]; [hf[m], hf[c]] = [hf[c], hf[m]]; c = m;
+        }
+      }
+      return top;
+    };
+    for (const [d, i] of src) if (d * OFF < g[i]) { g[i] = d * OFF; push(i, g[i] + h(i)); }
+    const t = N; // 도착 (가상 점)
+    while (hi.length) {
+      const u = pop();
+      if (done[u]) continue;
+      done[u] = 1;
+      if (u === t) break;
+      const tc = tcost.get(u);
+      if (tc !== undefined && g[u] + tc < g[t]) { g[t] = g[u] + tc; prev[t] = u; push(t, g[t]); }
+      for (const [v, d] of adj[u]) {
+        const nd = g[u] + d;
+        if (nd < g[v]) { g[v] = nd; prev[v] = u; push(v, nd + h(v)); }
+      }
+    }
+    if (!done[t]) return null;
+    const ids = [];
+    for (let i = prev[t]; i >= 0; i = prev[i]) ids.push(i);
+    ids.reverse();
+    const end = goals[tgoal.get(prev[t])], [ex, ez] = end;
+    const pts = [[x0, z0], ...ids.map((i) => [X[i], Z[i]]), [ex, ez]];
+    // 처음과 끝에서 되돌아가는 꺾임 줄이기: 출발점에서 둘째 점이 곧게 보이면 첫 길 점을 건너뛴다
+    if (pts.length > 3 && this.clear(x0, z0, pts[2][0], pts[2][1]) && Math.hypot(pts[2][0] - x0, pts[2][1] - z0) < Math.hypot(pts[1][0] - x0, pts[1][1] - z0) + Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]) - 0.5) pts.splice(1, 1);
+    const n = pts.length;
+    if (n > 3 && this.clear(ex, ez, pts[n - 3][0], pts[n - 3][1]) && Math.hypot(pts[n - 3][0] - ex, pts[n - 3][1] - ez) < Math.hypot(pts[n - 2][0] - ex, pts[n - 2][1] - ez) + Math.hypot(pts[n - 3][0] - pts[n - 2][0], pts[n - 3][1] - pts[n - 2][1]) - 0.5) pts.splice(n - 2, 1);
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    return { pts, len, end };
+  }
+}
+
+// 땅 위 화살표 띠 (경로를 따라 흐르는 갈매기 무늬)
+function chevronTexture() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 64, 64);
+  g.fillStyle = 'rgba(255,170,40,0.35)'; g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(14, 44); g.lineTo(32, 22); g.lineTo(50, 44); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class RouteLine {
+  constructor(scene, world) {
+    this.world = world;
+    this.tex = chevronTexture();
+    this.mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, fog: false });
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
+    this.mesh.renderOrder = 3; this.mesh.frustumCulled = false; this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+  // pts: [[x, z], …]. 1m 간격으로 나눠 땅(출입구 단, 다리 포함)을 따라 그린다
+  set(pts) {
+    if (!pts || pts.length < 2) { this.mesh.visible = false; return; }
+    const W = 1.1, P = [];
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 1));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) P.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]);
+    }
+    const pos = [], uv = [], idx = [];
+    let s = 0;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * W / 2, nz = dx / l * W / 2;
+      if (i > 0) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+      const [x, z] = P[i];
+      const yl = this.world.groundAt(x + nx, z + nz) + 0.16, yr = this.world.groundAt(x - nx, z - nz) + 0.16;
+      pos.push(x + nx, yl, z + nz, x - nx, yr, z - nz);
+      uv.push(0, s / W, 1, s / W); // 갈매기 꼭짓점이 도착 쪽을 보게
+      if (i > 0) { const o = (i - 1) * 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = g;
+    this.mesh.visible = true;
+  }
+  hide() { this.mesh.visible = false; }
+  tick(dt) { this.tex.offset.y -= dt * 1.4; }
+}

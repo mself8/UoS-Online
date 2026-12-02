@@ -105,8 +105,10 @@
 <!-- 큰 지도 -->
 <div id="mapview" class="overlay hidden">
   <div class="map-box">
-    <div class="map-head"><b>캠퍼스 지도</b><span class="muted small">장소를 누르면 길 안내 표시가 생겨요</span><button class="x" data-close>✕</button></div>
-    <canvas id="bigmap"></canvas>
+    <div class="map-head"><b>캠퍼스 지도</b><span class="muted small">건물이나 장소를 누르거나 검색하면 길을 안내해요</span>
+      <input id="map-search" type="search" placeholder="🔍 건물, 장소 검색" autocomplete="off" enterkeyhint="go">
+      <button id="map-clear" class="btn small hidden">길 안내 끄기</button><button class="x" data-close>✕</button></div>
+    <div class="map-body"><canvas id="bigmap"></canvas><div id="map-results" class="hidden"></div></div>
     <div class="map-foot muted small">© OpenStreetMap contributors (ODbL)</div>
   </div>
 </div>
