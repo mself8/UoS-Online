@@ -399,13 +399,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // 광장과 출입구 앞마당 (면)
   for (const r of data.roads) {
     if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
-    base.polygon(r.pts, 0.02, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
-  }
-
-  // 광장과 출입구 앞마당 (면)
-  for (const r of data.roads) {
-    if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
-    base.polygon(r.pts, 0.02, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
+    if (r.paving === 'brick') base.polygon(r.pts, 0.02, C.brick, BRICK);
+    else base.polygon(r.pts, 0.02, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
   // 주차장 바닥
   for (const a of lots) base.polygon(a.pts, 0.02, C.lot, ASPH);

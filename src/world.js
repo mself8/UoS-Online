@@ -235,7 +235,10 @@ function paintGround(data, terrain, size) {
   }
 
   // 보행 광장(면)
-  for (const r of data.roads.filter((r) => r.area && r.pts.length > 3)) fill(r.pts, inCampus(r.pts) ? '#bcb7ad' : '#b0aba1', 'slab');
+  for (const r of data.roads.filter((r) => r.area && r.pts.length > 3)) {
+    if (r.paving === 'brick') fill(r.pts, '#9e5646', 'brick');
+    else fill(r.pts, inCampus(r.pts) ? '#bcb7ad' : '#b0aba1', 'slab');
+  }
 
   const rank = { footway: 0, path: 0, steps: 1, cycleway: 0, pedestrian: 1, track: 0, service: 2, living_street: 2, unclassified: 3, residential: 3, tertiary: 4, secondary_link: 4, secondary: 5 };
   const roads = data.roads.filter((r) => !r.area && rank[r.t] !== undefined).sort((a, b) => rank[a.t] - rank[b.t]);
@@ -638,7 +641,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list });
   scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
   for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders]) {

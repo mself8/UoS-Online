@@ -37,20 +37,26 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 
 // 주출입구 모양 (학교 캠퍼스맵, 위키미디어 공용 사진을 보고 맞춤)
 // type: box 두꺼운 상자 캐노피, slab 얇은 판, curved 휜 금속 캐노피, frame 벽에서 튀어나온 문틀, gable 박공 현관,
-//       portico 기둥 여럿에 평지붕, none 문과 단만
+//       portico 기둥 여럿에 평지붕, overhang 위층이 내민 아래 큰 유리벽(캐노피 없음), none 문과 단만
 // color 캐노피(문틀) 색, extra 문보다 넓은 폭(m), depth 내민 길이, fascia/thick 두께, text 이름 글자 색(없으면 이름판 없음),
-// piers 기둥(brick, stone, tile, round), rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
+// piers 기둥(brick, stone, tile, round), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
+// soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
+// benches 앞마당 양옆 벤치 수, court 앞마당 포장('brick' 붉은 벽돌, 없으면 화강석), courtW/courtD 앞마당을 더 넓게/깊게
+// overhang: height 내민 바닥 높이, glassW 유리벽 폭, wallSign [u, 높이] 벽에 붙인 이름 글자 자리
 export const LOOKS = {
   '건설공학관': { type: 'box', color: '#7b6a68', fascia: 1.5, depth: 3.2, extra: 3.6, text: '#d9b866' },
-  '창공관': { type: 'box', color: '#2e3134', fascia: 0.8, depth: 4.2, extra: 4.4, text: '#f2f2f2', piers: 'brick', rise: 0.45 },
+  // 창공관: 짙은 회색 높은 띠의 큰 상자 캐노피(밑면은 흰 격자 천장), 굵은 벽돌 기둥, 넓은 단 앞 가운데 계단과 양옆 벽돌 화단(회양목, 파란 안내판)
+  '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 6.4, extra: 8.6, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 11.5, steps: 4.8, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
   '창의혁신관': { type: 'frame', color: '#c9a85c', height: 4.4, depth: 1.8, extra: 2.4, text: '#4d3f22', rise: 1.2, rails: true },
-  '시대융합관': { type: 'slab', color: '#d9d9d4', depth: 1.6, extra: 2.2, thick: 0.4, text: '#3c3c3c', rise: 1.8, rails: true },
+  // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
+  '시대융합관': { type: 'none', rise: 0.15 },
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
   '중앙도서관': { type: 'curved', color: '#9d9b97', depth: 3.6, extra: 3.0, piers: 'tile', rise: 0.6, rails: true },
   '생활관': { type: 'slab', color: '#b9bcbf', depth: 3.4, extra: 5.0, thick: 0.3, rise: 0.9, tilt: 0.06 },
   '21세기관': { type: 'box', color: '#c5ab9b', fascia: 0.9, depth: 2.8, extra: 3.0 },
   '자연과학관': { type: 'slab', color: '#2f5446', depth: 2.6, extra: 2.4, thick: 0.18, tilt: -0.12 },
-  '음악관': { type: 'frame', color: '#8a4a3a', height: 6.6, depth: 1.2, extra: 2.6, panel: '#cfcfca', text: '#3a3a3a', rise: 0.15 },
+  // 음악관(2016): 위층 유리 상자가 깊게 내민 아래 두 층 높이 유리 로비, 오른쪽 짙은 석재 벽에 흰 '음악관' 글자
+  '음악관': { type: 'overhang', color: '#3b3d40', soffit: '#4a4c50', height: 7.4, depth: 4.8, extra: 12, glassW: 9, wallSign: [6.4, 4.6], text: '#f0f0ee', rise: 0.45 },
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true },
   '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.2, extra: 3.4, piers: 'round', rise: 0.6 },
   '경농관': { type: 'gable', color: '#5b4a3c', depth: 3.0, extra: 2.4, piers: 'brick', rise: 0.45 },
@@ -160,9 +166,9 @@ export function entranceWalks(ents, walk, isBlocked) {
     const depth = e.main ? 3.2 : 2.3;
     let F;
     if (e.main) {
-      const fw = (e.W + (e.look.extra || 2.4)) / 2 + 2.5, fd = depth + 5 + (e.look.rise || 0) / 0.15 * 0.34;
+      const fw = (e.W + (e.look.extra || 2.4)) / 2 + 2.5 + (e.look.courtW || 0), fd = depth + 5 + (e.look.rise || 0) / 0.15 * 0.34 + (e.look.courtD || 0);
       const poly = rect(e, -fw, fw, 0.2, fd);
-      roads.push({ t: 'pedestrian', area: true, synthetic: true, pts: poly });
+      roads.push({ t: 'pedestrian', area: true, synthetic: true, pts: poly, paving: e.look.court });
       walk.poly(poly);
       F = [e.x + e.nx * (fd - 0.5), e.z + e.nz * (fd - 0.5)];
     } else F = [e.x + e.nx * depth, e.z + e.nz * depth];
@@ -245,7 +251,7 @@ const PIER = { brick: '#8b4a3a', stone: '#cbbfa5', tile: '#c9a99a', round: '#e4e
 export function buildEntrances(ents, terrain, opts) {
   const H = meshHeight(terrain);
   const group = new THREE.Group();
-  const stone = [], solid = [], frames = [], doors = [], signs = [], glows = [], hedge = [];
+  const stone = [], solid = [], frames = [], doors = [], signs = [], glows = [], hedge = [], ceil = [];
   const surfaces = [], colliders = [];
   const items = [];
   for (const e of ents) if (e.main && e.name && e.look.text && !items.some((it) => it.name === e.name)) items.push({ name: e.name, color: e.look.text });
@@ -259,33 +265,42 @@ export function buildEntrances(ents, terrain, opts) {
     if (g.attributes.uv) g.deleteAttribute('uv');
     return g;
   };
+  // 밑면만 다른 색 (캐노피 천장)
+  const tint2 = (geo, hex, under) => {
+    const g = tint(geo, hex);
+    if (!under) return g;
+    const n = g.attributes.normal, c = g.attributes.color, cu = new THREE.Color(under);
+    for (let i = 0; i < n.count; i++) if (n.getY(i) < -0.5) c.setXYZ(i, cu.r, cu.g, cu.b);
+    return g;
+  };
   const boxAt = (e, u, v, y, w, h, d) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(u, 0, v); return place(g, e, y); };
   const W2 = (e, u, v) => [e.x + e.tx * u + e.nx * v, e.z + e.tz * u + e.nz * v];
   // 기둥 (네모 또는 둥근), 바닥 y0 에서 y1 까지
   const pier = (e, kind, u, v, y0, y1) => {
     const h = y1 - y0;
-    const g = kind === 'round' ? new THREE.CylinderGeometry(0.28, 0.3, h, 16) : kind === 'tile' ? new THREE.CylinderGeometry(0.5, 0.5, h, 20) : new THREE.BoxGeometry(0.7, h, 0.7);
+    const pw = e.look.pierW ?? 0.7;
+    const g = kind === 'round' ? new THREE.CylinderGeometry(0.28, 0.3, h, 16) : kind === 'tile' ? new THREE.CylinderGeometry(0.5, 0.5, h, 20) : new THREE.BoxGeometry(pw, h, pw);
     g.translate(u, 0, v);
     solid.push(tint(place(g, e, y0 + h / 2), PIER[kind] || '#d8d6d0'));
     const [cx, cz] = W2(e, u, v);
-    colliders.push({ x: cx, z: cz, r: kind === 'tile' ? 0.55 : 0.38, h });
+    colliders.push({ x: cx, z: cz, r: kind === 'tile' ? 0.55 : Math.max(0.38, pw * 0.55), h });
   };
   // 이름판: 앞면(v) 가운데 높이 y, 글자 높이 sh
-  const sign = (e, v, y, sh, maxW) => {
+  const sign = (e, v, y, sh, maxW, u = 0) => {
     if (!NT) return;
     const row = items.findIndex((it) => it.name === e.name);
     if (row < 0) return;
     const sw = Math.min(maxW, sh * 8), g = new THREE.PlaneGeometry(sw, sw / 8);
     const v1 = 1 - row * NT.RH / NT.H, v0 = v1 - NT.RH / NT.H, a = g.attributes.uv;
     for (let k = 0; k < a.count; k++) a.setY(k, v0 + a.getY(k) * (v1 - v0));
-    g.translate(0, y, v);
+    g.translate(u, y, v);
     signs.push(place(g, e, 0));
   };
 
   for (const e of ents) {
     const L = e.look, W = e.W;
     const CW = W + (L.extra ?? 1.6), CD = L.depth ?? 1.8;
-    const LW = Math.max(W + (e.main ? 2.4 : 1.6), L.type === 'frame' ? CW - 1.2 : 0), LD = e.main ? Math.max(2.4, Math.min(CD, 3.6)) : 1.6;
+    const LW = L.landW ?? Math.max(W + (e.main ? 2.4 : 1.6), L.type === 'frame' ? CW - 1.2 : 0), LD = e.main ? Math.max(2.4, Math.min(CD, 3.6)) : 1.6;
     const rise = L.rise ?? (e.main ? 0.3 : 0.15);
     // 단: 바닥에서 가장 높은 곳보다 rise 만큼 위
     const corners = [[-LW / 2, 0.1], [LW / 2, 0.1], [-LW / 2, LD], [LW / 2, LD], [0, LD / 2]].map(([u, v]) => H(...W2(e, u, v)));
@@ -295,10 +310,11 @@ export function buildEntrances(ents, terrain, opts) {
     // 앞 계단 (단 폭 그대로)
     const hf = Math.min(H(...W2(e, -LW / 2, LD + 0.6)), H(...W2(e, LW / 2, LD + 0.6)), H(...W2(e, 0, LD + 0.6)));
     const n = Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
+    const SWd = Math.min(LW, L.steps ?? LW);
     for (let k = 1; k <= n; k++) {
       const yk = top - k * riser, v0 = LD + (k - 1) * tread;
-      stone.push(boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, LW, yk - bottom, tread));
-      surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0, v1: v0 + tread, y: yk });
+      stone.push(boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread));
+      surfaces.push({ e, u0: -SWd / 2, u1: SWd / 2, v0, v1: v0 + tread, y: yk });
     }
     const SL = n * tread; // 계단 길이
     // 난간 (계단 양옆, 높이 0.9)
@@ -327,6 +343,24 @@ export function buildEntrances(ents, terrain, opts) {
         colliders.push({ x: cx, z: cz, r: 0.6, h: 1.0 });
       }
     }
+    // 계단 양옆을 채우는 벽돌 화단 (창공관): 단 앞 가장자리에서 계단 끝까지, 단보다 50cm 높게, 회양목과 둥근 관목
+    if (L.frontPlanters && SWd < LW - 1) {
+      for (const sgn of [-1, 1]) {
+        const u0 = sgn * SWd / 2, u1 = sgn * LW / 2, um = (u0 + u1) / 2, pw = Math.abs(u1 - u0), v0 = LD - 1.4, v1 = LD + Math.max(SL, 1.2);
+        const yb = Math.min(H(...W2(e, um, v1)), top) - 0.3, yt = top + 0.12;
+        solid.push(tint(boxAt(e, um, (v0 + v1) / 2, (yb + yt) / 2, pw, yt - yb, v1 - v0), '#6c3a2f'));
+        hedge.push(boxAt(e, um, (v0 + v1) / 2, yt + 0.2, pw - 0.3, 0.45, v1 - v0 - 0.3));
+        for (let k = 0; k < Math.max(1, Math.round(pw / 1.6)); k++) {
+          const g = new THREE.SphereGeometry(0.62, 10, 8); g.scale(1, 0.85, 1);
+          g.translate(u0 + (u1 - u0) * (k + 0.5) / Math.max(1, Math.round(pw / 1.6)), 0, (v0 + v1) / 2);
+          hedge.push(place(g, e, yt + 0.75));
+        }
+        const [cx, cz] = W2(e, um, (v0 + v1) / 2);
+        colliders.push({ x: cx, z: cz, r: Math.min(pw, v1 - v0) / 2, h: 1.0 });
+        // 왼쪽 화단 앞에 파란 안내판
+        if (L.sign && sgn < 0) solid.push(tint(boxAt(e, u0 - 0.9, v1 - 0.4, yt + 0.85, 0.7, 1.7, 0.14), '#1f5cc0'));
+      }
+    }
     // 문틀과 유리문
     const DH = 2.75;
     frames.push(boxAt(e, 0, 0.06, top + (DH + 0.25) / 2, W + 0.4, DH + 0.25, 0.14));
@@ -344,9 +378,11 @@ export function buildEntrances(ents, terrain, opts) {
       g.translate(0, CT / 2, CD / 2);
       if (L.tilt) g.rotateX(-L.tilt);
       g.translate(0, base, 0);
-      solid.push(tint(place(g, e, 0), L.color));
+      solid.push(tint2(place(g, e, 0), L.color, L.soffit));
+      // 밝은 천장 (조명이 든 격자 천장): 밑면 바로 아래 얇은 판
+      if (L.soffit && L.type === 'box') { const cg = new THREE.PlaneGeometry(CW - 0.3, CD - 0.3); cg.rotateX(Math.PI / 2); cg.translate(0, base - 0.012, CD / 2); ceil.push(place(cg, e, 0)); }
       if (L.piers) {
-        const np = L.type === 'portico' ? 4 : 2, inset = L.type === 'portico' ? 0.6 : 0.5;
+        const np = L.type === 'portico' ? 4 : 2, inset = L.type === 'portico' ? 0.6 : Math.max(0.5, (L.pierW ?? 0.7) * 0.7);
         for (let k = 0; k < np; k++) {
           const u = -CW / 2 + inset + (CW - 2 * inset) * k / (np - 1);
           if (L.type === 'portico' && Math.abs(u) < W / 2 + 0.4) continue; // 문 앞은 비운다
@@ -377,6 +413,18 @@ export function buildEntrances(ents, terrain, opts) {
         solid.push(tint(boxAt(e, 0, 0.12, top + 3.1, Math.min(W + 0.8, CW - 2 * FT), 0.55, 0.1), L.panel));
         if (L.text) sign(e, 0.18, top + 3.1, 0.4, Math.min(W + 0.6, CW - 2 * FT - 0.2));
       } else if (L.text) sign(e, FD + 0.015, top + FH - BH / 2, Math.min(0.55, BH * 0.62), CW - 0.4);
+    } else if (L.type === 'overhang') {
+      // 위층이 내민 아래 (음악관): 두꺼운 바닥판과 밑면, 문 위로 두 층 높이 유리벽, 벽에 이름 글자
+      const OH = L.height ?? 7, OD = L.depth ?? 4.5, GW = L.glassW ?? W + 4;
+      solid.push(tint2(boxAt(e, 0, OD / 2, top + OH + 0.45, CW, 0.9, OD), L.color, L.soffit));
+      const gh = OH - DH - 0.25, cols = Math.max(2, Math.round(GW / 1.2));
+      const gg = new THREE.PlaneGeometry(GW, gh), guv = gg.attributes.uv;
+      for (let k = 0; k < guv.count; k++) guv.setXY(k, guv.getX(k) * cols, guv.getY(k) * 2);
+      gg.translate(0, DH + 0.25 + gh / 2, 0.15);
+      doors.push(place(gg, e, top));
+      frames.push(boxAt(e, 0, 0.08, top + OH - 0.1, GW + 0.3, 0.2, 0.2));
+      for (const sgn of [-1, 1]) frames.push(boxAt(e, sgn * (GW / 2 + 0.1), 0.08, top + OH / 2, 0.2, OH, 0.2));
+      if (L.text && L.wallSign) sign(e, 0.06, top + L.wallSign[1], 0.55, 4.4, L.wallSign[0]);
     } else if (L.type === 'gable') {
       // 박공 현관: 앞쪽 두 기둥 위에 세모 지붕 (용마루가 벽에 직각)
       const ER = base, RH = Math.min(1.6, CW * 0.28);
@@ -402,6 +450,7 @@ export function buildEntrances(ents, terrain, opts) {
   add(stone, new THREE.MeshStandardMaterial({ color: '#c6c2b8', roughness: 0.85 }));
   add(solid, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 }));
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }));
+  add(ceil, new THREE.MeshStandardMaterial({ color: '#e9e6df', emissive: '#d9d4c8', emissiveIntensity: 0.32, roughness: 0.8 }), false);
   add(frames, new THREE.MeshStandardMaterial({ color: '#4e5358', roughness: 0.5, metalness: 0.3 }));
   const DT = doorTexture();
   const doorMat = new THREE.MeshStandardMaterial({ map: DT.map, emissiveMap: DT.em, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.15, metalness: 0.4 });

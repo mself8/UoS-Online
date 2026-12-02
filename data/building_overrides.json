@@ -11,7 +11,7 @@
     "전농관": { "levels": 3, "style": "whiteFrame", "source": "캠퍼스맵 1번: 1~3층, 1974년. 사진: 흰 콘크리트 격자, 네모 기둥 열주" },
     "시대융합관": { "levels": 5, "style": "finsWhite", "source": "캠퍼스맵 2번, 2023년 준공 기사: 지하2 지상5층. 사진: 흰 세로 루버 커튼월" },
     "건설공학관": { "levels": 5, "style": "tileBeige", "source": "캠퍼스맵 3번: 지하1~5층. 사진: 베이지 석재 타일" },
-    "창공관": { "levels": 4, "style": "redbrickPunched", "source": "캠퍼스맵 4번: 1~4층. 사진: 짙은 붉은 벽돌, 흰 창틀" },
+    "창공관": { "levels": 4, "style": "redbrickPunched", "entrances": [[96.0, -160.6]], "source": "캠퍼스맵 4번: 1~4층. 사진: 짙은 붉은 벽돌, 흰 창틀. 주출입구는 남쪽 가운데 들어간 자리(왼쪽 벽보다 5m 안, 오른쪽 날개 옆), 앞은 벽돌 광장" },
     "인문학관": { "levels": 4, "style": "redbrick", "source": "캠퍼스맵 5번: 1~4층. 사진: 붉은 벽돌, 흰 창틀 가로 창" },
     "국제도시과학대학원": { "levels": 4, "style": "redbrick", "source": "캠퍼스맵 학과 안내: 5번 인문학관 안. 인문학관과 같은 외관으로 둠" },
     "배봉관": { "levels": 4, "style": "redbrickArch", "source": "캠퍼스맵 6번: 1~4층. 사진: 붉은 벽돌, 맨 위층 아치 창" },

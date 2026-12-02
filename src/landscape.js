@@ -288,6 +288,19 @@ function plan(data, terrain, isBlocked, opts) {
     }
   }
 
+  // 6-1) 출입구 앞마당 양옆 벤치 (사진에 벤치가 보이는 건물: LOOKS 의 benches 개수), 앞마당 쪽을 본다
+  for (const e of opts.entrances || []) {
+    const nb = e.main && e.look && e.look.benches;
+    if (!nb) continue;
+    const fw = (e.W + (e.look.extra || 2.4)) / 2 + 2.5, fd = (e.main ? 3.2 : 2.3) + 5 + (e.look.rise || 0) / 0.15 * 0.34;
+    for (let k = 0; k < nb; k++) {
+      const sgn = k % 2 ? 1 : -1, v = fd * (0.35 + 0.45 * Math.floor(k / 2) / Math.max(1, Math.ceil(nb / 2) - 1)), u = sgn * (fw + 0.9);
+      const x = e.x + e.tx * u + e.nx * v, z = e.z + e.tz * u + e.nz * v;
+      if (isBlocked(x, z, 0.4)) continue;
+      benches.push({ x, z, rot: Math.atan2(-sgn * e.tx, -sgn * e.tz) }); sp.add(x, z, 1.2);
+    }
+  }
+
   // 7) 건물 안내판: 큰 캠퍼스 건물마다 길에서 가장 가까운 벽 앞에 파란 세로 안내판
   const seen = new Set();
   const named = data.buildings.filter((b) => b.campus && b.name && b.area > 300).sort((a, b) => b.area - a.area);
