@@ -87,9 +87,10 @@ export class Terrain {
       for (let i = 0; i < this.nx; i++) {
         const x = this.x0 + i * this.step;
         if (x < b.minx - this.step || x > b.maxx + this.step) continue;
-        const inside = pointInPoly(x, z, pts);
-        const near = inside || closestOnPoly(x, z, pts).d < this.step * 0.8;
-        if (near) this.h[j * this.nx + i] = Math.min(this.h[j * this.nx + i], inside ? level - 1.2 : level - 0.2);
+        // 물 안은 깊게, 물가 한 칸 안쪽은 얕게(돌 물가 밑), 바깥 가까운 점은 수면보다 조금 높게 (물가가 도랑이 되지 않게)
+        const inside = pointInPoly(x, z, pts), d = closestOnPoly(x, z, pts).d;
+        if (inside) this.h[j * this.nx + i] = Math.min(this.h[j * this.nx + i], d < this.step ? level - 0.45 : level - 1.2);
+        else if (d < this.step * 0.8) this.h[j * this.nx + i] = Math.min(this.h[j * this.nx + i], level + 0.15);
       }
     }
   }
@@ -240,7 +241,7 @@ function paintGround(data, terrain, size) {
         break;
       }
       case 'leisure=track': fill(a.pts, '#b4513c'); break;
-      case 'natural=water': fill(a.pts, '#2f5a72'); break;
+      case 'natural=water': fill(a.pts, '#4a4f3a'); break; // 물 밑과 물가 흙 (돌 물가 사이로 보일 때 진흙빛)
     }
   }
 
@@ -741,7 +742,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters });
   scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
   for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders]) {
@@ -751,7 +752,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   }
 
   // 수면
-  const waterMat = new THREE.MeshStandardMaterial({ color: '#3f7ea3', roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.88 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: '#3f5f55', roughness: 0.06, metalness: 0.3, transparent: true, opacity: 0.9 });
   for (const w of waters) {
     const shape = new THREE.Shape(w.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
     const g = new THREE.ShapeGeometry(shape);

@@ -1,6 +1,6 @@
 // 나무와 관목.
 // 실제 캠퍼스 사진에서 자주 보이는 수종을 따로 만든다: 느티나무, 은행나무, 벚나무, 소나무, 메타세쿼이아,
-// 배봉산의 참나무와 잣나무, 건물 앞 둥근 회양목과 철쭉, 개나리, 구름 모양으로 다듬은 향나무.
+// 배봉산의 참나무와 잣나무, 하늘못 수양버들, 건물 앞 둥근 회양목과 철쭉, 개나리, 구름 모양으로 다듬은 향나무.
 // 나뭇잎은 코드로 그린 잎 묶음 그림을 여러 장의 판에 붙여 덩어리를 만들고(안쪽 판일수록 어둡게), 잎 그림은 계절마다 다시 그린다
 // (초봄과 겨울엔 맨가지, 4월 초 벚꽃, 가을 단풍).
 // 판의 법선을 수관 바깥쪽으로 맞춰 부드럽게 빛을 받게 한다.
@@ -14,7 +14,7 @@ function rng(seed) {
 
 // ---------------------------------------------------------------- 잎 그림 (4 x 3 칸, 계절마다 다시 그린다)
 const CELL = 256, COLS = 4, ROWS = 3;
-const CELLS = { zelkova: 0, ginkgo: 1, cherry: 2, oak: 3, pine: 4, meta: 5, boxwood: 6, azalea: 7, forsythia: 8 };
+const CELLS = { zelkova: 0, ginkgo: 1, cherry: 2, oak: 3, pine: 4, meta: 5, boxwood: 6, azalea: 7, forsythia: 8, willow: 9 };
 
 function hsl(h, s, l) { return `hsl(${h},${s}%,${l}%)`; }
 
@@ -165,7 +165,8 @@ function makeAtlas() {
     // 철쭉: 4월 말~5월 꽃, 가을 붉은 잎, 겨울 갈색
     {
       const k = CELLS.azalea;
-      const flowers = ['#e0457f', '#f28cb6', '#d63a4a', '#f3eef2', '#c94fb0'];
+      // 캠퍼스 철쭉은 진분홍과 보랏빛이 많고, 흰 꽃과 다홍은 드물다
+      const flowers = ['#d8409a', '#c94fb0', '#e0457f', '#b455c4', '#f28cb6', '#d8409a', '#c94fb0', '#f3eef2', '#d63a4a'];
       const leaf = {
         early: () => hsl(25 + r() * 10, 22, 18 + r() * 10), winter: () => hsl(30 + r() * 30, 25, 16 + r() * 10),
         foliage: () => (r() < 0.7 ? hsl(r() * 25, 55 + r() * 10, 26 + r() * 14) : hsl(85, 30, 20)), late: () => hsl(5 + r() * 15, 40, 20 + r() * 8),
@@ -202,6 +203,32 @@ function makeAtlas() {
         }
       });
     }
+    // 수양버들: 위에서 늘어지는 가는 가지와 좁은 잎 (판을 세워 붙이므로 칸 위쪽이 하늘 쪽).
+    // 3월 말 가장 먼저 연두 잎이 나고, 가을엔 노랗게, 겨울엔 누런 맨가지만
+    within(CELLS.willow, (x0, y0) => {
+      const leaf = {
+        early: [72, 60, 52, 0.45], blossom: [76, 58, 48, 0.8], spring: [82, 50, 40, 1], summer: [86, 40, 32, 1],
+        autumn: [70, 42, 36, 1], foliage: [52, 62, 48, 0.85], late: [48, 50, 44, 0.3],
+      }[S];
+      g.lineCap = 'round';
+      for (let i = 0; i < 46; i++) {
+        const x = x0 + 8 + r() * (CELL - 16), top = y0 + r() * 30, len = CELL * (0.55 + r() * 0.42), bend = (r() - 0.5) * 18;
+        const px = (t) => x + bend * t * t, py = (t) => top + len * t;
+        g.strokeStyle = leaf ? hsl(60, 30, 30) : hsl(46 + r() * 8, 38, 42 + r() * 10);
+        g.lineWidth = leaf ? 1.1 : 1.5;
+        g.beginPath(); g.moveTo(px(0), py(0)); g.quadraticCurveTo(x + bend * 0.25, top + len * 0.5, px(1), py(1)); g.stroke();
+        if (!leaf) continue;
+        for (let t = 0.04; t < 1; t += 0.035) {
+          if (r() > leaf[3]) continue;
+          const lit = 1.08 - t * 0.25;
+          g.fillStyle = hsl(leaf[0] + (r() - 0.5) * 14, leaf[1] + (r() - 0.5) * 12, (leaf[2] + (r() - 0.5) * 12) * lit);
+          for (const sd of [-1, 1]) {
+            g.save(); g.translate(px(t), py(t)); g.rotate(sd * (0.25 + r() * 0.25));
+            g.beginPath(); g.ellipse(sd * 2.2, 5, 1.5, 6 + r() * 2.5, 0, 0, Math.PI * 2); g.fill(); g.restore();
+          }
+        }
+      }
+    });
     tex.needsUpdate = true;
   };
   return { tex, paint };
@@ -248,10 +275,22 @@ function crownGeometry(cellKey, blobs, seed) {
   for (const b of blobs) {
     for (let i = 0; i < b.n; i++) {
       // 겉면 쪽으로 몰리게
-      const a = r() * Math.PI * 2, z = r() * 2 - 1, rad = 0.35 + 0.65 * Math.sqrt(r());
-      const s2 = Math.sqrt(1 - z * z);
+      const a = r() * Math.PI * 2, z = b.hang ? (r() * 2 - 1) * 0.55 : r() * 2 - 1, rad = b.hang ? 0.72 + 0.28 * r() : 0.35 + 0.65 * Math.sqrt(r());
+      const s2 = b.hang ? 1 : Math.sqrt(1 - z * z);
       v.set(Math.cos(a) * s2 * rad * b.r[0], z * rad * b.r[1], Math.sin(a) * s2 * rad * b.r[2]);
       const p = new THREE.Vector3(b.c[0] + v.x, b.c[1] + v.y, b.c[2] + v.z);
+      if (b.hang) {
+        // 늘어진 가지 발: 판을 세우고 그림 위쪽이 하늘을 보게, 바깥쪽을 향해 조금 비틀어
+        const w = b.s[0] + r() * (b.s[1] - b.s[0]), h = w * b.hang;
+        const tw = a + Math.PI / 2 + (r() - 0.5) * 0.9;
+        const e1 = new THREE.Vector3(Math.cos(tw) * w / 2, 0, Math.sin(tw) * w / 2), e2 = new THREE.Vector3((r() - 0.5) * 0.15, h / 2, (r() - 0.5) * 0.15);
+        const ln = new THREE.Vector3(Math.cos(a), 0.6, Math.sin(a)).normalize();
+        const shade = 0.55 + 0.4 * (rad - 0.72) / 0.28 + 0.15 * (z + 0.55) / 1.1;
+        const quad = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a1, a2]) => p.clone().addScaledVector(e1, a1).addScaledVector(e2, a2));
+        const uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(quad[k].x, quad[k].y, quad[k].z); nor.push(ln.x, ln.y, ln.z); uv.push(...uvs[k]); col.push(shade, shade, shade); }
+        continue;
+      }
       // 판 방향: 바깥쪽 + 무작위, flat 이면 수평
       n.set(v.x / b.r[0], v.y / b.r[1], v.z / b.r[2]).normalize();
       n.x += (r() - 0.5) * 1.2; n.y += (r() - 0.5) * 1.2 + (b.flat || 0) * 2; n.z += (r() - 0.5) * 1.2; n.normalize();
@@ -404,6 +443,18 @@ function makeSpecies(low) {
     }
     S.conifer = { cell: 'pine', blobs, bark: '#5a4636', wood: [[[0, 0, 0], [0, 9.5, 0], 0.25, 0.05]] };
   }
+  // 수양버들 (하늘못 물가): 굵은 줄기가 기울어 갈라지고, 둥근 수관 둘레로 가지가 땅 가까이까지 늘어진다
+  {
+    const blobs = [
+      { c: [0.3, 7.2, 0], r: [3.8, 1.8, 3.8], n: 34 * K, s: [1.6, 2.4] },
+      { c: [0.3, 5.0, 0], r: [4.6, 2.4, 4.6], n: 70 * K, s: [1.1, 1.6], hang: 2.4 },
+      { c: [0.3, 5.6, 0], r: [3.2, 2.0, 3.2], n: 26 * K, s: [1.0, 1.4], hang: 2.2 },
+    ];
+    S.willow = {
+      cell: 'willow', blobs, bark: '#6b5f52',
+      wood: [[[0, 0, 0], [0.5, 3.0, 0.2], 0.42, 0.34], ...forks([0.5, 3.0, 0.2], 4, 2.8, 3.4, 0.2, 7), ...forks([0.5, 3.0, 0.2], 3, 1.2, 4.2, 0.14, 8)],
+    };
+  }
   let seed = 100;
   for (const [k, sp] of Object.entries(S)) {
     sp.crown = crownGeometry(sp.cell, sp.blobs, seed++);
@@ -534,7 +585,7 @@ export function buildTreeMeshes(plan, terrain, opts) {
     list.forEach((t, i) => {
       q.setFromAxisAngle(up, t.rot ?? r() * Math.PI * 2);
       sc.set(t.s, t.s * (t.sy ?? (0.92 + r() * 0.16)), t.s);
-      p.set(t.x, terrain.heightAt(t.x, t.z) - 0.15, t.z);
+      p.set(t.x, t.y ?? terrain.heightAt(t.x, t.z) - 0.15, t.z);
       m.compose(p, q, sc);
       // 나무마다 잎 색을 조금씩 다르게
       const k = 0.88 + r() * 0.22;
@@ -555,4 +606,4 @@ export function buildTreeMeshes(plan, terrain, opts) {
   return { group, time, count: plan.length, setSeason };
 }
 
-export const SPECIES_R = { zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, forsythia: 1.3, juniper: 0.9 };
+export const SPECIES_R = { willow: 4.4, zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, forsythia: 1.3, juniper: 0.9 };

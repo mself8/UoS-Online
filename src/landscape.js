@@ -5,9 +5,11 @@
 // - 배봉산 숲은 참나무, 잣나무, 소나무
 // - 가로등은 짙은 회색 기둥에 흰 공 모양 등 (캠퍼스), 큰길은 높은 가로등
 // - 상징물: 정문 앞 시립대학교탑(흰 Λ 모양), 동문탑(독수리를 얹은 흰 기둥), 노천극장(잔디 계단과 물길)
+// - 하늘못 물가는 pond.js (자연석 물가, 철쭉 섬, 철쭉 무더기, 수양버들)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { buildTreeMeshes, SPECIES_R } from './trees.js';
+import { POND, planPond, buildPond } from './pond.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -163,6 +165,9 @@ function plan(data, terrain, isBlocked, opts) {
 
   // 2) 상징물 자리 비워 두기
   sp.add(L.uosTower.x, L.uosTower.z, 6); sp.add(L.alumniTower.x, L.alumniTower.z, 4);
+  // 2-1) 하늘못 물가: 섬 철쭉, 물가 철쭉 무더기, 수양버들, 메타세쿼이아 (다른 나무보다 먼저 자리를 잡는다)
+  const pond = (opts.waters || []).find((w) => w.name === POND);
+  if (pond) { const PP = planPond(pond, { mask, isBlocked, sp, nearLandmark }); trees.push(...PP.trees); shrubs.push(...PP.shrubs); }
 
   const maxTrees = opts.low ? 1900 : 4800;
   const pick = (table) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
@@ -443,6 +448,10 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     });
     group.add(sg);
   }
+
+  // 하늘못 물가 돌과 섬
+  const pond = (opts.waters || []).find((w) => w.name === POND);
+  if (pond) group.add(buildPond(pond, terrain, opts).group);
 
   // 상징물
   const waters = data.areas.filter((a) => a.t === 'natural=water');

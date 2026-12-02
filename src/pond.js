@@ -1,0 +1,141 @@
+// 하늘못 물가 꾸미기: 자연석으로 쌓은 물가, 철쭉을 심은 돌섬, 물가 철쭉 무더기, 수양버들, 메타세쿼이아.
+// 근거: 학교 사진(철쭉 핀 하늘못, 돌로 두른 섬, 물가 나무 울타리 옆 철쭉과 수양버들, 노천극장 앞 메타세쿼이아)과
+// Esri z19 항공사진(섬은 동쪽 물가 가까이 남북으로 긴 밝은 덩어리, 약 (195, -116)).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+
+export const POND = '하늘못';
+// 섬: 동쪽 물가와 2~3m 물길을 두고 남북으로 길다
+const ISLAND = { x: 195, z: -116.5, rx: 2.3, rz: 4.6, rot: 0.12, top: 0.32 };
+// 노천극장 앞(못 동쪽) 메타세쿼이아 줄, 물가 수양버들 자리
+const METAS = [[204.5, -123.5], [206, -117], [205.5, -110.5], [203.5, -104.5]];
+const WILLOWS = [[168, -116], [169, -97.5], [165.5, -76], [199.5, -66]];
+
+function rng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+}
+const area = (pts) => { let a = 0; for (let i = 0; i < pts.length; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length]; a += x0 * z1 - x1 * z0; } return a / 2; };
+
+// 다각형 둘레를 step 마다: { x, z, nx, nz (바깥쪽), s (둘레 거리) }
+function* rim(pts, step, phase = 0) {
+  const out = area(pts) > 0 ? 1 : -1; // 신발끈 넓이가 양수면 (dz, -dx) 가 바깥쪽
+  let acc = phase;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 1e-6) continue;
+    const nx = (z1 - z0) / L * out, nz = -(x1 - x0) / L * out;
+    for (let t = acc; t < L; t += step) yield { x: x0 + (x1 - x0) * t / L, z: z0 + (z1 - z0) * t / L, nx, nz };
+    acc = (acc - L) % step; if (acc < 0) acc += step;
+  }
+}
+
+export function islandPts() {
+  const I = ISLAND, out = [], c = Math.cos(I.rot), s = Math.sin(I.rot);
+  for (let k = 0; k < 28; k++) {
+    const a = (k / 28) * Math.PI * 2, w = 1 + 0.08 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 5);
+    const lx = Math.cos(a) * I.rx * w, lz = Math.sin(a) * I.rz * w;
+    out.push([I.x + lx * c - lz * s, I.z + lx * s + lz * c]);
+  }
+  return out;
+}
+
+// 심을 것: { trees, shrubs } (landscape.plan 의 간격, 길 가림과 같이 쓴다)
+// ctx: { mask, isBlocked, sp, nearLandmark }
+export function planPond(water, ctx) {
+  const r = rng(515), trees = [], shrubs = [];
+  const { mask, isBlocked, sp, nearLandmark } = ctx;
+  const free = (x, z, pad, rad) => !mask.on(x, z, pad) && !isBlocked(x, z, pad + 0.3) && !nearLandmark(x, z) && sp.ok(x, z, rad);
+  // 섬 위 철쭉: 빈틈없이 덮는다
+  const isl = islandPts(), y = water.level + ISLAND.top;
+  for (let i = -3; i <= 3; i++) for (let j = -5; j <= 5; j++) {
+    const lx = i * 0.95 + (j % 2) * 0.45, lz = j * 0.95;
+    if ((lx / (ISLAND.rx - 0.55)) ** 2 + (lz / (ISLAND.rz - 0.55)) ** 2 > 1) continue;
+    const c = Math.cos(ISLAND.rot), s = Math.sin(ISLAND.rot);
+    shrubs.push({ sp: 'azalea', x: ISLAND.x + lx * c - lz * s, z: ISLAND.z + lx * s + lz * c, y: y - 0.12, s: 0.85 + r() * 0.35 });
+  }
+  sp.add(ISLAND.x, ISLAND.z, ISLAND.rz);
+  // 메타세쿼이아, 수양버들 (자리가 막혔으면 조금 옮겨 본다)
+  const plant = (name, list, s0, rad) => {
+    for (const [x0, z0] of list) {
+      for (const [dx, dz] of [[0, 0], ...[1.2, 2.2, 3.2].flatMap((d) => [...Array(8)].map((_, k) => [Math.cos(k * 0.785) * d, Math.sin(k * 0.785) * d]))]) {
+        const x = x0 + dx, z = z0 + dz;
+        if (!free(x, z, 0.8, rad)) continue;
+        trees.push({ sp: name, x, z, s: s0 + r() * 0.15, rot: r() * Math.PI * 2 }); sp.add(x, z, rad);
+        break;
+      }
+    }
+  };
+  plant('meta', METAS, 1.0, 1.4);
+  plant('willow', WILLOWS, 1.0, 2.2);
+  // 물가 철쭉 무더기: 물가에서 1~3.5m 띠에 무리 지어 (무리 사이는 비운다)
+  let s = 0;
+  for (const p of rim(water.pts, 1.15)) {
+    s += 1.15;
+    const g = Math.sin(s * 0.19) + 0.8 * Math.sin(s * 0.071 + 1.7);
+    if (g < -0.35) continue;
+    for (const off of [1.15, 2.2, 3.2]) {
+      if (off > 2.5 && g < 0.6) continue;
+      const x = p.x + p.nx * off + (r() - 0.5) * 0.5, z = p.z + p.nz * off + (r() - 0.5) * 0.5;
+      if (!free(x, z, 0.35, 0.75)) continue;
+      shrubs.push({ sp: 'azalea', x, z, s: 0.95 + r() * 0.5 }); sp.add(x, z, 0.75);
+    }
+  }
+  return { trees, shrubs };
+}
+
+// 울퉁불퉁한 돌 (같은 방향 정점은 같은 높낮이)
+function rockGeo(seed) {
+  const g = new THREE.IcosahedronGeometry(0.5, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const h = Math.sin(x * 41.3 + y * 17.1 + z * 29.7 + seed * 3.1) * 43758.5453, k = 0.8 + 0.35 * (h - Math.floor(h));
+    p.setXYZ(i, x * k * 1.15, y * k * (y > 0 ? 0.8 : 1), z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+// 물가 돌과 섬
+export function buildPond(water, terrain, opts) {
+  const group = new THREE.Group(), r = rng(808);
+  const rocks = [];
+  const L = water.level;
+  // 물가: 물 쪽으로 조금 들어간 큰 돌 줄 (수면 가장자리와 물가 흙을 덮는다), 바깥쪽에 드문드문 작은 돌
+  for (const p of rim(water.pts, 0.72)) {
+    const sx = 0.75 + r() * 0.45;
+    rocks.push({ x: p.x - p.nx * 0.12, z: p.z - p.nz * 0.12, y: L - 0.22 + r() * 0.12, sx, sy: 1.0 + r() * 0.35, sz: 0.7 + r() * 0.3, rot: Math.atan2(p.nx, p.nz) + (r() - 0.5) * 0.8 });
+    if (r() < 0.4) {
+      const o = 0.5 + r() * 0.3, x = p.x + p.nx * o, z = p.z + p.nz * o;
+      rocks.push({ x, z, y: Math.max(L, terrain.heightAt(x, z)) - 0.05, sx: 0.4 + r() * 0.25, sy: 0.4 + r() * 0.2, sz: 0.4 + r() * 0.2, rot: r() * 6.28 });
+    }
+  }
+  // 섬 둘레 돌 (사진: 납작한 돌을 한두 켜 쌓았다)
+  const isl = islandPts();
+  for (const p of rim(isl, 0.62)) {
+    rocks.push({ x: p.x, z: p.z, y: L + ISLAND.top - 0.32 + r() * 0.06, sx: 0.65 + r() * 0.3, sy: 0.7 + r() * 0.2, sz: 0.55 + r() * 0.2, rot: Math.atan2(p.nx, p.nz) + (r() - 0.5) * 0.6 });
+  }
+  const geos = [rockGeo(1), rockGeo(2), rockGeo(3)];
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  geos.forEach((geo, gi) => {
+    const list = rocks.filter((_, i) => i % 3 === gi);
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((o, i) => {
+      q.setFromAxisAngle(up, o.rot); sc.set(o.sx, o.sy, o.sz); pv.set(o.x, o.y, o.z);
+      m4.compose(pv, q, sc); mesh.setMatrixAt(i, m4);
+      // 화강암 회색에서 이끼 낀 누런 회색까지 (선형 색 공간이라 낮게 잡는다)
+      const v = 0.13 + r() * 0.1, warm = r() * 0.025, moss = r() < 0.25 ? 0.02 : 0;
+      col.setRGB(v + warm, v + warm * 0.7 + moss, v - 0.005); mesh.setColorAt(i, col);
+    });
+    mesh.castShadow = mesh.receiveShadow = opts.shadows;
+    group.add(mesh);
+  });
+  // 섬 흙 (철쭉 밑)
+  const shape = new THREE.Shape(isl.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const top = new THREE.ShapeGeometry(shape); top.rotateX(-Math.PI / 2); top.translate(0, L + ISLAND.top - 0.04, 0);
+  const soil = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ color: '#4d4232', roughness: 1 }));
+  soil.receiveShadow = opts.shadows;
+  group.add(soil);
+  return { group, rockCount: rocks.length };
+}
