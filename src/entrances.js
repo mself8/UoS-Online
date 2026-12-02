@@ -481,5 +481,6 @@ export function buildEntrances(ents, terrain, opts) {
 export function surfaceHeight(s, x, z) {
   const dx = x - s.e.x, dz = z - s.e.z;
   const u = dx * s.e.tx + dz * s.e.tz, v = dx * s.e.nx + dz * s.e.nz;
-  return u >= s.u0 && u <= s.u1 && v >= s.v0 && v <= s.v1 ? s.y : -Infinity;
+  if (u < s.u0 || u > s.u1 || v < s.v0 || v > s.v1) return -Infinity;
+  return s.y1 === undefined ? s.y : s.y + (s.y1 - s.y) * Math.min(1, Math.max(0, (v - s.v0) / (s.v1 - s.v0))); // y1: 앞뒤로 기운 면 (다리)
 }

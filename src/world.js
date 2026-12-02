@@ -7,6 +7,7 @@ import { grassTint } from './season.js';
 import { planEntrances, entranceWalks, buildEntrances, surfaceHeight, LOOKS } from './entrances.js';
 import { buildCourts } from './courts.js';
 import { planStadium, buildStadium } from './stadium.js';
+import { planBridges, buildBridges } from './bridges.js';
 import { buildCars } from './cars.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
@@ -583,6 +584,7 @@ export async function buildWorld(data, opts, progress) {
   gradeSites(data, terrain, waters);
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
+  planBridges(data, terrain, waters);
   progress(0.35, '지형을 다지는 중…');
   await tick();
 
@@ -614,7 +616,7 @@ export async function buildWorld(data, opts, progress) {
   for (const c of B.colliders) grid.add(c, c);
   for (const w of waters) {
     const b = polyBounds(w.pts);
-    const c = { pts: w.pts, ...b, top: w.level + 0.5, name: w.name, water: true };
+    const c = { pts: w.pts, ...b, top: w.level + 0.5, level: w.level, name: w.name, water: true };
     B.colliders.push(c); grid.add(c, b);
   }
   const isBlocked = (x, z, pad = 0) => {
@@ -678,9 +680,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(V.group);
   const E = buildEntrances(EP.list, terrain, opts);
   scene.add(E.group);
-  // 걸을 수 있는 면 (출입구 단과 계단)
+  // 보행 다리 (하늘못 나무 다리 등): 판은 걸을 수 있는 면, 난간은 얇은 충돌체
+  const BR = buildBridges(data, terrain, waters, opts);
+  scene.add(BR.group);
+  for (const c of BR.walls) { B.colliders.push(c); grid.add(c, c); }
+  // 걸을 수 있는 면 (출입구 단과 계단, 다리)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));

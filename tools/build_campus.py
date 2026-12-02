@@ -329,6 +329,10 @@ def main():
                 rd = {'t': hw, 'name': t.get('name'), 'pts': pts, 'area': t.get('area') == 'yes'}
                 if t.get('service'):
                     rd['sv'] = t['service']  # parking_aisle, driveway …
+                if t.get('bridge') and t['bridge'] != 'no':
+                    rd['br'] = 1  # 다리 (땅 위가 아니라 판 위로)
+                    if t.get('surface') == 'wood':
+                        rd['sf'] = 'wood'
                 roads.append(rd)
         elif e['type'] == 'way' and e.get('geometry'):
             cat = None

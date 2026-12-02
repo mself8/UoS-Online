@@ -293,7 +293,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), white: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
-  const roads = data.roads.filter((r) => !r.area && r.pts.length > 1);
+  const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
   const campusOf = new Map(roads.map((r) => [r, inCampus(r.pts)]));
   const idOf = new Map(roads.map((r, i) => [r, i + 1]));
   const aisle = (r) => r.sv === 'parking_aisle';

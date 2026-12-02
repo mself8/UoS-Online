@@ -291,6 +291,7 @@ export class Player {
       for (const c of this.world.grid.query(this.pos.x, this.pos.z, r + 1)) {
         const { x, z } = this.pos;
         if (x < c.minx - r || x > c.maxx + r || z < c.minz - r || z > c.maxz + r) continue;
+        if (c.water && this.world.groundAt && this.world.groundAt(x, z) > c.level + 0.3) continue; // 다리 위 (수면보다 높은 판)
         const inside = pointInPoly(x, z, c.pts);
         const cp = closestOnPoly(x, z, c.pts);
         if (inside || cp.d < r) {

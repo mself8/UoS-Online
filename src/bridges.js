@@ -1,0 +1,214 @@
+// 보행 다리 (OSM bridge=yes 인 보도).
+// 하늘못 나무 다리: 근거는 OSM(surface=wood, 길이 약 18m)과 학교 갤러리 사진(물이 좁아지는 목을 건너는 갈색 나무 데크,
+// 가운데가 살짝 높은 아치, X자 살이 든 나무 난간). 그 밖의 다리는 법학관 구름다리 사진처럼 밝은 판석 판, 촘촘한 세로살의
+// 흰 철제 난간, 네모 기둥.
+// 다리 판은 걸을 수 있는 면(surfaces)이고, 양쪽 난간은 얇은 충돌체라 물로 떨어지지 않는다.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+
+function pointInPoly(x, z, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// 꺾은선을 step 미터 간격으로 (끝점 포함)
+function resample(pts, step) {
+  const out = [{ x: pts[0][0], z: pts[0][1], s: 0 }];
+  let s = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], L = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.max(1, Math.round(L / step));
+    for (let k = 1; k <= n; k++) out.push({ x: x0 + (x1 - x0) * k / n, z: z0 + (z1 - z0) * k / n, s: s + L * k / n });
+    s += L;
+  }
+  return out;
+}
+
+// 두 점 사이 네모 막대 (a, b: [x, y, z])
+const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function beam(a, b, sx, sy) {
+  _a.set(...a); _b.set(...b);
+  const L = _a.distanceTo(_b);
+  const g = new THREE.BoxGeometry(sx, sy, L);
+  const up = Math.abs(_b.x - _a.x) + Math.abs(_b.z - _a.z) < 1e-4 ? new THREE.Vector3(1, 0, 0) : _up;
+  _m.lookAt(_a, _b, up);
+  g.applyMatrix4(_m);
+  g.translate((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2);
+  return g;
+}
+const post = (x, y0, y1, z, s) => { const g = new THREE.BoxGeometry(s, y1 - y0, s); g.translate(x, (y0 + y1) / 2, z); return g; };
+
+// 판재 무늬 (다리를 가로지르는 나무 판)
+function plankTexture() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 16; i++) {
+    const l = 0.85 + ((i * 37) % 11) / 50;
+    g.fillStyle = `rgb(${Math.round(150 * l)},${Math.round(112 * l)},${Math.round(76 * l)})`;
+    g.fillRect(0, i * 16, 64, 15);
+    g.fillStyle = 'rgba(40,25,15,0.85)'; g.fillRect(0, i * 16 + 15, 64, 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// 밝은 판석 (구름다리 바닥)
+function stoneTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) {
+    const l = 0.93 + (((i * 7 + j * 13) % 9) / 100);
+    g.fillStyle = `rgb(${Math.round(218 * l)},${Math.round(214 * l)},${Math.round(206 * l)})`;
+    g.fillRect(i * 64 + 1, j * 64 + 1, 62, 62);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// 다리로 놓을 것 고르기: 물 위 다리, 그리고 판 아래 땅이 2.5m 이상 꺼진 다리만. 지형 자료(5m 격자)에 아래 틈이 없는
+// 다리(법학관 구름다리처럼 깎인 길 위를 건너는 다리)는 판을 띄우면 끝이 공중에 뜨므로 평범한 보도로 둔다.
+export function planBridges(data, terrain, waters) {
+  for (const r of data.roads) {
+    if (!r.br) continue;
+    const P = resample(r.pts, 1), L = P[P.length - 1].s;
+    if (P.some((p) => waters.some((w) => pointInPoly(p.x, p.z, w.pts)))) continue;
+    const hA = terrain.heightAt(P[0].x, P[0].z), hB = terrain.heightAt(P[P.length - 1].x, P[P.length - 1].z);
+    const gap = Math.max(...P.map((p) => hA + (hB - hA) * (p.s / L) - terrain.heightAt(p.x, p.z)));
+    if (gap < 2.5) r.br = 0;
+  }
+}
+
+export function buildBridges(data, terrain, waters, opts) {
+  const group = new THREE.Group(), surfaces = [], walls = [];
+  const deckW = [], deckC = [], under = [], woodR = [], metalR = [], piers = [];
+  const H = (x, z) => terrain.heightAt(x, z);
+  const waterAt = (x, z) => waters.find((w) => pointInPoly(x, z, w.pts));
+
+  for (const r of data.roads) {
+    if (!r.br || r.pts.length < 2) continue;
+    const P0 = resample(r.pts, 1);
+    if (P0[P0.length - 1].s < 2) continue;
+    const overWater = P0.some((p) => waterAt(p.x, p.z));
+    const wood = r.sf === 'wood' || overWater;
+    const w = wood ? 2.4 : 2.8, hw = w / 2, thick = wood ? 0.28 : 0.6;
+    // 끝 높이: 끝이 닿는 땅. 물 위 다리는 판이 수면보다 0.5m 이상 위 (물가 땅이 수면 가까이 낮아도)
+    const wl = Math.max(-Infinity, ...waters.filter((wt) => P0.some((p) => pointInPoly(p.x, p.z, wt.pts))).map((wt) => wt.level + 0.5));
+    const g0 = H(...r.pts[0]), g1 = H(...r.pts[r.pts.length - 1]);
+    const hA = Math.max(g0, wl) + 0.07, hB = Math.max(g1, wl) + 0.07;
+    // 끝이 땅보다 높으면 땅으로 내려오는 경사판 (기울기 1:4, 길이 3m 까지)
+    const extA = Math.min(3, (hA - 0.07 - g0) * 4), extB = Math.min(3, (hB - 0.07 - g1) * 4);
+    const ext = (i, j, e) => { const [x0, z0] = r.pts[i], [x1, z1] = r.pts[j], l = Math.hypot(x0 - x1, z0 - z1) || 1; return [x0 + (x0 - x1) / l * e, z0 + (z0 - z1) / l * e]; };
+    const pts = [...(extA > 0.3 ? [ext(0, 1, extA)] : []), ...r.pts, ...(extB > 0.3 ? [ext(r.pts.length - 1, r.pts.length - 2, extB)] : [])];
+    const P = resample(pts, 1), L = P[P.length - 1].s;
+    const s0 = extA > 0.3 ? P.find((p) => Math.hypot(p.x - r.pts[0][0], p.z - r.pts[0][1]) < 0.05)?.s ?? extA : 0;
+    const s1 = extB > 0.3 ? L - extB : L;
+    const gA = extA > 0.3 ? H(P[0].x, P[0].z) + 0.07 : hA, gB = extB > 0.3 ? H(P[P.length - 1].x, P[P.length - 1].z) + 0.07 : hB;
+    const arch = wood ? Math.min(0.8, (s1 - s0) * 0.045) : 0;
+    const yAt = (s) => {
+      if (s < s0) return gA + (hA - gA) * (s / s0);
+      if (s > s1) return hB + (gB - hB) * ((s - s1) / (L - s1));
+      const t = (s - s0) / (s1 - s0);
+      return hA + (hB - hA) * t + arch * 4 * t * (1 - t);
+    };
+    // 점마다 옆 방향 (앞뒤 방향의 평균)
+    const N = P.map((p, i) => {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+      return [-dz / l, dx / l];
+    });
+    const V = (i, side, dy = 0) => [P[i].x + N[i][0] * side, yAt(P[i].s) + dy, P[i].z + N[i][1] * side];
+    // 판: 윗면, 옆면, 아랫면 (나무는 판 무늬 uv)
+    const pos = [], uv = [];
+    const quad = (a, b, c, d, u0 = 0, u1 = 1, v0 = 0, v1 = 1) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); };
+    for (let i = 0; i < P.length - 1; i++) {
+      const v0 = P[i].s / 1, v1 = P[i + 1].s / 1;
+      quad(V(i, hw), V(i + 1, hw), V(i + 1, -hw), V(i, -hw), 0, 1, v0, v1);
+      quad(V(i, -hw), V(i + 1, -hw), V(i + 1, -hw, -thick), V(i, -hw, -thick), 0, 0.1, v0, v1);
+      quad(V(i + 1, hw), V(i, hw), V(i, hw, -thick), V(i + 1, hw, -thick), 0, 0.1, v0, v1);
+      quad(V(i, -hw, -thick), V(i + 1, -hw, -thick), V(i + 1, hw, -thick), V(i, hw, -thick), 0, 0.1, v0, v1);
+      // 걸을 수 있는 면 (앞뒤로 기운 판)
+      const dx = P[i + 1].x - P[i].x, dz = P[i + 1].z - P[i].z, l = Math.hypot(dx, dz);
+      const e = { x: P[i].x, z: P[i].z, nx: dx / l, nz: dz / l, tx: -dz / l, tz: dx / l };
+      const s = { e, u0: -hw, u1: hw, v0: -0.05, v1: l + 0.05, y: yAt(P[i].s), y1: yAt(P[i + 1].s) };
+      const xs = [P[i].x + e.tx * hw, P[i].x - e.tx * hw, P[i + 1].x + e.tx * hw, P[i + 1].x - e.tx * hw];
+      const zs = [P[i].z + e.tz * hw, P[i].z - e.tz * hw, P[i + 1].z + e.tz * hw, P[i + 1].z - e.tz * hw];
+      s.minx = Math.min(...xs); s.maxx = Math.max(...xs); s.minz = Math.min(...zs); s.maxz = Math.max(...zs);
+      surfaces.push(s);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    (wood ? deckW : deckC).push(g);
+
+    // 난간: 기둥, 손잡이, 가운데 막대 (나무는 X자 살), 그리고 막는 벽
+    const rh = wood ? 1.0 : 1.1, ps = wood ? 0.12 : 0.06, gap = wood ? 1.8 : 2.0;
+    const R = wood ? woodR : metalR;
+    for (const side of [-1, 1]) {
+      const off = side * (hw - (wood ? 0.08 : 0.05));
+      const idx = [0];
+      for (let i = 1; i < P.length; i++) if (P[i].s - P[idx[idx.length - 1]].s >= gap - 0.3 || i === P.length - 1) idx.push(i);
+      for (const i of idx) { const [x, y, z] = V(i, off); R.push(post(x, y - 0.02, y + rh, z, ps)); }
+      for (let i = 0; i < P.length - 1; i++) {
+        R.push(beam(V(i, off, rh), V(i + 1, off, rh), wood ? 0.14 : 0.06, wood ? 0.08 : 0.06));
+        if (wood) R.push(beam(V(i, off, 0.12), V(i + 1, off, 0.12), 0.08, 0.08));
+        if (!wood) {
+          R.push(beam(V(i, off, 0.1), V(i + 1, off, 0.1), 0.05, 0.05));
+          // 세로살 (12cm 간격)
+          const seg = P[i + 1].s - P[i].s, nb = Math.max(1, Math.round(seg / 0.12));
+          for (let k = 0; k < nb; k++) {
+            const t = (k + 0.5) / nb, A = V(i, off), B2 = V(i + 1, off);
+            const x = A[0] + (B2[0] - A[0]) * t, y = A[1] + (B2[1] - A[1]) * t, z = A[2] + (B2[2] - A[2]) * t;
+            R.push(post(x, y + 0.1, y + rh, z, 0.025));
+          }
+        }
+        // 막는 벽 (플레이어가 판 밖으로 나가지 않게)
+        const a = V(i, side * hw), b = V(i + 1, side * hw), c = V(i + 1, side * (hw + 0.12)), d = V(i, side * (hw + 0.12));
+        const pts = [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]], [d[0], d[2]]];
+        walls.push({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])), top: b[1] + rh, prop: true });
+      }
+      if (wood) for (let k = 0; k < idx.length - 1; k++) {
+        const i = idx[k], j = idx[k + 1];
+        R.push(beam(V(i, off, 0.16), V(j, off, rh - 0.06), 0.05, 0.05));
+        R.push(beam(V(i, off, rh - 0.06), V(j, off, 0.16), 0.05, 0.05));
+      }
+    }
+    // 받침: 나무 다리는 물속 말뚝, 콘크리트 다리는 땅이 1.5m 이상 낮은 곳마다 네모 기둥
+    if (wood) {
+      for (const t of [0.33, 0.67]) {
+        const sm = s0 + (s1 - s0) * t, i = P.reduce((bi, p, k) => (Math.abs(p.s - sm) < Math.abs(P[bi].s - sm) ? k : bi), 0);
+        const wt = waterAt(P[i].x, P[i].z), bot = wt ? wt.level - 1.2 : H(P[i].x, P[i].z) - 0.3;
+        for (const side of [-1, 1]) { const [x, y, z] = V(i, side * (hw - 0.25)); under.push(post(x, bot, y - thick, z, 0.22)); }
+        under.push(beam(V(i, -hw + 0.2, -thick - 0.1), V(i, hw - 0.2, -thick - 0.1), 0.18, 0.2));
+      }
+    } else {
+      let last = -1e9;
+      for (let i = 1; i < P.length - 1; i++) {
+        const [x, y, z] = V(i, 0), gnd = H(x, z);
+        if (y - thick - gnd < 1.5 || P[i].s - last < 8 || P[i].s < 3 || L - P[i].s < 3) continue;
+        piers.push(post(x, gnd - 0.4, y - thick, z, 0.6)); last = P[i].s;
+      }
+    }
+  }
+
+  const add = (list, mat, cast = true) => {
+    if (!list.length) return;
+    const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mat);
+    m.castShadow = opts.shadows && cast; m.receiveShadow = opts.shadows; group.add(m);
+  };
+  const pt = plankTexture(); pt.repeat.set(1, 0.25);
+  add(deckW, new THREE.MeshStandardMaterial({ map: pt, roughness: 0.85 }));
+  const st = stoneTexture(); st.repeat.set(1, 0.5);
+  add(deckC, new THREE.MeshStandardMaterial({ map: st, roughness: 0.9 }));
+  add(woodR, new THREE.MeshStandardMaterial({ color: '#7a5537', roughness: 0.8 }));
+  add(under, new THREE.MeshStandardMaterial({ color: '#4a3526', roughness: 0.9 }), false);
+  add(metalR, new THREE.MeshStandardMaterial({ color: '#efefec', roughness: 0.45, metalness: 0.2 }));
+  add(piers, new THREE.MeshStandardMaterial({ color: '#bdb9b1', roughness: 0.9 }));
+  return { group, surfaces, walls };
+}
