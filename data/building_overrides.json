@@ -1,5 +1,6 @@
 {
-  "_설명": "OpenStreetMap 자료에 없거나 틀린 건물 정보를 고치는 파일. 고친 뒤 python3 tools/build_campus.py 를 다시 돌리면 data/campus.json 에 반영된다. levels = 지상 층수, style = modern | brick | stone | glass, roof = flat | dome. source 에는 근거를 적는다.",
+  "_설명": "OpenStreetMap 자료에 없거나 틀린 건물 정보를 고치는 파일. 고친 뒤 python3 tools/build_campus.py 를 다시 돌리면 data/campus.json 에 반영된다. levels = 지상 층수, floor = 층 높이(m), height = 높이(m, levels 보다 우선), style = src/facades.js 의 외관 이름, facade = 그 외관에서 바꿀 항목, roof = flat | gable | pyramid | dome, roofColor = 지붕 색, pitch = 지붕 기울기. source 에 근거를 적는다.",
+  "_출처": "층수는 서울시립대 캠퍼스맵 건물 안내의 층별 안내(https://www.uos.ac.kr/kor/html/auos/guide/map/map_viewNN.do, NN = 건물 번호). 외관은 같은 페이지의 사진과 위키미디어 공용 Category:University_of_Seoul 사진, 항공사진을 보고 정했다.",
 
   "rename": {
     "제2공학관": "창의혁신관",
@@ -7,30 +8,58 @@
   },
 
   "buildings": {
-    "생활관": { "levels": 7, "style": "modern", "source": "서울시립대 생활관 안내: 지상 7층" },
-    "미래관": { "levels": 11, "style": "modern", "source": "항공사진 추정 (옆면 창문 줄 수, 긴 그림자). 확인 필요" },
-    "100주년 기념관": { "levels": 9, "style": "modern", "source": "항공사진 추정 (옆면 창문 줄 수). 확인 필요" },
-    "대강당": { "levels": 3, "roof": "dome", "style": "stone", "source": "항공사진: 둥근 평면에 초록 돔 지붕" },
-    "웰니스센터": { "levels": 3, "style": "modern", "source": "OSM 체육시설 면을 건물로 바꿈. 층수 확인 필요" },
+    "전농관": { "levels": 3, "style": "whiteFrame", "source": "캠퍼스맵 1번: 1~3층, 1974년. 사진: 흰 콘크리트 격자, 네모 기둥 열주" },
+    "시대융합관": { "levels": 5, "style": "finsWhite", "source": "캠퍼스맵 2번, 2023년 준공 기사: 지하2 지상5층. 사진: 흰 세로 루버 커튼월" },
+    "건설공학관": { "levels": 5, "style": "tileBeige", "source": "캠퍼스맵 3번: 지하1~5층. 사진: 베이지 석재 타일" },
+    "창공관": { "levels": 4, "style": "redbrickPunched", "source": "캠퍼스맵 4번: 1~4층. 사진: 짙은 붉은 벽돌, 흰 창틀" },
+    "인문학관": { "levels": 4, "style": "redbrick", "source": "캠퍼스맵 5번: 1~4층. 사진: 붉은 벽돌, 흰 창틀 가로 창" },
+    "국제도시과학대학원": { "levels": 4, "style": "redbrick", "source": "캠퍼스맵 학과 안내: 5번 인문학관 안. 인문학관과 같은 외관으로 둠" },
+    "배봉관": { "levels": 4, "style": "redbrickArch", "source": "캠퍼스맵 6번: 1~4층. 사진: 붉은 벽돌, 맨 위층 아치 창" },
+    "대학본부": { "levels": 8, "style": "tanBrick", "source": "캠퍼스맵 7번: 지하1~8층. 사진: 황갈색 벽돌 격자 창, 맨 위층 유리" },
+    "자연과학관": { "levels": 5, "style": "redbrickGlass", "source": "캠퍼스맵 8번: 1~5층. 사진: 붉은 벽돌, 녹색 큰 창" },
+    "음악관": { "levels": 4, "style": "darkStone", "source": "캠퍼스맵 9번: 지하1~4층, 2016년. 사진: 짙은 회색 석재, 위층 유리 루버" },
+    "경농관": { "levels": 1, "style": "oldbrick", "source": "캠퍼스맵 10번, 동대문구 문화유산 안내: 1937년 단층 벽돌, 2012년 티타늄아연 지붕. 항공사진: 회색 박공지붕" },
+    "창의혁신관": { "levels": 5, "style": "panelGrey", "source": "캠퍼스맵 11번: 지하1~5층. 사진: 흰 타일, 창 둘레 회색 판" },
+    "학생회관": { "levels": 3, "style": "redbrick", "source": "캠퍼스맵 12번: 지하1~3층. 사진: 붉은 벽돌" },
+    "시대인재관": { "levels": 4, "style": "beigeBrick", "source": "캠퍼스맵 13번: 1~4층. 사진: 베이지 벽, 붉은 벽돌" },
+    "과학기술관": { "levels": 6, "style": "redbrickSci", "source": "캠퍼스맵 14번: 지하1~6층. 사진: 붉은 벽돌 곡면, 흰 창틀" },
+    "21세기관": { "levels": 7, "style": "beigeFins", "source": "캠퍼스맵 15번: 1~7층. 사진: 베이지 타일, 청회색 세로 날개" },
+    "조형관": { "levels": 7, "style": "concreteGrid", "source": "캠퍼스맵 16번: 지하1~7층. 사진: 노출 콘크리트 창 격자" },
+    "자작마루": { "levels": 1, "style": "stucco", "source": "캠퍼스맵 18번: 1937년. 사진: 흰 회벽, 아치, 박공지붕 강당" },
+    "정보기술관": { "levels": 6, "style": "metalSilver", "source": "캠퍼스맵 19번: 지하1~6층. 사진: 은회색 금속 패널" },
+    "법학관": { "levels": 6, "style": "concreteBoard", "source": "캠퍼스맵 20번: 1~6층. 사진: 거푸집 무늬 노출 콘크리트" },
+    "중앙도서관": { "levels": 5, "style": "tilePink", "source": "캠퍼스맵 21번: 5층 건물. 사진: 베이지 타일, 둥근 기둥" },
+    "생활관": { "levels": 7, "style": "dorm", "source": "캠퍼스맵 22번: 지하1~지상7층. 사진: 벽돌에 둥근 창, 흰 화강석 아래층" },
+    "미디어관": { "levels": 5, "style": "concreteGlass", "source": "캠퍼스맵 25번: 1~5층. 사진: 회색 콘크리트, 유리 커튼월" },
+    "대강당": { "levels": 2, "floor": 5.0, "style": "redbrick", "facade": { "ground": "glass", "groundFrame": "#4a4f55" }, "roof": "pyramid", "roofColor": "#9dbca3", "pitch": 0.28, "source": "캠퍼스맵 27번: 2층 건물. 사진: 붉은 벽돌, 흰 띠, 1층 유리. 항공사진: 옅은 초록 팔각 지붕" },
+    "서울시립대학교박물관": { "levels": 1, "style": "oldbrick", "source": "캠퍼스맵 29번: 1층, 1937년. 사진: 벽돌 박공 건물" },
+    "웰니스센터": { "levels": 2, "style": "curtain", "source": "캠퍼스맵 32번: 지하1~2층. 사진: 유리 커튼월, 옥상 정원" },
+    "국제학사(신관)": { "levels": 6, "style": "dormPanel", "pitch": 0.2, "source": "2019년 개관 기사: 지하1 지상6층. 사진: 크림색, 적갈색 패널, 낮은 금속 지붕" },
+    "국제학사(본관)": { "style": "dormPanel", "pitch": 0.2, "source": "캠퍼스맵 34번 사진. 층수 확인 필요" },
+    "자동화온실": { "levels": 1, "style": "glass" },
+    "건축구조실험동": { "levels": 2, "style": "shed", "source": "항공사진: 파란 지붕 실험동" },
+    "재활용품집하장": { "levels": 1, "style": "shed" },
+    "서울시립대학교 관리소": { "levels": 1, "style": "modern" },
+    "스마트연구동": { "levels": 2, "style": "modern" }
+  },
 
-    "정보기술관": { "style": "modern" },
-    "21세기관": { "style": "modern" },
-    "중앙도서관": { "style": "modern" },
-    "시대융합관": { "style": "modern" },
-    "시대인재관": { "style": "modern" },
-    "창의혁신관": { "style": "modern" },
-    "국제학사(신관)": { "style": "modern" },
-    "과학기술관": { "style": "modern" },
-    "미디어관": { "style": "modern" },
-    "국제도시과학대학원": { "style": "modern" },
-    "스마트연구동": { "style": "modern" },
-    "법학관": { "style": "modern" },
-    "창공관": { "style": "modern" },
-    "음악관": { "style": "stone" },
-    "조형관": { "style": "stone" },
-    "국제학사(본관)": { "style": "stone" },
-    "학생회관": { "style": "stone" },
-    "자동화온실": { "levels": 1, "style": "glass" }
+  "parts": {
+    "미래관": {
+      "source": "캠퍼스맵 33번: 지하2~12층, 캠퍼스에서 가장 높은 건물. 사진: 흰 석재, 작은 창 격자, 세로 유리 띠. 항공사진: 동쪽 덩어리만 높고 서쪽 날개는 낮음",
+      "base": { "levels": 4, "style": "stoneGrid" },
+      "blocks": [
+        { "levels": 12, "style": "stoneGrid", "pts": [[-262, -190.6], [-203, -192], [-201, -154], [-233, -153], [-251, -165], [-262, -164.5]] }
+      ]
+    },
+    "100주년 기념관": {
+      "source": "VMSPACE 작품 소개, 서울시 보도: 지하3 지상6층, 높이 27.97m, 받침 위에 덩어리 셋. 가동 붉은 벽돌, 나동과 다동 회색. 덩어리 위치는 항공사진으로 추정",
+      "base": { "levels": 2, "style": "greyPunched", "roofColor": "#6d8a5c" },
+      "blocks": [
+        { "levels": 6, "floor": 4.4, "style": "redbrickBlock", "pts": [[-358, -112], [-326, -112.6], [-323.5, -68.6], [-354, -66]] },
+        { "levels": 5, "floor": 4.4, "style": "darkCurtain", "pts": [[-368.4, -126], [-341, -126.5], [-340.5, -112.3], [-358, -112], [-367, -111]] },
+        { "levels": 6, "floor": 4.4, "style": "greyPunched", "pts": [[-343, -181], [-332, -182], [-327, -127], [-341, -126.5]] }
+      ]
+    }
   },
 
   "fromAreas": [

@@ -1,0 +1,506 @@
+// 건물 외관 그리기.
+// 외관 하나는 캔버스 한 장(가로 4칸 x 세로: 옥상 난간, 꼭대기 층, 보통 층 4개, 1층)에 그린다.
+// world.js 가 벽을 층별로 잘라 이 띠들에 맞춰 붙인다.
+// 캠퍼스 건물 외관은 위키미디어 공용의 사진(CC BY-SA)과 항공사진을 보고 색과 창 모양을 정했다.
+// 사진 자체는 쓰지 않고, 벽 재료, 색, 창 배치만 따라 그린다.
+import * as THREE from 'three';
+
+const BAY = 128, FLOOR = 128, PARA = 32;
+export const FW = BAY * 4, FH = PARA + FLOOR * 6, FLOOR_V = FLOOR / FH;
+// 각 띠의 v 범위 (텍스처는 아래가 v=0)
+export const ROWS = {
+  ground: [0, FLOOR / FH],
+  typ: [FLOOR / FH, (FLOOR * 5) / FH],
+  top: [(FLOOR * 5) / FH, (FLOOR * 6) / FH],
+  para: [(FLOOR * 6) / FH, 1],
+};
+const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; // 캔버스 y (위가 0)
+
+/*
+  외관 항목
+  wall      벽 색            mat    brick | tile | panel | stone | concrete | stucco | metal | plain
+  joint     줄눈 색           win    punched | pair | ribbon | curtain | fins | grid | arch | round | slit | none
+  winW, winH  창 너비(칸 대비), 높이(층 대비)       split  창 하나를 나누는 세로 창살 수
+  glass     [위, 아래] 유리 색                       frame  창틀 색
+  sill      창 아래 띠 색      lintel  창 위 띠 색     band  층 사이 띠 색
+  spandrel  창 사이 벽 색 (ribbon, grid)             fin   세로 루버 색, fins 칸당 개수
+  ground    same | glass | pilotis | shop | solid | arcade      groundWall  1층 벽 색
+  top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
+  floor     층 높이(m)        bay  칸 너비(m)        roof  지붕 색      rough  거칠기
+  ac        창 아래 실외기 확률   tint  건물마다 밝기 차이 (0.04 = ±4%)
+  surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기)     gridPier  grid 창의 기둥 굵기
+  glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
+  boards    노출 콘크리트 거푸집 세로 무늬
+*/
+export const FACADES = {
+  // --- 캠퍼스. 근거 사진: 위키미디어 공용 Category:University_of_Seoul, 학교 캠퍼스맵 건물 안내 사진
+  // 붉은 벽돌 + 흰 창대 띠 + 가로로 긴 창 (경상관, 인문학관, 학생회관, 대강당)
+  redbrick: {
+    wall: '#8c4434', mat: 'brick', joint: '#b9a99a', win: 'ribbon', winW: 1, winH: 0.46, split: 3,
+    glass: ['#3c4f60', '#8597a6'], frame: '#d9d6cf', sill: '#e4dfd4', lintel: '#d6d0c4', spandrel: null,
+    ground: 'same', parapet: '#7d3c2f', roof: '#7a7c78', ac: 0.12, tint: 0.05,
+  },
+  // 짙은 붉은 벽돌 + 흰 창틀 낱개 창 (창공관)
+  redbrickPunched: {
+    wall: '#7e3d31', mat: 'brick', joint: '#a8968a', win: 'punched', winW: 0.62, winH: 0.46, split: 3,
+    glass: ['#344757', '#7d909f'], frame: '#eceae4', sill: '#ddd6c9', ground: 'same', parapet: '#71372c',
+    roof: '#80807a', ac: 0.12, tint: 0.04,
+  },
+  // 과학기술관: 붉은 벽돌, 흰 창틀 낱개 창, 1층은 유리와 석재 띠
+  redbrickSci: {
+    wall: '#9a4f3b', mat: 'brick', joint: '#c2ab98', win: 'punched', winW: 0.42, winH: 0.42, split: 2,
+    glass: ['#2f4b4a', '#7aa39a'], frame: '#f0ede6', sill: '#e6e0d4', ground: 'glass', groundFrame: '#d8d2c4',
+    parapet: '#e2dccf', roof: '#6f8a5c', tint: 0.03,
+  },
+  // 배봉관: 붉은 벽돌, 흰 창틀, 꼭대기 층은 아치 창
+  redbrickArch: {
+    wall: '#7c3a2f', mat: 'brick', joint: '#a89485', win: 'punched', winW: 0.5, winH: 0.5, split: 2,
+    glass: ['#3a4e60', '#90a5b6'], frame: '#f0ede6', sill: '#e8e3da', ground: 'same', top: 'arch',
+    parapet: '#6f342a', roof: '#7c6a55', ac: 0.35, tint: 0.03, bay: 3.0,
+  },
+  // 자연과학관: 붉은 벽돌 + 큰 녹색 유리창
+  redbrickGlass: {
+    wall: '#96503f', mat: 'brick', joint: '#bba898', win: 'punched', winW: 0.66, winH: 0.56, split: 3,
+    glass: ['#3f5a58', '#86a39c'], frame: '#3d4744', sill: '#8a4a3c', ground: 'same', parapet: '#7a4034',
+    roof: '#7d6550', tint: 0.03,
+  },
+  // 대학본부: 황갈색 벽돌 + 흰 창틀 낱개 창 격자, 맨 위층은 유리 상자
+  tanBrick: {
+    wall: '#b07b58', mat: 'brick', joint: '#cdb79f', win: 'punched', winW: 0.46, winH: 0.42, split: 2,
+    glass: ['#2f4a63', '#86a2bb'], frame: '#efece6', sill: '#d9cdbb', ground: 'arcade', groundFrame: '#55585a',
+    top: 'glass', fins: 0, parapet: '#a87454', roof: '#9a6a4c', ac: 0.08, tint: 0.02,
+  },
+  // 100주년 기념관 가동: 창이 거의 없는 붉은 벽돌 상자
+  redbrickBlock: {
+    wall: '#a24f3a', mat: 'brick', joint: '#c9ae98', win: 'punched', winW: 0.2, winH: 0.36, split: 1,
+    glass: ['#262e36', '#5d6a76'], frame: '#4a2e24', ground: 'glass', groundFrame: '#3c4146',
+    parapet: '#a24f3a', roof: '#8a5a48', tint: 0.01, bay: 4.5,
+  },
+  // 100주년 기념관 나동: 검은 틀의 유리 상자
+  darkCurtain: {
+    wall: '#2f3337', mat: 'plain', win: 'curtain', split: 4,
+    glass: ['#1f2a33', '#5d7182'], frame: '#25282b', band: '#2b2e31', ground: 'glass', groundFrame: '#25282b',
+    parapet: '#3a3e42', roof: '#55595c', tint: 0.01,
+  },
+  // 100주년 기념관 다동, 받침: 밝은 회색 패널 + 작은 낱개 창
+  greyPunched: {
+    wall: '#b9bbbb', mat: 'panel', joint: '#a3a5a5', tileW: 40, tileH: 32, win: 'punched', winW: 0.3, winH: 0.3, split: 1,
+    glass: ['#22282e', '#525d68'], frame: '#2f3337', ground: 'glass', groundFrame: '#3e4246',
+    parapet: '#c0c2c2', roof: '#6d8a5c', tint: 0.01, bay: 3.0,
+  },
+  // 옛 단층 벽돌 건물 (경농관 1937, 박물관): 짙은 벽돌, 좁고 긴 창, 회색 금속(티타늄 아연) 박공지붕
+  oldbrick: {
+    wall: '#6e4234', mat: 'brick', joint: '#9a8a7c', win: 'punched', winW: 0.3, winH: 0.62, split: 1,
+    glass: ['#2c3640', '#6a7a86'], frame: '#e6e1d6', sill: '#cfc6b6', ground: 'same', parapet: '#6e4234',
+    roof: '#5a5f64', roofType: 'gable', floor: 4.6, tint: 0.04, bay: 3.0,
+  },
+  // 자작마루: 흰 회벽, 아치 창, 박공지붕
+  stucco: {
+    wall: '#ece6d8', mat: 'stucco', win: 'arch', winW: 0.4, winH: 0.58, split: 1,
+    glass: ['#3b4650', '#7b8a95'], frame: '#8a7f70', ground: 'same', parapet: '#e4ddcd',
+    roof: '#5a5f63', roofType: 'gable', floor: 5.5, tint: 0.02,
+  },
+  // 중앙도서관: 분홍빛 도는 베이지 타일 + 가로 창 + 둥근 기둥이 선 1층
+  tilePink: {
+    wall: '#c4a68e', mat: 'tile', joint: '#d6c0ad', tileW: 22, tileH: 11, win: 'ribbon', winW: 1, winH: 0.4, split: 4,
+    glass: ['#40576a', '#93aabb'], frame: '#585f66', sill: '#d9c6b4', lintel: null, ground: 'arcade',
+    parapet: '#b99b84', roof: '#a7a59c', tint: 0.02,
+  },
+  // 건설공학관: 밝은 베이지 석재 타일 + 낱개 창
+  tileBeige: {
+    wall: '#cdc4b3', mat: 'tile', joint: '#e0d9cc', tileW: 42, tileH: 26, win: 'punched', winW: 0.6, winH: 0.5, split: 2,
+    glass: ['#33465a', '#7e93a6'], frame: '#8a8378', sill: null, ground: 'glass', groundFrame: '#5b4b48',
+    parapet: '#c2b8a6', roof: '#86705c', tint: 0.03,
+  },
+  // 21세기관: 베이지 석재 타일 + 깊은 창틀 + 청회색 세로 날개
+  beigeFins: {
+    wall: '#dccdab', mat: 'tile', joint: '#cbbb98', tileW: 32, tileH: 32, win: 'punched', winW: 0.56, winH: 0.5, split: 2,
+    glass: ['#2c4f5c', '#7fb0bb'], frame: '#53616b', surround: '#cfbf9c', piers: '#6f8ea6', pierW: 12,
+    ground: 'glass', groundFrame: '#7d7568', parapet: '#d5c6a4', roof: '#5f6266', tint: 0.02,
+  },
+  // 전농관(1974): 흰 콘크리트 격자 속 깊은 창, 갈색 판, 1층은 네모 기둥 열주
+  whiteFrame: {
+    wall: '#e4dfd6', mat: 'concrete', win: 'grid', winW: 0.82, winH: 0.62, split: 3, gridPier: 14,
+    glass: ['#283544', '#5f7384'], frame: '#4d5258', spandrel: '#a48d76', ground: 'arcade',
+    parapet: '#ebe6de', roof: '#d9d6d0', tint: 0.02,
+  },
+  // 조형관: 노출 콘크리트, 깊은 창 상자 격자, 실외기
+  concreteGrid: {
+    wall: '#b3b1a9', mat: 'concrete', win: 'grid', winW: 0.5, winH: 0.5, split: 2, gridPier: 22,
+    glass: ['#2e3a46', '#66788a'], frame: '#6d6f6c', spandrel: '#aaa8a0', ground: 'same',
+    parapet: '#b0aea6', roof: '#c9c7c0', ac: 0.4, tint: 0.03,
+  },
+  // 법학관: 거푸집 무늬 짙은 노출 콘크리트 + 좁은 세로 창, 1층은 유리
+  concreteBoard: {
+    wall: '#8e8c85', mat: 'concrete', boards: true, win: 'slit', winW: 0.3, winH: 0.6, split: 1,
+    glass: ['#26303a', '#5d7080'], frame: '#4d4b46', ground: 'glass', groundFrame: '#55534e',
+    parapet: '#6f6d67', roof: '#5f7356', tint: 0.02,
+  },
+  // 정보기술관: 은회색 금속 패널 + 둘씩 묶인 낱개 창, 1층 유리
+  metalSilver: {
+    wall: '#c3c9d0', mat: 'panel', joint: '#a9b0b9', tileW: 64, tileH: 42, win: 'pair', winW: 0.74, winH: 0.4, split: 2,
+    glass: ['#2f5560', '#86b3bd'], frame: '#6a7682', ground: 'glass', groundFrame: '#55606b',
+    parapet: '#cdd2d8', roof: '#8d939a', tint: 0.02,
+  },
+  // 창의혁신관: 흰 타일 + 창 둘레 회색 판, 낱개 창
+  panelGrey: {
+    wall: '#e3e1db', mat: 'tile', joint: '#d2d0ca', tileW: 32, tileH: 32, win: 'punched', winW: 0.46, winH: 0.46, split: 2,
+    glass: ['#34495c', '#8399ac'], frame: '#4d5258', surround: '#a5a7a8', ground: 'same',
+    parapet: '#d8d6d0', roof: '#9a9c9c', tint: 0.02,
+  },
+  // 시대융합관(2023): 유리 커튼월 앞에 흰 세로 루버
+  finsWhite: {
+    wall: '#e9e9e4', mat: 'plain', win: 'fins', fins: 6, fin: '#f1f1ec',
+    glass: ['#3f6f86', '#93c4d6'], frame: '#a9b3b8', band: '#d9dcdc', ground: 'glass', groundFrame: '#6c7479',
+    parapet: '#efefea', roof: '#6c7074', tint: 0.01, bay: 3.6,
+  },
+  // 새 음악관(2016): 짙은 회색 석재 + 맨 위층은 세로 루버 유리
+  darkStone: {
+    wall: '#6b6e71', mat: 'stone', joint: '#5c5f62', tileW: 40, tileH: 32, win: 'punched', winW: 0.3, winH: 0.32, split: 1,
+    glass: ['#22303b', '#52687a'], frame: '#3a3d40', ground: 'glass', groundFrame: '#3a3d40', top: 'glass', fin: '#d8dcdc', fins: 5,
+    parapet: '#4a4d50', roof: '#4f5356', tint: 0.01,
+  },
+  // 시대인재관: 베이지 벽 + 짙은 가로 창, 아래는 붉은 벽돌
+  beigeBrick: {
+    wall: '#d9c9ae', mat: 'stucco', win: 'ribbon', winW: 1, winH: 0.42, split: 4,
+    glass: ['#2f4252', '#6e8697'], frame: '#3b4650', spandrel: null, ground: 'solid', groundWall: '#8b4636', groundMat: 'brick',
+    parapet: '#cdbd9f', roof: '#7b8a80', tint: 0.02,
+  },
+  // 미디어관: 회색 콘크리트 + 유리 커튼월 띠
+  concreteGlass: {
+    wall: '#8e908f', mat: 'concrete', win: 'curtain', split: 3,
+    glass: ['#4a5c74', '#a6b8cc'], frame: '#6b737a', band: '#7e8285', ground: 'solid', groundWall: '#9a9b99',
+    parapet: '#8a8c8b', roof: '#8c8e8d', tint: 0.02,
+  },
+  // 미래관: 흰 석재 + 작은 사각 창 격자, 사이사이 세로로 긴 청록 유리 띠
+  stoneGrid: {
+    wall: '#dcdad4', mat: 'stone', joint: '#c9c6bf', tileW: 32, tileH: 32, win: 'pair', winW: 0.42, winH: 0.32, split: 1,
+    glass: ['#24343f', '#5d7282'], frame: '#9d9a93', glassBay: 3, bayGlass: ['#1f5059', '#6fa3a8'],
+    ground: 'glass', groundFrame: '#5d6064', parapet: '#e2e0da', roof: '#bdb8ac', tint: 0.01,
+  },
+  // 웰니스센터: 유리 커튼월 + 흰 패널 (반쯤 땅에 묻힌 체육관, 옥상 정원)
+  curtain: {
+    wall: '#e6e8e6', mat: 'panel', joint: '#cfd2d0', tileW: 64, tileH: 64, win: 'curtain', split: 3,
+    glass: ['#4d6b78', '#a9c4cc'], frame: '#c9cfd1', band: '#e3e6e4', ground: 'glass', groundFrame: '#b5bcbf',
+    parapet: '#e9ebe9', roof: '#6d8a5c', tint: 0.01,
+  },
+  // 창고, 실험동: 금속 골판 + 작은 창
+  shed: {
+    wall: '#c3c6c4', mat: 'metal', win: 'punched', winW: 0.3, winH: 0.25, split: 1,
+    glass: ['#3b4650', '#7b8a95'], frame: '#8a8f92', ground: 'solid', groundWall: '#a9acaa',
+    parapet: '#b9bcba', roof: '#5f7d9c', tint: 0.03, floor: 4.5,
+  },
+  // 생활관(2006): 주황빛 벽돌에 흰 네모 틀 속 둥근 창, 아래는 흰 화강석
+  dorm: {
+    wall: '#b8694b', mat: 'brick', joint: '#d8c2b0', win: 'round', winW: 0.42, winH: 0.42, split: 1,
+    glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', surround: '#f2f0ea', ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone',
+    parapet: '#e6e6e2', roof: '#8d8a84', tint: 0.02, bay: 2.8,
+  },
+  // 국제학사: 크림색 패널 + 적갈색 판, 낱개 창, 낮은 경사 회색 금속 지붕
+  dormPanel: {
+    wall: '#e6dcc4', mat: 'panel', joint: '#d4c9b0', tileW: 64, tileH: 64, win: 'punched', winW: 0.5, winH: 0.5, split: 2,
+    glass: ['#3a4c5c', '#8698a8'], frame: '#8e8070', accentBay: 2, accent: '#8a4c38', sill: '#cfc4ad',
+    ground: 'same', parapet: '#d9cfb6', roof: '#7d8288', roofType: 'gable', tint: 0.02,
+  },
+  // 베이지 석재 (사진 없는 건물)
+  stone: {
+    wall: '#c9b796', mat: 'stone', joint: '#b8a684', tileW: 42, tileH: 32, win: 'punched', winW: 0.56, winH: 0.52, split: 2,
+    glass: ['#334c62', '#7d98ad'], frame: '#6a5b48', sill: '#ddd0b6', ground: 'same',
+    parapet: '#c0ad8b', roof: '#8a857c', tint: 0.04,
+  },
+  // 사진 없는 근래 건물의 기본값: 밝은 패널 + 넓은 창
+  modern: {
+    wall: '#d6d3cc', mat: 'panel', joint: '#c2bfb8', tileW: 64, tileH: 64, win: 'punched', winW: 0.74, winH: 0.56, split: 3,
+    glass: ['#3b5e7d', '#9dbad1'], frame: '#4a525c', band: '#c4c1ba', ground: 'glass', groundFrame: '#4a525c',
+    parapet: '#dcd9d2', roof: '#8f918f', tint: 0.04,
+  },
+
+  // --- 캠퍼스 밖 동네
+  villa: {
+    wall: '#d8cdb8', mat: 'stucco', win: 'punched', winW: 0.42, winH: 0.46, split: 2,
+    glass: ['#3a4a58', '#7d8b96'], frame: '#8a8a88', sill: '#c9bfa9', ground: 'pilotis', parapet: '#cfc3ad',
+    roof: '#8c8f8a', floor: 3.0, ac: 0.25, tint: 0.08,
+  },
+  villaB: {
+    wall: '#a96a52', mat: 'brick', joint: '#c8b8a6', win: 'punched', winW: 0.4, winH: 0.46, split: 2,
+    glass: ['#34434f', '#76858f'], frame: '#d9d4c8', sill: '#d4ccbd', ground: 'pilotis', parapet: '#9a5f49',
+    roof: '#868a86', floor: 3.0, ac: 0.25, tint: 0.08,
+  },
+  villaC: {
+    wall: '#e6e2da', mat: 'tile', joint: '#d6d1c8', tileW: 32, tileH: 16, win: 'punched', winW: 0.46, winH: 0.46, split: 2,
+    glass: ['#3a4a58', '#7d8b96'], frame: '#6f7377', ground: 'same', parapet: '#dcd7cd',
+    roof: '#7f8c86', floor: 3.0, ac: 0.3, tint: 0.06,
+  },
+  apt: {
+    wall: '#ece9e2', mat: 'plain', win: 'ribbon', winW: 1, winH: 0.5, split: 3,
+    glass: ['#40566a', '#8ea3b4'], frame: '#b5b2aa', sill: '#d7d3ca', ground: 'same', parapet: '#e2dfd8',
+    roof: '#8a8d8a', floor: 3.0, tint: 0.04,
+  },
+  comm: {
+    wall: '#b8bcc0', mat: 'panel', joint: '#a6aaae', tileW: 64, tileH: 48, win: 'punched', winW: 0.8, winH: 0.58, split: 2,
+    glass: ['#30475c', '#88a5bb'], frame: '#5d646b', ground: 'shop', parapet: '#aeb2b6',
+    roof: '#7f8285', floor: 3.2, tint: 0.06,
+  },
+};
+
+function rng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+}
+
+function shade(hex, k) {
+  const c = new THREE.Color(hex);
+  if (k >= 0) c.lerp(new THREE.Color(1, 1, 1), k); else c.multiplyScalar(1 + k);
+  return '#' + c.getHexString();
+}
+
+// ---------------------------------------------------------------- 벽 재료
+function paintMaterial(g, r, o, mat, base, x, y, w, h) {
+  g.fillStyle = base; g.fillRect(x, y, w, h);
+  const jitter = (a) => `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${r() * a})`;
+  if (mat === 'brick') {
+    const bw = 12, bh = 5;
+    g.fillStyle = o.joint || 'rgba(220,210,200,.5)'; g.globalAlpha = 0.55; g.fillRect(x, y, w, h); g.globalAlpha = 1;
+    for (let yy = y, row = 0; yy < y + h; yy += bh, row++) {
+      for (let xx = x - (row % 2 ? bw / 2 : 0); xx < x + w; xx += bw) {
+        const k = (r() - 0.5) * 0.16;
+        g.fillStyle = shade(base, k);
+        g.fillRect(Math.max(x, xx), yy, Math.min(bw - 1, x + w - xx, xx + bw - 1 - x), bh - 1);
+      }
+    }
+  } else if (mat === 'tile' || mat === 'panel' || mat === 'stone') {
+    const tw = o.tileW || 32, th = o.tileH || 24, va = mat === 'stone' ? 0.1 : mat === 'tile' ? 0.06 : 0.035;
+    for (let yy = y, row = 0; yy < y + h; yy += th, row++) {
+      const off = mat === 'stone' && row % 2 ? tw / 2 : 0;
+      for (let xx = x - off; xx < x + w; xx += tw) {
+        g.fillStyle = shade(base, (r() - 0.5) * va);
+        g.fillRect(Math.max(x, xx), yy, Math.min(tw, x + w - xx), Math.min(th, y + h - yy));
+      }
+    }
+    g.fillStyle = o.joint || shade(base, -0.12);
+    for (let yy = y; yy < y + h; yy += th) g.fillRect(x, yy, w, 1);
+    for (let yy = y, row = 0; yy < y + h; yy += th, row++) {
+      const off = mat === 'stone' && row % 2 ? tw / 2 : 0;
+      for (let xx = x - off; xx < x + w; xx += tw) if (xx >= x) g.fillRect(xx, yy, 1, Math.min(th, y + h - yy));
+    }
+  } else if (mat === 'concrete') {
+    for (let i = 0; i < w * h / 60; i++) { g.fillStyle = jitter(0.07); g.fillRect(x + r() * w, y + r() * h, 2 + r() * 6, 1 + r() * 3); }
+    g.fillStyle = 'rgba(0,0,0,.06)';
+    for (let yy = y; yy < y + h; yy += 32) g.fillRect(x, yy, w, 1);
+    for (let xx = x; xx < x + w; xx += 64) g.fillRect(xx, y, 1, h);
+    g.fillStyle = 'rgba(0,0,0,.12)';
+    for (let yy = y + 8; yy < y + h; yy += 16) for (let xx = x + 10; xx < x + w; xx += 21) g.fillRect(xx, yy, 1.5, 1.5);
+    if (o.boards) for (let xx = x; xx < x + w; xx += 5) { g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + r() * 0.06})`; g.fillRect(xx, y, 2 + r() * 3, h); }
+  } else if (mat === 'stucco') {
+    for (let i = 0; i < w * h / 40; i++) { g.fillStyle = jitter(0.05); g.fillRect(x + r() * w, y + r() * h, 1 + r() * 3, 1 + r() * 2); }
+  } else if (mat === 'metal') {
+    for (let xx = x; xx < x + w; xx += 6) {
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(xx, y, 2, h);
+      g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(xx + 3, y, 1, h);
+    }
+  }
+  // 빗물 얼룩 약간
+  if (mat !== 'plain') for (let i = 0; i < w / 40; i++) {
+    const sx = x + r() * w, grd = g.createLinearGradient(0, y, 0, y + h);
+    grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,.05)');
+    g.fillStyle = grd; g.fillRect(sx, y, 3 + r() * 8, h);
+  }
+}
+
+// ---------------------------------------------------------------- 유리
+function glassRect(g, ge, r, o, x, y, w, h, litP, split = 1, frame = o.frame) {
+  const grd = g.createLinearGradient(x, y, x + w * 0.3, y + h);
+  grd.addColorStop(0, o.glass[1]); grd.addColorStop(0.55, o.glass[0]); grd.addColorStop(1, shade(o.glass[0], -0.15));
+  g.fillStyle = grd; g.fillRect(x, y, w, h);
+  // 하늘 반사
+  g.fillStyle = 'rgba(255,255,255,.07)';
+  g.beginPath(); g.moveTo(x + w * 0.15, y); g.lineTo(x + w * 0.45, y); g.lineTo(x + w * 0.2, y + h); g.lineTo(x, y + h); g.lineTo(x, y + h * 0.6); g.fill();
+  const seg = w / split;
+  for (let s = 0; s < split; s++) {
+    const sx = x + s * seg;
+    // 블라인드, 커튼
+    if (r() < 0.3) { g.fillStyle = r() < 0.5 ? 'rgba(230,226,214,.55)' : 'rgba(200,205,210,.45)'; g.fillRect(sx + 1, y + 1, seg - 2, h * (0.2 + r() * 0.5)); }
+    if (r() < litP) {
+      ge.fillStyle = r() < 0.75 ? '#ffd9a0' : '#d6ebff';
+      ge.fillRect(sx + 1, y + 1, seg - 2, h - 2);
+    }
+  }
+  g.fillStyle = frame;
+  for (let s = 1; s < split; s++) g.fillRect(x + s * seg - 1.5, y, 3, h);
+  g.strokeStyle = frame; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  // 안쪽 그림자(깊이)
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 3, y + 3, w - 6, 3); g.fillRect(x + 3, y + 3, 3, h - 6);
+}
+
+function archPath(g, x, y, w, h) {
+  const rr = w / 2;
+  g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + rr); g.arc(x + rr, y + rr, rr, Math.PI, 0); g.lineTo(x + w, y + h); g.closePath();
+}
+
+function acUnit(g, x, y) {
+  g.fillStyle = '#d5d6d2'; g.fillRect(x, y, 18, 12);
+  g.fillStyle = '#9a9c98'; g.beginPath(); g.arc(x + 11, y + 6, 4, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, y + 12, 18, 2);
+}
+
+// ---------------------------------------------------------------- 층 하나
+function paintFloor(g, ge, r, o, y0, kind) {
+  const W = FW, F = FLOOR;
+  const win = kind === 'top' && o.top && o.top !== 'same' ? o.top : o.win;
+  if (kind === 'top' && win === 'glass') return paintGlassFloor(g, ge, r, o, y0, (o.fins ?? 5) > 0);
+  if (win === 'none') return;
+  const litP = 0.42;
+  const wh = F * (o.winH ?? 0.5), wy = y0 + (F - wh) * 0.42;
+  if (win === 'punched' || win === 'pair' || win === 'arch' || win === 'round' || win === 'slit') {
+    const per = win === 'pair' ? 2 : win === 'slit' ? (o.split || 4) : 1;
+    for (let b = 0; b < 4; b++) {
+      const bx = b * BAY, cellW = BAY / per;
+      if (o.accentBay === b && o.accent) paintMaterial(g, r, o, 'panel', o.accent, bx, y0, BAY, F);
+      for (let k = 0; k < per; k++) {
+        const ww = win === 'slit' ? cellW * 0.42 * (o.winW ?? 1) * 2 : cellW * (o.winW ?? 0.5) * (win === 'pair' ? 1.6 : 1);
+        const wx = bx + k * cellW + (cellW - Math.min(ww, cellW - 4)) / 2, w2 = Math.min(ww, cellW - 4);
+        if (win === 'round') {
+          const rr = Math.min(w2, wh) / 2, cx = wx + w2 / 2, cy = wy + wh / 2;
+          g.fillStyle = o.frame; g.beginPath(); g.arc(cx, cy, rr + 3, 0, Math.PI * 2); g.fill();
+          g.save(); g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.clip();
+          glassRect(g, ge, r, o, cx - rr, cy - rr, rr * 2, rr * 2, litP, 1, 'rgba(0,0,0,0)'); g.restore();
+          continue;
+        }
+        if (o.surround) { g.fillStyle = o.surround; g.fillRect(wx - 9, wy - 8, w2 + 18, wh + 16); }
+        if (win === 'arch') {
+          const ah = wh * 1.1;
+          g.fillStyle = o.frame; archPath(g, wx - 3, wy - 3 - wh * 0.1, w2 + 6, ah + 6); g.fill();
+          g.save(); archPath(g, wx, wy - wh * 0.1, w2, ah); g.clip();
+          glassRect(g, ge, r, o, wx, wy - wh * 0.1, w2, ah, litP, o.split || 1); g.restore();
+        } else {
+          glassRect(g, ge, r, o, wx, wy, w2, wh, litP, win === 'slit' ? 1 : (o.split || 1));
+        }
+        if (o.sill) { g.fillStyle = o.sill; g.fillRect(wx - 4, wy + wh, w2 + 8, 5); }
+        if (o.ac && kind !== 'ground' && r() < o.ac) acUnit(g, wx + w2 / 2 - 9 + (r() - 0.5) * 20, wy + wh + 7);
+      }
+    }
+  } else if (win === 'ribbon') {
+    if (o.spandrel) { g.fillStyle = o.spandrel; g.fillRect(0, y0, W, F); }
+    glassRect(g, ge, r, o, 0, wy, W, wh, litP, (o.split || 3) * 4);
+    if (o.sill) { g.fillStyle = o.sill; g.fillRect(0, wy + wh, W, 7); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, wy + wh + 7, W, 2); }
+    if (o.lintel) { g.fillStyle = o.lintel; g.fillRect(0, wy - 6, W, 6); }
+    if (o.ac && kind !== 'ground') for (let b = 0; b < 4; b++) if (r() < o.ac) acUnit(g, b * BAY + 20 + r() * 80, wy + wh + 12);
+  } else if (win === 'curtain' || win === 'fins') {
+    paintGlassFloor(g, ge, r, o, y0, win === 'fins');
+  } else if (win === 'grid') {
+    // 기둥과 슬래브가 만드는 격자, 그 안에 깊이 들어간 창
+    const pier = o.gridPier || 16, slab = 14;
+    g.fillStyle = o.spandrel || shade(o.wall, -0.06);
+    for (let b = 0; b < 4; b++) {
+      const x = b * BAY + pier / 2, w = BAY - pier;
+      g.fillRect(x, y0 + slab, w, F - slab * 2);
+      const gw = w * (o.winW ?? 0.8), gh = (F - slab * 2) * (o.winH ?? 0.6);
+      const gx = x + (w - gw) / 2, gy = y0 + slab + 4;
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(gx - 4, gy - 4, gw + 8, gh + 8);
+      glassRect(g, ge, r, o, gx, gy, gw, gh, litP, o.split || 2);
+      if (o.ac && r() < o.ac) acUnit(g, gx + 6 + r() * (gw - 30), gy + gh + 6);
+      // 기둥과 슬래브 그림자로 깊이 표현
+      g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x, y0 + slab, w, 6); g.fillRect(x, y0 + slab, 5, F - slab * 2);
+    }
+  }
+  if (o.glassBay != null) {
+    const bx = o.glassBay * BAY;
+    g.fillStyle = o.frame; g.fillRect(bx, y0, BAY, F);
+    glassRect(g, ge, r, { ...o, glass: o.bayGlass || o.glass }, bx + 6, y0, BAY - 12, F - 10, 0.45, 2);
+  }
+  if (o.band) { g.fillStyle = o.band; g.fillRect(0, y0 + F - 7, W, 7); }
+  if (o.piers) paintPiers(g, o, y0, F);
+}
+
+function paintPiers(g, o, y0, h) {
+  const w = o.pierW || 10;
+  for (let b = 0; b < 4; b++) {
+    const x = b * BAY + BAY - w / 2;
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + w, y0, 4, h);
+    g.fillStyle = o.piers; g.fillRect(x, y0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x, y0, 2, h);
+  }
+}
+
+function paintGlassFloor(g, ge, r, o, y0, fins) {
+  const W = FW, F = FLOOR, band = 12;
+  glassRect(g, ge, r, o, 0, y0, W, F - band, 0.45, (o.split || 3) * 4);
+  g.fillStyle = o.band || o.frame; g.fillRect(0, y0 + F - band, W, band);
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, y0 + F - band - 3, W, 3);
+  if (fins) {
+    const n = (o.fins || 6) * 4, step = W / n;
+    for (let i = 0; i < n; i++) {
+      const x = i * step + step * 0.3;
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 5, y0, 3, F);
+      g.fillStyle = o.fin || '#eeeeea'; g.fillRect(x, y0, 6, F);
+    }
+  }
+}
+
+function paintGround(g, ge, r, o, y0) {
+  const W = FW, F = FLOOR, kind = o.ground || 'same';
+  if (kind === 'same') return paintFloor(g, ge, r, o, y0, 'ground');
+  if (kind === 'solid') {
+    paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F);
+    const oo = { ...o, winW: 0.5, winH: 0.42, sill: null, ac: 0 };
+    paintFloor(g, ge, r, { ...oo, win: 'punched' }, y0, 'ground');
+    return;
+  }
+  const frame = o.groundFrame || o.frame;
+  if (kind === 'glass' || kind === 'shop') {
+    const gy = y0 + F * 0.16, gh = F * 0.84 - 4;
+    if (kind === 'shop') { // 간판 띠
+      for (let b = 0; b < 4; b++) {
+        const cols = ['#c8463c', '#2f6db3', '#f0b429', '#3d9a5b', '#e0e0e0', '#8a3fa0'];
+        g.fillStyle = cols[Math.floor(r() * cols.length)]; g.fillRect(b * BAY + 4, y0 + 4, BAY - 8, F * 0.13);
+        ge.fillStyle = 'rgba(255,240,200,.8)'; ge.fillRect(b * BAY + 4, y0 + 4, BAY - 8, F * 0.13);
+      }
+    } else { g.fillStyle = frame; g.fillRect(0, y0 + F * 0.08, W, F * 0.08); }
+    glassRect(g, ge, r, o, 0, gy, W, gh, kind === 'shop' ? 0.9 : 0.7, 12, frame);
+    // 문
+    const dx = BAY * 1 + 34; g.fillStyle = 'rgba(20,25,30,.55)'; g.fillRect(dx, gy + gh * 0.3, 60, gh * 0.7);
+    g.fillStyle = frame; g.fillRect(dx + 29, gy + gh * 0.3, 2, gh * 0.7);
+  } else if (kind === 'pilotis' || kind === 'arcade') {
+    const grd = g.createLinearGradient(0, y0, 0, y0 + F);
+    grd.addColorStop(0, '#1f2226'); grd.addColorStop(1, '#3a3d40');
+    g.fillStyle = grd; g.fillRect(0, y0, W, F);
+    if (kind === 'arcade') glassRect(g, ge, r, { ...o, glass: [shade(o.glass[0], -0.3), shade(o.glass[1], -0.35)] }, 0, y0 + F * 0.22, W, F * 0.72, 0.6, 12, frame);
+    else for (let b = 0; b < 4; b++) if (r() < 0.6) { // 주차된 차
+      const cx = b * BAY + 30 + r() * 30, cc = ['#e8e8e8', '#202326', '#8d9298', '#3c5a8a', '#b0362e'][Math.floor(r() * 5)];
+      g.fillStyle = cc; g.fillRect(cx, y0 + F * 0.62, 62, F * 0.26); g.fillRect(cx + 10, y0 + F * 0.5, 40, F * 0.14);
+    }
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y0, W, 8);
+    for (let b = 0; b <= 4; b++) { // 기둥
+      const x = b * BAY - 9;
+      paintMaterial(g, r, o, o.mat === 'brick' ? 'brick' : 'plain', o.wall, Math.max(0, x), y0, 18, F);
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 15, y0, 3, F);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 외관 한 장
+export function paintFacade(spec, seed, scale = 1) {
+  const o = spec;
+  // 밤 창문 그림은 흐릿해도 되므로 절반 크기
+  const c = document.createElement('canvas'); c.width = FW * scale; c.height = FH * scale;
+  const e = document.createElement('canvas'); e.width = FW * scale / 2; e.height = FH * scale / 2;
+  const g = c.getContext('2d'), ge = e.getContext('2d');
+  g.setTransform(scale, 0, 0, scale, 0, 0); ge.setTransform(scale / 2, 0, 0, scale / 2, 0, 0);
+  const r = rng(seed);
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, FW, FH);
+  paintMaterial(g, r, o, o.mat || 'plain', o.wall, 0, 0, FW, FH);
+  // 옥상 난간
+  if (o.parapet) paintMaterial(g, r, o, o.mat === 'brick' ? 'brick' : 'plain', o.parapet, 0, Y.para, FW, PARA);
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 0, FW, 4);
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, PARA - 3, FW, 3);
+  paintFloor(g, ge, r, o, Y.top, 'top');
+  for (let f = 0; f < 4; f++) paintFloor(g, ge, r, o, Y.typ + f * FLOOR, 'typ');
+  paintGround(g, ge, r, o, Y.ground);
+  const mk = (cv) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk(c), em: mk(e) };
+}

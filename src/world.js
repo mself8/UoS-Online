@@ -1,6 +1,7 @@
 // 캠퍼스 세계 만들기: 지형, 바닥 그림, 건물, 나무, 물, 충돌 정보
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
 
 // ------------------------------------------------------------ 작은 도구
 export function rng(seed) {
@@ -238,154 +239,195 @@ function paintGround(data, terrain, size) {
   return c;
 }
 
-// ------------------------------------------------------------ 외벽 텍스처
-// 한 장 = 가로 4칸(bay) x 세로 4층. 밤에 켜지는 창은 emissive 그림에 따로 그린다.
-function makeFacade(o, seed) {
-  const W = 256, H = 256, bw = W / 4, fh = H / 4;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const e = document.createElement('canvas'); e.width = W; e.height = H;
-  const g = c.getContext('2d'), ge = e.getContext('2d');
-  const r = rng(seed);
-  g.fillStyle = o.wall; g.fillRect(0, 0, W, H);
-  ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
-  if (o.brick) { // 벽돌 줄눈
-    g.strokeStyle = 'rgba(0,0,0,.10)'; g.lineWidth = 1;
-    for (let y = 0; y < H; y += 6) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-    for (let y = 0; y < H; y += 6) for (let x = (y / 6) % 2 ? 0 : 7; x < W; x += 14) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 6); g.stroke(); }
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r() < .5 ? '0,0,0' : '255,255,255'},${r() * .06})`; g.fillRect(r() * W, r() * H, 7, 3); }
-  }
-  for (let fy = 0; fy < 4; fy++) {
-    if (o.band) { g.fillStyle = o.band; g.fillRect(0, fy * fh + fh - 6, W, 6); }
-    for (let bx = 0; bx < 4; bx++) {
-      const x0 = bx * bw, y0 = fy * fh;
-      const ww = bw * o.winW, wh = fh * o.winH;
-      const wx = x0 + (bw - ww) / 2, wy = y0 + (fh - wh) * 0.42;
-      g.fillStyle = o.frame; g.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
-      const grd = g.createLinearGradient(wx, wy, wx + ww, wy + wh);
-      grd.addColorStop(0, o.glass[0]); grd.addColorStop(1, o.glass[1]);
-      g.fillStyle = grd; g.fillRect(wx, wy, ww, wh);
-      if (o.mullion) { g.fillStyle = o.frame; g.fillRect(wx + ww / 2 - 1, wy, 2, wh); }
-      if (r() < 0.45) {
-        ge.fillStyle = r() < 0.75 ? '#ffd9a0' : '#cfe6ff';
-        ge.fillRect(wx, wy, ww, wh);
-        g.fillStyle = 'rgba(255,240,210,.10)'; g.fillRect(wx, wy, ww, wh);
-      }
-    }
-  }
-  const mk = (cv) => {
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
-    return t;
-  };
-  const map = mk(c); map.colorSpace = THREE.SRGBColorSpace;
-  const em = mk(e); em.colorSpace = THREE.SRGBColorSpace;
-  return { map, em };
-}
-
-const STYLES = {
-  brick: { wall: '#9a4b3a', brick: true, frame: '#e9e2d6', glass: ['#2c4a63', '#6f8ea6'], winW: .5, winH: .55, band: '#d8cdbb', mullion: true, floor: 3.8 },
-  modern: { wall: '#d9d6cf', frame: '#4a525c', glass: ['#3b5e7d', '#9dbad1'], winW: .86, winH: .64, band: '#b9b5ad', mullion: true, floor: 3.8 },
-  stone: { wall: '#c9b796', frame: '#6a5b48', glass: ['#334c62', '#7d98ad'], winW: .58, winH: .55, band: '#b09e7e', floor: 3.8 },
-  villa: { wall: '#d8cdb8', frame: '#8a8a88', glass: ['#3a4a58', '#7d8b96'], winW: .42, winH: .48, floor: 3.0 },
-  villaB: { wall: '#a96a52', brick: true, frame: '#d9d4c8', glass: ['#34434f', '#76858f'], winW: .4, winH: .48, floor: 3.0 },
-  apt: { wall: '#ece9e2', frame: '#b5b2aa', glass: ['#40566a', '#8ea3b4'], winW: .7, winH: .5, band: '#d7d3ca', floor: 3.0 },
-  comm: { wall: '#b8bcc0', frame: '#5d646b', glass: ['#30475c', '#88a5bb'], winW: .8, winH: .6, mullion: true, floor: 3.2 },
-};
-
-// 건물별 외관(style)과 지붕(roof)은 data/building_overrides.json 에서 정한다.
+// ------------------------------------------------------------ 건물
+// 외관(style)은 src/facades.js 의 FACADES 이름. 건물별 외관, 지붕, 층수는 data/building_overrides.json 에서 정한다.
+const LEGACY = { brick: 'redbrick' };
 function styleOf(b) {
-  if (b.style) return b.style;
-  if (b.campus) return 'brick';
+  const s = LEGACY[b.style] || b.style;
+  if (s && (FACADES[s] || s === 'glass')) return s;
+  if (b.campus) return 'redbrick';
   if (b.kind === 'apartments' && b.h > 18) return 'apt';
   if (['commercial', 'civic', 'school', 'church', 'retail', 'office', 'public'].includes(b.kind) || b.area > 900) return 'comm';
-  return (b.id % 3 === 0) ? 'villaB' : 'villa';
+  const k = Math.abs(b.id) % 7;
+  return k < 3 ? 'villa' : k < 5 ? 'villaB' : 'villaC';
 }
 
-// ------------------------------------------------------------ 건물
+// 가장 작은 둘러싼 직사각형의 긴 변 방향을 용마루로 하는 박공지붕
+function gableShape(pts, top, opt = {}) {
+  let best = null;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 0.5) continue;
+    const ax = (x1 - x0) / L, az = (z1 - z0) / L;
+    let a0 = 1e9, a1 = -1e9, n0 = 1e9, n1 = -1e9;
+    for (const [x, z] of pts) {
+      const a = x * ax + z * az, n = -x * az + z * ax;
+      a0 = Math.min(a0, a); a1 = Math.max(a1, a); n0 = Math.min(n0, n); n1 = Math.max(n1, n);
+    }
+    const area = (a1 - a0) * (n1 - n0);
+    if (!best || area < best.area) best = { area, ax, az, a0, a1, n0, n1 };
+  }
+  // 용마루와 수직인 방향 q 로 잰 거리
+  let qx, qz, d0, d1;
+  if (best.a1 - best.a0 >= best.n1 - best.n0) { qx = -best.az; qz = best.ax; d0 = best.n0; d1 = best.n1; }
+  else { qx = best.ax; qz = best.az; d0 = best.a0; d1 = best.a1; }
+  const dm = (d0 + d1) / 2, half = Math.max(0.5, (d1 - d0) / 2);
+  const rise = Math.min(half * (opt.pitch ?? 0.5), opt.maxRise ?? 7);
+  const D = (x, z) => x * qx + z * qz - dm;
+  const H = (x, z) => top + rise * (1 - Math.min(1, Math.abs(D(x, z)) / half));
+  // 용마루를 지나는 변에 점을 끼워 넣는다
+  const ring = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    ring.push(p);
+    const da = D(p[0], p[1]), db = D(q[0], q[1]);
+    if (da * db < 0) { const t = da / (da - db); ring.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  }
+  // 용마루 양쪽으로 다각형을 자른다 (Sutherland-Hodgman, 반평면 하나)
+  const clip = (sign) => {
+    const out = [];
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      const dp = D(p[0], p[1]) * sign, dq = D(q[0], q[1]) * sign;
+      if (dp <= 1e-6) out.push(p);
+      if ((dp < -1e-6 && dq > 1e-6) || (dp > 1e-6 && dq < -1e-6)) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    return out;
+  };
+  return { ring, H, rise, halves: [clip(1), clip(-1)] };
+}
+
 function buildBuildings(data, terrain, opts) {
-  const parts = {}; // style -> arrays
+  const parts = {}; // 외관 이름 -> 벽 정점
+  const specs = {};
   const roof = { pos: [], nor: [], col: [] };
   const colliders = [], labels = [], domes = [];
-  const tint = new THREE.Color();
-  const push = (style) => (parts[style] ||= { pos: [], nor: [], uv: [], col: [] });
+  const tint = new THREE.Color(), rc = new THREE.Color();
+  const push = (key) => (parts[key] ||= { pos: [], nor: [], uv: [], col: [] });
+  const RV = FLOOR_V;
+
+  const roofTri = (a, b, c) => { // 위를 보게 맞춰 넣는다
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (ny < 0) { [b, c] = [c, b]; nx = -nx; ny = -ny; nz = -nz; }
+    const l = Math.hypot(nx, ny, nz) || 1;
+    for (const p of [a, b, c]) { roof.pos.push(p[0], p[1], p[2]); roof.nor.push(nx / l, ny / l, nz / l); roof.col.push(rc.r, rc.g, rc.b); }
+  };
+  const flatRoof = (poly, hf) => {
+    try {
+      const tris = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), []);
+      for (const t of tris) roofTri(...t.map((i) => [poly[i][0], hf(poly[i][0], poly[i][1]), poly[i][1]]));
+    } catch (e) { /* 꼬인 다각형은 지붕 생략 */ }
+  };
 
   for (const b of data.buildings) {
     let pts = b.pts;
     if (polyArea(pts) < 0) pts = pts.slice().reverse();
     const style = styleOf(b);
-    const S = STYLES[style] || STYLES.modern;
-    const floorH = S.floor || 3.6;
+    const key = b.facade && style !== 'glass' ? `${style}@${b.id}` : style;
+    const S = style === 'glass' ? { floor: 3.8, roof: '#cfe0dc' } : b.facade ? { ...FACADES[style], ...b.facade } : FACADES[style];
+    specs[key] = S;
+    const floorH = b.floor || S.floor || 3.8;
+    const bay = S.bay || 3.4;
+    const roofType = b.roof || S.roofType || 'flat';
     const bottom = b.y0 - 2;
-    const top = Math.max(b.y0 + b.h, b.y1 + floorH);
+    const top = Math.max(b.y0 + b.h, b.y1 + floorH * 0.9);
     const r = rng(b.id);
-    const P = push(style);
-    const lum = 0.86 + r() * 0.22;
-    tint.setRGB(lum, lum * (0.97 + r() * 0.05), lum * (0.95 + r() * 0.08));
+    const P = push(key);
+    const tv = S.tint ?? 0.06;
+    const lum = 1 + (r() - 0.5) * 2 * tv;
+    tint.setRGB(lum, lum * (1 + (r() - 0.5) * tv * 0.5), lum * (1 + (r() - 0.5) * tv));
     const uOff = Math.floor(r() * 8);
+
+    // 지붕 모양
+    let ring = pts, H = () => top, rise = 0, gable = null;
+    if (roofType === 'gable') { gable = gableShape(pts, top, { pitch: b.pitch ?? 0.55 }); ring = gable.ring; H = gable.H; rise = gable.rise; }
+    const paraH = roofType === 'flat' && style !== 'glass' ? Math.min(0.9, (top - b.y0) * 0.12) : 0;
+    // 층 나누기: 1층, 보통 층(4개씩 반복), 꼭대기 층, 난간
+    const region = top - paraH - b.y0;
+    const n = Math.max(1, Math.round(region / floorH));
+    const fh = region / n;
+    const bands = []; // [아래 y, 위 y, 아래 v, 위 v]
+    bands.push([bottom, b.y0 + fh, (bottom - b.y0) / fh * RV, RV]);
+    for (let f = 1; f <= n - 2; f += 4) {
+      const cnt = Math.min(4, n - 1 - f);
+      bands.push([b.y0 + f * fh, b.y0 + (f + cnt) * fh, ROWS.typ[0], ROWS.typ[0] + cnt * RV]);
+    }
+    if (n >= 2) bands.push([b.y0 + (n - 1) * fh, b.y0 + n * fh, ROWS.top[0], ROWS.top[1]]);
+    if (paraH > 0) bands.push([top - paraH, top, ROWS.para[0], ROWS.para[1]]);
+
     let perim = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
+    for (let i = 0; i < ring.length; i++) {
+      const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x1 - x0, z1 - z0);
       if (len < 0.01) continue;
-      const u0 = (perim / 3.4 + uOff) / 4, u1 = ((perim + len) / 3.4 + uOff) / 4;
+      const u0 = (perim / bay + uOff) / 4, u1 = ((perim + len) / bay + uOff) / 4;
       perim += len;
-      const vb = (bottom - b.y0) / floorH / 4, vt = (top - b.y0) / floorH / 4;
       const nx = (z1 - z0) / len, nz = -(x1 - x0) / len; // 바깥쪽
-      // (p0, q1, q0), (p0, p1, q1)
-      P.pos.push(x0, bottom, z0, x1, top, z1, x1, bottom, z1, x0, bottom, z0, x0, top, z0, x1, top, z1);
-      P.uv.push(u0, vb, u1, vt, u1, vb, u0, vb, u0, vt, u1, vt);
-      for (let k = 0; k < 6; k++) { P.nor.push(nx, 0, nz); P.col.push(tint.r, tint.g, tint.b); }
-    }
-    // 돔 지붕 (대강당)
-    if (b.roof === 'dome') domes.push({ pts, top, r });
-    // 지붕
-    try {
-      const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
-      const tris = THREE.ShapeUtils.triangulateShape(contour, []);
-      const rc = (style === 'apt' || style === 'villa' || style === 'villaB') ? [0.55, 0.58, 0.55] : b.campus ? [0.5, 0.52, 0.5] : [0.48, 0.47, 0.45];
-      const rl = 0.85 + r() * 0.3;
-      for (const t of tris) {
-        const a = pts[t[0]], bb = pts[t[1]], cc = pts[t[2]];
-        const cross = (bb[0] - a[0]) * (cc[1] - a[1]) - (bb[1] - a[1]) * (cc[0] - a[0]);
-        const order = cross < 0 ? [a, bb, cc] : [a, cc, bb]; // 위를 보게
-        for (const p of order) { roof.pos.push(p[0], top, p[1]); roof.nor.push(0, 1, 0); roof.col.push(rc[0] * rl, rc[1] * rl, rc[2] * rl); }
+      const quad = (ya0, ya1, yb0, yb1, va, vb) => {
+        // (p0 아래, p1 위, p1 아래), (p0 아래, p0 위, p1 위)
+        P.pos.push(x0, ya0, z0, x1, yb1, z1, x1, ya1, z1, x0, ya0, z0, x0, yb0, z0, x1, yb1, z1);
+        P.uv.push(u0, va, u1, vb, u1, va, u0, va, u0, vb, u1, vb);
+        for (let k = 0; k < 6; k++) { P.nor.push(nx, 0, nz); P.col.push(tint.r, tint.g, tint.b); }
+      };
+      for (const [ya, yb, va, vb] of bands) quad(ya, ya, yb, yb, va, vb);
+      if (gable) { // 박공 벽 (지붕 아래 삼각형 부분)
+        const h0 = H(x0, z0), h1 = H(x1, z1);
+        if (h0 > top + 0.05 || h1 > top + 0.05) quad(top, top, h0, h1, ROWS.para[0] + 0.004, ROWS.para[1] - 0.004);
       }
-    } catch (e) { /* 꼬인 다각형은 지붕 생략 */ }
+    }
+
+    // 지붕
+    rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
+    if (roofType === 'dome') domes.push({ pts, top, r });
+    if (gable) for (const half of gable.halves) { if (half.length >= 3) flatRoof(half, H); }
+    else if (roofType === 'pyramid') {
+      // 무게중심 꼭짓점으로 모이는 각뿔 지붕 (대강당)
+      let cx = 0, cz = 0, A = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [xa, za] = pts[i], [xb, zb] = pts[(i + 1) % pts.length], cr = xa * zb - xb * za;
+        A += cr; cx += (xa + xb) * cr; cz += (za + zb) * cr;
+      }
+      cx /= 3 * A; cz /= 3 * A;
+      rise = Math.min(Math.sqrt(Math.abs(A / 2) / Math.PI) * (b.pitch ?? 0.3), 10);
+      const apex = [cx, top + rise, cz];
+      for (let i = 0; i < pts.length; i++) roofTri([pts[i][0], top, pts[i][1]], [pts[(i + 1) % pts.length][0], top, pts[(i + 1) % pts.length][1]], apex);
+    } else flatRoof(pts, () => top);
 
     const bounds = polyBounds(pts);
-    colliders.push({ pts, ...bounds, top, name: b.name, campus: b.campus, id: b.id });
-    if (b.name && b.campus && b.area > 120) labels.push({ name: b.name, x: b.c[0], y: top + 3, z: b.c[1], kind: 'bld', area: b.area });
+    colliders.push({ pts, ...bounds, top: top + rise * 0.8, name: b.name, campus: b.campus, id: b.id });
+    if (b.name && b.campus && b.area > 120) labels.push({ name: b.name, x: b.c[0], y: top + rise + 3, z: b.c[1], kind: 'bld', area: b.area });
   }
 
   const group = new THREE.Group();
-  const facades = {};
   let seed = 11;
-  for (const [style, P] of Object.entries(parts)) {
+  for (const [key, P] of Object.entries(parts)) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P.pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(P.nor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(P.uv, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(P.col, 3));
     let mat;
-    if (style === 'glass') {
+    const glass = key === 'glass';
+    if (glass) {
       mat = new THREE.MeshStandardMaterial({ color: '#cfe8e4', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
     } else {
-      const f = makeFacade(STYLES[style], seed++);
-      facades[style] = f;
-      mat = new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.em, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughness: style === 'modern' || style === 'comm' ? 0.6 : 0.85, metalness: 0.02 });
+      const S = specs[key];
+      const f = paintFacade(S, seed++, opts.low ? 0.5 : 1);
+      mat = new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.em, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughness: S.rough ?? 0.82, metalness: 0.02 });
     }
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = opts.shadows && style !== 'glass';
+    mesh.castShadow = opts.shadows && !glass;
     mesh.receiveShadow = opts.shadows;
-    mesh.userData.facade = style !== 'glass';
+    mesh.userData.facade = !glass;
     group.add(mesh);
   }
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(roof.pos, 3));
   rg.setAttribute('normal', new THREE.Float32BufferAttribute(roof.nor, 3));
   rg.setAttribute('color', new THREE.Float32BufferAttribute(roof.col, 3));
-  const roofMesh = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  const roofMesh = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
   roofMesh.receiveShadow = opts.shadows;
   roofMesh.castShadow = opts.shadows;
   group.add(roofMesh);
@@ -402,8 +444,13 @@ function buildBuildings(data, terrain, opts) {
     for (const c of colliders) if (c.pts === d.pts) c.top += Math.min(rx, rz) * 0.42;
   }
   // 여러 조각으로 된 건물(기숙사 등)은 가장 큰 조각에만 이름표
+  // 덩어리로 나눈 건물(미래관 등)은 가장 높은 덩어리 위에
   const byName = new Map();
-  for (const l of labels) if (!byName.has(l.name) || byName.get(l.name).area < l.area) byName.set(l.name, l);
+  for (const l of labels) {
+    const o = byName.get(l.name);
+    if (!o) byName.set(l.name, { ...l });
+    else { if (l.y > o.y) Object.assign(o, { x: l.x, y: l.y, z: l.z }); o.area = Math.max(o.area, l.area); }
+  }
   return { group, colliders, labels: [...byName.values()] };
 }
 

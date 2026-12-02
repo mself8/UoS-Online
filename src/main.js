@@ -152,7 +152,7 @@ async function boot() {
     // 해: 6시에 동쪽, 12시 반에 남쪽 위, 19시에 서쪽. 밤에는 달처럼 위에서 약하게.
     const day = hour >= 6 && hour <= 19.5;
     const ang = day ? ((hour - 6) / 13.5) * Math.PI : ((hour < 6 ? hour + 24 : hour) - 19.5) / 10.5 * Math.PI;
-    sunDir.set(Math.cos(ang), Math.max(0.12, Math.sin(ang)) * (day ? 1 : 0.8), 0.45).normalize();
+    sunDir.set(Math.cos(ang), Math.max(0.12, Math.sin(ang)) * (day ? 0.85 : 0.7), 0.6).normalize(); // 한낮 고도 약 55도
     sky.material.uniforms.sunDir.value.copy(day ? sunDir : sunDir.clone().set(0, -1, 0));
     sky.material.uniforms.sunColor.value.copy(tmp[2]);
     sun.color.copy(tmp[2]);

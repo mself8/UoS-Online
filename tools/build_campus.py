@@ -245,12 +245,12 @@ def main():
     ov = json.load(open(OVERRIDES)) if os.path.exists(OVERRIDES) else {}
     rename, ovb = ov.get('rename', {}), ov.get('buildings', {})
 
-    def make_building(bid, ring, name, kind, campus, h=None, lv=None):
+    def make_building(bid, ring, name, kind, campus, h=None, lv=None, part=None):
         a = area(ring)
         if a < 0:  # 반시계 방향(x 동, z 남 기준)으로 맞춘다
             ring = ring[::-1]
         c = centroid(ring)
-        o = ovb.get(name, {}) if name else {}
+        o = (ovb.get(name, {}) if name else {}) if part is None else part
         if o.get('levels'):
             lv, h = o['levels'], None
         r = stable_rand(bid)
@@ -263,12 +263,14 @@ def main():
                     lv = 12 + int(r * 8)
                 else:
                     lv = 2 + int(r * 3) if A < 400 else 4 + int(r * 3)
-            h = lv * (3.8 if campus else 3.0)
+            h = lv * (o.get('floor') or (3.8 if campus else 3.0))
+        if o.get('height'):
+            h = o['height']
         ys = [h_at(x, z) for x, z in ring]
         b = {'id': bid, 'name': name, 'kind': kind, 'campus': campus,
              'h': round(h, 1), 'y0': round(min(ys), 2), 'y1': round(max(ys), 2),
              'c': c, 'area': round(abs(a)), 'pts': ring}
-        for k in ('style', 'roof'):
+        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch'):
             if o.get(k):
                 b[k] = o[k]
         return b
@@ -344,12 +346,41 @@ def main():
                 names.add(fa['area'])
     for i, ad in enumerate(ov.get('add', [])):
         ring = [tuple(p) for p in ad['pts']]
-        o = {'levels': ad.get('levels'), 'style': ad.get('style'), 'roof': ad.get('roof')}
-        key = ad.get('name') or f'__add{i}'
-        ovb[key] = {k: v for k, v in o.items() if v}
-        b = make_building(-100000 - i, ring, key, 'yes', inside(centroid(ring), uni_ring))
-        b['name'] = ad.get('name')
+        b = make_building(-100000 - i, ring, ad.get('name'), 'yes', inside(centroid(ring), uni_ring), part=ad)
         buildings.append(b)
+
+    # 한 건물을 여러 덩어리로: OSM 윤곽은 base(낮은 받침)로 두고 그 위에 blocks 를 세운다.
+    # 덩어리는 0.25m 넓혀서 받침 벽과 같은 면에 겹쳐 깜빡이지 않게 한다.
+    def grow(ring, d):
+        if area(ring) < 0:
+            ring = ring[::-1]
+        n, out = len(ring), []
+        for i in range(n):
+            p0, p1, p2 = ring[i - 1], ring[i], ring[(i + 1) % n]
+            ns = []
+            for a_, b_ in ((p0, p1), (p1, p2)):
+                dx, dz = b_[0] - a_[0], b_[1] - a_[1]
+                L = math.hypot(dx, dz) or 1
+                ns.append((dz / L, -dx / L))  # 바깥쪽
+            k = 1 + ns[0][0] * ns[1][0] + ns[0][1] * ns[1][1]
+            k = max(k, 0.3)
+            out.append((round(p1[0] + d * (ns[0][0] + ns[1][0]) / k, 2), round(p1[1] + d * (ns[0][1] + ns[1][1]) / k, 2)))
+        return out
+
+    nid = -200000
+    for pname, spec in ov.get('parts', {}).items():
+        idx = [i for i, b in enumerate(buildings) if b['name'] == pname]
+        if not idx:
+            print('  parts: 건물 없음', pname)
+            continue
+        b0 = buildings[max(idx, key=lambda i: buildings[i]['area'])]
+        if spec.get('base'):
+            nb = make_building(b0['id'], b0['pts'], pname, b0['kind'], b0['campus'], part=spec['base'])
+            buildings[buildings.index(b0)] = nb
+        for blk in spec.get('blocks', []):
+            nb = make_building(nid, grow([tuple(p) for p in blk['pts']], 0.25), pname, b0['kind'], b0['campus'], part=blk)
+            nid -= 1
+            buildings.append(nb)
 
     # 지형: 정수(10cm 단위)로 저장
     hgrid = [[int(round((v - base) * 10)) for v in row] for row in grid]
