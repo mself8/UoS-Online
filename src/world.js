@@ -9,6 +9,7 @@ import { planCourts, buildCourts } from './courts.js';
 import { planStadium, buildStadium } from './stadium.js';
 import { planBridges, buildBridges } from './bridges.js';
 import { buildCars } from './cars.js';
+import { planRails, buildRails } from './rail.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -245,6 +246,10 @@ function paintGround(data, rect, size) {
       case 'natural=water': fill(a.pts, '#4a4f3a'); break; // 물 밑과 물가 흙 (돌 물가 사이로 보일 때 진흙빛)
     }
   }
+
+  // 철도 부지와 선로 밑 자갈
+  for (const a of data.areas) if (a.t === 'landuse=railway') fill(a.pts, '#7d786f');
+  for (const r of data.rails || []) stroke(r.pts, '#6a645b', 4.2);
 
   // 건물 앞 포장: 캠퍼스는 화강석 판석
   for (const b of data.buildings) {
@@ -647,6 +652,7 @@ export async function buildWorld(data, opts, progress) {
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
   planBridges(data, terrain, waters);
+  const RP = planRails(data, terrain); // 선로 둘레 땅 고르기 (지형 메시 전에)
   progress(0.35, '지형을 다지는 중…');
   await tick();
 
@@ -765,6 +771,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const BR = buildBridges(data, terrain, waters, opts);
   scene.add(BR.group);
   for (const c of BR.walls) { B.colliders.push(c); grid.add(c, c); }
+  // 철도: 선로, 승강장(단은 충돌체), 전차선
+  const RL = buildRails(RP, data, terrain, opts);
+  scene.add(RL.group);
+  for (const c of RL.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리)
   const surf = new Grid(12);
   for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces]) surf.add(sf, sf);

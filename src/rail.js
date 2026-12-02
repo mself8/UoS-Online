@@ -1,0 +1,395 @@
+// 철도: 청량리역, 회기역 둘레의 선로(OSM railway=rail/subway, 터널 구간 뺌), 승강장, 전차선.
+// 근거: OSM 선로와 승강장 (본선, 측선, 차량기지 선로, 승강장 번호와 지붕 여부), Esri 항공사진 (선로는 땅 높이에 깔린 자갈 바닥,
+// 회기역 승강장은 파란 지붕, 청량리역 승강장은 역 건물 밑).
+// 지형 자료(5m 격자)에는 역 건물과 고가도로 높이가 섞여 선로가 4~15m 를 오르내린다. 선로 둘레 땅을 선로를 따라 여러 번
+// 고르게 펴서 완만한 바닥을 만든다. 길과 엇갈리는 곳은 선로를 비워 길이 위로 지나가게 한다 (지형에 고가 틈이 없어서).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { ROAD_W } from './landscape.js';
+
+const GAUGE = 1.435, RIBBON = 2.7, STEP = 4;
+
+function pointInPoly(x, z, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function resample(pts, step) {
+  const out = [{ x: pts[0][0], z: pts[0][1], s: 0 }];
+  let s = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 1e-6) continue;
+    const n = Math.max(1, Math.round(L / step));
+    for (let k = 1; k <= n; k++) out.push({ x: x0 + (x1 - x0) * k / n, z: z0 + (z1 - z0) * k / n, s: s + L * k / n });
+    s += L;
+  }
+  return out;
+}
+// 선분 칸 (근처 선분 찾기)
+class SegGrid {
+  constructor(cell = 20) { this.c = cell; this.m = new Map(); }
+  add(seg) {
+    const c = this.c, x0 = Math.floor(Math.min(seg.ax, seg.bx) / c), x1 = Math.floor(Math.max(seg.ax, seg.bx) / c);
+    const z0 = Math.floor(Math.min(seg.az, seg.bz) / c), z1 = Math.floor(Math.max(seg.az, seg.bz) / c);
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = i * 100003 + j; if (!this.m.has(k)) this.m.set(k, []); this.m.get(k).push(seg); }
+  }
+  near(x, z, r) {
+    const c = this.c, out = new Set();
+    for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
+      const a = this.m.get(i * 100003 + j); if (a) for (const s of a) out.add(s);
+    }
+    return out;
+  }
+}
+const segDist = (s, x, z) => {
+  const ex = s.bx - s.ax, ez = s.bz - s.az, LL = ex * ex + ez * ez || 1e-9;
+  const t = Math.max(0, Math.min(1, ((x - s.ax) * ex + (z - s.az) * ez) / LL));
+  return Math.hypot(x - s.ax - ex * t, z - s.az - ez * t);
+};
+
+// 선로 자리 정하기 + 둘레 땅 고르기. 지형 메시를 만들기 전에 부른다.
+export function planRails(data, terrain) {
+  const lines = (data.rails || []).filter((r) => r.pts.length >= 2);
+  if (!lines.length) return null;
+  // 길 선분 (선로와 엇갈리는 길 찾기)
+  const roads = new SegGrid(20);
+  for (const r of data.roads) {
+    if (r.area || r.pts.length < 2) continue;
+    const w = (ROAD_W[r.t] || 3) / 2;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
+      if (L > 1e-6) roads.add({ ax, az, bx, bz, dx: (bx - ax) / L, dz: (bz - az) / L, w });
+    }
+  }
+  const blds = data.buildings.map((b) => {
+    let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+    for (const [x, z] of b.pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+    return { pts: b.pts, minx, maxx, minz, maxz };
+  });
+  const inBuilding = (x, z, pad = 0) => blds.some((b) => x > b.minx - pad && x < b.maxx + pad && z > b.minz - pad && z < b.maxz + pad && pointInPoly(x, z, b.pts));
+  // 점마다 엇갈리는 길이 덮는가 (길 폭 절반 + 1m 안, 길과 선로가 25도 넘게 엇갈림)
+  const crossed = (x, z, tx, tz, pad = 1) => {
+    for (const s of roads.near(x, z, 10)) {
+      if (Math.abs(s.dx * tx + s.dz * tz) > 0.9) continue;
+      if (segDist(s, x, z) < s.w + pad) return true;
+    }
+    return false;
+  };
+  const tracks = lines.map((r) => {
+    const P = resample(r.pts, STEP);
+    for (let i = 0; i < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      P[i].tx = (b.x - a.x) / L; P[i].tz = (b.z - a.z) / L;
+      P[i].gap = crossed(P[i].x, P[i].z, P[i].tx, P[i].tz);
+      P[i].inb = inBuilding(P[i].x, P[i].z); // 건물 밑 (두 끝이 다 건물 안인 토막만 뺀다)
+      P[i].out = !terrain.inBounds(P[i].x, P[i].z, 3); // 지형 끝 밖
+    }
+    return { ...r, P, main: !r.sv };
+  });
+  // 선로 둘레 격자점: 선로에서 4m 안 (건물 밑과 길이 엇갈리는 곳은 빼서 길 높이를 그대로 둔다)
+  const { nx, nz, step, x0, z0 } = terrain;
+  const segs = new SegGrid(20);
+  for (const t of tracks) for (let i = 1; i < t.P.length; i++) segs.add({ ax: t.P[i - 1].x, az: t.P[i - 1].z, bx: t.P[i].x, bz: t.P[i].z });
+  const dist = new Float32Array(nx * nz).fill(Infinity);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * step, z = z0 + j * step;
+    let d = Infinity;
+    for (const s of segs.near(x, z, 12)) d = Math.min(d, segDist(s, x, z));
+    dist[j * nx + i] = d;
+  }
+  const mask = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, x = x0 + i * step, z = z0 + j * step;
+    if (dist[k] > 4) continue;
+    if (inBuilding(x, z, 1.5)) continue;
+    let nearRoad = false;
+    for (const s of roads.near(x, z, 10)) if (segDist(s, x, z) < s.w + 2.5) { nearRoad = true; break; }
+    if (!nearRoad) mask[k] = 1;
+  }
+  // 선로 띠 안에서만 이웃끼리 평균 (띠 밖 땅에 끌리지 않게): 약 40m 길이로 고르게 펴진다
+  const h = terrain.h, tmp = new Float32Array(h.length);
+  for (let it = 0; it < 80; it++) {
+    tmp.set(h);
+    for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i;
+      if (!mask[k]) continue;
+      let s = tmp[k], c = 1;
+      for (const o of [-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1]) if (mask[k + o]) { s += tmp[k + o]; c++; }
+      h[k] = s / c;
+    }
+  }
+  // 띠 바깥 4~10m: 원래 땅과 부드럽게 잇는다 (가장 가까운 띠 점 높이 쪽으로)
+  for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const k = j * nx + i, d = dist[k];
+    if (mask[k] || d > 10 || d <= 4) continue;
+    const x = x0 + i * step, z = z0 + j * step;
+    if (inBuilding(x, z, 1.5)) continue;
+    let s = 0, c = 0;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const q = k + dj * nx + di; if (q >= 0 && q < h.length && mask[q]) { s += h[q]; c++; } }
+    if (!c) continue;
+    const t = (d - 4) / 6, w = 1 - t * t * (3 - 2 * t);
+    h[k] = h[k] * (1 - w) + (s / c) * w;
+  }
+  return { tracks };
+}
+
+// 자갈 위 콘크리트 침목 (한 장 = 1.2m, 침목 두 개)
+function sleeperTexture() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6d675e'; g.fillRect(0, 0, 64, 128);
+  let s = 7;
+  const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 900; i++) { const l = 70 + r() * 70; g.fillStyle = `rgb(${l + 8},${l + 3},${l - 4})`; g.fillRect(r() * 64, r() * 128, 2, 2); }
+  for (const y of [16, 80]) {
+    g.fillStyle = '#9d9991'; g.fillRect(3, y, 58, 14);
+    g.fillStyle = '#b3afa6'; g.fillRect(3, y, 58, 4);
+    g.fillStyle = '#4a4540'; g.fillRect(3, y + 14, 58, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// 긴 띠/면을 모으는 도구
+class Buf {
+  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; }
+  quad(a, b, c, d, uv = [[0, 0], [1, 0], [1, 1], [0, 1]], col = null) {
+    const k = this.p.length / 3;
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz) || 1;
+    nx /= L; ny /= L; nz /= L;
+    for (const [q, t] of [[a, uv[0]], [b, uv[1]], [c, uv[2]], [d, uv[3]]]) { this.p.push(...q); this.n.push(nx, ny, nz); this.uv.push(...t); if (col) this.c.push(...col); }
+    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  geo() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setIndex(this.i);
+    return g;
+  }
+}
+
+// 다각형을 d 만큼 안쪽(음수) / 바깥(양수)으로
+function offsetPoly(pts, d) {
+  let a = 0; for (let i = 0; i < pts.length; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length]; a += x0 * z1 - x1 * z0; }
+  const sgn = a > 0 ? 1 : -1, n = pts.length;
+  return pts.map((p1, i) => {
+    const p0 = pts[(i - 1 + n) % n], p2 = pts[(i + 1) % n], ns = [];
+    for (const [A, B] of [[p0, p1], [p1, p2]]) { const dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz) || 1; ns.push([dz / L * sgn, -dx / L * sgn]); }
+    const k = Math.max(0.3, 1 + ns[0][0] * ns[1][0] + ns[0][1] * ns[1][1]);
+    return [p1[0] + d * (ns[0][0] + ns[1][0]) / k, p1[1] + d * (ns[0][1] + ns[1][1]) / k];
+  });
+}
+function flatPoly(pts, y) {
+  const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))));
+  g.rotateX(-Math.PI / 2); g.translate(0, y, 0);
+  return g;
+}
+
+export function buildRails(plan, data, terrain, opts) {
+  const group = new THREE.Group(), colliders = [];
+  if (!plan) return { group, colliders };
+  const H = (x, z) => terrain.heightAt(x, z);
+  const bed = new Buf(), steel = new Buf();
+  const TOP = [0.66, 0.64, 0.61], SIDE = [0.2, 0.15, 0.12];
+  plan.tracks.forEach((t, li) => {
+    const P = t.P, lift = 0.1 + (li % 4) * 0.012; // 겹치는 갈림목에서 띠가 깜빡이지 않게 조금씩 다른 높이
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i];
+      if (a.gap || b.gap || a.out || b.out || (a.inb && b.inb)) continue;
+      const ya = H(a.x, a.z), yb = H(b.x, b.z);
+      const na = [-a.tz, a.tx], nb = [-b.tz, b.tx];
+      const at = (p, n, y, off, dy) => [p.x + n[0] * off, y + dy, p.z + n[1] * off];
+      const va = a.s / 1.2, vb = b.s / 1.2;
+      bed.quad(at(a, na, ya, -RIBBON / 2, lift), at(a, na, ya, RIBBON / 2, lift), at(b, nb, yb, RIBBON / 2, lift), at(b, nb, yb, -RIBBON / 2, lift), [[0, va], [1, va], [1, vb], [0, vb]]);
+      // 레일 두 줄: 윗면 + 양 옆면
+      for (const side of [-1, 1]) {
+        const o = side * GAUGE / 2, w = 0.035, y0 = lift + 0.02, y1 = lift + 0.18;
+        steel.quad(at(a, na, ya, o - w, y1), at(a, na, ya, o + w, y1), at(b, nb, yb, o + w, y1), at(b, nb, yb, o - w, y1), undefined, TOP);
+        steel.quad(at(a, na, ya, o - w, y0), at(a, na, ya, o - w, y1), at(b, nb, yb, o - w, y1), at(b, nb, yb, o - w, y0), undefined, SIDE);
+        steel.quad(at(b, nb, yb, o + w, y0), at(b, nb, yb, o + w, y1), at(a, na, ya, o + w, y1), at(a, na, ya, o + w, y0), undefined, SIDE);
+      }
+    }
+  });
+  const bedMat = new THREE.MeshStandardMaterial({ map: sleeperTexture(), roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const bedMesh = new THREE.Mesh(bed.geo(), bedMat);
+  bedMesh.receiveShadow = opts.shadows;
+  group.add(bedMesh);
+  const steelMesh = new THREE.Mesh(steel.geo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
+  group.add(steelMesh);
+
+  // 승강장: 레일 윗면보다 높은 콘크리트 단, 가장자리 노란 점자 띠, 지붕(shelter)
+  const plat = [], platSide = [], roofs = [], posts = [], yellow = [];
+  for (const a of data.areas) {
+    if (a.t !== 'railway=platform') continue;
+    const ys = a.pts.map(([x, z]) => H(x, z)), y0 = Math.min(...ys) - 0.3, top = Math.max(...ys) + 1.15;
+    const pts = a.pts;
+    yellow.push(flatPoly(pts, top));
+    plat.push(flatPoly(offsetPoly(pts, -0.75), top + 0.01));
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.05) continue;
+      const g = new THREE.PlaneGeometry(L, top - y0);
+      g.rotateY(Math.atan2(-(bz - az), bx - ax));
+      g.translate((ax + bx) / 2, (top + y0) / 2, (az + bz) / 2);
+      platSide.push(g);
+    }
+    let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+    for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+    colliders.push({ pts, minx, maxx, minz, maxz, top });
+    if (!a.shelter) continue;
+    // 지붕: 승강장 긴 축을 따라 기둥, 그 위 얇은 판
+    const cx = a.c[0], cz = a.c[1];
+    let sxx = 0, szz = 0, sxz = 0;
+    for (const [x, z] of pts) { sxx += (x - cx) ** 2; szz += (z - cz) ** 2; sxz += (x - cx) * (z - cz); }
+    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(ang), uz = Math.sin(ang);
+    const proj = pts.map(([x, z]) => (x - cx) * ux + (z - cz) * uz), u0 = Math.min(...proj), u1 = Math.max(...proj);
+    const rt = top + 3.6;
+    const roofPts = offsetPoly(pts, -0.4);
+    const rg = new THREE.ExtrudeGeometry(new THREE.Shape(roofPts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: 0.25, bevelEnabled: false });
+    rg.rotateX(-Math.PI / 2); rg.translate(0, rt, 0);
+    roofs.push(rg);
+    for (let u = u0 + 4; u < u1 - 2; u += 9) {
+      const x = cx + ux * u, z = cz + uz * u;
+      if (!pointInPoly(x, z, pts)) continue;
+      const g = new THREE.BoxGeometry(0.28, rt - top, 0.28); g.translate(x, (top + rt) / 2, z);
+      posts.push(g);
+    }
+  }
+  const add = (list, mat, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list, false), mat); m.castShadow = shadow && opts.shadows; m.receiveShadow = opts.shadows; group.add(m); };
+  add(yellow, new THREE.MeshStandardMaterial({ color: '#d9b62f', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false);
+  add(plat, new THREE.MeshStandardMaterial({ color: '#a9a69f', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), false);
+  add(platSide, new THREE.MeshStandardMaterial({ color: '#86837c', roughness: 0.95, side: THREE.DoubleSide }), false);
+  add(roofs, new THREE.MeshStandardMaterial({ color: '#6f78a8', roughness: 0.6, metalness: 0.2 }));
+  add(posts, new THREE.MeshStandardMaterial({ color: '#d6d6d2', roughness: 0.6, metalness: 0.3 }));
+
+  // 전차선: 본선은 45m 마다 기둥과 팔, 전기가 들어오는 선로 위에 전차선과 조가선
+  const all = new SegGrid(20);
+  for (const t of plan.tracks) for (let i = 1; i < t.P.length; i++) all.add({ ax: t.P[i - 1].x, az: t.P[i - 1].z, bx: t.P[i].x, bz: t.P[i].z, t });
+  const poleG = [], wire = [];
+  for (const t of plan.tracks) {
+    if (!t.el) continue;
+    const P = t.P;
+    let next = 20;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i];
+      if (a.gap || b.gap || a.out || b.out || a.inb || b.inb) continue;
+      const ya = H(a.x, a.z), yb = H(b.x, b.z);
+      wire.push(a.x, ya + 5.3, a.z, b.x, yb + 5.3, b.z);
+      if (t.main) wire.push(a.x, ya + 6.5, a.z, b.x, yb + 6.5, b.z);
+      if (!t.main || b.s < next) continue;
+      next = b.s + 45;
+      // 다른 선로가 없는 쪽에 기둥
+      for (const side of [1, -1]) {
+        const off = 2.9 * side, px = b.x - b.tz * off, pz = b.z + b.tx * off;
+        let clear = true;
+        for (const s of all.near(px, pz, 4)) if (s.t !== t && segDist(s, px, pz) < 2.4) { clear = false; break; }
+        if (!clear) continue;
+        const y = H(px, pz) - 0.3, top = yb + 7.4;
+        const g = new THREE.BoxGeometry(0.32, top - y, 0.32); g.translate(px, (y + top) / 2, pz); poleG.push(g);
+        // 선로 위로 뻗은 팔
+        const arm = new THREE.BoxGeometry(0.12, 0.12, Math.abs(off) + 0.6);
+        arm.rotateY(Math.atan2(b.tz * off, -b.tx * off));
+        arm.translate((px + b.x) / 2, yb + 6.6, (pz + b.z) / 2); poleG.push(arm);
+        break;
+      }
+    }
+  }
+  add(poleG, new THREE.MeshStandardMaterial({ color: '#8d8f8e', roughness: 0.7, metalness: 0.4 }));
+  if (wire.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+    group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#2b2a28' })));
+  }
+  const TR = parkTrains(plan, terrain, opts);
+  group.add(TR.group); colliders.push(...TR.colliders);
+  return { group, colliders, trackCount: plan.tracks.length, trainCars: TR.count };
+}
+
+// 전동차 옆면: 스테인리스 차체, 창문 띠, 출입문 네 짝, 창 밑 청록 띠 (경의중앙선 전동차처럼)
+function carSideTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 128); grd.addColorStop(0, '#d9dcdf'); grd.addColorStop(1, '#a9adb1');
+  g.fillStyle = grd; g.fillRect(0, 0, 512, 128);
+  for (let x = 0; x < 512; x += 6) { g.fillStyle = 'rgba(90,95,100,0.12)'; g.fillRect(x, 0, 1, 128); } // 골판
+  g.fillStyle = '#20262d'; g.fillRect(14, 30, 484, 40); // 창문 띠
+  g.fillStyle = '#2aa59a'; g.fillRect(0, 76, 512, 9); // 청록 띠
+  g.fillStyle = '#1d6fb0'; g.fillRect(0, 85, 512, 3);
+  for (const dx of [58, 186, 314, 442]) { // 출입문
+    g.fillStyle = '#c4c8cc'; g.fillRect(dx - 15, 24, 30, 100);
+    g.fillStyle = '#30373f'; g.fillRect(dx - 12, 30, 10, 42); g.fillRect(dx + 2, 30, 10, 42);
+    g.fillStyle = '#7e8389'; g.fillRect(dx - 0.5, 24, 1, 100);
+  }
+  for (let x = 14; x < 498; x += 32) { g.fillStyle = '#9ea3a8'; g.fillRect(x, 30, 2, 40); } // 창틀
+  g.fillStyle = '#e9b23c'; g.fillRect(0, 118, 512, 4);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// 차량기지와 측선에 선 전동차 (긴 빈 토막에 6~8량)
+function parkTrains(plan, terrain, opts) {
+  const group = new THREE.Group(), colliders = [];
+  const H = (x, z) => terrain.heightAt(x, z);
+  const CAR = 19.5, GAP = 0.6, W = 3.12;
+  const runs = [];
+  for (const t of plan.tracks) {
+    if (t.main) continue;
+    const P = t.P;
+    let i0 = 0;
+    for (let i = 1; i <= P.length; i++) {
+      const bad = i === P.length || P[i].gap || P[i].out || P[i].inb || P[i - 1].gap || P[i - 1].out || P[i - 1].inb;
+      if (!bad) continue;
+      if (P[i - 1].s - P[i0].s > 4 * (CAR + GAP) + 10) runs.push({ P, a: i0, b: i - 1, L: P[i - 1].s - P[i0].s });
+      i0 = i;
+    }
+  }
+  runs.sort((a, b) => b.L - a.L);
+  const at = (P, s) => {
+    let lo = 0, hi = P.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].s <= s) lo = m; else hi = m; }
+    const a = P[lo], b = P[hi], f = (s - a.s) / ((b.s - a.s) || 1);
+    return [a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f];
+  };
+  const cars = [];
+  let n = 0;
+  for (const [ri, r] of runs.entries()) {
+    if (n >= 12) break;
+    if (ri % 3 === 2) continue; // 빈 선로도 남긴다
+    const k = Math.min(8, Math.floor((r.L - 10) / (CAR + GAP)));
+    const s0 = r.P[r.a].s + 5;
+    for (let c = 0; c < k; c++) {
+      const [ax, az] = at(r.P, s0 + c * (CAR + GAP)), [bx, bz] = at(r.P, s0 + c * (CAR + GAP) + CAR);
+      cars.push({ x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(-(bz - az), bx - ax), y: H((ax + bx) / 2, (az + bz) / 2) + 0.3 });
+    }
+    n++;
+  }
+  if (!cars.length) return { group, colliders, count: 0 };
+  const side = new THREE.MeshStandardMaterial({ map: carSideTexture(), roughness: 0.45, metalness: 0.15 });
+  const roof = new THREE.MeshStandardMaterial({ color: '#9a9ea2', roughness: 0.6, metalness: 0.1 });
+  const end = new THREE.MeshStandardMaterial({ color: '#c3c7cb', roughness: 0.5, metalness: 0.1 });
+  const body = new THREE.BoxGeometry(CAR, 3.0, W); body.translate(0, 0.95 + 1.5, 0);
+  const under = new THREE.BoxGeometry(CAR - 2, 0.8, 2.5); under.translate(0, 0.55, 0);
+  const B = new THREE.InstancedMesh(body, [end, end, roof, roof, side, side], cars.length);
+  const U = new THREE.InstancedMesh(under, new THREE.MeshStandardMaterial({ color: '#2e2f31', roughness: 0.8 }), cars.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+  cars.forEach((c, i) => {
+    q.setFromAxisAngle(up, c.yaw); p.set(c.x, c.y, c.z); m4.compose(p, q, one);
+    B.setMatrixAt(i, m4); U.setMatrixAt(i, m4);
+    const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), hx = CAR / 2, hz = W / 2;
+    // 차 네 귀퉁이 (돌림: 지역 x 축 = (cos, -sin) 방향)
+    const pts = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([u, v]) => [c.x + u * cs + v * sn, c.z - u * sn + v * cs]);
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    colliders.push({ pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: c.y + 3.95 });
+  });
+  B.castShadow = U.castShadow = opts.shadows; B.receiveShadow = opts.shadows;
+  group.add(B, U);
+  return { group, colliders, count: cars.length };
+}

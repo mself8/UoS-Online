@@ -295,9 +295,44 @@ def main():
                 b[k] = o[k]
         return b
 
-    buildings, roads, areas, pois, trees = [], [], [], [], []
+    # 지형 범위 밖으로 뻗은 선(철도는 out geom 이 범위 밖까지 통째로 온다)을 범위 안 조각들로
+    gx0, gz0, gx1, gz1 = xmin - 10, zmin - 10, xmin + (nx - 1) * step + 10, zmin + (nz - 1) * step + 10
+    def clip_line(pts):
+        ok = lambda p: gx0 <= p[0] <= gx1 and gz0 <= p[1] <= gz1
+        out, cur = [], []
+        for i, p in enumerate(pts):
+            if ok(p) or (i > 0 and ok(pts[i - 1])) or (i + 1 < len(pts) and ok(pts[i + 1])):
+                cur.append(p)
+            elif cur:
+                out.append(cur); cur = []
+        if cur:
+            out.append(cur)
+        return [c for c in out if len(c) >= 2]
+
+    buildings, roads, areas, pois, trees, rails = [], [], [], [], [], []
     for e in els:
         t = e.get('tags', {})
+        if e['type'] == 'way' and t.get('railway') in ('rail', 'subway', 'light_rail') and e.get('geometry'):
+            if t.get('tunnel') in (None, 'no'):
+                for pts in clip_line(ring_from(e['geometry'])):
+                    rl = {'t': t['railway'], 'pts': pts}
+                    if t.get('service'):
+                        rl['sv'] = t['service']  # yard, siding, crossover
+                    if t.get('electrified') in ('contact_line', 'yes'):
+                        rl['el'] = 1
+                    if t.get('name'):
+                        rl['name'] = t['name']
+                    rails.append(rl)
+            continue
+        if e['type'] == 'way' and t.get('railway') == 'platform' and e.get('geometry'):
+            g = e['geometry']
+            ring = ring_from(g)
+            if g[0] == g[-1] and len(ring) >= 3 and abs(area(ring)) > 20:
+                if area(ring) < 0:
+                    ring = ring[::-1]
+                areas.append({'t': 'railway=platform', 'name': t.get('ref'), 'pts': ring, 'c': centroid(ring),
+                              'campus': False, **({'shelter': 1} if t.get('shelter') == 'yes' else {})})
+            continue
         if e['type'] in ('way', 'relation') and 'building' in t:
             for ring in outer_rings(e):
                 if len(ring) < 3:
@@ -435,12 +470,12 @@ def main():
         'terrain': {'x0': xmin, 'z0': zmin, 'step': step, 'nx': nx, 'nz': nz, 'h': hgrid},
         'campus': uni_ring,
         'buildings': buildings, 'roads': roads, 'areas': areas, 'pois': pois, 'trees': trees,
-        'entrances': entrances,
+        'entrances': entrances, 'rails': rails,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
-    print(f'{OUT}: 건물 {len(buildings)}, 길 {len(roads)}, 면 {len(areas)}, 장소 {len(pois)}, 나무 {len(trees)}, 출입구 {len(entrances)}, '
+    print(f'{OUT}: 건물 {len(buildings)}, 길 {len(roads)}, 면 {len(areas)}, 장소 {len(pois)}, 나무 {len(trees)}, 출입구 {len(entrances)}, 선로 {len(rails)}, '
           f'지형 {nx}x{nz}, {os.path.getsize(OUT) // 1024}KB')
 
 
