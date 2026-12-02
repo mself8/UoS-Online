@@ -23,6 +23,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   winW, winH  창 너비(칸 대비), 높이(층 대비)       split  창 하나를 나누는 세로 창살 수
   glass     [위, 아래] 유리 색                       frame  창틀 색
   sill      창 아래 띠 색      lintel  창 위 띠 색     band  층 사이 띠 색
+  apron     낱개 창 바로 밑 판 색 (apronH 창 높이 대비)
   spandrel  창 사이 벽 색 (ribbon, grid)             fin   세로 루버 색, fins 칸당 개수
   ground    same | glass | pilotis | shop | solid | arcade      groundWall  1층 벽 색
   top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
@@ -64,11 +65,12 @@ export const FACADES = {
     glass: ['#3f5a58', '#86a39c'], frame: '#3d4744', sill: '#8a4a3c', ground: 'same', parapet: '#7a4034',
     roof: '#7d6550', tint: 0.03,
   },
-  // 대학본부: 황갈색 벽돌 + 흰 창틀 낱개 창 격자, 맨 위층은 유리 상자
+  // 대학본부: 황갈색(카키) 벽돌 + 흰 창틀 낱개 창 격자, 창 밑 어두운 회색 판, 맨 위층은 유리 상자
+  // 벽 색은 캠퍼스맵 사진 두 장(해 드는 면 #c8ae7e, 그늘진 면 #9b8254)의 가운데쯤
   tanBrick: {
-    wall: '#b07b58', mat: 'brick', joint: '#cdb79f', win: 'punched', winW: 0.46, winH: 0.42, split: 2,
-    glass: ['#2f4a63', '#86a2bb'], frame: '#efece6', sill: '#d9cdbb', ground: 'arcade', groundFrame: '#55585a',
-    top: 'glass', fins: 0, parapet: '#a87454', roof: '#9a6a4c', ac: 0.08, tint: 0.02,
+    wall: '#a88f65', mat: 'brick', joint: '#c4b596', win: 'punched', winW: 0.56, winH: 0.48, split: 2,
+    glass: ['#2f4a63', '#86a2bb'], frame: '#efece6', sill: null, apron: '#5e5f5c', apronH: 0.34, ground: 'arcade', groundFrame: '#55585a',
+    top: 'glass', fins: 0, parapet: '#9c8460', roof: '#8e7a5c', ac: 0.08, tint: 0.02,
   },
   // 100주년 기념관 가동: 창이 거의 없는 붉은 벽돌 상자
   redbrickBlock: {
@@ -375,6 +377,7 @@ function paintFloor(g, ge, r, o, y0, kind) {
         } else {
           glassRect(g, ge, r, o, wx, wy, w2, wh, litP, win === 'slit' ? 1 : (o.split || 1));
         }
+        if (o.apron) { g.fillStyle = o.apron; g.fillRect(wx, wy + wh, w2, wh * (o.apronH ?? 0.3)); }
         if (o.sill) { g.fillStyle = o.sill; g.fillRect(wx - 4, wy + wh, w2 + 8, 5); }
         if (o.ac && kind !== 'ground' && r() < o.ac) acUnit(g, wx + w2 / 2 - 9 + (r() - 0.5) * 20, wy + wh + 7);
       }
