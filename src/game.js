@@ -757,7 +757,7 @@ export class Game {
   }
   openSystem() {
     const gfx = new URLSearchParams(location.search).get('gfx');
-    this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>비공식 팬 프로젝트이며 서울시립대학교와 관계가 없습니다.</p>`, [
+    this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p>`, [
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
       { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
       { label: '처음부터 다시 하기', sub: '저장이 지워져요', keep: true, onClick: () => {
