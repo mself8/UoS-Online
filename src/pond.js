@@ -1,4 +1,4 @@
-// 하늘못 물가 꾸미기: 자연석으로 쌓은 물가, 철쭉을 심은 돌섬, 물가 철쭉 무더기, 수양버들, 메타세쿼이아.
+// 하늘못 물가 꾸미기: 자연석으로 쌓은 물가, 철쭉을 심은 돌섬, 물가 철쭉 무더기, 수양버들, 수양벚나무, 메타세쿼이아, 물 위 흰 원반.
 // 근거: 학교 사진(철쭉 핀 하늘못, 돌로 두른 섬, 물가 나무 울타리 옆 철쭉과 수양버들, 노천극장 앞 메타세쿼이아)과
 // Esri z19 항공사진(섬은 동쪽 물가 가까이 남북으로 긴 밝은 덩어리, 약 (195, -116)).
 import * as THREE from 'three';
@@ -10,6 +10,10 @@ const ISLAND = { x: 195, z: -116.5, rx: 2.3, rz: 4.6, rot: 0.12, top: 0.32 };
 // 노천극장 앞(못 동쪽) 메타세쿼이아 줄, 물가 수양버들 자리
 const METAS = [[204.5, -123.5], [206, -117], [205.5, -110.5], [203.5, -104.5]];
 const WILLOWS = [[168, -116], [169, -97.5], [165.5, -76], [199.5, -66]];
+// 서쪽 길가 울타리 안 벚나무 두 그루 (하나는 수양벚나무): 서울시 미디어허브 2026년 4월 사진
+const CHERRIES = [['wcherry', [[165.5, -87]]], ['cherry', [[165, -63]]]];
+// 물 위 흰 원반 (사진마다 보이는 작은 부유물)
+const FLOATS = [[186, -111], [182, -74]];
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -68,6 +72,7 @@ export function planPond(water, ctx) {
   };
   plant('meta', METAS, 1.0, 1.4);
   plant('willow', WILLOWS, 1.0, 2.2);
+  for (const [name, list] of CHERRIES) plant(name, list, 1.0, 1.8);
   // 물가 철쭉 무더기: 물가에서 1~3.5m 띠에 무리 지어 (무리 사이는 비운다)
   let s = 0;
   for (const p of rim(water.pts, 1.15)) {
@@ -131,6 +136,10 @@ export function buildPond(water, terrain, opts) {
     mesh.castShadow = mesh.receiveShadow = opts.shadows;
     group.add(mesh);
   });
+  // 물 위 흰 원반
+  const fl = new THREE.CylinderGeometry(0.5, 0.56, 0.16, 20);
+  const flMat = new THREE.MeshStandardMaterial({ color: '#f2f1ec', roughness: 0.5 });
+  for (const [x, z] of FLOATS) { const m = new THREE.Mesh(fl, flMat); m.position.set(x, L + 0.03, z); m.castShadow = opts.shadows; group.add(m); }
   // 섬 흙 (철쭉 밑)
   const shape = new THREE.Shape(isl.map(([x, z]) => new THREE.Vector2(x, -z)));
   const top = new THREE.ShapeGeometry(shape); top.rotateX(-Math.PI / 2); top.translate(0, L + ISLAND.top - 0.04, 0);

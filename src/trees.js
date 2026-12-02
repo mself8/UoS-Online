@@ -1,6 +1,6 @@
 // 나무와 관목.
 // 실제 캠퍼스 사진에서 자주 보이는 수종을 따로 만든다: 느티나무, 은행나무, 벚나무, 소나무, 메타세쿼이아,
-// 배봉산의 참나무와 잣나무, 하늘못 수양버들, 건물 앞 둥근 회양목과 철쭉, 개나리, 구름 모양으로 다듬은 향나무.
+// 배봉산의 참나무와 잣나무, 하늘못 수양버들과 수양벚나무, 건물 앞 둥근 회양목과 철쭉, 개나리, 구름 모양으로 다듬은 향나무.
 // 나뭇잎은 코드로 그린 잎 묶음 그림을 여러 장의 판에 붙여 덩어리를 만들고(안쪽 판일수록 어둡게), 잎 그림은 계절마다 다시 그린다
 // (초봄과 겨울엔 맨가지, 4월 초 벚꽃, 가을 단풍).
 // 판의 법선을 수관 바깥쪽으로 맞춰 부드럽게 빛을 받게 한다.
@@ -456,6 +456,14 @@ function makeSpecies(low) {
       wood: [[[0, 0, 0], [0.5, 3.0, 0.2], 0.42, 0.34], ...forks([0.5, 3.0, 0.2], 4, 2.8, 3.4, 0.2, 7), ...forks([0.5, 3.0, 0.2], 3, 1.2, 4.2, 0.14, 8)],
     };
   }
+  // 수양벚나무 (하늘못 길가): 벚꽃 그림을 늘어지는 판에 붙여 가지가 아래로 처진다
+  {
+    const blobs = [
+      { c: [0, 5.4, 0], r: [2.8, 1.3, 2.8], n: 24 * K, s: [1.4, 2.0] },
+      { c: [0, 3.8, 0], r: [3.5, 1.7, 3.5], n: 48 * K, s: [1.0, 1.5], hang: 2.0 },
+    ];
+    S.wcherry = { cell: 'cherry', blobs, bark: '#4e403a', wood: [[[0, 0, 0], [0.15, 2.6, 0], 0.26, 0.2], ...forks([0.15, 2.6, 0], 5, 2.4, 2.6, 0.12, 9)] };
+  }
   let seed = 100;
   for (const [k, sp] of Object.entries(S)) {
     sp.crown = crownGeometry(sp.cell, sp.blobs, seed++);
@@ -619,4 +627,4 @@ export function buildTreeMeshes(plan, terrain, opts) {
   return { group, time, count: plan.length, setSeason };
 }
 
-export const SPECIES_R = { willow: 4.4, zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, forsythia: 1.3, juniper: 0.9 };
+export const SPECIES_R = { willow: 4.4, wcherry: 3.4, zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, forsythia: 1.3, juniper: 0.9 };
