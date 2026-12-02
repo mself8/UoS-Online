@@ -153,12 +153,13 @@ function makeAtlas() {
       const k = CELLS.meta;
       const hue = { blossom: [78, 55, 46], spring: [82, 48, 38], summer: [82, 42, 32], autumn: [76, 42, 34], foliage: [22, 58, 40], late: [20, 45, 32] }[S];
       if (bare || S === 'blossom' || S === 'late') twigs(k, [16, 18, 34], { n: 14, w: 3 });
-      if (hue) cluster(k, 320, (lit) => {
-        const L = 16 + r() * 8;
-        g.strokeStyle = hsl(hue[0] + r() * 10, hue[1] - 5, hue[2] * 0.8 * lit); g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke();
-        g.strokeStyle = hsl(hue[0] - 4 + r() * 14, hue[1] + r() * 12, (hue[2] + r() * 10) * lit); g.lineWidth = 1.4;
-        for (let t = -L + 2; t < L; t += 2.6) { const w = 5 * (1 - Math.abs(t) / L) + 1.5; g.beginPath(); g.moveTo(t, -w); g.lineTo(t, w); g.stroke(); }
-      }, 0.85, { blossom: 0.35, late: 0.4 }[S] ?? 1);
+      // 깃털 잎을 굵고 빽빽하게: 가는 선만 있으면 멀리서 밉맵에 묻혀 판이 점점이 성겨 보인다
+      if (hue) cluster(k, 420, (lit) => {
+        const L = 17 + r() * 9;
+        g.strokeStyle = hsl(hue[0] + r() * 10, hue[1] - 5, hue[2] * 0.8 * lit); g.lineWidth = 1.6; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke();
+        g.strokeStyle = hsl(hue[0] - 4 + r() * 14, hue[1] + r() * 12, (hue[2] + r() * 10) * lit); g.lineWidth = 2.4;
+        for (let t = -L + 2; t < L; t += 2.3) { const w = 6.5 * (1 - Math.abs(t) / L) + 2; g.beginPath(); g.moveTo(t, -w); g.lineTo(t + 1.2, w); g.stroke(); }
+      }, 0.88, { blossom: 0.35, late: 0.4 }[S] ?? 1);
     }
     // 회양목 (꽉 찬 칸: 관목은 불투명). 겨울엔 구릿빛이 돈다
     filled(CELLS.boxwood, hsl(95, 35, 17), 2600, () => { g.fillStyle = bare && r() < 0.4 ? hsl(45 + r() * 20, 30, 20 + r() * 10) : hsl(85 + r() * 25, 35 + r() * 15, 16 + r() * 16); ell(3.5, 2); });
@@ -469,16 +470,28 @@ function makeShrubs() {
   const ball = (cellKey, parts, seed) => {
     const r = rng(seed);
     const geos = parts.map(([x, y, z, rx, ry, rz], i) => bumpyBall(1, x, y, z, rx, ry, rz, 0.14, seed * 10 + i, -0.1));
-    const geo = mergeGeometries(geos);
+    const merged = mergeGeometries(geos), geo = merged.index ? merged.toNonIndexed() : merged;
     const [u0, v0, u1, v1] = cellUV(CELLS[cellKey], 8 / CELL);
-    const n = geo.attributes.position.count, uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      // 위에서 내려다본 좌표로 잎 그림을 붙인다
-      const x = geo.attributes.position.getX(i), y = geo.attributes.position.getY(i), z = geo.attributes.position.getZ(i);
-      uv[i * 2] = u0 + (((x * 0.7 + y * 0.31) % 1 + 1) % 1) * (u1 - u0);
-      uv[i * 2 + 1] = v0 + (((z * 0.7 + y * 0.43) % 1 + 1) % 1) * (v1 - v0);
-      const s = 0.62 + 0.38 * Math.max(0, geo.attributes.normal.getY(i));
-      col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = s;
+    const P = geo.attributes.position, N = geo.attributes.normal;
+    const n = P.count, uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
+    // 삼각형마다 가장 마주 보는 축으로 투영해 잎 그림을 붙인다 (1m 에 칸 0.75 장).
+    // 한 삼각형 안에서는 칸 경계를 넘지 않게 자리를 잡는다: 소수 부분만 쓰면 넘어가는 곳에서 그림이 눌려 줄무늬가 진다
+    const K = 0.75, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let t = 0; t + 2 < n; t += 3) {
+      a.fromBufferAttribute(P, t); b.fromBufferAttribute(P, t + 1); c.fromBufferAttribute(P, t + 2);
+      const fn = b.clone().sub(a).cross(c.clone().sub(a)), ax = Math.abs(fn.x), ay = Math.abs(fn.y), az = Math.abs(fn.z);
+      const proj = (v) => (ay >= ax && ay >= az ? [v.x, v.z] : ax >= az ? [v.z, v.y] : [v.x, v.y]).map((q) => q * K);
+      const Q = [proj(a), proj(b), proj(c)];
+      const mp = Math.min(Q[0][0], Q[1][0], Q[2][0]), mq = Math.min(Q[0][1], Q[1][1], Q[2][1]);
+      const rp = Math.max(Q[0][0], Q[1][0], Q[2][0]) - mp, rq = Math.max(Q[0][1], Q[1][1], Q[2][1]) - mq;
+      const k = 1 / Math.max(1, rp, rq), op = r() * Math.max(0, 1 - rp * k), oq = r() * Math.max(0, 1 - rq * k);
+      for (let j = 0; j < 3; j++) {
+        const i = t + j;
+        uv[i * 2] = u0 + ((Q[j][0] - mp) * k + op) * (u1 - u0);
+        uv[i * 2 + 1] = v0 + ((Q[j][1] - mq) * k + oq) * (v1 - v0);
+        const s = 0.62 + 0.38 * Math.max(0, N.getY(i));
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = s;
+      }
     }
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
