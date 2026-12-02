@@ -30,7 +30,9 @@ async function boot() {
   const maxTex = renderer.capabilities.maxTextureSize;
 
   progress(0.08, '캠퍼스 지도를 받는 중…');
-  const res = await fetch('./data/campus.json');
+  // 식단표와 교과과정은 없어도 게임은 돈다
+  const side = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [res, menus, courses] = await Promise.all([fetch('./data/campus.json'), side('./data/menus.json'), side('./data/courses.json')]);
   if (!res.ok) throw new Error(`campus.json ${res.status}`);
   const data = await res.json();
   progress(0.25, '지형을 다지는 중…');
@@ -66,7 +68,7 @@ async function boot() {
   scene.add(player.obj);
   const cam = new FollowCam(camera, world);
 
-  const game = new Game({ world, data, player, cam, input, scene, opts });
+  const game = new Game({ world, data, player, cam, input, scene, opts, menus, courses });
   // 인물과 고양이는 장소 위치가 정해진 뒤에
   const peopleDefs = PEOPLE.map((d, i) => {
     let at = d.at;
