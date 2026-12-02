@@ -588,10 +588,33 @@ export function makeSky() {
   return m;
 }
 
+// OSM 보정 (근거를 함께 적는다). near: 이 점들(1.5m 안)을 원 위로 옮김, drop: 두 끝이 이 점들인 길을 뺌
+const ROAD_FIX = [
+  // 하늘못 북쪽 노천극장: 서비스 도로가 객석 위로 그려져 있으나, Esri z19 항공사진에서는 객석 바깥 둘레(반지름 약 36m)를 돈다
+  { near: [[215, -131], [208, -134], [197, -136], [192, -138], [187, -138], [182, -138]], arc: { x: 192, z: -108, r: 36 } },
+  // 같은 둘레를 나란히 가던 보도 (옮긴 도로와 겹친다)
+  { drop: [[231, -132], [188, -143]] },
+];
+function fixRoads(data) {
+  const near = (p, q, d = 1.5) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
+  for (const f of ROAD_FIX) {
+    if (f.drop) {
+      data.roads = data.roads.filter((r) => { const a = r.pts[0], b = r.pts[r.pts.length - 1]; return !((near(a, f.drop[0]) && near(b, f.drop[1])) || (near(a, f.drop[1]) && near(b, f.drop[0]))); });
+      continue;
+    }
+    for (const r of data.roads) for (const p of r.pts) {
+      if (!f.near.some((q) => near(p, q))) continue;
+      const dx = p[0] - f.arc.x, dz = p[1] - f.arc.z, L = Math.hypot(dx, dz) || 1;
+      p[0] = f.arc.x + dx / L * f.arc.r; p[1] = f.arc.z + dz / L * f.arc.r;
+    }
+  }
+}
+
 // ------------------------------------------------------------ 전체 조립
 export async function buildWorld(data, opts, progress) {
   const terrain = new Terrain(data.terrain);
   const scene = new THREE.Group();
+  fixRoads(data);
 
   // 물(하늘못 등): 지형을 파고 수면을 놓는다
   const waters = [];

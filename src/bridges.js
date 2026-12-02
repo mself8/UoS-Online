@@ -3,6 +3,8 @@
 // 가운데가 살짝 높은 아치, X자 살이 든 나무 난간). 그 밖의 다리는 법학관 구름다리 사진처럼 밝은 판석 판, 촘촘한 세로살의
 // 흰 철제 난간, 네모 기둥.
 // 다리 판은 걸을 수 있는 면(surfaces)이고, 양쪽 난간은 얇은 충돌체라 물로 떨어지지 않는다.
+// 하늘못 물가: 물 위 흰 판석 두 장(Esri z19 항공사진과 갤러리 사진), 물가를 지나는 보도의 물 쪽 나무 울타리(갤러리 사진:
+// 둥근 머리 기둥, 위아래 가로대, 촘촘한 세로살). 울타리는 다른 길이 갈라지는 곳과 다리 끝에서 끊는다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
@@ -83,6 +85,18 @@ export function planBridges(data, terrain, waters) {
     if (gap < 2.5) r.br = 0;
   }
 }
+
+function distPoly(x, z, pts) {
+  let d = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+    d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
+  }
+  return d;
+}
+// 물 위 판석 (가운데, 크기, 돌림)
+const SLABS = [{ x: 182.6, z: -121.6, w: 2.6, d: 3.6, rot: -0.1 }, { x: 183.2, z: -117.4, w: 2.4, d: 3.0, rot: -0.1 }];
 
 export function buildBridges(data, terrain, waters, opts) {
   const group = new THREE.Group(), surfaces = [], walls = [];
@@ -197,6 +211,63 @@ export function buildBridges(data, terrain, waters, opts) {
     }
   }
 
+  // 하늘못 물가 나무 울타리
+  const walksAll = data.roads.filter((r) => !r.area && r.pts.length > 1 && ['footway', 'pedestrian', 'path', 'steps', 'cycleway'].includes(r.t));
+  const brEnds = data.roads.filter((r) => r.br).flatMap((r) => [r.pts[0], r.pts[r.pts.length - 1]]);
+  const nearOther = (x, z, self) => walksAll.some((o) => {
+    if (o === self) return false;
+    for (let i = 1; i < o.pts.length; i++) {
+      const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+      if (Math.hypot(x - ax - ex * t, z - az - ez * t) < 2.4) return true;
+    }
+    return false;
+  });
+  const pond = waters.filter((w) => w.name === '하늘못');
+  for (const r of walksAll) {
+    if (r.br || r.t === 'steps' || !pond.length) continue;
+    const hw = r.t === 'pedestrian' ? 2.5 : 1.3;
+    const P = resample(r.pts, 1);
+    let run = [];
+    const flush = () => {
+      if (run.length >= 3) {
+        const Y = ([x, z]) => H(x, z);
+        for (let k = 0; k < run.length; k++) {
+          const [x, z] = run[k], y = Y(run[k]);
+          if (k % 2 === 0 || k === run.length - 1) woodR.push(post(x, y - 0.1, y + 1.0, z, 0.12), post(x, y + 1.0, y + 1.07, z, 0.09));
+          if (k === 0) continue;
+          const [px, pz] = run[k - 1], py = Y(run[k - 1]);
+          woodR.push(beam([px, py + 0.92, pz], [x, y + 0.92, z], 0.07, 0.09), beam([px, py + 0.18, pz], [x, y + 0.18, z], 0.06, 0.08));
+          const seg = Math.hypot(x - px, z - pz), n = Math.max(1, Math.round(seg / 0.28));
+          for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, sx = px + (x - px) * t, sz = pz + (z - pz) * t, sy = py + (y - py) * t; woodR.push(post(sx, sy + 0.18, sy + 0.92, sz, 0.035)); }
+          const nx = -(z - pz) / seg * 0.06, nz = (x - px) / seg * 0.06;
+          const pts = [[px - nx, pz - nz], [x - nx, z - nz], [x + nx, z + nz], [px + nx, pz + nz]];
+          walls.push({ pts, minx: Math.min(...pts.map((q) => q[0])), maxx: Math.max(...pts.map((q) => q[0])), minz: Math.min(...pts.map((q) => q[1])), maxz: Math.max(...pts.map((q) => q[1])), top: Math.max(py, y) + 1, prop: true });
+        }
+      }
+      run = [];
+    };
+    for (let i = 0; i < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
+      // 물 쪽: 두 옆 가운데 물에 가까운 쪽
+      const dW = (x, z) => Math.min(...pond.map((w) => (pointInPoly(x, z, w.pts) ? 0 : distPoly(x, z, w.pts))));
+      const dl = dW(P[i].x + nx * 3, P[i].z + nz * 3), dr = dW(P[i].x - nx * 3, P[i].z - nz * 3);
+      const sd = dl < dr ? 1 : -1, d0 = dW(P[i].x, P[i].z);
+      const fx = P[i].x + nx * sd * (hw + 0.35), fz = P[i].z + nz * sd * (hw + 0.35);
+      const ok = d0 - hw > 0.6 && d0 - hw < 4.5 && dW(fx, fz) > 0.3
+        && !brEnds.some(([bx, bz]) => Math.hypot(bx - P[i].x, bz - P[i].z) < 3.5) && !nearOther(fx, fz, r);
+      if (ok) run.push([fx, fz]); else flush();
+    }
+    flush();
+  }
+  // 물 위 흰 판석
+  const slab = [];
+  const pondL = pond[0]?.level;
+  if (pondL !== undefined) for (const S of SLABS) {
+    const g = new THREE.BoxGeometry(S.w, 0.4, S.d); g.rotateY(S.rot); g.translate(S.x, pondL + 0.12 - 0.2 + 0.05, S.z); slab.push(g);
+  }
+
   const add = (list, mat, cast = true) => {
     if (!list.length) return;
     const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mat);
@@ -210,5 +281,6 @@ export function buildBridges(data, terrain, waters, opts) {
   add(under, new THREE.MeshStandardMaterial({ color: '#4a3526', roughness: 0.9 }), false);
   add(metalR, new THREE.MeshStandardMaterial({ color: '#efefec', roughness: 0.45, metalness: 0.2 }));
   add(piers, new THREE.MeshStandardMaterial({ color: '#bdb9b1', roughness: 0.9 }));
+  add(slab, new THREE.MeshStandardMaterial({ color: '#e6e3dc', roughness: 0.8 }));
   return { group, surfaces, walls };
 }

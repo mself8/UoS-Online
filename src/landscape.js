@@ -42,7 +42,8 @@ export const LANDMARKS = {
   uosTower: { x: -397, z: -44, rot: 0.35 },         // 정문 앞 시립대학교탑
   gateCircle: { x: -360, z: -45, r: 8.5 },          // 정문 안쪽 원형 화단
   alumniTower: { x: -188, z: -136 },                 // 동문탑 (미래관과 대학본부 사이)
-  amphitheater: { x: 197, z: -112, r0: 20, r1: 29, a0: -2.75, a1: -0.4 }, // 노천극장 (하늘못 북쪽 잔디 계단)
+  // 노천극장 (하늘못 북쪽 돌 계단): Esri z19 항공사진에 원을 맞춘 값. 객석 4단, 2.5m 간격, 바깥 둘레를 서비스 도로가 돈다
+  amphitheater: { x: 192, z: -108, r0: 23.5, r1: 31, dr: 2.5, a0: -2.6, a1: -0.5 },
 };
 
 // ---------------------------------------------------------------- 길 격자 (나무, 시설이 길 위에 서지 않게)
@@ -586,7 +587,7 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
     const pos = [], nor = [];
     const quad = (p0, p1, p2, p3, n) => { for (const p of [p0, p1, p2, p0, p2, p3]) { pos.push(...p); nor.push(...n); } };
     const gapA = -Math.PI / 2, gapW = 1.2; // 물길 자리
-    for (let rr = A.r0; rr <= A.r1; rr += 2.2) {
+    for (let rr = A.r0; rr <= A.r1 + 0.01; rr += A.dr) {
       const segs = Math.ceil((A.a1 - A.a0) * rr / 1.2);
       for (let k = 0; k < segs; k++) {
         const t0 = A.a0 + (A.a1 - A.a0) * k / segs, t1 = A.a0 + (A.a1 - A.a0) * (k + 1) / segs;
