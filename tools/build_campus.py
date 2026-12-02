@@ -30,7 +30,7 @@ OUT = os.path.join(ROOT, 'data', 'campus.json')
 OVERRIDES = os.path.join(ROOT, 'data', 'building_overrides.json')
 
 LAT0, LON0 = 37.5831, 127.0595          # 캠퍼스 한가운데쯤
-S, W, N, E = 37.5790, 127.0540, 37.5872, 127.0650
+S, W, N, E = 37.5790, 127.04647, 37.59033, 127.0650   # 서쪽은 청량리역, 북쪽은 회기역까지
 UNI_WAY = 1012785889                     # OSM: 서울시립대학교 캠퍼스 경계
 OVERPASS = [
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',

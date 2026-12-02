@@ -176,12 +176,13 @@ function noiseCanvas(size, seed, amp = 40) {
 // 보도와 차도도 같은 색으로 조금 좁게 칠해 두고, 또렷한 모양은 paths.js 의 띠가 그 위에 덮는다.
 // mask 캔버스에는 재료를 칠해 두고(빨강 = 벽돌, 초록 = 판석, 파랑 = 아스팔트) 바닥 셰이더가 무늬를 입힌다.
 
-function paintGround(data, terrain, size) {
+// rect: { x0, z0, w, d } 이 사각형을 size x size 그림에 담는다 (캠퍼스 둘레는 촘촘한 그림, 넓힌 동네까지는 거친 그림)
+function paintGround(data, rect, size) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const mc = document.createElement('canvas'); mc.width = mc.height = size / 2;
   const g = c.getContext('2d'), gm = mc.getContext('2d');
-  const sx = size / terrain.w, sz = size / terrain.d;
-  const X = (x) => (x - terrain.x0) * sx, Z = (z) => (z - terrain.z0) * sz;
+  const sx = size / rect.w, sz = size / rect.d;
+  const X = (x) => (x - rect.x0) * sx, Z = (z) => (z - rect.z0) * sz;
   const path = (ctx, pts, close) => {
     ctx.beginPath();
     pts.forEach(([x, z], i) => (i ? ctx.lineTo(X(x), Z(z)) : ctx.moveTo(X(x), Z(z))));
@@ -596,7 +597,12 @@ const ROAD_FIX = [
   // 같은 둘레를 나란히 가던 보도 (옮긴 도로와 겹친다)
   { drop: [[231, -132], [188, -143]] },
 ];
+// 넓힌 지도(청량리역, 회기역)에서 처음 나오는 길 종류: 게임이 아는 종류로 맞추거나 뺀다
+const ROAD_ALIAS = { primary: 'secondary', primary_link: 'secondary_link', trunk: 'secondary', trunk_link: 'secondary_link', busway: 'service' };
+const ROAD_DROP = new Set(['platform', 'services', 'construction', 'proposed', 'raceway', 'bus_stop', 'corridor', 'elevator']);
 function fixRoads(data) {
+  data.roads = data.roads.filter((r) => !ROAD_DROP.has(r.t));
+  for (const r of data.roads) if (ROAD_ALIAS[r.t]) { r.osmT = r.t; r.t = ROAD_ALIAS[r.t]; }
   const near = (p, q, d = 1.5) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
   for (const f of ROAD_FIX) {
     if (f.drop) {
@@ -609,6 +615,15 @@ function fixRoads(data) {
       p[0] = f.arc.x + dx / L * f.arc.r; p[1] = f.arc.z + dz / L * f.arc.r;
     }
   }
+}
+
+// 촘촘한 바닥 그림을 쓸 캠퍼스 둘레 사각형: 캠퍼스 경계에서 75m 여유, 5m 격자에 맞춰 지형 안으로
+export function coreRect(data, terrain) {
+  const b = polyBounds(data.campus), pad = 75, st = terrain.step;
+  const sn = (v, f) => terrain.x0 + f((v - terrain.x0) / st) * st, snz = (v, f) => terrain.z0 + f((v - terrain.z0) / st) * st;
+  const x0 = Math.max(terrain.x0, sn(b.minx - pad, Math.floor)), x1 = Math.min(terrain.x0 + terrain.w, sn(b.maxx + pad, Math.ceil));
+  const z0 = Math.max(terrain.z0, snz(b.minz - pad, Math.floor)), z1 = Math.min(terrain.z0 + terrain.d, snz(b.maxz + pad, Math.ceil));
+  return { x0, z0, w: x1 - x0, d: z1 - z0 };
 }
 
 // ------------------------------------------------------------ 전체 조립
@@ -635,25 +650,35 @@ export async function buildWorld(data, opts, progress) {
   progress(0.35, '지형을 다지는 중…');
   await tick();
 
-  // 지형 메시
+  // 지형 메시: 캠퍼스 둘레 사각형(core)은 촘촘한 바닥 그림, 나머지 넓힌 동네(outer)는 거친 그림.
+  // 위치와 법선은 전체 격자 하나를 같이 써서 두 메시 경계에 이음매가 없다
   const { nx, nz, step, x0, z0 } = terrain;
-  const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
+  const core = coreRect(data, terrain);
+  const ci0 = Math.round((core.x0 - x0) / step), ci1 = Math.round((core.x0 + core.w - x0) / step);
+  const cj0 = Math.round((core.z0 - z0) / step), cj1 = Math.round((core.z0 + core.d - z0) / step);
+  const pos = new Float32Array(nx * nz * 3), uvAll = new Float32Array(nx * nz * 2), uvCore = new Float32Array(nx * nz * 2);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
     pos[k * 3] = x0 + i * step; pos[k * 3 + 1] = terrain.h[k]; pos[k * 3 + 2] = z0 + j * step;
-    uv[k * 2] = i / (nx - 1); uv[k * 2 + 1] = 1 - j / (nz - 1);
+    uvAll[k * 2] = i / (nx - 1); uvAll[k * 2 + 1] = 1 - j / (nz - 1);
+    uvCore[k * 2] = (i - ci0) / (ci1 - ci0); uvCore[k * 2 + 1] = 1 - (j - cj0) / (cj1 - cj0);
   }
-  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
-  let t = 0;
+  const idxCore = [], idxOuter = [];
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-    idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
+    (i >= ci0 && i < ci1 && j >= cj0 && j < cj1 ? idxCore : idxOuter).push(a, c, b, b, c, d);
   }
-  const tg = new THREE.BufferGeometry();
-  tg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  tg.setIndex(new THREE.BufferAttribute(idx, 1));
-  tg.computeVertexNormals();
+  const full = new THREE.BufferGeometry();
+  full.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  full.setIndex(new THREE.BufferAttribute(new Uint32Array([...idxCore, ...idxOuter]), 1));
+  full.computeVertexNormals();
+  const terrainGeo = (uv, idx) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', full.attributes.position); g.setAttribute('normal', full.attributes.normal);
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    return g;
+  };
+  const tgCore = terrainGeo(uvCore, idxCore), tgOuter = idxOuter.length ? terrainGeo(uvAll, idxOuter) : null;
 
   progress(0.45, '건물을 세우는 중…');
   await tick();
@@ -680,17 +705,18 @@ export async function buildWorld(data, opts, progress) {
   progress(0.6, '길을 까는 중…');
   await tick();
 
-  const G = paintGround(data, terrain, opts.groundSize);
+  const G = paintGround(data, core, opts.groundSize);
   const groundCanvas = G.canvas;
-  const groundTex = new THREE.CanvasTexture(G.canvas);
-  groundTex.colorSpace = THREE.SRGBColorSpace;
-  groundTex.anisotropy = opts.anisotropy;
-  const maskTex = new THREE.CanvasTexture(G.mask);
   const paver = new THREE.CanvasTexture(paverPattern());
   paver.wrapS = paver.wrapT = THREE.RepeatWrapping;
   paver.anisotropy = opts.anisotropy;
   const detail = new THREE.CanvasTexture(noiseCanvas(128, 3, 70));
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  const groundMaterial = (G) => {
+  const groundTex = new THREE.CanvasTexture(G.canvas);
+  groundTex.colorSpace = THREE.SRGBColorSpace;
+  groundTex.anisotropy = opts.anisotropy;
+  const maskTex = new THREE.CanvasTexture(G.mask);
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0 });
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: detail };
@@ -713,9 +739,17 @@ diffuseColor.rgb *= mix(vec3(1.0), uGrass, greenish * (1.0 - paved));
 float snowK = uSnow * (1.0 - paved * 0.75) * smoothstep(0.25, 0.75, dn + 0.35 * uSnow);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.1), snowK);`);
   };
-  const ground = new THREE.Mesh(tg, groundMat);
+  return groundMat;
+  };
+  const ground = new THREE.Mesh(tgCore, groundMaterial(G));
   ground.receiveShadow = opts.shadows;
   scene.add(ground);
+  if (tgOuter) {
+    const GO = paintGround(data, { x0, z0, w: terrain.w, d: terrain.d }, opts.groundSize / 2);
+    const outer = new THREE.Mesh(tgOuter, groundMaterial(GO));
+    outer.receiveShadow = opts.shadows;
+    scene.add(outer);
+  }
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked });
   scene.add(paths.group);

@@ -1255,8 +1255,8 @@ export class Game {
     const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
     cv.width = r.width * dpr; cv.height = r.height * dpr;
     const g = cv.getContext('2d'), t = this.world.terrain;
-    // 캠퍼스가 꽉 차게
-    const cb = polyBounds(this.data.campus), pad = 60;
+    // 캠퍼스와 통학 역(청량리역, 회기역)이 다 들어오게
+    const cb = polyBounds([...this.data.campus, ...this.places.map((P) => P.anchor)]), pad = 60;
     const vx0 = cb.minx - pad, vz0 = cb.minz - pad, vw = cb.maxx - cb.minx + pad * 2, vh = cb.maxz - cb.minz + pad * 2;
     const k = Math.min(cv.width / vw, cv.height / vh);
     const ox = (cv.width - vw * k) / 2, oz = (cv.height - vh * k) / 2;
