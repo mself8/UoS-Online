@@ -434,6 +434,75 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
 
   // 2) 차도와 경계석 (주차장 통로는 경계석, 차선 없이)
   const curbH = 0.13, curbW = 0.18;
+  // 교차로 모서리: 차도 셋 이상이 만나는 점에서 이웃한 두 갈래 가장자리 사이를 반지름 R 호로 메우고, 경계석도 호를 따라 돌린다
+  const filR = new Raster(terrain);
+  {
+    const nodes = new Map(), kf = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+    for (const r of roads) {
+      if (!car[r.t]) continue;
+      r.pts.forEach((p, i) => {
+        const k = kf(p);
+        if (!nodes.has(k)) nodes.set(k, { p, arms: [] });
+        for (const j of [i - 1, i + 1]) {
+          if (j < 0 || j >= r.pts.length) continue;
+          const q = r.pts[j], L0 = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (L0 < 0.5) continue;
+          // 갈래 길이: 처음 방향에서 크게 꺾이기 전까지 이어지는 길이 (20m 까지)
+          const dx = (q[0] - p[0]) / L0, dz = (q[1] - p[1]) / L0;
+          let L = L0;
+          for (let m = j, sg = j - i; L < 20 && m + sg >= 0 && m + sg < r.pts.length; m += sg) {
+            const a = r.pts[m], b = r.pts[m + sg], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+            if (((b[0] - a[0]) * dx + (b[1] - a[1]) * dz) / l < 0.94) break;
+            L += l;
+          }
+          nodes.get(k).arms.push({ r, dx, dz, L: Math.min(L, 20), h: widthOf(r) / 2, ang: Math.atan2(dz, dx) });
+        }
+      });
+    }
+    for (const { p, arms } of nodes.values()) {
+      if (arms.length < 3 || new Set(arms.map((a) => a.r)).size < 2) continue;
+      arms.sort((a, b) => a.ang - b.ang);
+      for (let i = 0; i < arms.length; i++) {
+        const A = arms[i], B = arms[(i + 1) % arms.length];
+        let phi = B.ang - A.ang; if (phi <= 0) phi += Math.PI * 2;
+        if (phi > 2.7 || phi < 0.35) continue;
+        // A 의 B 쪽 가장자리 선, B 의 A 쪽 가장자리 선이 만나는 모서리 X
+        const a0 = [p[0] - A.dz * A.h, p[1] + A.dx * A.h], b0 = [p[0] + B.dz * B.h, p[1] - B.dx * B.h];
+        const det = -A.dx * B.dz + B.dx * A.dz;
+        if (Math.abs(det) < 1e-6) continue;
+        const ex = b0[0] - a0[0], ez = b0[1] - a0[1];
+        const t = (-ex * B.dz + B.dx * ez) / det, sB = (A.dx * ez - A.dz * ex) / det;
+        if (t < -0.5 || sB < -0.5) continue;
+        const X = [a0[0] + A.dx * t, a0[1] + A.dz * t];
+        let R = (A.r.t === 'secondary' || B.r.t === 'secondary' || A.r.t === 'tertiary' || B.r.t === 'tertiary') ? 5 : aisle(A.r) || aisle(B.r) ? 2 : 3.5;
+        const tn = Math.tan(phi / 2);
+        R = Math.min(R, (A.L - t + 0.6) * tn, (B.L - sB + 0.6) * tn); // 짧은 갈래(촘촘한 꼭짓점)에서는 작게
+        if (R < 0.8) continue;
+        const td = R / tn, bl = Math.hypot(A.dx + B.dx, A.dz + B.dz) || 1, cd = R / Math.sin(phi / 2);
+        const Cx = X[0] + (A.dx + B.dx) / bl * cd, Cz = X[1] + (A.dz + B.dz) / bl * cd;
+        const TA = [X[0] + A.dx * td, X[1] + A.dz * td], TB = [X[0] + B.dx * td, X[1] + B.dz * td];
+        let a1 = Math.atan2(TA[1] - Cz, TA[0] - Cx), a2 = Math.atan2(TB[1] - Cz, TB[0] - Cx);
+        let da = a2 - a1; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+        const n = Math.max(4, Math.ceil(Math.abs(da) * R / 0.6)), arc = [];
+        for (let k = 0; k <= n; k++) { const an = a1 + da * k / n; arc.push([Math.cos(an), Math.sin(an), an]); }
+        const poly = [X, ...arc.map(([c, sn]) => [Cx + c * R, Cz + sn * R])];
+        road.polygon(poly, LIFT.road, C.asphalt, ASPH, 1.25);
+        filR.poly(poly);
+        if (!hasCurb(A.r) && !hasCurb(B.r)) continue;
+        // 호를 따라 경계석 (안쪽 R - curbW ~ R), 윗면과 양 옆면
+        for (let k = 0; k < n; k++) {
+          const [c0, s0] = arc[k], [c1, s1] = arc[k + 1];
+          const P = (c, sn, rr) => [Cx + c * rr, Cz + sn * rr];
+          const o0 = P(c0, s0, R), o1 = P(c1, s1, R), i0 = P(c0, s0, R - curbW), i1 = P(c1, s1, R - curbW);
+          const Y = ([x, z]) => [x, H(x, z) + LIFT.road + curbH, z];
+          road.quad([o0, o1, i1, i0].map(Y), C.curb, NONE, UP);
+          const ya = H(...o0) + LIFT.road, yb = H(...o1) + LIFT.road;
+          road.wall(o0, o1, ya - 0.02, ya + curbH, yb - 0.02, yb + curbH, C.curb);
+          road.wall(i0, i1, H(...i0) - 0.05, H(...i0) + LIFT.road + curbH, H(...i1) - 0.05, H(...i1) + LIFT.road + curbH, C.curb);
+        }
+      }
+    }
+  }
   for (const r of roads) {
     if (!car[r.t]) continue;
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
@@ -446,7 +515,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       const o0 = side * w / 2, o1 = side * (w / 2 + curbW);
       const keep = (a, b) => {
         const [mx, mz] = midOf(a, b, (o0 + o1) / 2);
-        return !carC.other(mx, mz, id) && !walkC.any(mx, mz) && !areaR.on(mx, mz) && !lotR.on(mx, mz);
+        return !carC.other(mx, mz, id) && !walkC.any(mx, mz) && !areaR.on(mx, mz) && !lotR.on(mx, mz) && !filR.on(mx, mz);
       };
       road.strip(S, Math.min(o0, o1), Math.max(o0, o1), LIFT.road + curbH, C.curb, NONE, keep);
       // 차도 쪽 옆면과 바깥 옆면
@@ -463,7 +532,55 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     }
   }
 
-  // 3) 차선: 교차로(다른 차도 위)와 주차장 안은 비운다
+  // 3) 횡단보도: 보행로가 차도를 건너는 곳. 줄은 차가 다니는 방향으로 길게, 길을 가로질러 늘어선다.
+  //    교차로 한가운데(다른 차도 위)와 주차장 안은 빼고, 차선은 횡단보도 자리를 비운다
+  const cars = roads.filter((r) => car[r.t] && !aisle(r) && (r.t !== 'service' || campusOf.get(r)) && (r.t !== 'residential' || campusOf.get(r)) || r.t === 'secondary' || r.t === 'tertiary');
+  const walks = roads.filter((r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps');
+  const bb = (pts) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return [a, b, c, d]; };
+  const wbs = walks.map((wk) => bb(wk.pts));
+  const done = [], zebra = [];
+  // 다른 차도가 이 점을 지나가나 (끝나는 길이면 괜찮다: 골목 입구 앞 횡단보도)
+  const throughOther = (cr, P) => cars.some((o) => {
+    if (o === cr) return false;
+    const h = widthOf(o) / 2 + 0.5, e0 = o.pts[0], e1 = o.pts[o.pts.length - 1];
+    if (Math.hypot(e0[0] - P[0], e0[1] - P[1]) < h + 2.5 || Math.hypot(e1[0] - P[0], e1[1] - P[1]) < h + 2.5) return false;
+    for (let i = 1; i < o.pts.length; i++) {
+      const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const t = Math.max(0, Math.min(1, ((P[0] - ax) * ex + (P[1] - az) * ez) / LL));
+      if (Math.hypot(P[0] - ax - ex * t, P[1] - az - ez * t) < h) return true;
+    }
+    return false;
+  });
+  let crossings = 0;
+  for (const cr of cars) {
+    const w = ROAD_W[cr.t] || 5, cb = bb(cr.pts);
+    walks.forEach((wk, wi) => {
+      const wb = wbs[wi];
+      if (wb[1] < cb[0] || wb[0] > cb[1] || wb[3] < cb[2] || wb[2] > cb[3]) return;
+      for (let i = 1; i < cr.pts.length; i++) for (let j = 1; j < wk.pts.length; j++) {
+        const X = segX(cr.pts[i - 1], cr.pts[i], wk.pts[j - 1], wk.pts[j]);
+        if (!X) continue;
+        const P = X.p;
+        if (done.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 8)) continue;
+        if (lotR.on(P[0], P[1]) || filR.on(P[0], P[1]) || throughOther(cr, P)) continue;
+        done.push(P); crossings++;
+        const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
+        const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
+        const half = cr.t === 'secondary' ? 2.0 : 1.5; // 줄 길이의 절반
+        zebra.push({ x: P[0], z: P[1], dx, dz, half, w });
+        for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
+          const cx = P[0] + nx * k, cz = P[1] + nz * k;
+          for (const [s0, s1] of [[-half, 0], [0, half]]) {
+            const q = [[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => { const x = cx + dx * s + nx * t, z = cz + dz * s + nz * t; return [x, H(x, z) + LIFT.line, z]; });
+            lines.quad(q, C.white, NONE);
+          }
+        }
+      }
+    });
+  }
+
+  // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
+  const onZebra = (x, z) => zebra.some((c) => { const ex = x - c.x, ez = z - c.z, a = ex * c.dx + ez * c.dz, b = -ex * c.dz + ez * c.dx; return Math.abs(a) < c.half + 0.9 && Math.abs(b) < c.w / 2 + 0.6; });
   const dashed = (len, gap) => (a, b) => ((a.s + b.s) / 2) % (len + gap) < len;
   for (const r of roads) {
     if (!car[r.t] || aisle(r)) continue;
@@ -471,7 +588,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const S = resample(r.pts, step);
     const L = S.length ? S[S.length - 1].s : 0;
     if (L < 6) continue;
-    const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz); };
+    const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz) && !filR.on(mx, mz) && !onZebra(mx, mz); };
     const both = (f, g) => (a, b) => f(a, b) && g(a, b);
     if (r.t === 'secondary' || r.t === 'tertiary') {
       lines.strip(S, -0.27, -0.12, LIFT.line, C.yellow, NONE, clear(-0.2));
@@ -489,7 +606,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     }
   }
 
-  // 4) 주차 칸: 통로 양옆에 직각으로, 통로 없는 주차장은 가장자리를 따라. 흰 선은 양옆과 뒤
+  // 5) 주차 칸: 통로 양옆에 직각으로, 통로 없는 주차장은 가장자리를 따라. 흰 선은 양옆과 뒤
   const stalls = [], SW = 2.5, SD = 5.0;
   const taken = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
   const near = (x, z) => {
@@ -550,38 +667,6 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       if (!pointInPoly((ax + bx) / 2 + nx * 0.6, (az + bz) / 2 + nz * 0.6, pts)) { nx = -nx; nz = -nz; }
       for (let t = SW / 2 + 0.6; t <= L - SW / 2 - 0.6; t += SW) tryStall(ax + ux * t + nx * 0.4, az + uz * t + nz * 0.4, ux, uz, nx, nz, 0, lot);
     }
-  }
-
-  // 4) 횡단보도: 보행로가 차도를 건너는 곳. 줄은 차가 다니는 방향으로 길게, 길을 가로질러 늘어선다
-  const cars = roads.filter((r) => car[r.t] && !aisle(r) && (r.t !== 'service' || campusOf.get(r)) && (r.t !== 'residential' || campusOf.get(r)) || r.t === 'secondary' || r.t === 'tertiary');
-  const walks = roads.filter((r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps');
-  const bb = (pts) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return [a, b, c, d]; };
-  const wbs = walks.map((wk) => bb(wk.pts));
-  const done = [];
-  let crossings = 0;
-  for (const cr of cars) {
-    const w = ROAD_W[cr.t] || 5, cb = bb(cr.pts);
-    walks.forEach((wk, wi) => {
-      const wb = wbs[wi];
-      if (wb[1] < cb[0] || wb[0] > cb[1] || wb[3] < cb[2] || wb[2] > cb[3]) return;
-      for (let i = 1; i < cr.pts.length; i++) for (let j = 1; j < wk.pts.length; j++) {
-        const X = segX(cr.pts[i - 1], cr.pts[i], wk.pts[j - 1], wk.pts[j]);
-        if (!X) continue;
-        const P = X.p;
-        if (done.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 8)) continue;
-        done.push(P); crossings++;
-        const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
-        const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
-        const half = cr.t === 'secondary' ? 2.0 : 1.5; // 줄 길이의 절반
-        for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
-          const cx = P[0] + nx * k, cz = P[1] + nz * k;
-          for (const [s0, s1] of [[-half, 0], [0, half]]) {
-            const q = [[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => { const x = cx + dx * s + nx * t, z = cz + dz * s + nz * t; return [x, H(x, z) + LIFT.line, z]; });
-            lines.quad(q, C.white, NONE);
-          }
-        }
-      }
-    });
   }
 
   const group = new THREE.Group();
