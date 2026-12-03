@@ -234,6 +234,17 @@ export const FACADES = {
     glass: ['#3a4a58', '#7d8b96'], frame: '#6f7377', ground: 'same', parapet: '#dcd7cd',
     roof: '#7f8c86', floor: 3.0, ac: 0.3, tint: 0.06,
   },
+  // 1~2층 단독주택 (수치지형도 일반주택): 1층도 창 (빌라의 필로티 주차장 없이)
+  houseA: {
+    wall: '#9c5c47', mat: 'brick', joint: '#c2b2a0', win: 'punched', winW: 0.36, winH: 0.44, split: 2,
+    glass: ['#34434f', '#76858f'], frame: '#d3cec3', sill: '#cfc6b6', ground: 'same', parapet: '#8e5341',
+    roof: '#7f837e', floor: 3.0, ac: 0.2, tint: 0.09,
+  },
+  houseB: {
+    wall: '#cbbda4', mat: 'stucco', win: 'punched', winW: 0.38, winH: 0.44, split: 2,
+    glass: ['#3a4a58', '#7d8b96'], frame: '#76716a', sill: '#bfb29a', ground: 'same', parapet: '#c0b298',
+    roof: '#878985', floor: 3.0, ac: 0.2, tint: 0.09,
+  },
   apt: {
     wall: '#ece9e2', mat: 'plain', win: 'ribbon', winW: 1, winH: 0.5, split: 3,
     glass: ['#40566a', '#8ea3b4'], frame: '#b5b2aa', sill: '#d7d3ca', ground: 'same', parapet: '#e2dfd8',

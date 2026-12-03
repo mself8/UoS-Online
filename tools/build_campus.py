@@ -544,6 +544,98 @@ def ngii_fit_roads(roads, campus):
         print(f'차도 맞춤: 점 {len(moved)}개 (평균 {sum(moved) / len(moved):.1f}m, 최대 {max(moved):.1f}m), 폭 {nw}길', file=sys.stderr)
 
 
+# 캠퍼스 밖 건물 (사용자 2026-12: "학교 주변의 건물들, 주요 상가들 … 다 만들어줘").
+# OSM 은 주변 동네 건물의 1/3 쯤이 비어 있고 층수도 거의 없다. 수치지형도 건물(N3A_B0010000)은 집 하나하나와 층수, 용도가 있다.
+#  - 층수 태그 없는 OSM 건물(캠퍼스 밖)은 가운데 점이 든 수치지형도 건물의 층수로
+#  - OSM 건물과 30% 넘게 겹치지 않는 수치지형도 건물은 새 건물로 (무벽건물·가건물·공사중, 캠퍼스 안, 차도에 걸친 것은 빼고)
+NGII_KIND = {'일반주택': 'house', '연립주택': 'residential', '아파트': 'apartments'}
+NGII_USE = {'근린생활시설': 'commercial', '숙박시설': 'commercial', '교육연구시설': 'school', '의료시설': 'hospital',
+            '종교시설': 'church', '업무시설': 'office', '노유자(노인및어린이)시설': 'civic', '주택': 'house'}
+
+
+def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels):
+    lay = ngii_layers(['N3A_B0010000'])['N3A_B0010000']
+    if not lay:
+        return
+    try:
+        import numpy as np
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return
+    x0, z0, x1, z1 = box
+    seen, ng = set(), []
+    for sh, r in lay:
+        uf = r.get('UFID')
+        if uf in seen:
+            continue
+        seen.add(uf)
+        parts = sh['parts'] + [len(sh['pts'])]
+        ring = [to_xz(*tm5186_to_latlon(*p)) for p in sh['pts'][parts[0]:parts[1]]]
+        if len(ring) > 1 and ring[0] == ring[-1]:
+            ring = ring[:-1]
+        if len(ring) < 3 or not all(x0 + 10 < x < x1 - 10 and z0 + 10 < z < z1 - 10 for x, z in ring):
+            continue
+        try:
+            fl = int(float(r.get('층수') or 0))
+        except ValueError:
+            fl = 0
+        ng.append({'ring': [(round(x, 2), round(z, 2)) for x, z in ring], 'kind': (r.get('종류') or '').strip(),
+                   'use': (r.get('용도') or '').strip(), 'fl': fl, 'uf': uf})
+    W, H = int(x1 - x0) + 1, int(z1 - z0) + 1
+    def raster(polys, lines=()):
+        im = Image.new('L', (W, H), 0)
+        d = ImageDraw.Draw(im)
+        for P in polys:
+            d.polygon([(x - x0, z - z0) for x, z in P], fill=255)
+        for P, w in lines:
+            d.line([(x - x0, z - z0) for x, z in P], fill=255, width=max(1, int(round(w))))
+        return np.array(im) > 0
+    osm = raster([b['pts'] for b in buildings if len(b['pts']) >= 3])
+    CARW = {'secondary': 15, 'secondary_link': 8, 'tertiary': 10, 'residential': 6.5, 'unclassified': 6, 'service': 4.6,
+            'primary': 15, 'trunk': 15, 'living_street': 5}
+    car = raster([], [(rd['pts'], CARW[rd['t']] - 1.0) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
+    def cover(ring, M):
+        xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+        a0, b0 = int(min(xs) - x0), int(min(zs) - z0)
+        a1, b1 = int(max(xs) - x0) + 2, int(max(zs) - z0) + 2
+        im = Image.new('L', (a1 - a0, b1 - b0), 0)
+        ImageDraw.Draw(im).polygon([(x - x0 - a0, z - z0 - b0) for x, z in ring], fill=255)
+        m = np.array(im) > 0
+        n = int(m.sum())
+        return (int((m & M[b0:b1, a0:a1]).sum()) / n) if n else 1.0
+    # 1) OSM 건물 층수
+    cell = {}
+    for i, g in enumerate(ng):
+        xs, zs = [p[0] for p in g['ring']], [p[1] for p in g['ring']]
+        for cx in range(int(min(xs) // 20), int(max(xs) // 20) + 1):
+            for cz in range(int(min(zs) // 20), int(max(zs) // 20) + 1):
+                cell.setdefault((cx, cz), []).append(i)
+    nlv = 0
+    for k, b in enumerate(buildings):
+        if b['campus'] or has_levels(b):
+            continue
+        c = b['c']
+        for i in cell.get((int(c[0] // 20), int(c[1] // 20)), []):
+            g = ng[i]
+            if g['fl'] > 0 and g['kind'] not in ('무벽건물', '가건물') and inside(c, g['ring']):
+                buildings[k] = make_building(b['id'], b['pts'], b['name'], b['kind'], False, lv=g['fl'])
+                nlv += 1
+                break
+    # 2) OSM 에 없는 건물
+    nadd = 0
+    for g in ng:
+        if g['kind'] in ('무벽건물', '가건물', '공사중건물') or abs(area(g['ring'])) < 12:
+            continue
+        if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or cover(g['ring'], car) > 0.15:
+            continue
+        kind = NGII_KIND.get(g['kind']) or NGII_USE.get(g['use']) or 'yes'
+        uf = str(g['uf'])  # 10000 + 도엽 8자리 + B0011 + 일련번호: 도엽 끝 3자리와 일련번호로 겹치지 않는 음수 id
+        bid = -(1_000_000_000 + int(uf[5:13]) % 1000 * 1_000_000 + int(uf[-12:]) % 1_000_000)
+        buildings.append(make_building(bid, list(g['ring']), None, kind, False, lv=g['fl'] or None))
+        nadd += 1
+    print(f'수치지형도 건물: OSM 건물 층수 {nlv}개, 새 건물 {nadd}개', file=sys.stderr)
+
+
 def bare_earth(raw, els, xmin, zmin, step, dil=3, win=13, pct=10, sigma=2.0):
     """위성 고도(30m, 건물과 나무 높이가 섞인 DSM)에서 맨땅을 추정한다.
     건물 자리(+dil 칸)를 빼고, 둘레 win 칸 창에서 낮은 쪽(pct 백분위) 값을 땅으로 본다(나무, 지붕은 위로 튄다).
@@ -901,6 +993,11 @@ def main():
             k = max(k, 0.3)
             out.append((round(p1[0] + d * (ns[0][0] + ns[1][0]) / k, 2), round(p1[1] + d * (ns[0][1] + ns[1][1]) / k, 2)))
         return out
+
+    # 캠퍼스 밖: 수치지형도 건물로 층수와 빠진 건물 채우기
+    tagged = {e['id'] for e in els if e.get('tags', {}).get('building:levels') or e.get('tags', {}).get('height')}
+    ngii_buildings(buildings, roads, uni_ring, (xmin, zmin, xmin + (nx - 1) * step, zmin + (nz - 1) * step), make_building,
+                   lambda b: b['id'] in tagged or (b['name'] and b['name'] in ovb) or b['id'] < 0)
 
     nid = -200000
     for pname, spec in ov.get('parts', {}).items():

@@ -319,6 +319,7 @@ function styleOf(b) {
   if (b.kind === 'apartments' && b.h > 18) return 'apt';
   if (['commercial', 'civic', 'school', 'church', 'retail', 'office', 'public'].includes(b.kind) || b.area > 900) return 'comm';
   const k = Math.abs(b.id) % 7;
+  if (b.kind === 'house' && b.h <= 6.5) return k < 3 ? 'houseA' : k < 6 ? 'houseB' : 'villaC'; // 1~2층 단독주택
   return k < 3 ? 'villa' : k < 5 ? 'villaB' : 'villaC';
 }
 
