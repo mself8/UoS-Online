@@ -137,6 +137,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 운동장, 코트, 주차장에는 나무와 시설을 두지 않는다
   for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'leisure=stadium' || a.t === 'amenity=parking') mask.fillPoly(a.pts);
   for (const p of opts.keepOut || []) mask.fillPoly(p); // 음악관 앞 잔디 계단 등
+  { const g = opts.gapCells || []; for (let k = 0; k + 1 < g.length; k += 2) mask.disc(g[k], g[k + 1], 0.5, mask.s); } // 잔디 틈을 메운 포장 (관목은 피하고 가로수, 가로등은 설 수 있다)
   const sp = new Spacing();
   const inCampus = (x, z) => pointInPoly(x, z, data.campus);
   const inWorld = (x, z) => x > terrain.x0 + 3 && z > terrain.z0 + 3 && x < terrain.x0 + terrain.w - 3 && z < terrain.z0 + terrain.d - 3;

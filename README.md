@@ -142,6 +142,7 @@ vendor/three/         three.js r187 (MIT)
 - 계절 날짜와 잔디 색: `src/season.js`의 `seasonOf`, `GRASS`.
 - 어디에 무엇을 심을지: `src/landscape.js`의 `plan`. 길마다 한 수종의 가로수, 잔디밭, 공원, 숲 순서로 심습니다. 상징물 위치는 `LANDMARKS`.
 - 길 재료와 색: `src/paths.js`의 `buildPaths` (보도 색, 경계석 높이, 차선, 횡단보도, 계단 `stairs`), 바닥 무늬는 `paverPattern`.
+- 포장 사이 잔디 틈: `src/paths.js`의 `fillGaps`가 차도, 인도, 광장, 건물 둘레 포장 사이에 남은 폭 1.6m 이하 잔디 띠를 옆 포장으로 메웁니다 (0.25m 격자). 꽃밭, 물, 잔디 단은 그대로 둡니다.
 - 출입구 모양: `src/entrances.js`의 `LOOKS`에 건물 이름별로 `type`(box 상자 캐노피, slab 얇은 판, curved 휜 캐노피, frame 문틀, gable 박공 현관, portico 기둥 현관, none 문만), 색, 폭, 내민 길이, 기둥, 문 앞 단 높이, 이름판 글자 색을 적습니다. 사진이 없는 건물은 기둥 없는 얇은 판 캐노피입니다. 출입구 자리가 틀리면 `building_overrides.json`의 `entrances`로 옮깁니다.
 - 정문 큰길: 정문에서 캠퍼스 안으로 이어지는 큰길은 `src/world.js`의 `smoothMainRoad`가 길을 따라 고르게 편 높이로 땅을 다집니다 (`MAIN_ROAD`: 길 폭, 이음 폭, 펴는 정도).
 - 바닥이 깨져 보이지 않게: 길, 보도, 광장, 차선, 코트 바닥은 `Builder.drape`로 지형 삼각형마다 잘라 지형과 나란히 깔고, 겉모습이 다른 면은 `paths.js`의 `LIFT` 높이를 몇 mm씩 달리합니다. 새 바닥 면을 더하면 `python3 tools/check_ground.py`로 겹침(같은 높이로 나란히 겹친 넓이)과 땅 비침을 확인합니다. 기준을 넘으면 푸시가 멈춥니다(`git config core.hooksPath .githooks` 한 번). 일부러 땅에 묻는 면은 `mesh.userData.noGroundCheck = true`.

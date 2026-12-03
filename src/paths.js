@@ -385,8 +385,8 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // 지형 위로 띄우는 높이(m). 모든 면을 지형 삼각형마다 잘라 지형과 나란히 까니(drape) 몇 mm 차이로도 위아래가 확실하다.
 // 겉모습(색, 무늬)이 다른 면은 겹칠 때 깨져 보이지 않게 모두 높이를 달리한다 (tools/check_ground.py 가 검사한다).
 // 면: 주차장 < 건물 둘레 < 광장 / 보도: 테두리 < 회색 보도 < 벽돌 보도 < 판석 길 / 차도 / 선: 흰 선 < 노란 선
-const LIFT = { side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094 };
-export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [] }) {
+const LIFT = { fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094 };
+export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [] }) {
   const H = meshHeight(terrain);
   const step = opts.low ? 2.5 : 1.5;
   // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
@@ -540,6 +540,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   for (const a of lots) base.polygon(a.pts, LIFT.lot, C.lot, ASPH);
 
   // 1) 보도: 테두리는 다른 길, 차도, 광장 위에서 끊고, 다른 보도와 만나는 끝은 둥글게 메운다
+  const K = { car: 1, white: 2, brick: 3, slab: 4, apron: 5, lot: 6, walk: 7, island: 8 }, walkKind = new Map(); // 틈 메우기(6)가 쓰는 바닥 종류
   for (const r of roads) {
     if (car[r.t]) continue;
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
@@ -549,6 +550,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       const brick = campus; // 캠퍼스 인도 (테두리, 광장 잘라내기에 쓴다)
       const byRoad = r.t === 'pedestrian' || S.filter((p) => nearCar.on(p.x, p.z)).length > S.length * 0.5;
       const red = brick && !byRoad;
+      walkKind.set(r, red ? K.brick : brick ? K.white : r.t === 'pedestrian' ? K.slab : K.walk);
       const col = red ? C.brick : brick ? C.white : r.t === 'pedestrian' ? C.slab : C.walk, pat = red ? BRICK : SLAB;
       const lift = red ? LIFT.brick : brick ? LIFT.slab : r.t === 'pedestrian' ? LIFT.slab : LIFT.walk;
       const inPlaza = brick && S.some((p) => areaR.on(p.x, p.z));
@@ -839,6 +841,14 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     }
   }
 
+  // 6) 틈 메우기: 포장 면 사이에 남은 폭 1.6m 이하 잔디 띠 (차도와 인도, 인도와 건물 둘레 포장 사이 …)는 옆 포장으로 메운다.
+  //    실제로는 경계석에 보도가 바로 붙고 건물 둘레 포장이 보도까지 이어진다 (사용자 2026-12: 곳곳에 잔디가 삐져나옴)
+  const gapFill = fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curbW, lots, islands: data.islands || [], fillets: filR, entrances, keepOut, inCampus });
+  {
+    const look = { [K.car]: [C.asphalt, ASPH], [K.white]: [C.white, SLAB], [K.brick]: [C.brick, BRICK], [K.slab]: [C.slab, SLAB], [K.apron]: [apronC, SLAB], [K.lot]: [C.lot, ASPH], [K.walk]: [C.walk, SLAB], [K.island]: [C.island, SLAB] };
+    for (const [x0, z0, x1, z1, k] of gapFill.rects) base.drape([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], LIFT.fill, ...look[k]);
+  }
+
   const group = new THREE.Group();
   const add = (B, offset, order, name) => {
     const m = new THREE.Mesh(B.geometry(), pavedMaterial(paver, detail, opts, offset, snowU));
@@ -846,5 +856,117 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     group.add(m);
   };
   add(base, -1, 0, '면'); add(ground, -2, 0, '보도'); add(road, -3, 0, '차도'); add(lines, -5, 1, '선');
-  return { group, crossings, stalls, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
+  return { group, crossings, stalls, gapCells: gapFill.cells, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
+}
+
+// 포장 면 사이 얇은 잔디 띠 찾기 (0.25m 격자). 칸마다 바닥 종류를 칠하고, 잔디 칸에서 네 방향(가로, 세로, 두 대각)으로
+// 양쪽이 모두 포장에 막히고 그 사이가 1.6m 이하이면 메운다. 메우는 색은 차도가 아닌 쪽 (건물 둘레 > 광장 > 인도 > 주차장).
+// 차도 둘 사이는 0.75m 이하만 아스팔트로 (더 넓으면 일부러 둔 중앙 녹지). 꽃밭, 물, 잔디 단(keepOut) 은 건드리지 않는다.
+// 포장 쪽으로 한 칸 더 깔아 칸 가장자리에 남는 잔디도 덮는다 (포장 밑이라 보이지 않는다).
+function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curbW, lots, islands, fillets, entrances, keepOut, inCampus }) {
+  const R = 0.25, MAXW = 1.6, KEEP = 15, FIELD = 9; // FIELD: 운동장, 코트 (옆 틈은 메우되 그 색으로는 칠하지 않는다)
+  let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+  for (const [x, z] of data.campus) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z); }
+  bx0 -= 4; bz0 -= 4; bx1 += 4; bz1 += 4;
+  const NX = Math.ceil((bx1 - bx0) / R), NZ = Math.ceil((bz1 - bz0) / R), T = new Uint8Array(NX * NZ);
+  const cx = (i) => bx0 + (i + 0.5) * R, cz = (j) => bz0 + (j + 0.5) * R;
+  // 다각형 칠하기: 줄마다 경계와 만나는 점 사이 칸 (pad: 둘레를 따라 그만큼 굵은 선도)
+  const poly = (pts, v, pad = 0) => {
+    let c = 1e9, d = -1e9;
+    for (const p of pts) { c = Math.min(c, p[1]); d = Math.max(d, p[1]); }
+    const j0 = Math.max(0, Math.ceil((c - bz0) / R - 0.5)), j1 = Math.min(NZ - 1, Math.floor((d - bz0) / R - 0.5)), xs = [];
+    for (let j = j0; j <= j1; j++) {
+      const z = cz(j); xs.length = 0;
+      for (let i = 0, k = pts.length - 1; i < pts.length; k = i++) { const [xi, zi] = pts[i], [xk, zk] = pts[k]; if ((zi > z) !== (zk > z)) xs.push(xi + ((z - zi) * (xk - xi)) / (zk - zi)); }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[k] - bx0) / R - 0.5)), i1 = Math.min(NX - 1, Math.floor((xs[k + 1] - bx0) / R - 0.5));
+        for (let i = i0; i <= i1; i++) T[j * NX + i] = v;
+      }
+    }
+    if (pad > 0) line([...pts, pts[0]], pad, v);
+  };
+  const line = (pts, r, v) => {
+    for (let s = 1; s < pts.length; s++) {
+      const [ax, az] = pts[s - 1], [bx, bz] = pts[s], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - bx0) / R)), i1 = Math.min(NX - 1, Math.floor((Math.max(ax, bx) + r - bx0) / R));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - bz0) / R)), j1 = Math.min(NZ - 1, Math.floor((Math.max(az, bz) + r - bz0) / R));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = cx(i), z = cz(j), t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+        if ((x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2 <= r * r) T[j * NX + i] = v;
+      }
+    }
+  };
+  // 아래에서 위로: 건물 둘레 < 광장 < 주차장 < 보도 < 차도 < 섬. 꽃밭, 물 같은 지킬 곳은 맨 나중에
+  for (const b of data.buildings) poly(b.pts, K.apron, b.campus && b.area >= 60 ? 1.8 : 0);
+  for (const e of entrances) {
+    const hw = Math.max(e.W / 2 + 1.5, (e.look?.landW || 0) / 2), dp = (e.look?.depth || 0) + 2.5;
+    poly([[e.x - e.tx * hw, e.z - e.tz * hw], [e.x + e.tx * hw, e.z + e.tz * hw], [e.x + e.tx * hw + e.nx * dp, e.z + e.tz * hw + e.nz * dp], [e.x - e.tx * hw + e.nx * dp, e.z - e.tz * hw + e.nz * dp]], K.slab);
+  }
+  for (const r of data.roads) if (r.area && r.pts.length > 3 && r.t === 'pedestrian') poly(r.pts, r.paving === 'brick' ? K.brick : K.slab);
+  for (const a of lots) poly(a.pts, K.lot);
+  for (const r of roads) {
+    if (car[r.t]) continue;
+    if (r.t === 'steps') line(r.pts, widthOf(r) * 0.95 / 2, K.slab);
+    else if (walkT(r)) line(r.pts, widthOf(r) / 2 + (walkKind.get(r) === K.brick || walkKind.get(r) === K.white ? 0.15 : 0), walkKind.get(r) || K.walk);
+  }
+  for (const r of roads) if (car[r.t]) line(r.pts, widthOf(r) / 2 + (hasCurb(r) ? curbW : 0), K.car);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (!T[j * NX + i] && fillets.on(cx(i), cz(j))) T[j * NX + i] = K.car;
+  for (const I of islands) { poly(I.pts, K.island); for (const f of I.flares || []) poly(f.pts, K.car); }
+  const fieldT = { 'leisure=pitch': 1, 'leisure=track': 1, 'leisure=playground': 1, 'leisure=stadium': 1 };
+  for (const a of data.areas) if (fieldT[a.t]) poly(a.pts, FIELD);
+  for (const a of data.areas) if (a.t === 'landuse=flowerbed' || a.t === 'natural=water') poly(a.pts, KEEP);
+  for (const p of keepOut) poly(p, KEEP);
+  // 캠퍼스 밖은 지킨다 (줄마다 경계와 만나는 점으로 안팎)
+  const C = data.campus;
+  for (let j = 0; j < NZ; j++) {
+    const z = cz(j), xs = [];
+    for (let i = 0, k = C.length - 1; i < C.length; k = i++) { const [xi, zi] = C[i], [xk, zk] = C[k]; if ((zi > z) !== (zk > z)) xs.push(xi + ((z - zi) * (xk - xi)) / (zk - zi)); }
+    xs.sort((a, b) => a - b);
+    for (let i = 0, n = 0; i < NX; i++) { const x = cx(i); while (n < xs.length && xs[n] < x) n++; if (!(n & 1)) T[j * NX + i] = KEEP; }
+  }
+  const hard = (v) => v > 0 && v < KEEP;
+  const lim = Math.round(MAXW / R), F = new Uint8Array(NX * NZ);
+  const pref = [K.apron, K.slab, K.white, K.brick, K.walk, K.lot, K.island];
+  // 네 방향마다 그 방향으로 늘어선 칸 줄을 따라가며 잔디 칸이 이어진 토막을 찾는다 (칸마다 한 번씩만 본다)
+  for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const L = di && dj ? Math.floor(lim / Math.SQRT2) : lim, diag = di && dj ? Math.SQRT2 : 1;
+    const starts = [];
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const pi = i - di, pj = j - dj;
+      if (pi < 0 || pj < 0 || pi >= NX || pj >= NZ) starts.push(i, j);
+    }
+    for (let s = 0; s < starts.length; s += 2) {
+      let i = starts[s], j = starts[s + 1], prev = KEEP, run = 0, ri = 0, rj = 0;
+      for (; i >= 0 && j >= 0 && i < NX && j < NZ; i += di, j += dj) {
+        const v = T[j * NX + i];
+        if (!v) { if (!run) { ri = i; rj = j; } run++; continue; }
+        if (run && run <= L && hard(prev) && hard(v)) {
+          let f = 0;
+          if (prev === K.car && v === K.car) f = run * R * diag <= 0.75 ? K.car : 0;
+          else f = pref.find((p) => p === prev || p === v);
+          if (f) for (let k = 0; k < run; k++) { const q = (rj + dj * k) * NX + ri + di * k; if (!F[q]) F[q] = f; }
+        }
+        run = 0; prev = v;
+      }
+    }
+  }
+  // 포장 쪽으로 한 칸 더
+  const G = F.slice();
+  for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) {
+    const v = F[j * NX + i]; if (!v) continue;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * NX + i + di; if (!G[q] && hard(T[q])) G[q] = v; }
+  }
+  // 줄마다 같은 종류가 이어지는 칸을 한 직사각형으로
+  const rects = [], cells = [];
+  for (let j = 0; j < NZ; j++) {
+    for (let i = 0; i < NX;) {
+      const v = G[j * NX + i]; if (!v) { i++; continue; }
+      let e = i; while (e + 1 < NX && G[j * NX + e + 1] === v) e++;
+      rects.push([bx0 + i * R, bz0 + j * R, bx0 + (e + 1) * R, bz0 + (j + 1) * R, v]);
+      for (let q = i; q <= e; q++) if (F[j * NX + q]) cells.push(cx(q), cz(j));
+      i = e + 1;
+    }
+  }
+  return { rects, cells };
 }
