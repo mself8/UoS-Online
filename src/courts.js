@@ -118,13 +118,12 @@ export function buildCourts(data, terrain, opts) {
   for (const a of courts) {
     const R = orientedRect(a.pts);
     const P = (u, v) => [R.cx + R.ux * u + R.vx * v, R.cz + R.uz * u + R.vz * v];
-    const Y = (u, v, lift) => { const [x, z] = P(u, v); return [x, H(x, z) + lift, z]; };
     // 코트 좌표 (가운데 cu, cv 기준)의 직사각형 면, 굵은 선
     const rectQ = (B, cu, cv, u0, u1, v0, v1, lift, color) => {
       const nu = Math.max(1, Math.ceil((u1 - u0) / 2.5)), nv = Math.max(1, Math.ceil((v1 - v0) / 2.5));
       for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
         const a0 = u0 + (u1 - u0) * i / nu, a1 = u0 + (u1 - u0) * (i + 1) / nu, b0 = v0 + (v1 - v0) * j / nv, b1 = v0 + (v1 - v0) * (j + 1) / nv;
-        B.quad([[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v]) => Y(cu + u, cv + v, lift)), color, NONE);
+        B.drape([[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([u, v]) => P(cu + u, cv + v)), lift, color, NONE);
       }
     };
     const lineU = (cu, cv, v, u0, u1, t = 0.08) => rectQ(lines, cu, cv, u0, u1, v - t / 2, v + t / 2, 0.12, C.white);
@@ -133,8 +132,7 @@ export function buildCourts(data, terrain, opts) {
       const n = Math.max(6, Math.ceil(Math.abs(a1 - a0) * r / 0.5));
       for (let k = 0; k < n; k++) {
         const s0 = a0 + (a1 - a0) * k / n, s1 = a0 + (a1 - a0) * (k + 1) / n;
-        const q = [[s0, r - t / 2], [s1, r - t / 2], [s1, r + t / 2], [s0, r + t / 2]].map(([s, rr]) => Y(cu + ou + Math.cos(s) * rr, cv + Math.sin(s) * rr, 0.12));
-        lines.quad(q, C.white, NONE);
+        lines.drape([[s0, r - t / 2], [s1, r - t / 2], [s1, r + t / 2], [s0, r + t / 2]].map(([s, rr]) => P(cu + ou + Math.cos(s) * rr, cv + Math.sin(s) * rr)), 0.12, C.white, NONE);
       }
     };
     const tn = a.sport === 'tennis', pal = a.palette;
@@ -316,11 +314,11 @@ export function buildCourts(data, terrain, opts) {
   }
 
   const flat = (offset) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: offset });
-  const addB = (B, offset, order) => {
+  const addB = (B, offset, order, name) => {
     if (!B.pos.length) return;
-    const m = new THREE.Mesh(B.geometry(), flat(offset)); m.receiveShadow = opts.shadows; m.renderOrder = order; group.add(m);
+    const m = new THREE.Mesh(B.geometry(), flat(offset)); m.receiveShadow = opts.shadows; m.renderOrder = order; m.name = name; group.add(m);
   };
-  addB(surround, -3.5, 0); addB(court, -4.2, 0); addB(lines, -5.5, 1); // 보도, 차도 위로
+  addB(surround, -3.5, 0, '둘레'); addB(court, -4.2, 0, '바닥'); addB(lines, -5.5, 1, '선'); // 보도, 차도 위로
   const addS = (list, mat, cast = true) => {
     if (!list.length) return null;
     const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mat);

@@ -7,6 +7,7 @@
 // 둥근 머리 기둥, 위아래 가로대, 촘촘한 세로살). 울타리는 다른 길이 갈라지는 곳과 다리 끝에서 끊는다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { meshHeight } from './paths.js';
 
 function pointInPoly(x, z, pts) {
   let inside = false;
@@ -101,7 +102,7 @@ const SLABS = [{ x: 182.6, z: -121.6, w: 2.6, d: 3.6, rot: -0.1 }, { x: 183.2, z
 export function buildBridges(data, terrain, waters, opts) {
   const group = new THREE.Group(), surfaces = [], walls = [];
   const deckW = [], deckC = [], under = [], woodR = [], metalR = [], piers = [];
-  const H = (x, z) => terrain.heightAt(x, z);
+  const H = (x, z) => terrain.heightAt(x, z), HM = meshHeight(terrain);
   const waterAt = (x, z) => waters.find((w) => pointInPoly(x, z, w.pts));
 
   for (const r of data.roads) {
@@ -136,7 +137,9 @@ export function buildBridges(data, terrain, waters, opts) {
       const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
       return [-dz / l, dx / l];
     });
-    const V = (i, side, dy = 0) => [P[i].x + N[i][0] * side, yAt(P[i].s) + dy, P[i].z + N[i][1] * side];
+    // 판 높이: 판 폭 안 땅보다 4cm 위 (끝 경사판에서 옆으로 기운 땅이 판 위로 비치지 않게)
+    const Y = P.map((p, i) => Math.max(yAt(p.s), ...[-hw, 0, hw].map((k) => HM(p.x + N[i][0] * k, p.z + N[i][1] * k) + 0.04)));
+    const V = (i, side, dy = 0) => [P[i].x + N[i][0] * side, Y[i] + dy, P[i].z + N[i][1] * side];
     // 판: 윗면, 옆면, 아랫면 (나무는 판 무늬 uv)
     const pos = [], uv = [];
     const quad = (a, b, c, d, u0 = 0, u1 = 1, v0 = 0, v1 = 1) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); };
@@ -149,7 +152,7 @@ export function buildBridges(data, terrain, waters, opts) {
       // 걸을 수 있는 면 (앞뒤로 기운 판)
       const dx = P[i + 1].x - P[i].x, dz = P[i + 1].z - P[i].z, l = Math.hypot(dx, dz);
       const e = { x: P[i].x, z: P[i].z, nx: dx / l, nz: dz / l, tx: -dz / l, tz: dx / l };
-      const s = { e, u0: -hw, u1: hw, v0: -0.05, v1: l + 0.05, y: yAt(P[i].s), y1: yAt(P[i + 1].s) };
+      const s = { e, u0: -hw, u1: hw, v0: -0.05, v1: l + 0.05, y: Y[i], y1: Y[i + 1] };
       const xs = [P[i].x + e.tx * hw, P[i].x - e.tx * hw, P[i + 1].x + e.tx * hw, P[i + 1].x - e.tx * hw];
       const zs = [P[i].z + e.tz * hw, P[i].z - e.tz * hw, P[i + 1].z + e.tz * hw, P[i + 1].z - e.tz * hw];
       s.minx = Math.min(...xs); s.maxx = Math.max(...xs); s.minz = Math.min(...zs); s.maxz = Math.max(...zs);

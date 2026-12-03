@@ -303,7 +303,13 @@ export function buildEntrances(ents, terrain, opts) {
     const LW = L.landW ?? Math.max(W + (e.main ? 2.4 : 1.6), L.type === 'frame' ? CW - 1.2 : 0), LD = e.main ? Math.max(2.4, Math.min(CD, 3.6)) : 1.6;
     const rise = L.rise ?? (e.main ? 0.3 : 0.15);
     // 단: 바닥에서 가장 높은 곳보다 rise 만큼 위
-    const corners = [[-LW / 2, 0.1], [LW / 2, 0.1], [-LW / 2, LD], [LW / 2, LD], [0, LD / 2]].map(([u, v]) => H(...W2(e, u, v)));
+    // 판 아래 땅 높이: 50cm 간격으로 (모서리만 보면 가운데 솟은 땅이 판 위로 비친다)
+    const under = (u0, u1, v0, v1) => {
+      const out = [], nu = Math.max(1, Math.ceil((u1 - u0) / 0.5)), nv = Math.max(1, Math.ceil((v1 - v0) / 0.5));
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) out.push(H(...W2(e, u0 + (u1 - u0) * i / nu, v0 + (v1 - v0) * j / nv)));
+      return out;
+    };
+    const corners = under(-LW / 2, LW / 2, 0.1, LD);
     // 건물 1층 바닥(e.floor)에 맞추되, 땅보다는 위에
     const top = e.floor !== undefined ? Math.max(Math.max(...corners) + 0.06, e.floor) : Math.max(...corners) + Math.max(0.06, rise), bottom = Math.min(...corners) - 0.4;
     stone.push(boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD));
@@ -312,8 +318,10 @@ export function buildEntrances(ents, terrain, opts) {
     const hf = Math.min(H(...W2(e, -LW / 2, LD + 0.6)), H(...W2(e, LW / 2, LD + 0.6)), H(...W2(e, 0, LD + 0.6)));
     const n = Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
     const SWd = Math.min(LW, L.steps ?? LW);
-    for (let k = 1; k <= n; k++) {
-      const yk = top - k * riser, v0 = LD + (k - 1) * tread;
+    for (let k = 1, last = top; k <= n; k++) {
+      const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.012);
+      if (yk > last - 0.04) continue; // 땅이 솟아 앞 단과 붙으면 뺀다
+      last = yk;
       stone.push(boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread));
       surfaces.push({ e, u0: -SWd / 2, u1: SWd / 2, v0, v1: v0 + tread, y: yk });
     }

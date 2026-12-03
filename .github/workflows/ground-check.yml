@@ -1,0 +1,17 @@
+# 바닥 겹침 검사: 푸시마다 헤드리스 크롬으로 세상을 만들어 길, 보도, 광장, 차선이 겹쳐 깨지는 곳이 없는지 본다 (tools/check_ground.py)
+name: 바닥 겹침 검사
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  ground:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python tools/check_ground.py

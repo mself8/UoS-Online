@@ -228,7 +228,8 @@ async function boot() {
   });
 
   // 디버그와 테스트용 손잡이
-  window.__uos = { game, world, player, camera, scene, renderer, data };
+  window.__uos = { game, world, player, camera, scene, renderer, data,
+    checkGround: async (o) => (await import('./groundcheck.js')).checkGround(world, o) }; // 바닥 겹침 검사 (tools/check_ground.py)
 
   let last = performance.now();
   let titleT = 0, fpsAcc = 0, fpsN = 0;

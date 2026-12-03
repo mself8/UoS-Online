@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { ROAD_W } from './landscape.js';
+import { meshHeight } from './paths.js';
 
 const GAUGE = 1.435, RIBBON = 2.7, STEP = 4;
 
@@ -197,15 +198,23 @@ function flatPoly(pts, y) {
 export function buildRails(plan, data, terrain, opts) {
   const group = new THREE.Group(), colliders = [];
   if (!plan) return { group, colliders };
-  const H = (x, z) => terrain.heightAt(x, z);
+  const H = (x, z) => terrain.heightAt(x, z), HM = meshHeight(terrain);
+  // 자갈판 높이: 판 폭 안 그려진 지형 가운데 가장 높은 곳 (옆으로 기운 땅이 판 위로 비치지 않게)
+  const bedY = (p) => Math.max(H(p.x, p.z), ...[-0.5, -0.25, 0.25, 0.5].map((k) => HM(p.x - p.tz * RIBBON * k, p.z + p.tx * RIBBON * k)));
   const bed = new Buf(), steel = new Buf();
   const TOP = [0.66, 0.64, 0.61], SIDE = [0.2, 0.15, 0.12];
   plan.tracks.forEach((t, li) => {
     const P = t.P, lift = 0.1 + (li % 4) * 0.012; // 겹치는 갈림목에서 띠가 깜빡이지 않게 조금씩 다른 높이
+    // 점 사이(4m)에서 볼록한 땅이 판 위로 솟지 않게 양 끝을 올린다
+    const Yb = P.map(bedY);
+    for (let i = 1; i < P.length; i++) for (const f of [0.25, 0.5, 0.75]) {
+      const a = P[i - 1], b = P[i], dev = bedY({ x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: a.tx, tz: a.tz }) - (Yb[i - 1] * (1 - f) + Yb[i] * f);
+      if (dev > 0) { Yb[i - 1] += dev; Yb[i] += dev; }
+    }
     for (let i = 1; i < P.length; i++) {
       const a = P[i - 1], b = P[i];
       if (a.gap || b.gap || a.out || b.out || (a.inb && b.inb)) continue;
-      const ya = H(a.x, a.z), yb = H(b.x, b.z);
+      const ya = Yb[i - 1], yb = Yb[i];
       const na = [-a.tz, a.tx], nb = [-b.tz, b.tx];
       const at = (p, n, y, off, dy) => [p.x + n[0] * off, y + dy, p.z + n[1] * off];
       const va = a.s / 1.2, vb = b.s / 1.2;

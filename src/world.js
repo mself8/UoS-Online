@@ -697,13 +697,14 @@ export async function buildWorld(data, opts, progress) {
     return g;
   };
   const tgCore = terrainGeo(uvCore, idxCore), tgOuter = idxOuter.length ? terrainGeo(uvAll, idxOuter) : null;
+  const groundHeights = terrain.h.slice(); // 그린 지형 높이 (바닥 겹침 검사가 쓴다)
   sunkenHeights(SKP, terrain); // 이제부터 선큰 광장 안 높이는 광장 바닥 (지형 메시는 그 자리를 그리지 않는다)
 
   progress(0.45, '건물을 세우는 중…');
   await tick();
   const B = buildBuildings(data, terrain, opts);
-  scene.add(B.group);
-  const MU = buildMusic(MP, terrain, opts); scene.add(MU);
+  B.group.name = '건물'; scene.add(B.group);
+  const MU = buildMusic(MP, terrain, opts); MU.name = '음악관'; scene.add(MU);
   const grid = new Grid(24);
   for (const c of B.colliders) grid.add(c, c);
   for (const w of waters) {
@@ -766,39 +767,39 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return groundMat;
   };
   const ground = new THREE.Mesh(tgCore, groundMaterial(G));
-  ground.receiveShadow = opts.shadows;
+  ground.receiveShadow = opts.shadows; ground.userData.terrain = true;
   scene.add(ground);
   if (tgOuter) {
     const GO = paintGround(data, { x0, z0, w: terrain.w, d: terrain.d }, opts.groundSize / 2);
     const outer = new THREE.Mesh(tgOuter, groundMaterial(GO));
-    outer.receiveShadow = opts.shadows;
+    outer.receiveShadow = opts.shadows; outer.userData.terrain = true;
     scene.add(outer);
   }
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked });
-  scene.add(paths.group);
+  paths.group.name = '길'; scene.add(paths.group);
   const K = buildCourts(data, terrain, opts);
-  scene.add(K.group);
+  K.group.name = '코트'; scene.add(K.group);
   const SD = ST ? buildStadium(ST, terrain, opts) : { group: new THREE.Group(), colliders: [], surfaces: [] };
-  scene.add(SD.group);
+  SD.group.name = '운동장'; scene.add(SD.group);
   const V = buildCars(paths.stalls, terrain, opts);
-  scene.add(V.group);
+  V.group.name = '차'; scene.add(V.group);
   const E = buildEntrances(EP.list, terrain, opts);
-  scene.add(E.group);
+  E.group.name = '출입구'; scene.add(E.group);
   // 보행 다리 (하늘못 나무 다리 등): 판은 걸을 수 있는 면, 난간은 얇은 충돌체
   const BR = buildBridges(data, terrain, waters, opts);
-  scene.add(BR.group);
+  BR.group.name = '다리'; scene.add(BR.group);
   for (const c of BR.walls) { B.colliders.push(c); grid.add(c, c); }
   // 철도: 선로, 승강장(단은 충돌체), 전차선
   const RL = buildRails(RP, data, terrain, opts);
-  scene.add(RL.group);
+  RL.group.name = '철도'; scene.add(RL.group);
   for (const c of RL.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 음악관 앞 잔디 계단 (판은 걸을 수 있는 면)
   const ML = buildMusicLawn(MLP, terrain, { ...opts, grassU: SEASON_U.uGrass, snowU: SEASON_U.uSnow });
-  scene.add(ML.group);
+  ML.group.name = '음악관잔디'; scene.add(ML.group);
   // 시대융합관 앞 선큰 광장 (바닥, 계단, 잔디 단은 걸을 수 있는 면, 옹벽과 난간은 충돌체)
   const SK = buildSunken(SKP, terrain, { ...opts, grassU: SEASON_U.uGrass, snowU: SEASON_U.uSnow });
-  scene.add(SK.group);
+  SK.group.name = '선큰광장'; scene.add(SK.group);
   for (const c of SK.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
@@ -812,7 +813,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   await tick();
 
   const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut: [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : [])] });
-  scene.add(L.group);
+  L.group.name = '조경'; scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
   for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
@@ -828,7 +829,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     g.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(g, waterMat);
     m.position.y = w.level;
-    m.receiveShadow = opts.shadows;
+    m.receiveShadow = opts.shadows; m.name = '물'; m.userData.noGroundCheck = true; // 물가는 일부러 땅에 묻는다
     scene.add(m);
   }
   progress(0.9, '마무리하는 중…');
@@ -852,6 +853,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
       SEASON_U.uSnow.value = snow;
     },
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
+    // 바닥 겹침 검사 (groundcheck.js): 그린 지형 높이와 지형을 그리지 않는 자리
+    groundHeights, holeAt: SKP ? (x, z) => { const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; } : null,
   };
 }
 
