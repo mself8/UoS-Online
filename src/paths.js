@@ -824,18 +824,30 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
 
   // 5) 주차 칸: 통로 양옆에 직각으로, 통로 없는 주차장은 가장자리를 따라. 흰 선은 양옆과 뒤
   const stalls = [], SW = 2.5, SD = 5.0;
-  const taken = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
-  const near = (x, z) => {
-    const i = Math.floor(x / 4), j = Math.floor(z / 4);
-    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const q of taken.get(`${i + di},${j + dj}`) || []) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2.3 * 2.3) return true;
+  // 이미 그은 칸과 겹치는지: 칸 네모끼리 (분리축). 가운데 거리만 보면 통로 칸과 가장자리 칸처럼 방향이 다른 두 줄이 포개진다
+  const taken = new Map(), key = (i, j) => `${i},${j}`;
+  const box = (cx, cz, ux, uz, nx, nz) => { const a = SW / 2 - 0.1, b = SD / 2 - 0.1; return [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => [cx + ux * p + nx * q, cz + uz * p + nz * q]); };
+  const apart = (A, B) => {
+    for (const P of [A, B]) for (let i = 0; i < 4; i++) {
+      const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % 4], ax = z0 - z1, az = x1 - x0;
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (const [x, z] of A) { const d = x * ax + z * az; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }
+      for (const [x, z] of B) { const d = x * ax + z * az; b0 = Math.min(b0, d); b1 = Math.max(b1, d); }
+      if (a1 <= b0 || b1 <= a0) return true;
+    }
+    return false;
+  };
+  const near = (Bx, cx, cz) => { // 겹칠 수 있는 칸은 가운데가 5.4m 안: 6m 칸 이웃만 본다
+    const i = Math.floor(cx / 6), j = Math.floor(cz / 6);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const q of taken.get(key(i + di, j + dj)) || []) if (!apart(q, Bx)) return true;
     return false;
   };
   const lotOf = (x, z) => lots.find((a) => pointInPoly(x, z, a.pts));
   // 칸 하나: 통로 쪽 가장자리 가운데 (ox, oz), 통로 방향 (ux, uz), 안쪽 방향 (nx, nz)
   const tryStall = (ox, oz, ux, uz, nx, nz, selfId, lot) => {
     const P = (a, b) => [ox + ux * a + nx * b, oz + uz * a + nz * b];
-    const cx = ox + nx * SD / 2, cz = oz + nz * SD / 2;
-    if (near(cx, cz)) return false;
+    const cx = ox + nx * SD / 2, cz = oz + nz * SD / 2, Bx = box(cx, cz, ux, uz, nx, nz);
+    if (near(Bx, cx, cz)) return false;
     for (const [a, b] of [[-SW / 2 + 0.2, 0.3], [SW / 2 - 0.2, 0.3], [-SW / 2 + 0.2, SD - 0.3], [SW / 2 - 0.2, SD - 0.3], [0, SD / 2]]) {
       const [x, z] = P(a, b);
       if (lot ? !pointInPoly(x, z, lot.pts) : !lotR.on(x, z)) return false;
@@ -855,7 +867,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     };
     lineQ(-SW / 2, 0.2, -SW / 2, SD, 0.12); lineQ(SW / 2, 0.2, SW / 2, SD, 0.12); lineQ(-SW / 2, SD - 0.06, SW / 2, SD - 0.06, 0.12);
     stalls.push({ x: cx, z: cz, ax: ux, az: uz, nx, nz });
-    const k = key(cx, cz); if (!taken.has(k)) taken.set(k, []); taken.get(k).push([cx, cz]);
+    const k = key(Math.floor(cx / 6), Math.floor(cz / 6)); if (!taken.has(k)) taken.set(k, []); taken.get(k).push(Bx);
     return true;
   };
   // 칸 줄을 정해 둔 주차장 (garage.js, lots.js): 그 줄대로만 긋는다
