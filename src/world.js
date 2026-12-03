@@ -25,7 +25,7 @@ import { planLots } from './lots.js';
 import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
-import { faceMatch, buildWallArt } from './wallart.js';
+import { faceMatch, buildWallArt, buildIvy, setIvySeason } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -626,6 +626,36 @@ function siteHeights(data, terrain) {
   }
 }
 
+// 담쟁이가 비워 둘 창 자리 (facades.js paintFloor 의 창 배치를 그대로 따른다). 벽 W(wallOf), 판 왼쪽 아래 (s0, y0) 기준
+const GLASSY = new Set(['glass', 'curtain', 'fins', 'shop', 'pilotis', 'arcade', 'grid']);
+function ivyHoles(S, pts, bay, uOff, base, fh, n) {
+  const kindOf = (f) => (f === 0 && S.ground && S.ground !== 'same' ? S.ground : f === n - 1 && S.top && S.top !== 'same' ? S.top : S.win);
+  const winH = S.winH ?? 0.5, v1 = 1 - (1 - winH) * 0.42, v0 = v1 - winH;
+  const cells = (w) => { // 칸(bay) 안 창 [시작, 끝] 비율
+    if (w === 'ribbon') return [[0, 1]];
+    const per = w === 'pair' ? 2 : w === 'slit' ? (S.split || 4) : 1, cw = 128 / per, out = [];
+    const ww = w === 'slit' ? cw * 0.42 * (S.winW ?? 1) * 2 : cw * (S.winW ?? 0.5) * (w === 'pair' ? 1.6 : 1), w2 = Math.min(ww, cw - 4);
+    for (let k = 0; k < per; k++) out.push([(k * cw + (cw - w2) / 2) / 128, (k * cw + (cw + w2) / 2) / 128]);
+    return out;
+  };
+  const mh = 0.02 / bay, mv = 0.02 / fh; // 잎은 창틀 바로 옆까지
+  return (W, s0, y0) => {
+    let start = 0;
+    for (let k = 0; k < W.i; k++) { const [a, c] = [pts[k], pts[(k + 1) % pts.length]]; start += Math.hypot(c[0] - a[0], c[1] - a[1]); }
+    return (s, y) => {
+      const yy = y0 + y - base, f = Math.floor(yy / fh);
+      if (f < 0 || f >= n) return false;
+      const w = kindOf(f);
+      if (w === 'none' || w === 'solid') return false;
+      if (GLASSY.has(w)) return true;
+      const tv = yy / fh - f;
+      if (tv < v0 - mv || tv > v1 + mv) return false;
+      const q = (start + W.len - (s0 + s)) / bay + uOff, fr = q - Math.floor(q);
+      return cells(w).some(([a, c]) => fr > a - mh && fr < c + mh);
+    };
+  };
+}
+
 function buildBuildings(data, terrain, opts) {
   const parts = {}; // 외관 이름 -> 벽 정점
   const specs = {};
@@ -745,6 +775,7 @@ function buildBuildings(data, terrain, opts) {
       for (let y = base + fh; y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plain.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
     }
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
+    if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n)));
 
     let perim = 0;
     for (let i = 0; i < ring.length; i++) {
@@ -1444,6 +1475,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
+      setIvySeason(season);
       SEASON_U.uGrass.value.set(...grassTint(season));
       SEASON_U.uSnow.value = snow;
     },

@@ -5,6 +5,9 @@
 //           { face, from, to, cols, floors, w, h }: from~to 를 cols 칸으로 나눠 floors(1층 = 0) 마다 w x h(m) 창
 //   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align }]: 흰 칠 그림. y0/y1 은 1층 바닥 위 높이(m)
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
+//   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m)까지 덩굴이 자라 오르고
+//           창 자리는 비운다(world.js 가 외관 창 배치로 구멍 함수를 준다). top: 'flat' 이면 윗선이 고르다(가운데만 높지 않게)
+//           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. holes: false 면 창 자리도 덮는다
 import * as THREE from 'three';
 import { HAWK, HAWK_ASPECT } from './hawk.js';
 
@@ -15,16 +18,21 @@ export function faceMatch(spec, nx, nz) {
   return spec.some((f) => { const d = DIRS[f]; return d && nx * d[0] + nz * d[1] > 0.64; });
 }
 
-// 방향에 맞는 가장 긴 벽: 바깥에서 볼 때 왼쪽 끝 L, 오른쪽 끝 R, 바깥 법선 n
-function wallOf(pts, face) {
+// 방향에 맞는 가장 긴 벽 (near [x, z] 를 주면 방향이 맞는 벽 가운데 그 점에서 가장 가까운 벽): 바깥에서 볼 때 왼쪽 끝 L, 오른쪽 끝 R, 바깥 법선 n
+function wallOf(pts, face, near) {
   const d = DIRS[face];
-  let best = null;
+  let best = null, bestD = Infinity;
   for (let i = 0; i < pts.length; i++) {
     const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], len = Math.hypot(x1 - x0, z1 - z0);
     if (len < 0.5) continue;
     const nx = (z1 - z0) / len, nz = -(x1 - x0) / len;
     if (nx * d[0] + nz * d[1] < 0.64) continue;
-    if (!best || len > best.len) best = { L: [x1, z1], R: [x0, z0], n: [nx, nz], len };
+    let dist = -len;
+    if (near) {
+      const u = Math.max(0, Math.min(len, ((near[0] - x0) * (x1 - x0) + (near[1] - z0) * (z1 - z0)) / len));
+      dist = Math.hypot(near[0] - (x0 + (x1 - x0) * u / len), near[1] - (z0 + (z1 - z0) * u / len));
+    }
+    if (dist < bestD) { bestD = dist; best = { L: [x1, z1], R: [x0, z0], n: [nx, nz], len, i }; }
   }
   return best;
 }
@@ -116,5 +124,90 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.8, depthWrite: false });
     group.add(plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04, mat));
   }
+  return group;
+}
+
+// ---------------------------------------------------------------- 담쟁이
+// 잎은 회색 농담으로 그려 두고 계절마다 재질 색을 곱한다: 봄 연두, 여름 초록, 초가을 누렇게, 단풍 붉게, 늦가을 듬성듬성, 겨울과 초봄엔 줄기만
+const IVY_MATS = [];
+const IVY_LOOK = {
+  early: null, blossom: ['#b4d47c', 0.8], spring: ['#8cb656', 0.42], summer: ['#6c9a43', 0.3],
+  autumn: ['#a09643', 0.32], foliage: ['#c44b30', 0.34], late: ['#9a4a2d', 0.76], winter: null,
+};
+let ivySeason = 'summer';
+export function setIvySeason(season) {
+  ivySeason = season;
+  for (const m of IVY_MATS) lookIvy(m);
+}
+function lookIvy(m) {
+  const L = IVY_LOOK[ivySeason];
+  m.visible = !!L;
+  if (L) { m.color.set(L[0]); m.alphaTest = L[1]; m.needsUpdate = true; }
+}
+
+function ivyCanvases(wm, hm, seed, hole, flat) {
+  const ppm = Math.min(36, 1400 / Math.max(wm, hm));
+  const W = Math.max(8, Math.round(wm * ppm)), H = Math.max(8, Math.round(hm * ppm));
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  const leaf = mk(), stem = mk(), gl = leaf.getContext('2d'), gs = stem.getContext('2d');
+  let t = (seed % 233280) + 1;
+  const r = () => (t = (t * 9301 + 49297) % 233280) / 233280;
+  const X = (x) => x * ppm, Y = (y) => H - y * ppm;
+  gs.strokeStyle = '#6b5a48'; gs.lineCap = 'round';
+  const leaves = [];
+  const grow = (x, y, top, dx, w, depth) => {
+    while (y < top) {
+      const nx = x + dx * 0.12 + (r() - 0.5) * 0.16, ny = y + 0.09 + r() * 0.07;
+      if (nx < 0 || nx > wm) return;
+      if (!hole(nx, ny)) { gs.lineWidth = Math.max(1, w * ppm); gs.beginPath(); gs.moveTo(X(x), Y(y)); gs.lineTo(X(nx), Y(ny)); gs.stroke(); }
+      x = nx; y = ny;
+      const dens = 1 - 0.55 * Math.pow(y / top, 2);
+      for (let q = 0; q < 10; q++) if (r() < dens) leaves.push([x + (r() - 0.5) * 0.9, y + (r() - 0.35) * 0.6]);
+      if (depth < 3 && r() < 0.05) grow(x, y, Math.min(top, y + 0.8 + r() * 2.4), (r() < 0.5 ? -1 : 1) * (0.7 + r() * 0.8), w * 0.7, depth + 1);
+    }
+  };
+  const n = Math.max(2, Math.round(wm / 0.75));
+  for (let k = 0; k < n; k++) {
+    const x = (k + 0.15 + r() * 0.7) * wm / n;
+    const e = flat ? 1 : Math.pow(Math.sin(Math.PI * Math.min(0.98, Math.max(0.02, x / wm))), 0.5);
+    const top = hm * (flat ? 0.82 + r() * 0.18 : (0.3 + 0.7 * e) * (0.72 + r() * 0.28));
+    grow(x, 0, top, (r() - 0.5) * 0.4, 0.04, 0);
+  }
+  for (const [x, y] of leaves) {
+    if (x < 0 || x > wm || y < 0 || y > hm || hole(x, y)) continue;
+    const g = (165 + r() * 90) | 0, a = 0.4 + r() * 0.6, sz = (0.09 + r() * 0.09) * ppm, ang = r() * Math.PI;
+    gl.fillStyle = `rgba(${(g * 0.45) | 0},${(g * 0.45) | 0},${(g * 0.45) | 0},${a.toFixed(2)})`; // 잎 그림자
+    gl.beginPath(); gl.ellipse(X(x) + sz * 0.3, Y(y) + sz * 0.35, sz, sz * 0.78, ang, 0, Math.PI * 2); gl.fill();
+    gl.fillStyle = `rgba(${g},${g},${g},${a.toFixed(2)})`;
+    gl.beginPath(); gl.ellipse(X(x), Y(y), sz, sz * 0.78, ang, 0, Math.PI * 2); gl.fill();
+  }
+  return { leaf, stem };
+}
+
+// holeOf(W, s0, y0) → (s, y) => 창 자리인가 (s, y 는 덩굴 판 왼쪽 아래에서 m)
+export function buildIvy(b, pts, base, opts, holeOf) {
+  const group = new THREE.Group();
+  (b.ivy || []).forEach((v, k) => {
+    const W = wallOf(pts, v.face, v.near);
+    if (!W) return;
+    const t = [(W.R[0] - W.L[0]) / W.len, (W.R[1] - W.L[1]) / W.len];
+    const s0 = W.len * v.from, s1 = W.len * v.to;
+    const y0 = base + (v.y0 ?? Math.min(b.y0, base) - base - 0.3), y1 = base + v.y1;
+    const hole = holeOf && v.holes !== false ? holeOf(W, s0, y0) : () => false; // holes: false = 창이 없는 면(외관 그림과 달리 사진에서 민벽)
+    const { leaf, stem } = ivyCanvases(s1 - s0, y1 - y0, (Math.abs(b.id) * 31 + k * 977) >>> 0, hole, v.top === 'flat');
+    for (const [cv, off, isLeaf] of [[stem, 0.05, false], [leaf, 0.08, true]]) {
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: false, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide });
+      if (isLeaf) { IVY_MATS.push(mat); lookIvy(mat); }
+      const P = (s, y) => [W.L[0] + t[0] * s + W.n[0] * off, y, W.L[1] + t[1] * s + W.n[1] * off];
+      const g = new THREE.BufferGeometry();
+      const a = P(s0, y0), bq = P(s1, y0), c = P(s1, y1), d = P(s0, y1);
+      g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...bq, ...c, ...a, ...c, ...d], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = !!opts.shadows; m.userData.ivy = true;
+      group.add(m);
+    }
+  });
   return group;
 }
