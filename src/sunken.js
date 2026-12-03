@@ -8,10 +8,12 @@ import * as THREE from 'three';
 import { lawnGrassMaterial } from './music.js';
 
 export const FUSION = '시대융합관';
+// 사진(정면, 지붕 위, 남쪽에서 본 잔디 단)과 항공사진: 광장 바닥은 평평하게 남쪽 앞길(v≈48, 넓은 포장 마당)까지 이어지고,
+// 양옆 옹벽 윗선과 동쪽 잔디 단은 건물 앞(U)에서 남쪽으로 내려가 앞길에서 광장 바닥 높이와 만난다
 const L = {
-  pit: [28.0, 40.3], pitV: 0.9, floorEnd: 14, south: 20, // 광장 u 범위, 북쪽 벽, 바닥 끝(그 남쪽은 계단), 남쪽 끝
+  pit: [28.0, 40.3], pitV: 0.9, south: 48,              // 광장 u 범위, 북쪽 벽, 남쪽 끝(앞길)
   stair: [40.6, 43.0], lawn: [43.0, 57.3], lawnV: 1.0,  // 동쪽 계단, 잔디 단 u 범위
-  depth: 4.3, drop: 1.6, n: 4, wall: 0.3,                // 광장 깊이, 남쪽 끝이 건물 앞보다 낮은 만큼, 잔디 단 수, 옹벽 두께
+  depth: 4.3, drop: 4.3, n: 10, wall: 0.3,               // 광장 깊이, 남쪽 끝이 건물 앞보다 낮은 만큼, 잔디 단 수, 옹벽 두께
 };
 
 // 지형 고르기(남쪽으로 기운 앞마당, 잔디 단 밑 낮추기), 걸리는 옛 길 빼기, 칠할 포장 면. 지형 메시 전에 부른다.
@@ -62,10 +64,10 @@ export function planSunken(data, terrain) {
   data.roads = data.roads.filter((rd) => !(SMALL.has(rd.t) && crosses(rd.pts)));
   const removed = before - data.roads.length;
   // 앞마당 남쪽 가장자리를 따라 동쪽 길로 잇는다 (뺀 대각선 길 대신)
-  if (removed) data.roads.push({ t: 'footway', pts: [W(25, L.south + 1.6), W(L.lawn[1] + 1.5, L.south + 1.6), W(61.2, 33.3)] });
+  if (removed) data.roads.push({ t: 'footway', pts: [W(23.5, L.south + 1.6), W(62.3, L.south + 1.6)] }); // 서쪽 길과 동쪽 길(u≈62)을 앞마당으로 잇는다
   // 바닥 그림: 광장 서쪽 길, 남쪽 앞마당 포장
   const poly = (u0, u1, v0, v1) => [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
-  const paved = [poly(22.4, L.pit[0], 0, L.south + 0.5), poly(22.4, L.lawn[1] + 0.3, L.south, L.south + 6)];
+  const paved = [poly(22.4, L.pit[0], 0, L.south + 0.5), poly(20, L.lawn[1] + 4, L.south, L.south + 7)];
   for (const pts of paved) data.areas.push({ t: 'area:paved', pts, c: W(30, 10), campus: true });
   return {
     a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, slope, treads, r, d, removed,
@@ -74,10 +76,8 @@ export function planSunken(data, terrain) {
   };
 }
 
-// 광장 안 바닥 높이 (계단은 걸을 수 있는 면이 따로 있어 경사로로 둔다)
-function pitFloor(P, v) {
-  return v < L.floorEnd ? P.Pf : P.Pf + (P.Gs - P.Pf) * Math.min(1, (v - L.floorEnd) / (L.south - L.floorEnd));
-}
+// 광장 안 바닥 높이 (남쪽 끝 앞길까지 평평하다)
+function pitFloor(P) { return P.Pf; }
 
 // 지형 메시를 만든 뒤: 광장 안에서는 지형 높이 대신 광장 바닥 (플레이어, 카메라, 이름표가 모두 이 값을 쓴다)
 export function sunkenHeights(P, terrain) {
@@ -85,7 +85,7 @@ export function sunkenHeights(P, terrain) {
   const base = terrain.heightAt.bind(terrain), [u0, u1, v0, v1] = P.hole;
   terrain.heightAt = (x, z) => {
     const [u, v] = P.local(x, z);
-    return u > u0 && u < u1 && v > v0 && v < v1 ? pitFloor(P, v) : base(x, z);
+    return u > u0 && u < u1 && v > v0 && v < v1 ? pitFloor(P) : base(x, z);
   };
 }
 
@@ -187,20 +187,15 @@ export function buildSunken(P, terrain, opts) {
   const [p0, p1] = L.pit, V0 = L.pitV, S = L.south, wt = L.wall, cap = 0.06;
   const low = Pf - 0.3;
 
-  // 광장 바닥과 남쪽 계단 (16단)
-  box('pave', p0, p1, V0, L.floorEnd, low, Pf, 't');
-  surf(p0, p1, V0, L.floorEnd, Pf);
-  const ns = 16, sr = (Gs - Pf) / ns, sd = (S - L.floorEnd) / ns;
-  for (let i = 0; i < ns; i++) {
-    const v0 = L.floorEnd + i * sd, v1 = v0 + sd, y = Pf + (i + 1) * sr;
-    box('stone', p0, p1, v0, v1, y - sr - 0.02, y, 'tn');
-    surf(p0, p1, v0, v1, y);
-  }
+  // 광장 바닥: 남쪽 앞길까지 평평하게, 서쪽 가에 노란 줄
+  box('pave', p0, p1, V0, S + 0.4, low, Pf, 'ts'); // 남쪽 끝은 앞마당 땅 위로 조금 덮는다 (구멍 가장자리 틈 없게)
+  surf(p0, p1, V0, S + 0.4, Pf);
+  box('yellow', p0 + 2.2, p0 + 2.32, V0 + 1.5, S, Pf, Pf + 0.008, 't');
   // 북쪽 벽 (지하 1층 앞면: 초록 유리 + 위 벽돌 띠, 위에 난간)
   box('brick', p0 - wt, p1 + wt, -0.3, V0, low, U + cap, 'ts', 'stone');
   panel('glass', [p0 + 0.6, V0 + 0.02], [p1 - 0.6, V0 + 0.02], Pf, Pf + 3.0, Pf, Pf + 3.0, 1);
   // 서쪽 옹벽: 위는 기운 앞마당을 따라간다. 광장 쪽에 낮은 동의 초록 유리, 그 앞 화단
-  const sl = P.slope, ys = (v) => sl(v) + cap;
+  const sl = P.slope, ys = (v) => Math.max(sl(v), terrain.heightAt(...W(p0 - wt - 0.5, v))) + cap; // 옆 땅보다 낮아지지 않게
   box('brick', p0 - wt, p0, V0, S, low, [ys(V0), ys(V0), ys(S), ys(S)], 'tews', 'stone');
   panel('glass', [p0 + 0.02, 11.0], [p0 + 0.02, 2.0], Pf, Pf + 2.7, Pf, Pf + 2.7);
   box('stone', p0, p0 + 1.1, 3.0, 10.5, low, Pf + 0.45, 'tse', 'hedge');
@@ -270,6 +265,7 @@ export function buildSunken(P, terrain, opts) {
   const M = {
     brick: new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }),
     stone: new THREE.MeshStandardMaterial({ color: '#cdc9c0', roughness: 0.85 }),
+    yellow: new THREE.MeshStandardMaterial({ color: '#d8b13a', roughness: 0.7 }),
     pave: new THREE.MeshStandardMaterial({ map: paveTexture(), roughness: 0.9 }),
     glass: new THREE.MeshStandardMaterial({ map: glassT, emissiveMap: glassN, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.2, metalness: 0.1 }),
     grass: lawnGrassMaterial(opts),
@@ -286,7 +282,7 @@ export function buildSunken(P, terrain, opts) {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2));
     const m = new THREE.Mesh(g, M[k]);
-    m.receiveShadow = opts.shadows; m.castShadow = opts.shadows && k !== 'grass' && k !== 'pave';
+    m.receiveShadow = opts.shadows; m.castShadow = opts.shadows && k !== 'grass' && k !== 'pave'; m.name = k;
     group.add(m);
   }
   const setNight = (win) => { M.glass.emissiveIntensity = win * 0.4; ballM.emissiveIntensity = 0.1 + win * 1.5; M.sign.emissiveIntensity = 0.2 + win * 0.6; };
