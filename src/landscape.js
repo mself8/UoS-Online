@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { buildTreeMeshes, SPECIES_R } from './trees.js';
 import { POND, planPond, buildPond } from './pond.js';
+import { nearEmblem } from './emblem.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -143,7 +144,7 @@ function plan(data, terrain, isBlocked, opts) {
   const inWorld = (x, z) => x > terrain.x0 + 3 && z > terrain.z0 + 3 && x < terrain.x0 + terrain.w - 3 && z < terrain.z0 + terrain.d - 3;
   const lamps = [], trees = [], shrubs = [], benches = [], signs = [];
   const L = LANDMARKS;
-  const nearLandmark = (x, z) => Math.hypot(x - L.gateCircle.x, z - L.gateCircle.z) < L.gateCircle.r + 1.5
+  const nearLandmark = (x, z) => nearEmblem(x, z) || Math.hypot(x - L.gateCircle.x, z - L.gateCircle.z) < L.gateCircle.r + 1.5
     || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6
     || (() => { const d = Math.hypot(x - L.amphitheater.x, z - L.amphitheater.z); return d > L.amphitheater.r0 - 3 && d < L.amphitheater.r1 + 2 && z < L.amphitheater.z; })();
   const freeSpot = (x, z, pad, rad, side = true) => inWorld(x, z) && !mask.on(x, z, pad, side) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
@@ -160,7 +161,7 @@ function plan(data, terrain, isBlocked, opts) {
       for (const s of along(rd.pts, rd.t === 'footway' ? 26 : 24)) {
         const side = rd.t === 'footway' ? 1 : (k++ % 2 ? 1 : -1);
         const x = s.x + s.nx * (w / 2 + 0.6) * side, z = s.z + s.nz * (w / 2 + 0.6) * side;
-        if (!inCampus(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.6) || !sp.ok(x, z, 1)) continue;
+        if (!inCampus(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1)) continue;
         lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1);
       }
     } else if (['secondary', 'secondary_link', 'tertiary', 'residential'].includes(rd.t)) {

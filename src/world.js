@@ -18,6 +18,7 @@ import { planTerraces, buildTerraces } from './terraces.js';
 import { gradeHqPlaza, buildHqPlaza } from './hqplaza.js';
 import { planFountain, buildFountain } from './fountain.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
+import { buildEmblems } from './emblem.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt } from './wallart.js';
 
@@ -1146,6 +1147,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const GA = buildGarage(GAR, opts);
   GA.group.name = '지하주차장경사로'; scene.add(GA.group);
   for (const c of GA.colliders) { B.colliders.push(c); grid.add(c, c); }
+  const EM = buildEmblems(terrain, opts); // 정문, 시대융합관 앞 교표 조형물
+  scene.add(EM.group);
+  for (const c of EM.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
   for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces]) surf.add(sf, sf);
