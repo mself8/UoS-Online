@@ -848,7 +848,7 @@ def main():
         b = {'id': bid, 'name': name, 'kind': kind, 'campus': campus,
              'h': round(h, 1), 'y0': round(min(ys), 2), 'y1': round(max(ys), 2),
              'c': c, 'area': round(abs(a)), 'pts': ring}
-        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural'):
+        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural', 'canopy'):
             if o.get(k):
                 b[k] = o[k]
         return b
@@ -998,6 +998,16 @@ def main():
     tagged = {e['id'] for e in els if e.get('tags', {}).get('building:levels') or e.get('tags', {}).get('height')}
     ngii_buildings(buildings, roads, uni_ring, (xmin, zmin, xmin + (nx - 1) * step, zmin + (nz - 1) * step), make_building,
                    lambda b: b['id'] in tagged or (b['name'] and b['name'] in ovb) or b['id'] < 0)
+
+    # 여러 고리 건물의 한 고리만 고치기 (생활관 둥근 로비 2층 등): buildings 항목 위에 덧씌운다
+    for rg in ov.get('rings', []):
+        hit = [i for i, b in enumerate(buildings) if b['name'] == rg['name'] and inside(rg['near'], b['pts'])]
+        if len(hit) != 1:
+            print('  rings: 고리를 못 찾음', rg['name'], rg['near'], len(hit))
+            continue
+        b0 = buildings[hit[0]]
+        spec = {**ovb.get(rg['name'], {}), **{k: v for k, v in rg.items() if k not in ('name', 'near', 'source')}}
+        buildings[hit[0]] = make_building(b0['id'], b0['pts'], b0['name'], b0['kind'], b0['campus'], part=spec)
 
     nid = -200000
     for pname, spec in ov.get('parts', {}).items():

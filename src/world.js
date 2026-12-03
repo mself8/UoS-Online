@@ -398,7 +398,7 @@ function gradeSites(data, terrain, waters) {
     const med = hs[Math.floor(hs.length / 2)];
     b.ground = med;                                   // 둘레 땅 (다진 높이)
     b.base = med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥
-    b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !nearWater(b);
+    b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
   }
   // 작은 건물부터 다져 큰 건물이 나중에 이기게
@@ -624,6 +624,37 @@ function buildBuildings(data, terrain, opts) {
     } catch (e) { /* 꼬인 다각형은 지붕 생략 */ }
   };
 
+  // 벽 없는 지붕 (수치지형도 무벽건물, building_overrides.json rings 의 canopy): 비탈을 따라 땅에서 b.h 위에 얇은 판,
+  // 긴 변(5m 넘는)을 따라 4.5m 마다 가는 기둥. 밑으로 걸어 지나가게 충돌체와 터 다지기는 없다
+  const side = (x0, z0, x1, z1, ya0, ya1, yb0, yb1) => { // 세로 면 (x0,z0)-(x1,z1), 아래 ya, 위 yb
+    const L = Math.hypot(x1 - x0, z1 - z0) || 1, nx = (z1 - z0) / L, nz = -(x1 - x0) / L;
+    for (const [x, y, z] of [[x0, ya0, z0], [x1, yb1, z1], [x1, ya1, z1], [x0, ya0, z0], [x0, yb0, z0], [x1, yb1, z1]]) {
+      roof.pos.push(x, y, z); roof.nor.push(nx, 0, nz); roof.col.push(rc.r, rc.g, rc.b);
+    }
+  };
+  const canopy = (b, pts) => {
+    const r = rng(b.id), th = 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h;
+    rc.set(b.roofColor || '#b9bec0').multiplyScalar(0.95 + r() * 0.1);
+    flatRoof(pts, hf);
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
+      side(x0, z0, x1, z1, hf(x0, z0) - th, hf(x1, z1) - th, hf(x0, z0), hf(x1, z1));
+    }
+    rc.set('#9ea3a5');
+    const w = 0.12;
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], L = Math.hypot(x1 - x0, z1 - z0);
+      if (L < 5) continue;
+      const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, cnt = Math.max(2, Math.round(L / 4.5) + 1);
+      for (let k = 0; k < cnt; k++) {
+        const s = 0.5 + (L - 1) * k / (cnt - 1), cx = x0 + (x1 - x0) * s / L - nx * 0.3, cz = z0 + (z1 - z0) * s / L - nz * 0.3;
+        const g = terrain.heightAt(cx, cz) - 0.1, t = hf(cx, cz) - th;
+        const c = [[cx - w, cz - w], [cx + w, cz - w], [cx + w, cz + w], [cx - w, cz + w]];
+        for (let j = 0; j < 4; j++) { const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4]; side(ax, az, bx, bz, g, g, t, t); }
+      }
+    }
+  };
+
   for (const b of data.buildings) {
     let pts = b.pts;
     if (polyArea(pts) < 0) pts = pts.slice().reverse();
@@ -641,6 +672,7 @@ function buildBuildings(data, terrain, opts) {
       if (b.name && b.campus) labels.push({ name: b.name, x: b.c[0], y: base + 22, z: b.c[1], kind: 'bld', area: b.area });
       continue;
     }
+    if (b.canopy) { canopy(b, pts); continue; }
     const r = rng(b.id);
     const P = push(key);
     const tv = S.tint ?? 0.06;

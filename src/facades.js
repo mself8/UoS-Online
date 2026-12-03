@@ -199,6 +199,12 @@ export const FACADES = {
     glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', surround: '#f2f0ea', ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone',
     parapet: '#e6e6e2', roof: '#8d8a84', tint: 0.02, bay: 2.8,
   },
+  // 생활관 둥근 로비와 동쪽 날개(2층): 흰 화강석, 진한 틀의 네모 창 (캠퍼스맵 22번 사진 안뜰 쪽)
+  dormWhite: {
+    wall: '#dfe0dc', mat: 'stone', joint: '#c9cbc6', tileW: 48, tileH: 30, win: 'punched', winW: 0.56, winH: 0.5, split: 2,
+    glass: ['#3f6a72', '#8fc0c4'], frame: '#5d6563', sill: '#eceeea', ground: 'same',
+    parapet: '#e9eae6', roof: '#c9c9c4', tint: 0.02, bay: 3.2,
+  },
   // 국제학사: 크림색 패널 + 적갈색 판, 낱개 창, 낮은 경사 회색 금속 지붕
   dormPanel: {
     wall: '#e6dcc4', mat: 'panel', joint: '#d4c9b0', tileW: 64, tileH: 64, win: 'punched', winW: 0.5, winH: 0.5, split: 2,
