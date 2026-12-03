@@ -69,15 +69,15 @@ export function planSunken(data, terrain) {
   // OSM 길은 남북으로 곧아 이 틀과 4° 어긋나 광장 서쪽 옹벽 쪽으로 비스듬히 모였다. 항공사진대로: 서쪽 옹벽을 따라 곧은 보도,
   // 건물 앞 테라스를 동서로 지나 동쪽 잔디 단 옆 보도로. (OSM 길을 두 끝점으로 찾아 선만 바꾼다)
   const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
-  const reshape = (e0, e1, pts) => {
+  const reshape = (e0, e1, pts, t) => {
     for (const rd of data.roads) {
       const p = rd.pts[0], q = rd.pts[rd.pts.length - 1];
-      if (!rd.area && ((near(p, e0) && near(q, e1)) || (near(p, e1) && near(q, e0)))) rd.pts = pts;
+      if (!rd.area && ((near(p, e0) && near(q, e1)) || (near(p, e1) && near(q, e0)))) { rd.pts = pts; if (t) { rd.t = t; delete rd.w; } }
     }
   };
   const WK = L.walk, TR = L.terrace;
   reshape([-94.94, -125.18], [-93.86, -174.31], [[-94.94, -125.18], W(WK, L.south + 1.6), W(WK, 35.2), W(WK, TR)]); // 서쪽 옹벽 따라
-  reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, 35.2), [-100.5, -141.15]]);                                  // 서쪽 숲길 잇기
+  reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, 35.2), [-100.5, -141.15]], 'footway');                       // 서쪽 숲길 잇기 (OSM 6m 차도 토막: 아스팔트가 보도를 덮어 걷는 길로)
   reshape([-94.1, -171.02], [-135.02, -167.84], [W(WK, TR), W(-3, TR), [-124.78, -171], [-135.02, -167.84]]);       // 서쪽 계단 쪽
   data.roads.push({ t: 'footway', pts: [W(WK, TR), W(59.8, TR), W(59.8, 33.1), [-55.7, -146.18]] });                // 테라스, 동쪽 보도
   const SMALL = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'service']);
