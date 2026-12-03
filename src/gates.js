@@ -1,5 +1,5 @@
 // 정문 진입로와 차량 출입 통제기 (사용자 2026-12: "입구에서 100주년 기념관 오른쪽 따라 들어가는 길이 넓어졌다 좁아지고
-// 중앙 차선이 제대로 그어지지 않는다", "요금소 역할을 하는 차량 출입구", "오른쪽도 횡단보도 뒤쪽에 통제기가 있다").
+// 중앙 차선이 제대로 그어지지 않는다", "요금소 역할을 하는 차량 출입구"). 100주년기념관 동쪽 내려가는 길에는 통제기가 없다 (사용자).
 // OSM 은 정문 로터리와 100주년기념관 앞 사이를 세 갈래(들어오는 1, 나가는 2)로 겹쳐 그려서 아스팔트가 덩어리지고 중앙선이 끊겼다.
 // 근거: 위키미디어 공용 '100주년기념관.jpg' (전농관 앞 광장 위에서 북쪽을 봄).
 //   로터리 쪽은 가로등과 통제기가 선 가운데 섬으로 나뉜 한 방향 차로이고, 그 동쪽은 노란 겹선 왕복 2차로이다.
@@ -60,14 +60,7 @@ export function planGates(data) {
   items.push({ kind: 'barrier', p: C(-14, -0.4), dir: neg(N), len: 3.7 });
   items.push({ kind: 'camera', p: C(-8, -0.45), face: U, arm: neg(N) });
   items.push({ kind: 'lamp', p: C(-20, 0) }, { kind: 'lamp', p: C(-6.5, 0) });
-  // 100주년기념관 동쪽 길: 횡단보도(z -79.7) 뒤. 들어오는 차(북쪽으로)는 동쪽 차로, 나가는 차는 서쪽 차로
-  const at = (z, o) => { const [a, b] = [east[2], east[1]], t = (z - a[1]) / (b[1] - a[1]), x = a[0] + (b[0] - a[0]) * t, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); return [x + (-dz / L) * o, z + (dx / L) * o]; };
-  const dN = (() => { const dx = east[1][0] - east[2][0], dz = east[1][1] - east[2][1], L = Math.hypot(dx, dz); return [dx / L, dz / L]; })(); // 북쪽으로
-  const E = [-dN[1], dN[0]]; // 북쪽으로 갈 때 오른쪽 (동쪽)
-  items.push({ kind: 'barrier', p: at(-86.5, W2 / 2 + 0.45), dir: neg(E), len: 3.2, lift: 0.04 });
-  items.push({ kind: 'camera', p: at(-83.5, W2 / 2 + 0.6), face: neg(dN), arm: neg(E), lift: 0.04 });
-  items.push({ kind: 'barrier', p: at(-90.5, -(W2 / 2 + 0.45)), dir: E, len: 3.2, lift: 0.04 });
-  items.push({ kind: 'camera', p: at(-93.5, -(W2 / 2 + 0.6)), face: dN, arm: E, lift: 0.04 });
+  // 100주년기념관 동쪽 내려가는 길에는 통제기가 없다 (사용자 2026-12 바로잡음)
   // 나무와 시설이 섬과 통제기 위에 서지 않게
   const keep = [island, ...items.map((it) => { const [x, z] = it.p, r = it.kind === 'lamp' ? 0.6 : 0.9; return [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]]; })];
   return { items, keep };

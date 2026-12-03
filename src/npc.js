@@ -5,8 +5,10 @@ import { makeCharacter } from './player.js';
 import { rng, pointInPoly } from './world.js';
 import { figureParts, paletteOf, paletteMaterial, NSLOT, JOINT } from './figure.js';
 import { stayAt } from './population.js';
+import { roadW } from './landscape.js';
 
 const WALKWAY = new Set(['footway', 'pedestrian', 'service', 'steps', 'living_street']);
+const CAR = new Set(['service', 'living_street']); // 차도: 사람은 가운데 대신 길가(인도 쪽)로 걷는다 (사용자 2026-12)
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const SEEN_R2 = 60 * 60, SEEN_KEEP = 8; // 60 m 안에서 본 사람은 8초 동안 지우지 않는다
 const LATE = 12; // 출발하고 게임 시간으로 12분이 지나도 못 닿았으면, 안 보일 때 들어간 것으로 친다
@@ -72,14 +74,15 @@ export class Crowd {
 
   // ------------------------------------------------ 길 그래프
   graph(data) {
-    const W = this.world, X = [], Z = [], adj = [], key = new Map(), exits = [];
+    const W = this.world, X = [], Z = [], adj = [], key = new Map(), exits = [], CW = []; // CW: 차도 위 점이면 차도 반폭
     const solid = (x, z) => { const c = W.isBlocked(x, z, 0.3); return !!c && !c.prop; };
     const inC = (x, z) => pointInPoly(x, z, data.campus);
-    const add = (x, z) => { X.push(x); Z.push(z); adj.push([]); return X.length - 1; };
+    const add = (x, z) => { X.push(x); Z.push(z); adj.push([]); CW.push(0); return X.length - 1; };
     const link = (a, b) => { if (a !== b && !adj[a].includes(b)) { adj[a].push(b); adj[b].push(a); } };
     for (const rd of data.roads) {
       if (rd.area || !WALKWAY.has(rd.t) || rd.pts.length < 2) continue;
       let prev = -1, prevIn = null;
+      const half = CAR.has(rd.t) ? (roadW(rd) || 4.6) / 2 : 0, mark = (i) => { if (half > CW[i]) CW[i] = half; };
       for (const [x, z] of rd.pts) {
         const inside = inC(x, z);
         let id = -1;
@@ -87,13 +90,14 @@ export class Crowd {
           const k = `${Math.round(x * 4)},${Math.round(z * 4)}`;
           id = key.get(k) ?? -1;
           if (id < 0) { id = add(x, z); key.set(k, id); }
+          mark(id);
         }
         if (id >= 0 && prev >= 0) { // 5 m마다 점을 끼운다 (높이를 따라가게)
           const x0 = X[prev], z0 = Z[prev], n = Math.ceil(Math.hypot(X[id] - x0, Z[id] - z0) / 5);
           let a = prev, ok = true;
           for (let s = 1; s < n && ok; s++) {
             const px = x0 + (X[id] - x0) * s / n, pz = z0 + (Z[id] - z0) * s / n;
-            if (solid(px, pz)) ok = false; else { const m = add(px, pz); link(a, m); a = m; }
+            if (solid(px, pz)) ok = false; else { const m = add(px, pz); mark(m); link(a, m); a = m; }
           }
           if (ok) link(a, id);
         }
@@ -132,7 +136,7 @@ export class Crowd {
     const big = (i) => size[comp[i]] >= 30;
     const nodes = [];
     for (let i = 0; i < N; i++) if (big(i)) nodes.push(i);
-    Object.assign(this, { X, Z, Y, adj, comp, big, nodes, near, solid, exits });
+    Object.assign(this, { X, Z, Y, adj, comp, big, nodes, near, solid, exits, CW, laneOf: new Map() });
   }
   clear(x0, z0, x1, z1) {
     const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.2);
@@ -357,9 +361,23 @@ export class Crowd {
 
   // ------------------------------------------------ 움직임
   go(n, bx, bz, by, u, end) { // 지금 끝점에서 다음 점으로
+    n.road = n.u >= 0 && u >= 0 && !end ? this.lane(n.u, u) : 0;
     n.ax = n.bx; n.az = n.bz; n.ay = n.by;
     n.bx = bx; n.bz = bz; n.by = by; n.u = u; n.end = end;
     n.len = Math.max(0.05, Math.hypot(bx - n.ax, bz - n.az)); n.t = 0;
+  }
+  // 차도 위 한 토막(a → b)을 걸을 때 옆으로 비킬 거리: 오른쪽 길가 (차도 반폭 + 1.1m), 그쪽이 막혔으면 왼쪽, 둘 다 막혔으면 가운데
+  lane(a, b) {
+    const h = Math.min(this.CW[a], this.CW[b]);
+    if (!h) return 0;
+    const k = a * 1048576 + b;
+    let o = this.laneOf.get(k);
+    if (o !== undefined) return o;
+    const dx = this.X[b] - this.X[a], dz = this.Z[b] - this.Z[a], L = Math.hypot(dx, dz) || 1, rx = -dz / L, rz = dx / L;
+    const free = (sg) => [0.15, 0.5, 0.85].every((t) => !this.solid(this.X[a] + dx * t + rx * sg * (h + 1.1), this.Z[a] + dz * t + rz * sg * (h + 1.1)));
+    o = free(1) ? h + 1.1 : free(-1) ? -(h + 1.1) : 0;
+    this.laneOf.set(k, o);
+    return o;
   }
   wake(n) {
     n.on = true; n.mode = 'walk'; n.sn = n.side; n.pauseT = 0;
@@ -444,7 +462,7 @@ export class Crowd {
     const t = Math.min(n.t, 1), tx = n.bx - n.ax, tz = n.bz - n.az;
     n.hd += angDiff(Math.atan2(tx, tz), n.hd) * Math.min(1, dt * 7);
     n.tt += dt;
-    const lane = n.end ? 0 : n.side + 0.35 * Math.sin(n.tt * 0.23 + n.i); // 오른쪽으로, 조금씩 흔들리며
+    const lane = n.end ? 0 : (n.road ? n.road + Math.sign(n.road) * (n.side - 0.7) * 0.4 : n.side) + 0.35 * Math.sin(n.tt * 0.23 + n.i); // 오른쪽으로 (차도에선 길가), 조금씩 흔들리며
     n.sn += (lane - n.sn) * Math.min(1, dt * 1.5);
     n.x = n.ax + tx * t - Math.cos(n.hd) * n.sn;
     n.z = n.az + tz * t + Math.sin(n.hd) * n.sn;
