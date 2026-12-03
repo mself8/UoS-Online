@@ -85,6 +85,19 @@ export function planCourts(data, terrain) {
   }
 }
 
+// 출입문 자리를 정한 테니스장: near 에 가장 가까운 울타리 변의 그 자리에 계단 없이 문 (같은 단의 붙은 코트는 문 없음).
+// 시대인재관 옆 테니스장: 서쪽 오르막길 위 끝에서 들어간다 (사용자 2026-12, levels.js '테니스장 서쪽 문 앞')
+const GATE_FIX = [{ near: [131.53, -224.6] }];
+const nearEdge = (pts, x, z) => {
+  let best = null;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)), d = Math.hypot(x - ax - ex * t, z - az - ez * t);
+    if (!best || d < best.d) best = { i, t, d };
+  }
+  return best;
+};
+
 // 철망 무늬 (마름모)
 function meshTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -103,7 +116,7 @@ export function buildCourts(data, terrain, opts) {
     for (const a of plats) if (pointInPoly(x, z, a.pts) || distToPoly(x, z, a.pts) < 0.25) return a.level;
     return H0(x, z);
   };
-  const group = new THREE.Group(), colliders = [], surfaces = [];
+  const group = new THREE.Group(), colliders = [], surfaces = [], frames = [];
   const surround = new Builder(H, terrain), court = new Builder(H, terrain), lines = new Builder(H, terrain);
   const col = (h) => new THREE.Color(h);
   const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea') };
@@ -157,6 +170,8 @@ export function buildCourts(data, terrain, opts) {
       const n = Math.max(1, Math.round((2 * R.hv) / 17.5));
       for (let k = 0; k < n; k++) {
         const cv = (k - (n - 1) / 2) * (2 * R.hv / n), cu = 0;
+        const [fx, fz] = P(cu, cv);
+        frames.push({ cx: fx, cz: fz, ux: R.ux, uz: R.uz, vx: R.vx, vz: R.vz, campus: !!a.campus }); // 테니스 치는 학생들 (tennis.js)
         rectQ(court, cu, cv, -L / 2 - 1.2, L / 2 + 1.2, -Wd / 2 - 0.9, Wd / 2 + 0.9, 0.11, C.green);
         for (const s of [-1, 1]) {
           lineV(cu, cv, s * L / 2, -Wd / 2, Wd / 2);            // 베이스라인
@@ -209,14 +224,26 @@ export function buildCourts(data, terrain, opts) {
       });
       a.gate = gate ?? any;
       a.gateStair = gate !== null; // 계단 놓을 자리가 없으면 문만 (차도를 막지 않게)
+      a.gateT = 0.5;
+      const fix = GATE_FIX.map((f) => ({ f, e: nearEdge(pts, ...f.near) })).find((q) => q.e.d < 1.5);
+      if (fix) { a.gate = fix.e.i; a.gateT = fix.e.t; a.gateStair = false; }
+      else if (a.grp !== undefined && tennis.some((o) => o !== a && o.grp === a.grp && GATE_FIX.some((f) => nearEdge(o.pts, ...f.near).d < 1.5))) a.gate = null;
       for (let i = 0; i < pts.length; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
-        const n = Math.max(1, Math.round(L / 3));
-        for (let k = 0; k < n; k++) {
-          const t0 = k / n, t1 = (k + 1) / n, tm = (t0 + t1) / 2;
+        const n = Math.max(1, Math.round(L / 3)), cuts = [];
+        for (let k = 0; k < n; k++) cuts.push([k / n, (k + 1) / n]);
+        if (i === a.gate) { // 출입문 자리 (폭 1.2m): 그 토막을 문 양옆으로 나눈다
+          const g0 = a.gateT - 0.6 / L, g1 = a.gateT + 0.6 / L;
+          for (let k = cuts.length - 1; k >= 0; k--) {
+            const [c0, c1] = cuts[k];
+            if (c1 <= g0 || c0 >= g1) continue;
+            cuts.splice(k, 1, ...[[c0, g0], [g1, c1]].filter(([p, q]) => q - p > 0.15 / L));
+          }
+        }
+        for (let k = 0; k < cuts.length; k++) {
+          const [t0, t1] = cuts[k];
           const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
           if (shared((x0 + x1) / 2, (z0 + z1) / 2)) continue;
-          if (i === gate && Math.abs(tm - 0.5) * L < 0.8) continue; // 출입문 자리
           const y0 = H(x0, z0), y1 = H(x1, z1), seg = Math.hypot(x1 - x0, z1 - z0);
           const g = new THREE.BufferGeometry();
           g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, z0, x1, y1, z1, x1, y1 + FH, z1, x0, y0, z0, x1, y1 + FH, z1, x0, y0 + FH, z0], 3));
@@ -224,7 +251,7 @@ export function buildCourts(data, terrain, opts) {
           g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, ru, 0, ru, rv, 0, 0, ru, rv, 0, rv], 2));
           g.computeVertexNormals(); solids.fence.push(g);
           posts.push([x0, y0, z0]);
-          if (k === n - 1) posts.push([x1, y1, z1]);
+          if (k === cuts.length - 1 || cuts[k + 1][0] !== t1) posts.push([x1, y1, z1]);
           for (let s = 0; s < seg; s += 0.9) colliders.push({ x: x0 + (x1 - x0) * s / seg, z: z0 + (z1 - z0) * s / seg, r: 0.2, h: 1.2 });
           const rg = new THREE.BoxGeometry(seg, 0.05, 0.05);
           rg.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, Math.atan2(-(z1 - z0), x1 - x0), Math.atan2(y1 - y0, seg), 'YZX')).setPosition(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2 + FH, (z0 + z1) / 2)));
@@ -366,5 +393,5 @@ export function buildCourts(data, terrain, opts) {
     posts.forEach(([x, y, z], i) => pm.setMatrixAt(i, m.makeTranslation(x, y, z)));
     pm.castShadow = opts.shadows; group.add(pm);
   }
-  return { group, colliders, surfaces, count: courts.length };
+  return { group, colliders, surfaces, frames, count: courts.length };
 }

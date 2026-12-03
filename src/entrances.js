@@ -493,7 +493,7 @@ export function buildEntrances(ents, terrain, opts) {
 
 // 걸을 수 있는 면 위의 높이 (없으면 -Infinity)
 export function surfaceHeight(s, x, z) {
-  if (s.poly) return x >= s.minx && x <= s.maxx && z >= s.minz && z <= s.maxz && inPoly(x, z, s.poly) ? s.y : -Infinity; // 다각형 판 (levels.js 마당)
+  if (s.poly) return x >= s.minx && x <= s.maxx && z >= s.minz && z <= s.maxz && inPoly(x, z, s.poly) ? (s.f ? s.f(x, z) : s.y) : -Infinity; // 다각형 판 (levels.js 마당, f: 경사로)
   const dx = x - s.e.x, dz = z - s.e.z;
   const u = dx * s.e.tx + dz * s.e.tz, v = dx * s.e.nx + dz * s.e.nz;
   if (u < s.u0 || u > s.u1 || v < s.v0 || v > s.v1) return -Infinity;

@@ -4,6 +4,7 @@ import { seasonState, seasonSetting, fallingOf, SUN_HEIGHT } from './season.js';
 import { buildWorld, makeSky } from './world.js';
 import { Input, Player, FollowCam } from './player.js';
 import { Crowd, Cats, People } from './npc.js';
+import { Tennis } from './tennis.js';
 import { Population } from './population.js';
 import { Game, hasSave } from './game.js';
 import { COLLEGES, CATS, PEOPLE } from './content.js';
@@ -88,8 +89,9 @@ async function boot() {
   const population = new Population(game.catalog, { scale: low ? 0.35 : 1 });
   population.forTerm(1); population.forTerm(0); // 두 학기 강사까지 미리 만들어 둔다
   const crowd = new Crowd(world, data, { population, count: low ? 100 : 300, low, gate: game.placeById.gate?.point });
-  scene.add(people.group, cats.group, crowd.group);
-  Object.assign(game, { people, cats, crowd, population });
+  const tennis = new Tennis(world, world.courts); // 캠퍼스 테니스장에서 랠리하는 학생들
+  scene.add(people.group, cats.group, crowd.group, tennis.group);
+  Object.assign(game, { people, cats, crowd, population, tennis });
   world.traffic?.setPeds(() => crowd.leaders); // 달리는 차는 걷는 사람 앞에서 선다
 
   // ------------------------------------------------ 이름표
@@ -285,6 +287,7 @@ async function boot() {
       lighting(TITLE_HOUR, orbitCenter);
       crowd.update(dt, camera, TITLE_CLOCK);
       cats.update(dt, { x: 1e9, z: 1e9 });
+      tennis.update(dt, camera.position, TITLE_HOUR);
       input.endFrame();
     } else if (mode === 'map') {
       mapMode.frame(dt);
@@ -294,6 +297,8 @@ async function boot() {
       lighting(mapMode.hour, mapMode.focus, mapMode.shadowReach);
       crowd.group.visible = mapMode.showPeople;
       if (mapMode.showPeople) crowd.update(dt, camera, { hour: mapMode.hour, wd: 1, t: -1e6, term: game.s ? game.term : 0 });
+      tennis.group.visible = mapMode.showPeople;
+      if (mapMode.showPeople) tennis.update(dt, camera.position, mapMode.hour);
       cats.update(dt, { x: 1e9, z: 1e9 });
       input.endFrame();
     } else {
@@ -303,6 +308,7 @@ async function boot() {
       crowd.update(dt, camera, { hour: game.hour, wd: game.weekday, t: game.s.t, term: game.term });
       cats.update(dt, player.pos);
       people.update(dt, player.pos);
+      tennis.update(dt, camera.position, game.hour);
       game.update(dt);
       lighting(game.hour, player.pos);
       input.endFrame();

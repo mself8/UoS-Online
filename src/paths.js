@@ -587,6 +587,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   for (const r of roads) {
     if (car[r.t]) continue;
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
+    if (r.hidden && r.t !== 'steps') continue; // hidden: 다른 모듈이 판을 깐 길 (levels.js 경사로), 걷는 길 그물에만
     if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') {
       // 캠퍼스 인도: 넓은 보행로와 차도를 따라가는 인도는 흰 보도블록, 잔디 사이나 건물 가까이 난 길은 붉은 벽돌 (사용자 2026-12).
       // 판석 광장 안을 지나는 구간은 광장 바닥에 맡긴다

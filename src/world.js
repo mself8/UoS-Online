@@ -87,7 +87,7 @@ export class Terrain {
     this.flats = []; // 옹벽으로 올린 평평한 마당 {pts, y, minx..}: 격자(5m)보다 가는 가장자리 안은 마당 높이 (levels.js)
   }
   heightAt(x, z) {
-    for (const f of this.flats) if (x >= f.minx && x <= f.maxx && z >= f.minz && z <= f.maxz && pointInPoly(x, z, f.pts)) return f.y;
+    for (const f of this.flats) if (x >= f.minx && x <= f.maxx && z >= f.minz && z <= f.maxz && pointInPoly(x, z, f.pts)) return f.f ? f.f(x, z) : f.y; // f: 기운 판 (levels.js 경사로)
     let fx = (x - this.x0) / this.step, fz = (z - this.z0) / this.step;
     fx = Math.min(Math.max(fx, 0), this.nx - 1.0001);
     fz = Math.min(Math.max(fz, 0), this.nz - 1.0001);
@@ -943,6 +943,10 @@ const ROAD_FIX = [
   // OSM 은 폭 5.3m 차도로 그렸으나 위성사진은 건물 벽과 나무 사이 4~5m 포장 띠이고, 남쪽 끝은 보행 벽돌 광장으로만 이어진다
   // (차가 들어올 길이 없다). 걷는 통로로 (북쪽 끝은 도서관 밑 OSM 지하 통로, 그 동쪽 뒷길은 주차 골목)
   { ends: [[188, -188], [194, -223]], t: 'footway', w: 4 },
+  // 시대인재관과 테니스장 사이 오르막길 (levels.js): 길 가운데로, 시대인재관 북쪽으로 비스듬히 내려가던 끝 토막(경사로 난간 너머 비탈)은 빼고
+  // 테니스장 북쪽 보행로와 만나는 점까지
+  { ends: [[130.4, -187.7], [116.7, -229.7]], pts: [[130.4, -187.7], [131.75, -191.3], [129.73, -222.9], [130.1, -228.2]], w: 2.6 },
+  { ends: [[122.2, -232.4], [130.1, -228.2]], pts: [[122.2, -232.4], [129.3, -229.6]] }, // 시대인재관 뒤 마당에서 오르는 길: 내리막 북쪽 끝으로 (서쪽 난간을 넘지 않게)
 ];
 // OSM 에 없는 포장 광장 (화강석 판석). 길과 건물 바닥보다 아래에 깔리고, 나무와 잔디는 비킨다
 const PLAZA_ADD = [
@@ -1154,7 +1158,7 @@ export async function buildWorld(data, opts, progress) {
   if (SKP) { const h = sunkenHoleUniforms(SKP); HOLES.push({ o: [h.uHoleO.value.x, h.uHoleO.value.y], t: [h.uHoleT.value.x, h.uHoleT.value.y], r: h.uHoleR.value.toArray() }); }
   HOLES.push(...garageHoles(GAR));
   HOLES.push(...LVP.holes); // 옹벽 마당에서 바깥이 더 높은 가장자리 띠 (levels.js)
-  const NH = 16;
+  const NH = 24;
   if (HOLES.length > NH) console.warn('지형 구멍이 셰이더 한도보다 많다', HOLES.length);
   const HOLE_U = { uHoleO: { value: [] }, uHoleT: { value: [] }, uHoleR: { value: [] } };
   for (let i = 0; i < NH; i++) {
@@ -1312,7 +1316,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list,
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list, courts: K.frames,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
