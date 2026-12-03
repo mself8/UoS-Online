@@ -11,6 +11,7 @@ import { planBridges, buildBridges } from './bridges.js';
 import { buildCars } from './cars.js';
 import { planRails, buildRails } from './rail.js';
 import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js';
+import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './sunken.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -211,7 +212,7 @@ function paintGround(data, rect, size) {
   const order = {
     'landuse=forest': 1, 'natural=wood': 1, 'natural=scrub': 1, 'leisure=park': 2, 'leisure=garden': 3,
     'landuse=grass': 3, 'landuse=meadow': 3, 'landuse=flowerbed': 4, 'leisure=playground': 5,
-    'leisure=sports_centre': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
+    'leisure=sports_centre': 5, 'area:paved': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
   };
   const areas = data.areas.filter((a) => order[a.t]).sort((a, b) => order[a.t] - order[b.t]);
   for (const a of areas) {
@@ -232,6 +233,7 @@ function paintGround(data, rect, size) {
       }
       case 'leisure=playground': fill(a.pts, '#c7a26b'); break;
       case 'leisure=sports_centre': fill(a.pts, '#b9b2a3', 'slab'); break;
+      case 'area:paved': fill(a.pts, '#c3beb4', 'slab'); break; // 건물 앞 포장 마당 (sunken.js)
       case 'amenity=parking': fill(a.pts, '#55575a', 'asphalt'); break;
       case 'leisure=pitch': {
         const nm = a.name || '';
@@ -661,6 +663,7 @@ export async function buildWorld(data, opts, progress) {
   planBridges(data, terrain, waters);
   const RP = planRails(data, terrain); // 선로 둘레 땅 고르기 (지형 메시 전에)
   const MLP = planMusicLawn(MP, terrain); // 음악관 앞 잔디 계단 자리 (단 밑 땅 낮추기)
+  const SKP = planSunken(data, terrain); // 시대융합관 앞 선큰 광장, 잔디 단 (앞마당 기울이기, 옛 길 빼기)
   progress(0.35, '지형을 다지는 중…');
   await tick();
 
@@ -693,6 +696,7 @@ export async function buildWorld(data, opts, progress) {
     return g;
   };
   const tgCore = terrainGeo(uvCore, idxCore), tgOuter = idxOuter.length ? terrainGeo(uvAll, idxOuter) : null;
+  sunkenHeights(SKP, terrain); // 이제부터 선큰 광장 안 높이는 광장 바닥 (지형 메시는 그 자리를 그리지 않는다)
 
   progress(0.45, '건물을 세우는 중…');
   await tick();
@@ -727,6 +731,7 @@ export async function buildWorld(data, opts, progress) {
   paver.anisotropy = opts.anisotropy;
   const detail = new THREE.CanvasTexture(noiseCanvas(128, 3, 70));
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  const HOLE_U = sunkenHoleUniforms(SKP);
   const groundMaterial = (G) => {
   const groundTex = new THREE.CanvasTexture(G.canvas);
   groundTex.colorSpace = THREE.SRGBColorSpace;
@@ -739,10 +744,13 @@ export async function buildWorld(data, opts, progress) {
     sh.uniforms.paverMap = { value: paver };
     sh.uniforms.uGrass = SEASON_U.uGrass;
     sh.uniforms.uSnow = SEASON_U.uSnow;
+    Object.assign(sh.uniforms, HOLE_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetailUv;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv; uniform vec2 uHoleO; uniform vec2 uHoleT; uniform vec4 uHoleR;')
+      .replace('#include <map_fragment>', `vec2 hd = vDetailUv - uHoleO; float hu = dot(hd, uHoleT), hv = dot(hd, vec2(-uHoleT.y, uHoleT.x));
+if (hu > uHoleR.x && hu < uHoleR.y && hv > uHoleR.z && hv < uHoleR.w) discard; // 선큰 광장 자리
+#include <map_fragment>
 vec3 mk = texture2D(maskMap, vMapUv).rgb;
 vec3 pv = texture2D(paverMap, vDetailUv / 1.2).rgb;
 float paved = clamp(mk.r + mk.g + mk.b, 0.0, 1.0);
@@ -787,9 +795,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 음악관 앞 잔디 계단 (판은 걸을 수 있는 면)
   const ML = buildMusicLawn(MLP, terrain, { ...opts, grassU: SEASON_U.uGrass, snowU: SEASON_U.uSnow });
   scene.add(ML.group);
+  // 시대융합관 앞 선큰 광장 (바닥, 계단, 잔디 단은 걸을 수 있는 면, 옹벽과 난간은 충돌체)
+  const SK = buildSunken(SKP, terrain, { ...opts, grassU: SEASON_U.uGrass, snowU: SEASON_U.uSnow });
+  scene.add(SK.group);
+  for (const c of SK.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
@@ -798,10 +810,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut: MLP ? [MLP.keep] : [] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut: [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : [])] });
   scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
@@ -831,7 +843,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: L.update, setNight: (win) => { L.setNight(win); E.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); }, groundAt, entrances: EP.list,
+    update: L.update, setNight: (win) => { L.setNight(win); E.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, entrances: EP.list,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);

@@ -1,0 +1,294 @@
+// 시대융합관(2023) 남쪽 앞: 지하 1층 앞 선큰 광장, 그 동쪽 계단과 계단식 잔디(흰 공).
+// 근거: 학교 사진(광장 안에서 본 정면: 회색 벽돌 옹벽 + 흰 살 난간, 아래층 초록 유리, 오른쪽 승강기),
+//       위키미디어 공용 '시대융합관(구.제1공학관).jpg'(남쪽에서: 왼쪽 낮은 광장, 난간 달린 계단, 오른쪽 잔디 단과 흰 공),
+//       Esri 항공사진 z19 (건물 가운데 앞 약 13m 폭 띠, 동쪽 잔디 단 줄무늬).
+// 좌표: 건물 남쪽 벽의 서쪽 끝 O 에서 벽을 따라 동쪽으로 u, 바깥(남쪽)으로 v. 앞마당은 남쪽으로 조금 낮아진다.
+// 광장 안은 지형 메시를 그리지 않고(셰이더 구멍) 바닥 높이는 광장 바닥으로 바꾼다 — 5m 격자로는 곧은 옹벽을 깎을 수 없어서.
+import * as THREE from 'three';
+import { lawnGrassMaterial } from './music.js';
+
+export const FUSION = '시대융합관';
+const L = {
+  pit: [28.0, 40.3], pitV: 0.9, floorEnd: 14, south: 20, // 광장 u 범위, 북쪽 벽, 바닥 끝(그 남쪽은 계단), 남쪽 끝
+  stair: [40.6, 43.0], lawn: [43.0, 57.3], lawnV: 1.0,  // 동쪽 계단, 잔디 단 u 범위
+  depth: 4.3, drop: 1.6, n: 4, wall: 0.3,                // 광장 깊이, 남쪽 끝이 건물 앞보다 낮은 만큼, 잔디 단 수, 옹벽 두께
+};
+
+// 지형 고르기(남쪽으로 기운 앞마당, 잔디 단 밑 낮추기), 걸리는 옛 길 빼기, 칠할 포장 면. 지형 메시 전에 부른다.
+export function planSunken(data, terrain) {
+  const b = data.buildings.find((o) => o.name === FUSION);
+  if (!b || b.pts.length !== 4 || b.ground === undefined) return null;
+  let best = null;
+  for (let i = 0; i < 4; i++) {
+    const a = b.pts[i], c = b.pts[(i + 1) % 4], mz = (a[1] + c[1]) / 2;
+    if (!best || mz > best.mz) best = { a, c, mz };
+  }
+  const [a, c] = best.a[0] < best.c[0] ? [best.a, best.c] : [best.c, best.a];
+  const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+  if (Math.abs(len - 57.4) > 3) return null; // OSM 윤곽이 바뀌었으면 하지 않는다
+  const tx = (c[0] - a[0]) / len, tz = (c[1] - a[1]) / len, nx = -tz, nz = tx;
+  const W = (u, v) => [a[0] + tx * u + nx * v, a[1] + tz * u + nz * v];
+  const local = (x, z) => { const dx = x - a[0], dz = z - a[1]; return [dx * tx + dz * tz, dx * nx + dz * nz]; };
+  const U = b.ground, Gs = U - L.drop, Pf = U - L.depth;
+  const slope = (v) => U - L.drop * Math.min(1, Math.max(0, v / L.south));
+  // 잔디 단 (k=0 건물 쪽): 높이 U - k*r, 남쪽 끝 단 앞은 땅(Gs)으로 한 단 더 내려간다
+  const r = L.drop / L.n, d = (L.south - L.lawnV) / L.n;
+  const treads = [...Array(L.n)].map((_, k) => ({ k, v0: L.lawnV + k * d, v1: L.lawnV + (k + 1) * d, y: U - k * r }));
+  const treadAt = (v) => v < L.lawnV ? U : v >= L.south ? Gs : treads[Math.min(L.n - 1, Math.floor((v - L.lawnV) / d))].y;
+  // 지형: 앞마당은 기운 면, 잔디 단과 계단 밑은 판보다 낮게(격자 보간까지 한 칸 남쪽 높이), 남쪽은 원래 땅으로 잇는다
+  const { nx: gx, nz: gz, step, x0, z0 } = terrain, h = terrain.h;
+  const side = (u) => { const e = u < 2 ? (2 - u) / 8 : u > 61 ? (u - 61) / 8 : 0; return Math.min(1, e); };
+  for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
+    const [u, v] = local(x0 + i * step, z0 + j * step);
+    if (u < -6 || u > 69 || v < 0 || v > L.south + 13) continue;
+    const k = j * gx + i, orig = h[k];
+    let t;
+    if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : slope(v);
+    else { const e = Math.min(1, (v - L.south) / 12), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; }
+    const e = side(u), s = e * e * (3 - 2 * e);
+    h[k] = t * (1 - s) + orig * s;
+  }
+  // 광장과 잔디 단을 지나던 옛 길(2023년 전 OSM)은 뺀다
+  const solid = (x, z) => { const [u, v] = local(x, z); return u > L.pit[0] - L.wall && u < L.lawn[1] && v > L.pitV && v < L.south; };
+  const crosses = (pts) => {
+    for (let i = 1; i < pts.length; i++) {
+      const [x1, z1] = pts[i - 1], [x2, z2] = pts[i], n = Math.ceil(Math.hypot(x2 - x1, z2 - z1));
+      for (let s = 0; s <= n; s++) if (solid(x1 + (x2 - x1) * s / n, z1 + (z2 - z1) * s / n)) return true;
+    }
+    return false;
+  };
+  const SMALL = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'service']);
+  const before = data.roads.length;
+  data.roads = data.roads.filter((rd) => !(SMALL.has(rd.t) && crosses(rd.pts)));
+  const removed = before - data.roads.length;
+  // 앞마당 남쪽 가장자리를 따라 동쪽 길로 잇는다 (뺀 대각선 길 대신)
+  if (removed) data.roads.push({ t: 'footway', pts: [W(25, L.south + 1.6), W(L.lawn[1] + 1.5, L.south + 1.6), W(61.2, 33.3)] });
+  // 바닥 그림: 광장 서쪽 길, 남쪽 앞마당 포장
+  const poly = (u0, u1, v0, v1) => [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
+  const paved = [poly(22.4, L.pit[0], 0, L.south + 0.5), poly(22.4, L.lawn[1] + 0.3, L.south, L.south + 6)];
+  for (const pts of paved) data.areas.push({ t: 'area:paved', pts, c: W(30, 10), campus: true });
+  return {
+    a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, slope, treads, r, d, removed,
+    hole: [L.pit[0], L.pit[1], L.pitV, L.south],
+    keep: [poly(20, L.lawn[1] + 2, -1, L.south + 6.5)],
+  };
+}
+
+// 광장 안 바닥 높이 (계단은 걸을 수 있는 면이 따로 있어 경사로로 둔다)
+function pitFloor(P, v) {
+  return v < L.floorEnd ? P.Pf : P.Pf + (P.Gs - P.Pf) * Math.min(1, (v - L.floorEnd) / (L.south - L.floorEnd));
+}
+
+// 지형 메시를 만든 뒤: 광장 안에서는 지형 높이 대신 광장 바닥 (플레이어, 카메라, 이름표가 모두 이 값을 쓴다)
+export function sunkenHeights(P, terrain) {
+  if (!P) return;
+  const base = terrain.heightAt.bind(terrain), [u0, u1, v0, v1] = P.hole;
+  terrain.heightAt = (x, z) => {
+    const [u, v] = P.local(x, z);
+    return u > u0 && u < u1 && v > v0 && v < v1 ? pitFloor(P, v) : base(x, z);
+  };
+}
+
+// 바닥 셰이더 구멍 (world.js 바닥 재질이 쓴다)
+export function sunkenHoleUniforms(P) {
+  if (!P) return { uHoleO: { value: new THREE.Vector2() }, uHoleT: { value: new THREE.Vector2(1, 0) }, uHoleR: { value: new THREE.Vector4(1, 0, 1, 0) } };
+  const [u0, u1, v0, v1] = P.hole;
+  return { uHoleO: { value: new THREE.Vector2(P.a[0], P.a[1]) }, uHoleT: { value: new THREE.Vector2(P.t[0], P.t[1]) }, uHoleR: { value: new THREE.Vector4(u0, u1, v0, v1) } };
+}
+
+// ---------------------------------------------------------------- 무늬
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function tex(c, ru = 1, rv = 1, srgb = true) {
+  const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / ru, 1 / rv); return t;
+}
+const rng = (seed) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
+// 밝은 회색 긴 벽돌 (2.4 x 1.2m 한 장, 벽돌 0.4 x 0.1m)
+function brickTexture() {
+  const K = 100, [c, g] = canvas(2.4 * K, 1.2 * K), r = rng(5);
+  g.fillStyle = '#d4d1ca'; g.fillRect(0, 0, c.width, c.height);
+  for (let row = 0; row < 12; row++) for (let i = -1; i < 7; i++) {
+    const x = (i + (row % 2) * 0.5) * 0.4 * K, l = 172 + Math.round((r() - 0.5) * 16);
+    g.fillStyle = `rgb(${l},${l - 2},${l - 6})`; g.fillRect(x + 1, row * 0.1 * K + 1, 0.4 * K - 2, 0.1 * K - 2);
+  }
+  return tex(c, 2.4, 1.2);
+}
+// 연한 돌 포장 (0.6 x 0.3m 판)
+function paveTexture() {
+  const K = 80, [c, g] = canvas(2.4 * K, 2.4 * K), r = rng(17);
+  g.fillStyle = '#9d9a94'; g.fillRect(0, 0, c.width, c.height);
+  for (let row = 0; row < 8; row++) for (let i = -1; i < 5; i++) {
+    const x = (i + (row % 2) * 0.5) * 0.6 * K, l = 196 + Math.round((r() - 0.5) * 22);
+    g.fillStyle = `rgb(${l},${l - 2},${l - 6})`; g.fillRect(x + 1, row * 0.3 * K + 1, 0.6 * K - 2, 0.3 * K - 2);
+  }
+  return tex(c, 2.4, 2.4);
+}
+// 지하층 초록 유리 (1.5m 칸, 높이 3m): 낮 무늬와 밤 불빛
+function glassTextures() {
+  const K = 40, w = 1.5 * K, hh = 3 * K;
+  const [c, g] = canvas(w, hh);
+  const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#5d9e93'); gr.addColorStop(0.5, '#2c6c63'); gr.addColorStop(1, '#3d7f74');
+  g.fillStyle = gr; g.fillRect(0, 0, w, hh);
+  g.fillStyle = '#39413f'; g.fillRect(0, 0, 3, hh); g.fillRect(0, 0.6 * K, w, 3); g.fillRect(0, hh - 4, w, 4);
+  const [cn, gn] = canvas(w, hh);
+  const gr2 = gn.createLinearGradient(0, 0, 0, hh); gr2.addColorStop(0, '#f6e6c4'); gr2.addColorStop(1, '#c9b48d');
+  gn.fillStyle = gr2; gn.fillRect(0, 0, w, hh);
+  gn.fillStyle = '#000'; gn.fillRect(0, 0, 3, hh); gn.fillRect(0, 0.6 * K, w, 3);
+  return [tex(c, 1.5, 1), tex(cn, 1.5, 1)];
+}
+// 흰 세로 살 난간 (살 간격 0.12m, 높이 1.1m 한 장, 위아래 띠)
+function railTexture() {
+  const [c, g] = canvas(16, 128);
+  g.fillStyle = '#f4f4f1'; g.fillRect(6, 0, 4, 128); g.fillRect(0, 0, 16, 6); g.fillRect(0, 118, 16, 5);
+  const t = tex(c, 0.12, 1.1); return t;
+}
+
+// ---------------------------------------------------------------- 짓기
+export function buildSunken(P, terrain, opts) {
+  const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
+  if (!P) return { group, surfaces, colliders, props, setNight: () => {} };
+  const { W, U, Gs, Pf, treads, r } = P;
+  const [tx, tz] = P.t, [nx, nz] = P.n;
+  const lists = {};
+  const L3 = (u, v, y) => { const [x, z] = W(u, v); return [x, y, z]; };
+  // 네 점 면 (바깥에서 볼 때 반시계), uv 는 미터
+  const quad = (key, p, uv) => {
+    const B = lists[key] || (lists[key] = { p: [], n: [], uv: [] });
+    const [A, Bq, C, D] = p.map((q) => L3(...q));
+    const e1 = [Bq[0] - A[0], Bq[1] - A[1], Bq[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const l = Math.hypot(...N) || 1; N = N.map((q) => q / l);
+    for (const i of [0, 1, 2, 0, 2, 3]) { B.p.push(...[A, Bq, C, D][i]); B.n.push(...N); B.uv.push(...uv[i]); }
+  };
+  // 상자: 윗면 네 모서리 높이(y00 u0v0, y10 u1v0, y11 u1v1, y01 u0v1)가 다를 수 있다. faces: 그릴 면 (t,n,s,w,e)
+  const box = (key, u0, u1, v0, v1, yb, yt, faces = 'tnswe', topKey = key) => {
+    const [y00, y10, y11, y01] = typeof yt === 'number' ? [yt, yt, yt, yt] : yt;
+    const yr = (y) => y - Pf;
+    if (faces.includes('t')) quad(topKey, [[u0, v0, y00], [u0, v1, y01], [u1, v1, y11], [u1, v0, y10]], [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]);
+    if (faces.includes('n')) quad(key, [[u0, v0, yb], [u0, v0, y00], [u1, v0, y10], [u1, v0, yb]], [[u0, yr(yb)], [u0, yr(y00)], [u1, yr(y10)], [u1, yr(yb)]]);
+    if (faces.includes('s')) quad(key, [[u1, v1, yb], [u1, v1, y11], [u0, v1, y01], [u0, v1, yb]], [[-u1, yr(yb)], [-u1, yr(y11)], [-u0, yr(y01)], [-u0, yr(yb)]]);
+    if (faces.includes('w')) quad(key, [[u0, v1, yb], [u0, v1, y01], [u0, v0, y00], [u0, v0, yb]], [[-v1, yr(yb)], [-v1, yr(y01)], [-v0, yr(y00)], [-v0, yr(yb)]]);
+    if (faces.includes('e')) quad(key, [[u1, v0, yb], [u1, v0, y10], [u1, v1, y11], [u1, v1, yb]], [[v0, yr(yb)], [v0, yr(y10)], [v1, yr(y11)], [v1, yr(yb)]]);
+  };
+  // 세로 면 하나 (벽에 붙인 유리, 난간): a→b 가 바깥에서 볼 때 왼쪽→오른쪽
+  const panel = (key, a, b, ya0, ya1, yb0, yb1, uScale = 1) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * uScale;
+    quad(key, [[a[0], a[1], ya0], [b[0], b[1], yb0], [b[0], b[1], yb1], [a[0], a[1], ya1]], [[0, 0], [len, 0], [len, 1], [0, 1]]);
+  };
+  const surf = (u0, u1, v0, v1, y, y1) => {
+    const C = [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
+    surfaces.push({ e: { x: P.a[0], z: P.a[1], tx, tz, nx, nz }, u0, u1, v0, v1, y, y1,
+      minx: Math.min(...C.map((q) => q[0])), maxx: Math.max(...C.map((q) => q[0])), minz: Math.min(...C.map((q) => q[1])), maxz: Math.max(...C.map((q) => q[1])) });
+  };
+  const solid = (u0, u1, v0, v1, top) => {
+    const pts = [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
+    colliders.push({ pts, minx: Math.min(...pts.map((q) => q[0])), maxx: Math.max(...pts.map((q) => q[0])), minz: Math.min(...pts.map((q) => q[1])), maxz: Math.max(...pts.map((q) => q[1])), top });
+  };
+  const [p0, p1] = L.pit, V0 = L.pitV, S = L.south, wt = L.wall, cap = 0.06;
+  const low = Pf - 0.3;
+
+  // 광장 바닥과 남쪽 계단 (16단)
+  box('pave', p0, p1, V0, L.floorEnd, low, Pf, 't');
+  surf(p0, p1, V0, L.floorEnd, Pf);
+  const ns = 16, sr = (Gs - Pf) / ns, sd = (S - L.floorEnd) / ns;
+  for (let i = 0; i < ns; i++) {
+    const v0 = L.floorEnd + i * sd, v1 = v0 + sd, y = Pf + (i + 1) * sr;
+    box('stone', p0, p1, v0, v1, y - sr - 0.02, y, 'tn');
+    surf(p0, p1, v0, v1, y);
+  }
+  // 북쪽 벽 (지하 1층 앞면: 초록 유리 + 위 벽돌 띠, 위에 난간)
+  box('brick', p0 - wt, p1 + wt, -0.3, V0, low, U + cap, 'ts', 'stone');
+  panel('glass', [p0 + 0.6, V0 + 0.02], [p1 - 0.6, V0 + 0.02], Pf, Pf + 3.0, Pf, Pf + 3.0, 1);
+  // 서쪽 옹벽: 위는 기운 앞마당을 따라간다. 광장 쪽에 낮은 동의 초록 유리, 그 앞 화단
+  const sl = P.slope, ys = (v) => sl(v) + cap;
+  box('brick', p0 - wt, p0, V0, S, low, [ys(V0), ys(V0), ys(S), ys(S)], 'tews', 'stone');
+  panel('glass', [p0 + 0.02, 11.0], [p0 + 0.02, 2.0], Pf, Pf + 2.7, Pf, Pf + 2.7);
+  box('stone', p0, p0 + 1.1, 3.0, 10.5, low, Pf + 0.45, 'tse', 'hedge');
+  solid(p0, p0 + 1.1, 3.0, 10.5, Pf + 0.45);
+  // 동쪽 옹벽 + 계단 + 잔디 단: 단 높이와 사이 계단(세 단)
+  const [s0, s1] = L.stair, [l0, l1] = L.lawn;
+  const bands = []; // [v0, v1, y] 계단 쪽 디딤 높이
+  treads.forEach((t, k) => {
+    const yNext = k + 1 < treads.length ? treads[k + 1].y : Gs;
+    bands.push([k === 0 ? V0 : t.v0 + 0.6, t.v1, t.y]);
+    bands.push([t.v1, t.v1 + 0.3, t.y - r / 3], [t.v1 + 0.3, t.v1 + 0.6, t.y - 2 * r / 3]);
+    if (k + 1 === treads.length) bands.push([t.v1 + 0.6, t.v1 + 0.6, yNext]);
+  });
+  for (const [v0, v1, y] of bands) {
+    if (v1 - v0 < 0.01) continue;
+    box('stone', s0, s1, v0, v1, Gs - 0.8, y, 'ts');
+    box('brick', p1, s0, v0, v1, low, y + cap, 'tws', 'stone');
+    surf(s0, s1, v0, v1, y);
+  }
+  panel('glass', [p1 - 0.02, 1.8], [p1 - 0.02, 8.6], Pf, Pf + 2.6, Pf, Pf + 2.6);
+  // 승강기 (광장 동쪽 벽, 휠체어 표지)
+  box('dark', p1 - 0.45, p1, 10.2, 12.0, low, Pf + 2.5, 'tnsw');
+  panel('door', [p1 - 0.46, 10.45], [p1 - 0.46, 11.75], Pf, Pf + 2.15, Pf, Pf + 2.15);
+  panel('sign', [p1 - 0.02, 12.3], [p1 - 0.02, 12.9], Pf + 1.5, Pf + 2.1, Pf + 1.5, Pf + 2.1);
+  solid(p1 - 0.45, p1, 10.2, 12.0, Pf + 2.5);
+  // 잔디 단: 판(잔디), 앞 끝 돌 턱(앞면이 단 높이차), 동쪽 끝 돌 벽
+  treads.forEach((t, k) => {
+    const yNext = k + 1 < treads.length ? treads[k + 1].y : Gs;
+    box('grass', l0, l1, t.v0, t.v1 - 0.35, t.y - 0.3, t.y - 0.02, 't');
+    box('stone', l0, l1, t.v1 - 0.35, t.v1, yNext - 0.1, t.y + 0.02, 'ts');
+    const [ex, ez] = W(l1 + 0.3, (t.v0 + t.v1) / 2), yb = Math.min(yNext, terrain.heightAt(ex, ez)) - 0.3;
+    box('stone', l1, l1 + 0.3, t.v0, t.v1, yb, t.y + 0.05, 'tes');
+    surf(l0, l1 + 0.3, t.v0, t.v1, t.y);
+  });
+  // 난간: 서쪽(기운 앞마당 가), 북쪽, 동쪽(계단 따라)
+  const RH = 1.1, rail = (pts) => { // pts: [u, v, y] 바닥 줄, 양쪽에서 보이게 두 번
+    for (let i = 1; i < pts.length; i++) {
+      const [ua, va, ya] = pts[i - 1], [ub, vb, yb] = pts[i];
+      panel('rail', [ua, va], [ub, vb], ya, ya + RH, yb, yb + RH);
+      panel('rail', [ub, vb], [ua, va], yb, yb + RH, ya, ya + RH);
+    }
+  };
+  const um = p0 - wt / 2, ue = p1 + wt / 2;
+  rail([[um, S, ys(S)], [um, V0 - 0.15, ys(V0)], [ue, V0 - 0.15, U + cap]]);
+  const east = [[ue, V0 - 0.15, U + cap]];
+  for (const [v0, v1, y] of bands) { if (v1 - v0 < 0.01) continue; if (v1 - v0 > 0.5) east.push([ue, v0 + 0.05, y + cap], [ue, v1 - 0.05, y + cap]); else east.push([ue, (v0 + v1) / 2, y + cap]); }
+  east.push([ue, S + 0.6, Gs + cap]);
+  rail(east);
+  solid(p0 - wt, p0, V0, S, U + RH);
+  solid(p1, s0, V0, S + 0.6, U + RH);
+  solid(p0 - wt, p1 + wt, V0 - 0.3, V0, U + RH);
+
+  // 흰 공 (잔디 단 위, 사진처럼 크다)
+  const ballR = 0.42, ballG = new THREE.SphereGeometry(ballR, 18, 12);
+  const ballM = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.4, emissive: '#fff4d6', emissiveIntensity: 0.1 });
+  const rnd = rng(31), balls = [];
+  for (const t of treads) for (let u = l0 + 1.2 + rnd() * 2; u < l1 - 1; u += 2.6 + rnd() * 2.4) {
+    const v = t.v0 + 0.8 + rnd() * (t.v1 - t.v0 - 2.0), [x, z] = W(u, v);
+    balls.push([x, t.y + ballR * 0.85, z]); props.push({ x, z, r: ballR, h: t.y - terrain.heightAt(x, z) + ballR * 1.7 });
+  }
+  const im = new THREE.InstancedMesh(ballG, ballM, balls.length), m4 = new THREE.Matrix4();
+  balls.forEach(([x, y, z], i) => im.setMatrixAt(i, m4.makeTranslation(x, y, z)));
+  im.castShadow = opts.shadows; im.computeBoundingSphere(); group.add(im);
+
+  // 재질
+  const [glassT, glassN] = glassTextures();
+  const M = {
+    brick: new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }),
+    stone: new THREE.MeshStandardMaterial({ color: '#cdc9c0', roughness: 0.85 }),
+    pave: new THREE.MeshStandardMaterial({ map: paveTexture(), roughness: 0.9 }),
+    glass: new THREE.MeshStandardMaterial({ map: glassT, emissiveMap: glassN, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.2, metalness: 0.1 }),
+    grass: lawnGrassMaterial(opts),
+    hedge: new THREE.MeshStandardMaterial({ color: '#4f7a3a', roughness: 0.95 }),
+    dark: new THREE.MeshStandardMaterial({ color: '#4a4f53', roughness: 0.6 }),
+    door: new THREE.MeshStandardMaterial({ color: '#8d9599', roughness: 0.35, metalness: 0.4 }),
+    sign: new THREE.MeshStandardMaterial({ color: '#1f3f8f', roughness: 0.5, emissive: '#1f3f8f', emissiveIntensity: 0.2 }),
+    rail: new THREE.MeshStandardMaterial({ map: railTexture(), alphaTest: 0.5, transparent: false, roughness: 0.5 }),
+  };
+  M.rail.map.repeat.set(1 / 0.12, 1);
+  for (const [k, B] of Object.entries(lists)) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2));
+    const m = new THREE.Mesh(g, M[k]);
+    m.receiveShadow = opts.shadows; m.castShadow = opts.shadows && k !== 'grass' && k !== 'pave';
+    group.add(m);
+  }
+  const setNight = (win) => { M.glass.emissiveIntensity = win * 0.7; ballM.emissiveIntensity = 0.1 + win * 1.5; M.sign.emissiveIntensity = 0.2 + win * 0.6; };
+  return { group, surfaces, colliders, props, setNight };
+}

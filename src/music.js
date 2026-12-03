@@ -386,6 +386,17 @@ function grassTexture() {
   return tex(c);
 }
 
+// 잔디 판 재질 (바닥 잔디처럼 계절 색과 눈). 무늬 좌표는 3m 한 장. 시대융합관 잔디 계단도 쓴다
+export function lawnGrassMaterial(opts) {
+  const m = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95, side: THREE.DoubleSide });
+  if (opts.grassU) m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrass = opts.grassU; sh.uniforms.uSnow = opts.snowU || { value: 0 };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGrass; uniform float uSnow;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= uGrass; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95), uSnow * 0.85);');
+  };
+  return m;
+}
+
 // 잔디 판, 화강석 턱과 앞면, 옆 마감, 가운데 계단, 흰 공 조명. { group, surfaces, colliders }
 export function buildMusicLawn(lawn, terrain, opts) {
   const group = new THREE.Group(), surfaces = [], colliders = [];
@@ -453,13 +464,7 @@ export function buildMusicLawn(lawn, terrain, opts) {
     g.setIndex(B.i); g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); m.receiveShadow = opts.shadows; m.castShadow = opts.shadows && !B.uv; group.add(m);
   };
-  const grassMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95, side: THREE.DoubleSide });
-  if (opts.grassU) grassMat.onBeforeCompile = (sh) => { // 바닥 잔디처럼 계절 색과 눈
-    sh.uniforms.uGrass = opts.grassU; sh.uniforms.uSnow = opts.snowU || { value: 0 };
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGrass; uniform float uSnow;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= uGrass; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95), uSnow * 0.85);');
-  };
-  mk(grass, grassMat);
+  mk(grass, lawnGrassMaterial(opts));
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#c9c5bb', roughness: 0.85, side: THREE.DoubleSide });
   mk(stone, stoneMat);
   if (stairG.length) { const m = new THREE.Mesh(mergeGeometries(stairG, false), stoneMat); m.castShadow = m.receiveShadow = opts.shadows; group.add(m); }
