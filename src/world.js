@@ -19,6 +19,7 @@ import { gradeHqPlaza, buildHqPlaza, planHqJunction } from './hqplaza.js';
 import { prepLevels, gradeLevels, buildLevels } from './levels.js';
 import { planFountain, buildFountain } from './fountain.js';
 import { planRest, buildRest } from './rest.js';
+import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planLots } from './lots.js';
 import { planSigns, buildSigns } from './signs.js';
@@ -1260,6 +1261,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const RS = buildRest(data, terrain, opts);
   RS.group.name = '쉼터'; scene.add(RS.group);
   for (const c of RS.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 현수막 게시대와 광장 현수막 줄 (지어낸 학교 행사 현수막)
+  const BN = buildBanners(data, terrain, opts);
+  BN.group.name = '현수막'; scene.add(BN.group);
   // 대운동장 밑 지하 주차장 경사로 (바닥, 옹벽, 지붕, 지하 입구)
   const GA = buildGarage(GAR, opts);
   GA.group.name = '지하주차장경사로'; scene.add(GA.group);
@@ -1293,7 +1297,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     return d + (L.roadMask.on(x, z, 0, true) ? 0.08 : 0.05);
   };
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...BN.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
