@@ -457,6 +457,68 @@ function smoothMainRoad(data, terrain) {
   return { line, S, n };
 }
 
+// 캠퍼스 차도 가로 기울기 없애기 (사용자 2026-12: 정보기술관 뒤 길이 옆으로 기울어 있다).
+// 등고선 지형은 길과 상관없이 비탈져 있어, 길 단면이 기운다. 길을 따라 1m 마다 단면(폭 안) 땅높이의 가운데 값을 잡아
+// 길 방향으로 펴고(가우스 6m), 길 폭 + 1m 안은 그 높이로, 바깥 4m 에 걸쳐 원래 땅으로 잇는다. 건물 둘레 3m 안은 그대로.
+const CAMPUS_CAR = new Set(['service', 'residential', 'unclassified', 'living_street', 'tertiary']);
+function gradeRoads(data, terrain) {
+  const inC = (x, z) => pointInPoly(x, z, data.campus);
+  const roads = data.roads.filter((r) => CAMPUS_CAR.has(r.t) && !r.area && !r.br && r.pts.length > 1 && r.pts.some(([x, z]) => inC(x, z)));
+  const { nx, nz, step, x0, z0 } = terrain, h = terrain.h, blend = 4, ds = 1, sigma = 6;
+  const bestD = new Float32Array(nx * nz).fill(Infinity), bestY = new Float32Array(nx * nz), bestH = new Float32Array(nx * nz);
+  for (const r of roads) {
+    const half = (roadW(r) || 4.6) / 2, S = [];
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
+      if (L < 1e-3) continue;
+      const tx = (bx - ax) / L, tz = (bz - az) / L;
+      for (let t = S.length ? ds : 0; t <= L; t += ds) S.push({ x: ax + tx * t, z: az + tz * t, tx, tz });
+    }
+    if (S.length < 2) continue;
+    for (const p of S) {
+      const hs = [];
+      for (let o = -half; o <= half + 1e-6; o += 1) hs.push(terrain.heightAt(p.x - p.tz * o, p.z + p.tx * o));
+      hs.sort((a, b) => a - b); p.h = hs[Math.floor(hs.length / 2)];
+    }
+    const R = Math.ceil(sigma * 2.5 / ds);
+    for (let k = 0; k < S.length; k++) {
+      let a = 0, w = 0;
+      for (let m = Math.max(0, k - R); m <= Math.min(S.length - 1, k + R); m++) { const g = Math.exp(-0.5 * ((m - k) * ds / sigma) ** 2); a += S[m].h * g; w += g; }
+      S[k].y = a / w;
+    }
+    const reach = half + 1 + blend;
+    for (const p of S) {
+      if (!inC(p.x, p.z)) continue;
+      const i0 = Math.max(0, Math.floor((p.x - reach - x0) / step)), i1 = Math.min(nx - 1, Math.ceil((p.x + reach - x0) / step));
+      const j0 = Math.max(0, Math.floor((p.z - reach - z0) / step)), j1 = Math.min(nz - 1, Math.ceil((p.z + reach - z0) / step));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * nx + i, d = Math.hypot(x0 + i * step - p.x, z0 + j * step - p.z);
+        if (d < reach && d - half < bestD[k]) { bestD[k] = d - half; bestY[k] = p.y; bestH[k] = half; }
+      }
+    }
+  }
+  const near = data.buildings.filter((b) => b.campus && b.pts.length >= 3).map((b) => ({ pts: b.pts, ...polyBounds(b.pts) }));
+  const keepB = (x, z) => {
+    let d = Infinity;
+    for (const b of near) {
+      if (x < b.minx - 8 || x > b.maxx + 8 || z < b.minz - 8 || z > b.maxz + 8) continue;
+      if (pointInPoly(x, z, b.pts)) return 0;
+      d = Math.min(d, closestOnPoly(x, z, b.pts).d);
+    }
+    return Math.min(1, Math.max(0, (d - 3) / 5));
+  };
+  let n = 0;
+  for (let k = 0; k < nx * nz; k++) {
+    if (bestD[k] === Infinity) continue;
+    const e = Math.max(0, bestD[k] - 1) / blend, sm = 1 - e * e * (3 - 2 * e);
+    if (sm <= 0) continue;
+    const x = x0 + (k % nx) * step, z = z0 + Math.floor(k / nx) * step, w = sm * keepB(x, z);
+    if (w <= 0) continue;
+    h[k] = h[k] * (1 - w) + bestY[k] * w; n++;
+  }
+  return { roads: roads.length, n };
+}
+
 // 지형을 다 다진 뒤: 건물 바닥의 가장 낮은 곳, 높은 곳
 function siteHeights(data, terrain) {
   for (const b of data.buildings) {
@@ -792,6 +854,7 @@ export async function buildWorld(data, opts, progress) {
   gradeSites(data, terrain, waters);
   for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
+  gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);

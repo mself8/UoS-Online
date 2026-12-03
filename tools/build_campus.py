@@ -415,6 +415,135 @@ def ngii_sidewalks(x0, z0, w, d):
     return out
 
 
+# 차도를 수치지형도에 맞추기: OSM 중심선은 곳에 따라 몇 m 어긋나 건물이나 인도를 침범한다
+# (예: 정보기술관 동쪽 길이 3.5m 서쪽, 건축구조실험동 동쪽 길이 벽에 붙음, 사용자 2026-12).
+# 수치지형도 도로경계선(N3L_A0010000), 인도 면, 건물(무벽건물 빼고) 사이의 차도 구간 가운데로 옮기고 폭을 잰다.
+ROAD_FIT_TYPES = {'service', 'residential', 'tertiary', 'unclassified', 'living_street'}
+# 게임 코드가 OSM 점 자리로 찾는 길은 그대로 둔다: gates.js (정문 진입로), world.js ROAD_FIX (노천극장 둘레)
+ROAD_FIT_KEEP_PTS = [(-353.7, -38.7), (-338.9, -49.8), (-345.8, -48.3), (-355.8, -46.4), (-301.7, -71.2), (-173.4, -160.2),
+                     (-312.0, -176.7), (-319.5, -62.0), (-191.4, -135.4), (-310.4, -146.9),
+                     (215, -131), (208, -134), (197, -136), (192, -138), (187, -138), (182, -138), (231, -132), (188, -143)]
+ROAD_FIT_KEEP_BOX = [(-400, -290, -100, 15)]   # 정문 진입로 (gates.js 가 항공사진대로 다시 그린다)
+ROAD_FIT_KEEP_CIRCLE = [(192, -108, 42)]       # 하늘못, 노천극장 둘레 (항공사진에 맞춘 원)
+
+
+def ngii_fit_roads(roads, campus):
+    lay = ngii_layers(['N3L_A0010000', 'N3A_A0033320', 'N3A_B0010000'])
+    if not lay['N3L_A0010000']:
+        return
+    try:
+        import numpy as np
+    except ImportError:
+        return
+    X0, X1 = min(p[0] for p in campus) - 60, max(p[0] for p in campus) + 60
+    Z0, Z1 = min(p[1] for p in campus) - 60, max(p[1] for p in campus) + 60
+    segs = []
+    for name, closed in (('N3L_A0010000', False), ('N3A_A0033320', True), ('N3A_B0010000', True)):
+        for sh, r in lay[name]:
+            if name == 'N3A_B0010000' and r.get('종류') == '무벽건물':
+                continue
+            parts = sh['parts'] + [len(sh['pts'])]
+            for a0, a1 in zip(parts[:-1], parts[1:]):
+                Q = [to_xz(*tm5186_to_latlon(*q)) for q in sh['pts'][a0:a1]]
+                if not any(X0 < x < X1 and Z0 < z < Z1 for x, z in Q):
+                    continue
+                n = len(Q)
+                for i in range(n if closed else n - 1):
+                    segs.append((*Q[i], *Q[(i + 1) % n]))
+    S = np.array(segs)
+    sx0, sz0, sx1, sz1 = S.T
+    sdx, sdz = sx1 - sx0, sz1 - sz0
+
+    def corridor(px, pz, nx_, nz_, R=16):
+        """법선 위에서 경계와 만나는 거리들 → 점을 품거나 5m 안에 있는 3~14m 구간의 (가운데, 폭)"""
+        den = nx_ * sdz - nz_ * sdx
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t = ((sx0 - px) * sdz - (sz0 - pz) * sdx) / den
+            u = ((sx0 - px) * nz_ - (sz0 - pz) * nx_) / den
+        m = (np.abs(den) > 1e-9) & (u >= 0) & (u <= 1) & (np.abs(t) <= R)
+        T = np.concatenate([[-99.0], np.sort(t[m]), [99.0]])
+        best = None
+        for a, b in zip(T[:-1], T[1:]):
+            if a < -50 or b > 50 or not 3 <= b - a <= 14:
+                continue
+            dist = 0 if a <= 0 <= b else min(abs(a), abs(b))
+            if dist <= 5 and (best is None or dist < best[0]):
+                best = (dist, (a + b) / 2, b - a)
+        return best
+
+    def kept(x, z):
+        return (any(x0 <= x <= x1 and z0 <= z <= z1 for x0, x1, z0, z1 in ROAD_FIT_KEEP_BOX)
+                or any(math.hypot(x - cx, z - cz) < r for cx, cz, r in ROAD_FIT_KEEP_CIRCLE)
+                or any(math.hypot(x - kx, z - kz) < 2 for kx, kz in ROAD_FIT_KEEP_PTS))
+
+    disp, nw = {}, 0
+    for rd in roads:
+        if rd['t'] not in ROAD_FIT_TYPES or rd.get('area') or rd.get('br'):
+            continue
+        P = np.array(rd['pts'], dtype=float)
+        if len(P) < 2 or not any(inside(tuple(p), campus) for p in P):
+            continue
+        seg = np.diff(P, axis=0)
+        sl = np.hypot(seg[:, 0], seg[:, 1])
+        L = np.concatenate([[0], np.cumsum(sl)])
+        if L[-1] < 8:
+            continue
+        nrm = np.stack([-seg[:, 1], seg[:, 0]], 1) / np.maximum(sl, 1e-9)[:, None]
+        ss, oo, ww = [], [], []
+        for s_ in np.arange(1, L[-1] - 1, 2.0):
+            k = int(min(max(np.searchsorted(L, s_) - 1, 0), len(seg) - 1))
+            p = P[k] + seg[k] * (s_ - L[k]) / max(sl[k], 1e-9)
+            b = corridor(p[0], p[1], *nrm[k])
+            ss.append(s_)
+            oo.append(b[1] if b else np.nan)
+            ww.append(b[2] if b else np.nan)
+        ss, oo, ww = np.array(ss), np.array(oo), np.array(ww)
+        ok = ~np.isnan(oo)
+        if len(ss) < 3 or ok.mean() < 0.5:
+            continue
+        # 튀는 값 거르기: 이웃 5개 가운데 값, 빈 곳은 잇고, 3개 평균
+        med = np.array([np.nanmedian(oo[max(0, i - 2):i + 3]) if ok[max(0, i - 2):i + 3].any() else np.nan for i in range(len(oo))])
+        g = ~np.isnan(med)
+        med = np.interp(ss, ss[g], med[g])
+        sm = np.convolve(np.pad(med, 1, mode='edge'), np.ones(3) / 3, mode='valid')
+        any_kept = False
+        for i, p in enumerate(P):
+            if kept(*p):
+                any_kept = True
+                continue
+            if not inside(tuple(p), campus):
+                continue
+            o = float(np.interp(L[i], ss, sm))
+            if abs(o) > 6:
+                continue
+            nv = (nrm[max(i - 1, 0)] + nrm[min(i, len(nrm) - 1)])
+            nv = nv / max(np.hypot(*nv), 1e-9)
+            d = disp.setdefault((p[0], p[1]), [0.0, 0.0, 0])
+            d[0] += nv[0] * o
+            d[1] += nv[1] * o
+            d[2] += 1
+        w = ww[ok]
+        q1, q3 = np.percentile(w, [25, 75])
+        if not any_kept and q3 - q1 < 2.5:
+            rd['w'] = round(float(min(9.0, max(4.6, np.median(w)))), 1)
+            nw += 1
+    # 같은 자리 점은 모든 길(보도 포함)에서 같이 옮긴다
+    moved = []
+    for rd in roads:
+        new = []
+        for x, z in rd['pts']:
+            d = disp.get((x, z))
+            if d:
+                new.append([round(x + d[0] / d[2], 1), round(z + d[1] / d[2], 1)])
+            else:
+                new.append([x, z])
+        rd['pts'] = new
+    for (x, z), d in disp.items():
+        moved.append(math.hypot(d[0] / d[2], d[1] / d[2]))
+    if moved:
+        print(f'차도 맞춤: 점 {len(moved)}개 (평균 {sum(moved) / len(moved):.1f}m, 최대 {max(moved):.1f}m), 폭 {nw}길', file=sys.stderr)
+
+
 def bare_earth(raw, els, xmin, zmin, step, dil=3, win=13, pct=10, sigma=2.0):
     """위성 고도(30m, 건물과 나무 높이가 섞인 DSM)에서 맨땅을 추정한다.
     건물 자리(+dil 칸)를 빼고, 둘레 win 칸 창에서 낮은 쪽(pct 백분위) 값을 땅으로 본다(나무, 지붕은 위로 튄다).
@@ -793,6 +922,8 @@ def main():
             continue
         x, z = to_xz(e['lat'], e['lon'])
         entrances.append([round(x, 1), round(z, 1), e.get('tags', {}).get('entrance', 'yes')])
+
+    ngii_fit_roads(roads, uni_ring)
 
     # 면 고치기 (building_overrides.json 의 areas): 없어진 시설 등
     for fx in ov.get('areas', []):
