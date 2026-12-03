@@ -41,6 +41,7 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // color 캐노피(문틀) 색, extra 문보다 넓은 폭(m), depth 내민 길이, fascia/thick 두께, text 이름 글자 색(없으면 이름판 없음),
 // piers 기둥(brick, stone, tile, round), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
 // soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
+// grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
 // benches 앞마당 양옆 벤치 수, court 앞마당 포장('brick' 붉은 벽돌, 없으면 화강석), courtW/courtD 앞마당을 더 넓게/깊게
 // overhang: height 내민 바닥 높이, glassW 유리벽 폭, wallSign [u, 높이] 벽에 붙인 이름 글자 자리
 export const LOOKS = {
@@ -68,7 +69,7 @@ export const LOOKS = {
   '전농관': { type: 'none', rise: 0.3 },
   '법학관': { type: 'none', rise: 0 },
   '웰니스센터': { type: 'none', rise: 0 },
-  '100주년 기념관': { type: 'none', rise: 0 },
+  '100주년 기념관': { type: 'none', rise: 0, grade: true }, // 사진: 벽돌 기둥 밑 통로가 보도와 같은 높이로 이어진다 (단, 계단 없음)
 };
 // 사진이 없는 건물: 기둥 없이 얇은 판 하나 (외관 색에 맞춰 밝게 또는 어둡게), 옆문은 더 작게
 const lookOf = (b, main) => {
@@ -312,12 +313,14 @@ export function buildEntrances(ents, terrain, opts) {
     const corners = under(-LW / 2, LW / 2, 0.1, LD);
     // 건물 1층 바닥(e.floor)에 맞추되, 땅보다는 위에
     // 0.09: 보도, 차도(지형 위 4~8cm)보다 확실히 위 (같은 높이면 겹쳐 깜빡인다)
-    const top = e.floor !== undefined ? Math.max(Math.max(...corners) + 0.09, e.floor) : Math.max(...corners) + Math.max(0.09, rise), bottom = Math.min(...corners) - 0.4;
-    stone.push(boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD));
-    surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0: 0, v1: LD, y: top });
+    const top = L.grade ? H(...W2(e, 0, 0.2)) + 0.02 : e.floor !== undefined ? Math.max(Math.max(...corners) + 0.09, e.floor) : Math.max(...corners) + Math.max(0.09, rise), bottom = Math.min(...corners) - 0.4;
+    if (!L.grade) {
+      stone.push(boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD));
+      surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0: 0, v1: LD, y: top });
+    }
     // 앞 계단 (단 폭 그대로)
     const hf = Math.min(H(...W2(e, -LW / 2, LD + 0.6)), H(...W2(e, LW / 2, LD + 0.6)), H(...W2(e, 0, LD + 0.6)));
-    const n = Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
+    const n = L.grade ? 0 : Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
     const SWd = Math.min(LW, L.steps ?? LW);
     for (let k = 1, last = top; k <= n; k++) {
       const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.09); // 길(지형 위 4~8cm)보다 위
