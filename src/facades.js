@@ -19,7 +19,8 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
 /*
   외관 항목
   wall      벽 색            mat    brick | tile | panel | stone | concrete | stucco | metal | plain
-  joint     줄눈 색           win    punched | pair | ribbon | curtain | fins | grid | arch | round | slit | none
+  joint     줄눈 색           win    punched | pair | ribbon | curtain | fins | grid | arch | round | slit | stagger | none
+  ribs      stagger 창의 칸 네 쪽 경계 세로 골 색
   winW, winH  창 너비(칸 대비), 높이(층 대비)       split  창 하나를 나누는 세로 창살 수
   glass     [위, 아래] 유리 색                       frame  창틀 색
   sill      창 아래 띠 색      lintel  창 위 띠 색     band  층 사이 띠 색
@@ -147,8 +148,8 @@ export const FACADES = {
   },
   // 정보기술관: 은회색 금속 패널 + 둘씩 묶인 낱개 창, 1층 유리
   metalSilver: {
-    wall: '#c3c9d0', mat: 'panel', joint: '#a9b0b9', tileW: 64, tileH: 42, win: 'pair', winW: 0.74, winH: 0.4, split: 2,
-    glass: ['#2f5560', '#86b3bd'], frame: '#6a7682', ground: 'glass', groundFrame: '#55606b',
+    wall: '#c3c9d0', mat: 'panel', joint: '#a9b0b9', tileW: 64, tileH: 42, win: 'stagger', winH: 0.44, ribs: '#dfe3e8',
+    glass: ['#4a8189', '#a9d3d6'], frame: '#6a7682', ground: 'glass', groundFrame: '#55606b',
     parapet: '#cdd2d8', roof: '#8d939a', tint: 0.02,
   },
   // 창의혁신관: 흰 타일 + 창 둘레 회색 판, 낱개 창
@@ -429,6 +430,15 @@ function paintFloor(g, ge, r, o, y0, kind) {
         if (o.sill) { g.fillStyle = o.sill; g.fillRect(wx - 4, wy + wh, w2 + 8, 5); }
         if (o.ac && kind !== 'ground' && r() < o.ac) acUnit(g, wx + w2 / 2 - 9 + (r() - 0.5) * 20, wy + wh + 7);
       }
+    }
+  } else if (win === 'stagger') {
+    // 정보기술관 (캠퍼스맵 19번 사진): 칸을 네 쪽으로 나눠 한두세 쪽을 이은 창, 층마다 자리가 엇갈린다. 쪽 경계마다 세로 골(ribs)
+    const S4 = BAY / 4;
+    if (o.ribs) for (let x = 0; x < W; x += S4) { g.fillStyle = o.ribs; g.fillRect(x - 1, y0, 3, F); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + 2, y0, 2, F); }
+    for (let b = 0; b < 4; b++) {
+      const n = r() < 0.55 ? 2 : r() < 0.78 ? 3 : 1, s0 = Math.floor(r() * (5 - n)), x = b * BAY + s0 * S4 + 3, w2 = n * S4 - 6;
+      g.fillStyle = o.frame; g.fillRect(x - 3, wy - 3, w2 + 6, wh + 6);
+      glassRect(g, ge, r, o, x, wy, w2, wh, litP, n);
     }
   } else if (win === 'ribbon') {
     if (o.spandrel) { g.fillStyle = o.spandrel; g.fillRect(0, y0, W, F); }
