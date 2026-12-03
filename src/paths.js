@@ -3,7 +3,7 @@
 // 차도: 아스팔트. 큰길과 캠퍼스 차도에는 높이 13cm 화강석 경계석을 두고 길이 만나는 곳은 끊는다.
 // 차선(노란 중앙선, 흰 차선)과 횡단보도는 아스팔트 위에 한 겹 더 얹는다.
 import * as THREE from 'three';
-import { ROAD_W } from './landscape.js';
+import { roadW } from './landscape.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -16,6 +16,17 @@ function pointInPoly(x, z, pts) {
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
+}
+
+// 점에서 다각형 둘레까지 거리
+function polyEdgeDist(x, z, P) {
+  let m = 1e9;
+  for (let i = 0; i < P.length; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+    m = Math.min(m, Math.hypot(x - ax - ex * t, z - az - ez * t));
+  }
+  return m;
 }
 
 // 지형 메시와 똑같이 삼각형으로 높이를 구한다 (격자 칸을 b-c 대각선으로 나눈 메시)
@@ -89,13 +100,18 @@ export class Raster {
       if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2 <= R * R) this.a[j * this.w + i] = 1;
     }
   }
-  poly(pts) {
+  // pad: 가장자리에서 이만큼 바깥 칸까지 (얇은 띠가 다각형 경계에 걸칠 때, 예: 교차로 모서리 호 둘레의 경계석)
+  poly(pts, pad = 0) {
     let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
     for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+    minx -= pad; maxx += pad; minz -= pad; maxz += pad;
     // 칸 가운데가 안에 있으면 칠한다 (점을 찍어 원으로 칠하면 경계가 격자에 딱 맞는 다각형은 한 칸도 안 칠해졌다)
     const i0 = Math.max(0, Math.floor((minx - this.x0) / this.res)), i1 = Math.min(this.w - 1, Math.floor((maxx - this.x0) / this.res));
     const j0 = Math.max(0, Math.floor((minz - this.z0) / this.res)), j1 = Math.min(this.d - 1, Math.floor((maxz - this.z0) / this.res));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointInPoly(this.x0 + (i + 0.5) * this.res, this.z0 + (j + 0.5) * this.res, pts)) this.a[j * this.w + i] = 1;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = this.x0 + (i + 0.5) * this.res, z = this.z0 + (j + 0.5) * this.res;
+      if (pointInPoly(x, z, pts) || (pad > 0 && polyEdgeDist(x, z, pts) < pad)) this.a[j * this.w + i] = 1;
+    }
   }
   on(x, z) {
     const i = Math.floor((x - this.x0) / this.res), j = Math.floor((z - this.z0) / this.res);
@@ -344,14 +360,14 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const UP = new THREE.Vector3(0, 1, 0);
   const C = {
     brick: lin('#ad6f5c'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), paint: lin('#ecece6'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), paint: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
   const campusOf = new Map(roads.map((r) => [r, inCampus(r.pts)]));
   const idOf = new Map(roads.map((r, i) => [r, i + 1]));
   const aisle = (r) => r.sv === 'parking_aisle';
-  const widthOf = (r) => (aisle(r) ? AISLE_W : ROAD_W[r.t] || (car[r.t] ? 5 : 2));
+  const widthOf = (r) => (aisle(r) ? AISLE_W : roadW(r) || (car[r.t] ? 5 : 2));
   const walkT = (r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps' || r.t === 'cycleway';
   const hasCurb = (r) => !aisle(r) && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary' || (r.t === 'service' && campusOf.get(r)) || (r.t === 'residential' && campusOf.get(r)));
 
@@ -509,6 +525,10 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const curbH = 0.13, curbW = 0.18;
   // 교차로 모서리: 차도 셋 이상이 만나는 점에서 이웃한 두 갈래 가장자리 사이를 반지름 R 호로 메우고, 경계석도 호를 따라 돌린다
   const filR = new Raster(terrain);
+  // 차로 사이 섬 (data.islands): 섬 위와 가장자리 40cm 안에는 차도 경계석을 두지 않는다 (섬 옆면이 경계석)
+  const islands = (data.islands || []).map((I) => I.pts).map((pts) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return { pts, a, b, c, d }; });
+  for (const I of data.islands || []) for (const f of I.flares || []) filR.poly(f.pts, 0.35);
+  const onIsland = (x, z) => islands.some((I) => x > I.a - 0.5 && x < I.b + 0.5 && z > I.c - 0.5 && z < I.d + 0.5 && (pointInPoly(x, z, I.pts) || polyEdgeDist(x, z, I.pts) < 0.4));
   {
     const nodes = new Map(), kf = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
     for (const r of roads) {
@@ -560,13 +580,17 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         for (let k = 0; k <= n; k++) { const an = a1 + da * k / n; arc.push([Math.cos(an), Math.sin(an), an]); }
         const poly = [X, ...arc.map(([c, sn]) => [Cx + c * R, Cz + sn * R])];
         road.polygon(poly, LIFT.road, C.asphalt, ASPH, 1.25);
-        filR.poly(poly);
+        filR.poly(poly, 0.35);
         if (!hasCurb(A.r) && !hasCurb(B.r)) continue;
+        // 호가 다른 차도(갈래가 아닌 길) 아스팔트나 섬을 지나가는 곳은 경계석을 두지 않는다 (로터리 갈래가 촘촘한 곳)
+        const near = roads.filter((o) => o !== A.r && o !== B.r && car[o.t] && o.pts.some(([x, z]) => Math.abs(x - p[0]) < 60 && Math.abs(z - p[1]) < 60));
+        const onOther = (x, z) => onIsland(x, z) || near.some((o) => { const h = widthOf(o) / 2 - 0.05; for (let i = 1; i < o.pts.length; i++) { const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)); if (Math.hypot(x - ax - ex * t, z - az - ez * t) < h) return true; } return false; });
         // 호를 따라 경계석 (안쪽 R - curbW ~ R), 윗면과 양 옆면
         for (let k = 0; k < n; k++) {
           const [c0, s0] = arc[k], [c1, s1] = arc[k + 1];
           const P = (c, sn, rr) => [Cx + c * rr, Cz + sn * rr];
           const o0 = P(c0, s0, R), o1 = P(c1, s1, R), i0 = P(c0, s0, R - curbW), i1 = P(c1, s1, R - curbW);
+          if (onOther((o0[0] + o1[0]) / 2, (o0[1] + o1[1]) / 2)) continue;
           road.drape([o0, o1, i1, i0], LIFT.road + curbH, C.curb, NONE);
           const ya = H(...o0) + LIFT.road, yb = H(...o1) + LIFT.road;
           road.wall(o0, o1, ya - 0.02, ya + curbH, yb - 0.02, yb + curbH, C.curb);
@@ -587,7 +611,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       const o0 = side * w / 2, o1 = side * (w / 2 + curbW);
       const keep = (a, b) => {
         const [mx, mz] = midOf(a, b, (o0 + o1) / 2);
-        return !carC.other(mx, mz, id) && !walkC.any(mx, mz) && !areaR.on(mx, mz) && !lotR.on(mx, mz) && !filR.on(mx, mz);
+        return !carC.other(mx, mz, id) && !walkC.any(mx, mz) && !areaR.on(mx, mz) && !lotR.on(mx, mz) && !filR.on(mx, mz) && !onIsland(mx, mz);
       };
       road.strip(S, Math.min(o0, o1), Math.max(o0, o1), LIFT.road + curbH, C.curb, NONE, keep);
       // 차도 쪽 옆면과 바깥 옆면
@@ -601,6 +625,24 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const ya2 = H(A2[0], A2[1]), yb2 = H(B2[0], B2[1]);
         road.wall(A2, B2, ya2 - 0.05, ya2 + LIFT.road + curbH, yb2 - 0.05, yb2 + LIFT.road + curbH, C.curb);
       }
+    }
+  }
+
+  // 2.5) 차로 사이 섬 (정문 진입로 통제기 섬): 경계석 높이의 콘크리트 윗면과 옆면
+  for (const isl of data.islands || []) {
+    const top = LIFT.road + curbH, P = isl.pts;
+    road.polygon(P, top, C.island, SLAB, 1.25);
+    for (let i = 0; i < P.length; i++) {
+      const A = P[i], B = P[(i + 1) % P.length];
+      road.wall(A, B, H(...A) - 0.02, H(...A) + top, H(...B) - 0.02, H(...B) + top, C.curb);
+    }
+    // 좁아지는 쐐기: 아스팔트와 바깥 경계석 (차도 경계석은 filR 로 비웠다)
+    for (const f of isl.flares || []) {
+      road.polygon(f.pts, LIFT.road, C.asphalt, ASPH, 1.25);
+      const [A, B] = f.edge, [ox, oz] = f.out, A2 = [A[0] + ox * curbW, A[1] + oz * curbW], B2 = [B[0] + ox * curbW, B[1] + oz * curbW];
+      road.drape([A, B, B2, A2], LIFT.road + curbH, C.curb, NONE);
+      road.wall(A, B, H(...A) + LIFT.road - 0.02, H(...A) + LIFT.road + curbH, H(...B) + LIFT.road - 0.02, H(...B) + LIFT.road + curbH, C.curb);
+      road.wall(A2, B2, H(...A2) - 0.05, H(...A2) + LIFT.road + curbH, H(...B2) - 0.05, H(...B2) + LIFT.road + curbH, C.curb);
     }
   }
 
@@ -625,7 +667,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   });
   let crossings = 0;
   for (const cr of cars) {
-    const w = ROAD_W[cr.t] || 5, cb = bb(cr.pts);
+    const w = widthOf(cr), cb = bb(cr.pts);
     walks.forEach((wk, wi) => {
       const wb = wbs[wi];
       if (wb[1] < cb[0] || wb[0] > cb[1] || wb[3] < cb[2] || wb[2] > cb[3]) return;
@@ -672,6 +714,12 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
           lines.strip(S, lo - 0.075, lo + 0.075, LIFT.line, C.paint, NONE, both(clear(lo), dashed(3, 5)));
         }
       }
+    } else if (r.lanes === 2) {
+      // 왕복 2차로 (정문 진입로, 100주년기념관 동쪽 길): 사진처럼 노란 겹선
+      lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE, clear(-0.2));
+      lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE, clear(0.2));
+    } else if (r.oneway) {
+      // 한 방향 차로 (통제기 섬 양옆): 중앙선 없음
     } else if (campus && r.t === 'service' || campus && r.t === 'residential') {
       lines.strip(S, -0.075, 0.075, LIFT.lineY, C.yellow, NONE, both(clear(0), dashed(4, 3)));
     }

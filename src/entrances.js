@@ -5,7 +5,7 @@
 // 주출입구 앞에는 판석 앞마당을 깔고, 길과 떨어져 있으면 가까운 길까지 보도를 잇는다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { ROAD_W } from './landscape.js';
+import { roadW } from './landscape.js';
 import { meshHeight, Raster } from './paths.js';
 
 function pointInPoly(x, z, pts) {
@@ -87,7 +87,7 @@ export function planEntrances(data, terrain, isBlocked) {
   const walk = new Raster(terrain, 1);
   for (const r of data.roads) {
     if (r.area) { if (r.pts.length > 3) walk.poly(r.pts); }
-    else walk.line(r.pts, (ROAD_W[r.t] || 3) / 2);
+    else walk.line(r.pts, (roadW(r) || 3) / 2);
   }
   const osm = data.entrances || [];
   const out = [];

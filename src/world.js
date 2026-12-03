@@ -1,8 +1,9 @@
 // 캠퍼스 세계 만들기: 지형, 바닥 그림, 건물, 나무, 물, 충돌 정보
 import * as THREE from 'three';
 import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
-import { buildLandscape, ROAD_W, LANDMARKS } from './landscape.js';
+import { buildLandscape, roadW, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern } from './paths.js';
+import { planGates, buildGates } from './gates.js';
 import { grassTint } from './season.js';
 import { planEntrances, entranceWalks, buildEntrances, surfaceHeight, LOOKS } from './entrances.js';
 import { planCourts, buildCourts } from './courts.js';
@@ -273,13 +274,13 @@ function paintGround(data, rect, size) {
   // 보행로 (띠보다 조금 좁게)
   for (const r of roads) {
     if (isCar(r.t)) continue;
-    const w = ROAD_W[r.t] || 2, campus = inCampus(r.pts);
+    const w = roadW(r) || 2, campus = inCampus(r.pts);
     if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') stroke(r.pts, campus ? '#d3d0c8' : r.t === 'pedestrian' ? '#b0aba1' : '#a9a59c', w - 0.2, 'slab');
     else if (r.t === 'path' || r.t === 'track') stroke(r.pts, campus ? '#c0a77f' : '#8d7759', w);
     else if (r.t === 'steps') stroke(r.pts, '#c4c0b6', w - 0.2, 'slab');
   }
   // 차도
-  for (const r of roads) if (isCar(r.t)) stroke(r.pts, '#47494c', (ROAD_W[r.t] || 4) - 0.3, 'asphalt');
+  for (const r of roads) if (isCar(r.t)) stroke(r.pts, '#47494c', (roadW(r) || 4) - 0.3, 'asphalt');
   // 5) 정문 안쪽 원형 화단
   {
     const gc = LANDMARKS.gateCircle, pts = [];
@@ -732,7 +733,8 @@ const ROAD_FIX = [
 // OSM 에 없는 포장 광장 (화강석 판석). 길과 건물 바닥보다 아래에 깔리고, 나무와 잔디는 비킨다
 const PLAZA_ADD = [
   // 전농관 서쪽 앞: 정문 로터리 동쪽에서 전농관 정면까지. 학교 캠퍼스맵 사진(정면 앞 판석 광장), Esri z19 항공사진의 밝은 포장 면 (사용자 2026-12)
-  { pts: [[-351.5, -33.5], [-349.5, -43.5], [-339, -49.5], [-320, -61], [-300, -64], [-288, -61.5], [-288, -26], [-296, -19], [-303, -12], [-318, -13.5], [-332, -16.5], [-347.5, -28.5]] },
+  // 북쪽 가장자리는 진입로 남쪽 경계석에서 2.4m 띠(가로수, 화단)를 두고 (사진 '100주년기념관.jpg': 길과 광장 사이 느티나무 화단)
+  { pts: [[-351.5, -33.5], [-349.3, -39.3], [-342, -42.4], [-319.8, -53.9], [-314.9, -57.5], [-300, -64], [-288, -61.5], [-288, -26], [-296, -19], [-303, -12], [-318, -13.5], [-332, -16.5], [-347.5, -28.5]] },
   // 대강당과 21세기관 사이: 북쪽 길에서 두 건물 사이를 지나 남쪽까지. 항공사진에 포장 바닥과 나무 그림자 (사용자 2026-12)
   { pts: [[-38.3, -34.5], [-20, -33.5], [0, -31], [9, -29.5], [12.3, -21.2], [-0.7, -10.4], [-2.3, 17.2], [-1, 20], [-40.7, 20], [-40.6, 15.6], [-39.6, -1.4], [-39.3, -17], [-38.3, -28.4]] },
 ];
@@ -771,6 +773,7 @@ export async function buildWorld(data, opts, progress) {
   const terrain = new Terrain(data.terrain);
   const scene = new THREE.Group();
   fixRoads(data);
+  const GP = planGates(data); // 정문 진입로 (섬, 왕복 2차로) 와 차량 출입 통제기
   const MP = prepMusic(data); // 음악관: 아래층 윤곽(로비만큼 파냄)과 문 자리
 
   // 물(하늘못 등): 지형을 파고 수면을 놓는다
@@ -914,6 +917,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   V.group.name = '차'; scene.add(V.group);
   const E = buildEntrances(EP.list, terrain, opts);
   E.group.name = '출입구'; scene.add(E.group);
+  const GT = buildGates(GP, terrain, opts);
+  GT.group.name = '통제기'; scene.add(GT.group);
   // 보행 다리 (하늘못 나무 다리 등): 판은 걸을 수 있는 면, 난간은 얇은 충돌체
   const BR = buildBridges(data, terrain, waters, opts);
   BR.group.name = '다리'; scene.add(BR.group);
@@ -940,10 +945,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut: [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : [])] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut: [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(GP ? GP.keep : [])] });
   L.group.name = '조경'; scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
@@ -973,7 +978,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: L.update, setNight: (win) => { L.setNight(win); E.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, entrances: EP.list,
+    update: (t, cam, who) => { L.update(t, cam); GT.update(t, who); }, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, entrances: EP.list,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);

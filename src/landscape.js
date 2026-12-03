@@ -38,6 +38,8 @@ export const ROAD_W = {
   secondary: 15, secondary_link: 8, tertiary: 10, residential: 6.5, unclassified: 6, service: 4.6,
   pedestrian: 5, living_street: 5, footway: 2.6, path: 1.8, steps: 3.2, cycleway: 2.2, track: 3,
 };
+// 길 하나의 폭: 근거로 따로 정한 폭(r.w, 예: 정문 진입로 왕복 2차로)이 있으면 그것
+export const roadW = (r) => r.w || ROAD_W[r.t];
 
 // 상징물 위치 (항공사진과 사진으로 추정한 곳)
 export const LANDMARKS = {
@@ -57,7 +59,7 @@ class RoadMask {
     this.a = new Uint8Array(this.w * this.d);
     for (const r of roads) {
       if (r.area) { this.fillPoly(r.pts); continue; }
-      const w = (ROAD_W[r.t] || 3) / 2;
+      const w = (roadW(r) || 3) / 2;
       for (let i = 1; i < r.pts.length; i++) {
         const [x0, z0] = r.pts[i - 1], [x1, z1] = r.pts[i];
         const L = Math.hypot(x1 - x0, z1 - z0);
@@ -141,7 +143,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 1) 가로등
   for (const rd of data.roads) {
     if (rd.area) continue;
-    const w = ROAD_W[rd.t] || 3;
+    const w = roadW(rd) || 3;
     const campusRoad = ['service', 'pedestrian', 'footway'].includes(rd.t);
     if (campusRoad) {
       if (!rd.pts.some(([x, z]) => inCampus(x, z))) continue;
@@ -186,7 +188,7 @@ function plan(data, terrain, isBlocked, opts) {
     if (len < 35 || !rd.pts.some(([x, z]) => inCampus(x, z))) continue;
     const name = street[hashStr(rd.pts[0].join(',')) % street.length];
     const gap = name === 'meta' ? 6.5 : name === 'cherry' ? 8 : 9.5;
-    const w = ROAD_W[rd.t] || 3;
+    const w = roadW(rd) || 3;
     for (const s of along(rd.pts, gap)) {
       for (const side of rd.t === 'footway' ? [r() < 0.5 ? -1 : 1] : [-1, 1]) {
         const off = w / 2 + (name === 'meta' ? 1.4 : 1.8);
@@ -228,7 +230,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 큰길 가로수 (서울 큰길의 은행나무, 느티나무)
   for (const rd of data.roads) {
     if (rd.area || !['secondary', 'tertiary'].includes(rd.t)) continue;
-    const w = ROAD_W[rd.t];
+    const w = roadW(rd);
     const name = hashStr(rd.pts[0].join(',')) % 3 ? 'ginkgo' : 'zelkova';
     for (const s of along(rd.pts, 10)) for (const side of [-1, 1]) {
       addTree(name, s.x + s.nx * (w / 2 + 1.3) * side, s.z + s.nz * (w / 2 + 1.3) * side, 0.8 + r() * 0.25, 0.5, 0.4);
@@ -285,7 +287,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 6) 벤치: 캠퍼스 보행로와 공원 길가
   for (const rd of data.roads) {
     if (rd.area || !['footway', 'pedestrian', 'path'].includes(rd.t) || lengthOf(rd.pts) < 30) continue;
-    const w = ROAD_W[rd.t] || 2;
+    const w = roadW(rd) || 2;
     for (const s of along(rd.pts, 34, 12)) {
       if (r() < 0.4) continue;
       const side = r() < 0.5 ? -1 : 1;

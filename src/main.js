@@ -270,7 +270,7 @@ async function boot() {
       applySeason(seasonSetting() === 'auto' || !game.s ? { season: 'blossom', snowing: false, cover: 0 } : seasonState(game.day));
     } else if (mode === 'map') applySeason(mapMode.seasonState());
     else applySeason(seasonState(game.day));
-    world.update?.(now / 1000, camera.position);
+    world.update?.(now / 1000, camera.position, mode === 'play' ? player.pos : null); // 셋째: 차단봉이 플레이어를 보고 들린다
     if (mode === 'title') {
       if (window.__uos.titleT != null) { titleT = window.__uos.titleT; window.__uos.titleT = null; } // 시험용: 도는 각도 정하기
       titleT += dt * 0.04;

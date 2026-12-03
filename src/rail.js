@@ -5,7 +5,7 @@
 // 고르게 펴서 완만한 바닥을 만든다. 길과 엇갈리는 곳은 선로를 비워 길이 위로 지나가게 한다 (지형에 고가 틈이 없어서).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { ROAD_W } from './landscape.js';
+import { roadW } from './landscape.js';
 import { meshHeight } from './paths.js';
 
 const GAUGE = 1.435, RIBBON = 2.7, STEP = 4;
@@ -60,7 +60,7 @@ export function planRails(data, terrain) {
   const roads = new SegGrid(20);
   for (const r of data.roads) {
     if (r.area || r.pts.length < 2) continue;
-    const w = (ROAD_W[r.t] || 3) / 2;
+    const w = (roadW(r) || 3) / 2;
     for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
       if (L > 1e-6) roads.add({ ax, az, bx, bz, dx: (bx - ax) / L, dz: (bz - az) / L, w });
