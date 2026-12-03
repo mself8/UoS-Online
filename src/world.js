@@ -14,6 +14,7 @@ import { planRails, buildRails } from './rail.js';
 import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js';
 import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './sunken.js';
 import { planTerraces, buildTerraces } from './terraces.js';
+import { gradeHqPlaza, buildHqPlaza } from './hqplaza.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt } from './wallart.js';
 
@@ -954,6 +955,7 @@ export async function buildWorld(data, opts, progress) {
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
   gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
+  const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
@@ -1080,7 +1082,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   }
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const lawnKeep = [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : [])]; // 잔디 단, 선큰, 광장 계단 (틈 메우기가 건드리지 않는다)
+  const lawnKeep = [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep]; // 잔디 단, 선큰, 광장 계단 (틈 메우기가 건드리지 않는다)
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep)]; // 나무, 관목을 두지 않는 자리
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep });
   paths.group.name = '길'; scene.add(paths.group);
@@ -1112,9 +1114,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 광장 계단 (전농관 광장 남쪽 끝 등)
   const TR = buildTerraces(TRP, opts);
   TR.group.name = '광장계단'; scene.add(TR.group);
+  // 대학본부 앞 큰 계단과 양옆 화단
+  const HQ = buildHqPlaza(HQP, terrain, opts);
+  HQ.group.name = '대학본부계단'; scene.add(HQ.group);
+  for (const c of HQ.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
@@ -1126,7 +1132,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells });
   L.group.name = '조경'; scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders, ...HQ.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
