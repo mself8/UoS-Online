@@ -43,7 +43,10 @@ export const roadW = (r) => r.w || ROAD_W[r.t];
 
 // 상징물 위치 (항공사진과 사진으로 추정한 곳)
 export const LANDMARKS = {
-  uosTower: { x: -503, z: -47, rot: -1.19 },       // 시립대학교탑: 서울시립대로가 전농로와 만나는 사거리 동쪽 모서리 (사용자: 학교에서 나가는 사거리 쪽. 항공사진의 흰 Λ 그림자). 앞면이 사거리를 본다
+  // 시립대학교탑: 서울시립대앞교차로 동쪽, 정문 진입로 가운데 콘크리트 섬 머리 (사용자 2026-12: "상징물이 도로 한가운데").
+  // 수치지형도 37705063 기타콘크리트구조물 N3L_G0030000 UFID …G00310000000000000530 (4.2×2.8m) 가운데. 긴 변이 길을 따라 놓여
+  // 두 다리가 섬을 따라 벌어진다 (섬 폭 3.3m 라 길을 가로질러 벌어질 수 없다). 섬은 world.js TOWER_ISLAND
+  uosTower: { x: -503.2, z: -52.6, rot: 0.31, len: 4.2, dep: 2.8 },
   // 정문 안쪽 원형 화단: OSM 로터리 차도 고리(중심 -362.9, -40.1, 반지름 9.35m)에 맞춘 원. 반지름은 차도 안쪽 경계석까지 (9.35 - 2.3 - 0.18)
   gateCircle: { x: -362.9, z: -40.1, r: 6.85 },
   alumniTower: { x: -185.8, z: -132.4 },             // 동문탑 (미래관과 대학본부 사이). 항공사진 흰 점은 (-188, -136) 이지만 그 자리를 지나는 OSM 차도를 막아 길 남쪽 가로 (사용자)
@@ -130,6 +133,7 @@ function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCode
 function plan(data, terrain, isBlocked, opts) {
   const r = rng(2026);
   const mask = new RoadMask(terrain, data.roads);
+  for (const I of data.islands || []) { mask.fillPoly(I.pts); for (const f of I.flares || []) mask.fillPoly(f.pts); } // 차로 사이 섬과 틈 채움도 차도
   // 운동장, 코트, 주차장에는 나무와 시설을 두지 않는다
   for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'leisure=stadium' || a.t === 'amenity=parking') mask.fillPoly(a.pts);
   for (const p of opts.keepOut || []) mask.fillPoly(p); // 음악관 앞 잔디 계단 등
@@ -551,18 +555,18 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
   {
     const t = L.uosTower, y = terrain.heightAt(t.x, t.z);
     const tower = new THREE.Group();
-    tower.add(shadow(new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.5, 2.6), granite)).translateY(0.25));
-    const H = 11, spread = 2.6;
+    tower.add(shadow(new THREE.Mesh(new THREE.BoxGeometry(t.len, 0.5, t.dep), granite)).translateY(0.25));
+    const H = 11, spread = t.len / 2 - 0.5; // 다리 밑동 바깥이 바닥판 안에
     for (const sgn of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.75, Math.hypot(H, spread), 0.9), white);
       leg.position.set(sgn * spread / 2, 0.5 + H / 2, 0); leg.rotation.z = sgn * Math.atan2(spread, H);
       tower.add(shadow(leg));
     }
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.6), white); cap.position.set(0, 0.5 + H + 0.4, 0); tower.add(shadow(cap));
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 0.12), bronze); plate.position.set(0, 0.8, 1.32); tower.add(plate);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 0.12), bronze); plate.position.set(0, 0.8, t.dep / 2 + 0.02); tower.add(plate);
     tower.position.set(t.x, y, t.z); tower.rotation.y = t.rot;
     g.add(tower);
-    colliders.push({ x: t.x, z: t.z, r: 2.6, h: 12 });
+    colliders.push({ x: t.x, z: t.z, r: t.len / 2, h: 12 });
   }
   // 정문 원형 화단 테두리
   {

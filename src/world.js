@@ -457,6 +457,20 @@ function smoothMainRoad(data, terrain) {
   return { line, S, n };
 }
 
+// 시립대학교탑 섬 (사용자 2026-12: "학교 정문 사거리 쪽 상징물이 여전히 도로 한가운데").
+// 수치지형도 37705063: 서울시립대앞교차로 동쪽 진입로 가운데 콘크리트 섬 테두리(N3L_C0520000 UFID …C05210000000000000012,
+// 머리 폭 3.3m, 동쪽으로 17m 에 걸쳐 뾰족해진다), 그 머리에 탑 바닥(G003, LANDMARKS.uosTower).
+// OSM 은 이 길을 한 방향 두 길(동쪽으로 가는 길, 서쪽으로 가는 길)로 그려 그 사이 5m 가 맨땅이었다:
+// 그 틈은 아스팔트로 채우고(차도 띠보다 6mm 낮게, 차도 경계석은 비운다) 섬을 올린다.
+const TOWER_ISLAND = [[-504.6, -50.3], [-505.8, -53.4], [-502.4, -54.7], [-491.0, -56.8], [-488.3, -57.2], [-488.3, -56.7], [-496.8, -53.3]];
+const TOWER_GAP = [[-487.9, -58.4], [-512.6, -44.4], [-515.5, -49.5], [-512.6, -54.0], [-510.6, -54.9], [-497.8, -58.0], [-491.7, -58.6]];
+function addTowerIsland(data) {
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
+  const ends = (a, b) => data.roads.some((r) => !r.area && r.pts.length > 1 && near(r.pts[0], a) && near(r.pts.at(-1), b));
+  if (!ends([-515.91, -35.58], [-479.7, -57.61]) || !ends([-479.7, -57.61], [-521.28, -45.59])) return; // OSM 이 바뀌면 손대지 않는다
+  data.islands = [...(data.islands || []), { pts: TOWER_ISLAND, flares: [{ pts: TOWER_GAP, lift: -0.006 }] }];
+}
+
 // 캠퍼스 차도 가로 기울기 없애기 (사용자 2026-12: 정보기술관 뒤 길이 옆으로 기울어 있다).
 // 등고선 지형은 길과 상관없이 비탈져 있어, 길 단면이 기운다. 길을 따라 1m 마다 단면(폭 안) 땅높이의 가운데 값을 잡아
 // 길 방향으로 펴고(가우스 6m), 길 폭 + 1m 안은 그 높이로, 바깥 4m 에 걸쳐 원래 땅으로 잇는다. 건물 둘레 3m 안은 그대로.
@@ -839,6 +853,7 @@ export async function buildWorld(data, opts, progress) {
   const scene = new THREE.Group();
   fixRoads(data);
   const GP = planGates(data); // 정문 진입로 (섬, 왕복 2차로) 와 차량 출입 통제기
+  addTowerIsland(data); // 시립대학교탑이 서는 진입로 가운데 섬
   const MP = prepMusic(data); // 음악관: 아래층 윤곽(로비만큼 파냄)과 문 자리
 
   // 물(하늘못 등): 지형을 파고 수면을 놓는다

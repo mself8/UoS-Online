@@ -577,6 +577,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // 차로 사이 섬 (data.islands): 섬 위와 가장자리 40cm 안에는 차도 경계석을 두지 않는다 (섬 옆면이 경계석)
   const islands = (data.islands || []).map((I) => I.pts).map((pts) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return { pts, a, b, c, d }; });
   for (const I of data.islands || []) for (const f of I.flares || []) filR.poly(f.pts, 0.35);
+  const fills = (data.islands || []).flatMap((I) => (I.flares || []).filter((f) => !f.edge).map((f) => f.pts)); // 차로 사이 틈 채움: 모서리 호 경계석도 두지 않는다
   const onIsland = (x, z) => islands.some((I) => x > I.a - 0.5 && x < I.b + 0.5 && z > I.c - 0.5 && z < I.d + 0.5 && (pointInPoly(x, z, I.pts) || polyEdgeDist(x, z, I.pts) < 0.4));
   {
     const nodes = new Map(), kf = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
@@ -633,7 +634,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         if (!hasCurb(A.r) && !hasCurb(B.r)) continue;
         // 호가 다른 차도(갈래가 아닌 길) 아스팔트나 섬을 지나가는 곳은 경계석을 두지 않는다 (로터리 갈래가 촘촘한 곳)
         const near = roads.filter((o) => o !== A.r && o !== B.r && car[o.t] && o.pts.some(([x, z]) => Math.abs(x - p[0]) < 60 && Math.abs(z - p[1]) < 60));
-        const onOther = (x, z) => onIsland(x, z) || near.some((o) => { const h = widthOf(o) / 2 - 0.05; for (let i = 1; i < o.pts.length; i++) { const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)); if (Math.hypot(x - ax - ex * t, z - az - ez * t) < h) return true; } return false; });
+        const onOther = (x, z) => onIsland(x, z) || fills.some((P) => pointInPoly(x, z, P)) || near.some((o) => { const h = widthOf(o) / 2 - 0.05; for (let i = 1; i < o.pts.length; i++) { const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)); if (Math.hypot(x - ax - ex * t, z - az - ez * t) < h) return true; } return false; });
         // 호를 따라 경계석 (안쪽 R - curbW ~ R), 윗면과 양 옆면
         for (let k = 0; k < n; k++) {
           const [c0, s0] = arc[k], [c1, s1] = arc[k + 1];
@@ -687,7 +688,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     }
     // 좁아지는 쐐기: 아스팔트와 바깥 경계석 (차도 경계석은 filR 로 비웠다)
     for (const f of isl.flares || []) {
-      road.polygon(f.pts, LIFT.road, C.asphalt, ASPH, 1.25);
+      road.polygon(f.pts, LIFT.road + (f.lift || 0), C.asphalt, ASPH, 1.25);
+      if (!f.edge) continue; // 바깥 경계석 없는 채움 (차로 사이 틈)
       const [A, B] = f.edge, [ox, oz] = f.out, A2 = [A[0] + ox * curbW, A[1] + oz * curbW], B2 = [B[0] + ox * curbW, B[1] + oz * curbW];
       road.drape([A, B, B2, A2], LIFT.road + curbH, C.curb, NONE);
       road.wall(A, B, H(...A) + LIFT.road - 0.02, H(...A) + LIFT.road + curbH, H(...B) + LIFT.road - 0.02, H(...B) + LIFT.road + curbH, C.curb);
