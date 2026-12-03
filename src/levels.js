@@ -25,11 +25,17 @@ export const LEVELS = [
     ],
   },
   {
-    // 21세기관 서쪽 광장과 날개 1층 통로 (건물 조각은 building_overrides.json split). 광장은 서쪽 큰 계단(C039 …158, 폭 21.5m)
-    // 위 길보다 1m 남짓 낮고, 통로는 광장과 같은 높이 (위키미디어 사진: 광장에서 곧게 통로로)
+    // 21세기관 서쪽 광장과 날개 1층 통로 (건물 조각은 building_overrides.json split). 위성사진의 판석 광장: 서쪽 큰 계단(C039 …158, 폭 21.5m)
+    // 위 길보다 1m 남짓 낮고, 북쪽 끝은 작은 계단(…159, 폭 3.3m)으로 0.6m 내려간다. 북동쪽 건물 옆은 옹벽(F004 …1783, 상단선, 1.0m) 밑 낮은 터,
+    // 남쪽(z -8.5 남쪽)은 나무 언덕. 통로는 광장과 같은 높이 (위키미디어 사진: 광장에서 곧게 통로로)
     name: '21세기관 서쪽 광장', level: 17.0,
     building: { name: '21세기관', h: 26.6, floorUp: 0.1 },
-    pts: [[-121.0, -32.0], [-105.6, -32.0], [-105.9, -15.4], [-98.85, -15.2], [-98.85, -10.3], [-107.3, -10.45], [-107.5, -4.0], [-121.0, -4.0]],
+    pts: [[-122.5, -7.35], [-127.5, -7.8], [-125.16, -43.4], [-112.9, -43.4], [-114.0, -28.5], [-108.8, -28.1], [-105.6, -28.1], [-105.9, -15.4],
+      [-98.85, -15.2], [-98.85, -10.3], [-107.3, -10.45], [-107.4, -8.6]], // 서쪽 끝은 큰 계단 위 선을 북쪽 끝까지 곧게, 남서 모서리는 직각 (지형 구멍이 마당 안에 꼭 맞게)
+    stairs: [
+      { a: [-126.8, -18.45], b: [-128.05, -18.55], w: 21.3, name: '21세기관 서쪽 큰 계단' }, // 광장에서 서쪽 길로 오른다
+      { a: [-117.7, -44.8], b: [-117.7, -43.4], w: 3.3, name: '21세기관 광장 북쪽 계단' },
+    ],
   },
   {
     // 21세기관 안뜰 (북쪽 7층 동과 남쪽 3층 동 사이, 동쪽 대강당 쪽으로 열림): 통로보다 3m 넘게 낮다 (사용자).
@@ -43,6 +49,7 @@ export const LEVELS = [
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const bbox = (P) => ({ minx: Math.min(...P.map((p) => p[0])), maxx: Math.max(...P.map((p) => p[0])), minz: Math.min(...P.map((p) => p[1])), maxz: Math.max(...P.map((p) => p[1])) });
+const edgeDist = (x, z, P) => { let d = Infinity; for (let i = 0; i < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length], ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } return d; };
 const mid = (P) => { const a = P[0], b = P[P.length - 1]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
 const signed = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % P.length]; a += x0 * z1 - x1 * z0; } return a / 2; };
 
@@ -70,8 +77,6 @@ export function gradeLevels(data, terrain) {
       if (pip(x, z, L.pts)) h[j * nx + i] = L.level;
     }
   }
-  // 올린 마당 안은 지형 높이를 마당 판 윗면으로 (길 그림, 차양, 가로등이 가장자리 격자 비탈을 따라 기울지 않게)
-  for (const L of LEVELS) if (!L.sunken) terrain.flats.push({ pts: L.pts, y: L.level + 0.03, ...bbox(L.pts) });
   const levelAt = (x, z) => { for (const L of LEVELS) if (pip(x, z, L.pts)) return L.level; return terrain.heightAt(x, z); };
   const stairs = [];
   for (const L of LEVELS) for (const S of L.stairs || []) {
@@ -82,6 +87,50 @@ export function gradeLevels(data, terrain) {
     stairs.push({ S, L, len, d, n, y0, y1, steps });
   }
   const buildingAt = (x, z) => data.buildings.some((b) => !b.canopy && !b.lift && b.pts.length >= 3 && pip(x, z, b.pts));
+  // 바깥이 더 높은 가장자리 (계단으로 오르는 쪽): 5m 격자 비탈이 판 위로 솟으니, 그 안쪽 띠(와 계단 자리)는 지형을 그리지 않는다 (지형 셰이더 구멍)
+  // 그려진 지형 메시 높이 (격자 칸을 b-c 대각선으로 나눈 삼각형, world.js 지형 메시와 같게)
+  const meshH = (x, z) => {
+    let fx = (x - x0) / step, fz = (z - z0) / step;
+    fx = Math.min(Math.max(fx, 0), nx - 1.0001); fz = Math.min(Math.max(fz, 0), nz - 1.0001);
+    const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, a = h[j * nx + i], b = h[j * nx + i + 1], c = h[(j + 1) * nx + i], d = h[(j + 1) * nx + i + 1];
+    return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  };
+  const holes = [];
+  for (const L of LEVELS) {
+    if (L.sunken) continue;
+    const P = signed(L.pts) < 0 ? L.pts.slice().reverse() : L.pts;
+    for (let i = 0; i < P.length; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length], len = Math.hypot(bx - ax, bz - az);
+      if (len < 1) continue;
+      const tx = (bx - ax) / len, tz = (bz - az) / len, ox = tz, oz = -tx;
+      // 안쪽 그려질 지형(격자 보간)이 판보다 높아지는 곳이 있으면
+      let hi = false;
+      for (let u = 0.25; u < len && !hi; u += 0.5) for (const v of [0.2, 1.5, 3, 4.5]) {
+        const x = ax + tx * u - ox * v, z = az + tz * u - oz * v;
+        if (pip(x, z, L.pts) && !buildingAt(x, z) && meshH(x, z) > L.level + 0.01) { hi = true; break; }
+      }
+      if (!hi) continue;
+      // 이 가장자리에서 바깥으로 오르는 계단: 그 폭만큼은 계단 자리 지형도 그리지 않는다 (계단 상자가 덮는다)
+      const bands = [];
+      for (const st of stairs) if (st.L === L) {
+        const v = (st.S.a[0] - ax) * ox + (st.S.a[1] - az) * oz, u = (st.S.a[0] - ax) * tx + (st.S.a[1] - az) * tz;
+        if (Math.abs(v) < 0.6 && u > -1 && u < len + 1) bands.push([Math.max(0, u - st.S.w / 2 + 0.1), Math.min(len, u + st.S.w / 2 - 0.1), st.len + 0.25]);
+      }
+      // 사각형이 마당 밖으로 나가지 않게 (비스듬한 옆 가장자리): 깊이와 양 끝을 줄인다
+      const inside = (u, v) => pip(ax + tx * u - ox * v, az + tz * u - oz * v, L.pts);
+      let fit = null;
+      for (const d of [5.5, 4.5, 3.5, 2.5, 1.5]) {
+        const ok = (u) => { for (let v = 0.05; v < d; v += 0.5) if (!inside(u, v)) return false; return inside(u, d); };
+        let u0 = 0.05; while (u0 < len && !ok(u0)) u0 += 0.25;
+        let u1 = len - 0.05; while (u1 > u0 && !ok(u1)) u1 -= 0.25;
+        if (u1 - u0 > len * 0.6) { fit = { u0, u1, d }; break; }
+      }
+      if (fit) holes.push({ o: [ax, az], t: [tx, tz], r: [fit.u0, fit.u1, 0, fit.d], L });
+      for (const [b0, b1, out] of bands) holes.push({ o: [ax, az], t: [tx, tz], r: [b0, b1, -out, 0.05], L });
+    }
+  }
+  // (구멍을 고른 뒤) 올린 마당 안은 지형 높이를 마당 판 윗면으로 (길 그림, 차양, 가로등이 가장자리 격자 비탈을 따라 기울지 않게)
+  for (const L of LEVELS) if (!L.sunken) terrain.flats.push({ pts: L.pts, y: L.level + 0.03, ...bbox(L.pts) });
   const keep = [];
   for (const L of LEVELS) keep.push(L.pts);
   for (const s of stairs) {
@@ -95,7 +144,7 @@ export function gradeLevels(data, terrain) {
     if (r.t === 'steps' && !r.area && r.pts.length > 1 && (r.pts.every(([x, z]) => inKeep(x, z)) || inKeep(...mid(r.pts)))) data.roads.splice(k, 1);
   }
   for (const s of stairs) data.roads.push({ t: 'steps', pts: [s.S.a.slice(), s.S.b.slice()], w: s.S.w, name: s.S.name, hidden: true });
-  return { stairs, keep, buildingAt };
+  return { stairs, keep, buildingAt, holes: holes.map(({ o, t, r }) => ({ o, t, r })), rawHoles: holes };
 }
 
 export function buildLevels(G, terrain, opts = {}) {
@@ -154,13 +203,18 @@ export function buildLevels(G, terrain, opts = {}) {
           if (lo > L.level + 0.6 && !opening(pm[0], pm[1])) strip(p0[0], p0[1], p1[0], p1[1], ox, oz, 0.3, lo + 1);
           continue;
         }
-        if (lo > L.level - 0.4) continue;
-        // 옹벽 면: 판 윗면에서 바깥 땅 밑까지
-        quad(wall, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
-        if (opening(pm[0], pm[1])) continue;
+        // 바깥이 더 높은 곳 (지형 구멍 가장자리): 판 윗면에서 바깥 땅까지 세운 면
+        const e0 = H(p0[0] + ox * 0.05, p0[1] + oz * 0.05), e1 = H(p1[0] + ox * 0.05, p1[1] + oz * 0.05);
+        if (Math.max(e0, e1) > top + 0.03) {
+          if (!opening(pm[0], pm[1])) quad(wall, [p0[0], top - 0.05, p0[1]], [p1[0], top - 0.05, p1[1]], [p1[0], Math.max(e1, top), p1[1]], [p0[0], Math.max(e0, top), p0[1]]);
+          continue;
+        }
+        // 옹벽 면: 판 윗면에서 바깥 땅 밑까지 (낮은 턱도: 안쪽 지형 구멍 사이로 판 밑이 비치지 않게)
+        if (lo < top - 0.01) quad(wall, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
+        if (lo > L.level - 0.4 || opening(pm[0], pm[1])) continue;
         // 벽 위 관목 띠 (안쪽 0.15~0.85m) 와 충돌 띠
         const hx0 = p0[0] - ox * 0.5, hz0 = p0[1] - oz * 0.5, hx1 = p1[0] - ox * 0.5, hz1 = p1[1] - oz * 0.5;
-        boxAt(hedge, (hx0 + hx1) / 2, (hz0 + hz1) / 2, tx, tz, 0.7, s1 - s0 + 0.02, top, top + 0.55);
+        boxAt(hedge, (hx0 + hx1) / 2, (hz0 + hz1) / 2, tx, tz, 0.7, s1 - s0 + 0.02, top - 0.12, top + 0.55); // 밑면은 판 밑에 묻는다
         strip(p0[0], p0[1], p1[0], p1[1], -ox, -oz, 0.9, top + 1.2);
       }
     }

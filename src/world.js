@@ -1123,11 +1123,14 @@ export async function buildWorld(data, opts, progress) {
   paver.anisotropy = opts.anisotropy;
   const detail = new THREE.CanvasTexture(noiseCanvas(128, 3, 70));
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-  // 지형을 그리지 않는 사각형 (선큰 광장, 지하 주차장 경사로): 원점, 방향, u0 u1 v0 v1. 셰이더는 4개까지
+  // 지형을 그리지 않는 사각형 (선큰 광장, 지하 주차장 경사로, 옹벽 마당 가장자리): 원점, 방향, u0 u1 v0 v1. 셰이더는 NH 개까지
   const HOLES = [];
   if (SKP) { const h = sunkenHoleUniforms(SKP); HOLES.push({ o: [h.uHoleO.value.x, h.uHoleO.value.y], t: [h.uHoleT.value.x, h.uHoleT.value.y], r: h.uHoleR.value.toArray() }); }
   HOLES.push(...garageHoles(GAR));
-  const NH = 4, HOLE_U = { uHoleO: { value: [] }, uHoleT: { value: [] }, uHoleR: { value: [] } };
+  HOLES.push(...LVP.holes); // 옹벽 마당에서 바깥이 더 높은 가장자리 띠 (levels.js)
+  const NH = 8;
+  if (HOLES.length > NH) console.warn('지형 구멍이 셰이더 한도보다 많다', HOLES.length);
+  const HOLE_U = { uHoleO: { value: [] }, uHoleT: { value: [] }, uHoleR: { value: [] } };
   for (let i = 0; i < NH; i++) {
     const h = HOLES[i] || { o: [0, 0], t: [1, 0], r: [1, 0, 1, 0] };
     HOLE_U.uHoleO.value.push(new THREE.Vector2(...h.o)); HOLE_U.uHoleT.value.push(new THREE.Vector2(...h.t)); HOLE_U.uHoleR.value.push(new THREE.Vector4(...h.r));
@@ -1147,8 +1150,8 @@ export async function buildWorld(data, opts, progress) {
     Object.assign(sh.uniforms, HOLE_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetailUv;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv; uniform vec2 uHoleO[4]; uniform vec2 uHoleT[4]; uniform vec4 uHoleR[4];')
-      .replace('#include <map_fragment>', `for (int k = 0; k < 4; k++) { vec2 hd = vDetailUv - uHoleO[k]; float hu = dot(hd, uHoleT[k]), hv = dot(hd, vec2(-uHoleT[k].y, uHoleT[k].x));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv; uniform vec2 uHoleO[' + NH + ']; uniform vec2 uHoleT[' + NH + ']; uniform vec4 uHoleR[' + NH + '];')
+      .replace('#include <map_fragment>', `for (int k = 0; k < ${NH}; k++) { vec2 hd = vDetailUv - uHoleO[k]; float hu = dot(hd, uHoleT[k]), hv = dot(hd, vec2(-uHoleT[k].y, uHoleT[k].x));
   if (hu > uHoleR[k].x && hu < uHoleR[k].y && hv > uHoleR[k].z && hv < uHoleR[k].w) discard; } // 선큰 광장, 지하 주차장 경사로 자리
 #include <map_fragment>
 vec3 mk = texture2D(maskMap, vMapUv).rgb;
@@ -1292,7 +1295,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     },
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
     // 바닥 겹침 검사 (groundcheck.js): 그린 지형 높이와 지형을 그리지 않는 자리
-    groundHeights, holeAt: ((ramp) => (x, z) => { if (ramp(x, z)) return true; if (!SKP) return false; const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; })(garageHoleAt(GAR)),
+    groundHeights, holeAt: ((ramp) => (x, z) => { if (ramp(x, z) || LVP.holes.some((h) => { const dx = x - h.o[0], dz = z - h.o[1], u = dx * h.t[0] + dz * h.t[1], v = -dx * h.t[1] + dz * h.t[0]; return u > h.r[0] && u < h.r[1] && v > h.r[2] && v < h.r[3]; })) return true; if (!SKP) return false; const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; })(garageHoleAt(GAR)),
   };
 }
 
