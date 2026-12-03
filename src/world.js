@@ -784,6 +784,13 @@ function buildBuildings(data, terrain, opts) {
       plain = bands.filter(([, yb, va]) => yb <= base + 1e-3 || va < ROWS.typ[0] - 1e-6 || va >= ROWS.para[0] - 1e-6);
       for (let y = Math.max(base + fh, liftY ?? -Infinity); y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plain.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
     }
+    // { face, ground: true }: 1층도 민벽
+    const blankG = Array.isArray(b.blank) ? b.blank.filter((f) => f.ground) : [];
+    let plainG = null;
+    if (blankG.length) {
+      plainG = bands.filter(([, yb, va]) => yb <= base + 1e-3 || va >= ROWS.para[0] - 1e-6);
+      for (let y = Math.max(base, liftY ?? -Infinity); y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plainG.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
+    }
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
     if (b.eave) arts.push(buildEave(b, pts, top, opts));
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n), top - paraH));
@@ -802,7 +809,8 @@ function buildBuildings(data, terrain, opts) {
         P.uv.push(u0, va, u1, vb, u1, va, u0, va, u0, vb, u1, vb);
         for (let k = 0; k < 6; k++) { P.nor.push(nx, 0, nz); P.col.push(tint.r, tint.g, tint.b); }
       };
-      for (const [ya, yb, va, vb] of (plain && faceMatch(b.blank, nx, nz, [x0, z0, x1, z1]) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
+      const seg = [x0, z0, x1, z1];
+      for (const [ya, yb, va, vb] of (plainG && faceMatch(blankG, nx, nz, seg) ? plainG : plain && faceMatch(b.blank, nx, nz, seg) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
       if (gable) { // 박공 벽 (지붕 아래 삼각형 부분)
         const h0 = H(x0, z0), h1 = H(x1, z1);
         if (h0 > top + 0.05 || h1 > top + 0.05) quad(top, top, h0, h1, ROWS.para[0] + 0.004, ROWS.para[1] - 0.004);
@@ -1071,6 +1079,9 @@ const ROAD_FIX = [
 ];
 // OSM 에 없는 포장 광장 (화강석 판석). 길과 건물 바닥보다 아래에 깔리고, 나무와 잔디는 비킨다
 const PLAZA_ADD = [
+  // 박물관 서쪽 현관 앞 벽돌 마당: 수치지형도 도로경계(서쪽 x -261.6, 북쪽 z -13.3, 북서 모서리 비스듬히)와 항공사진 붉은 벽돌 면.
+  // 위키미디어 박물관 사진: 흰 박공 현관 앞 붉은 벽돌 마당, 서쪽과 북쪽 가장자리는 벽돌 계단 세 단(수치지형도 C039 ㄱ자)
+  { paving: 'brick', pts: [[-250.3, -13.3], [-258.4, -13.3], [-261.5, -9.7], [-261.6, -0.4], [-256.35, 0.0], [-250.3, 0.1]] },
   // 전농관 서쪽 앞: 정문 로터리 동쪽에서 전농관 정면까지. 학교 캠퍼스맵 사진(정면 앞 판석 광장), Esri z19 항공사진의 밝은 포장 면 (사용자 2026-12)
   // 북쪽 가장자리는 진입로 남쪽 경계석에서 2.4m 띠(가로수, 화단)를 두고 (사진 '100주년기념관.jpg': 길과 광장 사이 느티나무 화단)
   { pts: [[-351.5, -33.5], [-349.3, -39.3], [-342, -42.4], [-319.8, -53.9], [-314.9, -57.5], [-300, -64], [-288, -61.5], [-288, -26], [-296, -19], [-303, -12], [-318, -13.5], [-332, -16.5], [-347.5, -28.5]] },

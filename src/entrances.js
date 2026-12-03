@@ -39,7 +39,7 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // type: box 두꺼운 상자 캐노피, slab 얇은 판, curved 휜 금속 캐노피, frame 벽에서 튀어나온 문틀, gable 박공 현관,
 //       portico 기둥 여럿에 평지붕, overhang 위층이 내민 아래 큰 유리벽(캐노피 없음), none 문과 단만
 // color 캐노피(문틀) 색, extra 문보다 넓은 폭(m), depth 내민 길이, fascia/thick 두께, text 이름 글자 색(없으면 이름판 없음),
-// piers 기둥(brick, stone, tile, round), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
+// piers 기둥(brick, stone, tile, round, square 밝은 회색 네모), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
 // door 주출입구 문 폭(m, 없으면 3.6: 좁은 벽에 문을 둘 때), soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
 // grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
 // benches 앞마당 양옆 벤치 수, court 앞마당 포장('brick' 붉은 벽돌, 없으면 화강석), courtW/courtD 앞마당을 더 넓게/깊게
@@ -60,7 +60,7 @@ export const LOOKS = {
   // 음악관(2016): 건물은 music.js 가 따로 짓는다 (내민 유리 상자 밑 들어간 로비). 문 앞은 단과 계단만
   '음악관': { type: 'none', rise: 0.45 },
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true },
-  '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.2, extra: 3.4, piers: 'round', rise: 0.6 },
+  '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 3.0, piers: 'square', pierW: 0.55, rise: 0.35 },
   '학생회관': { type: 'frame', color: '#8a4535', height: 7.4, depth: 2.4, extra: 4.0, panel: '#ece9e2', text: '#6e2e26', rise: 0.45 }, // 캠퍼스맵 12번 사진 3: 2층 높이 벽돌 기둥 둘과 윗보, 어두운 천장, 몇 단 계단
   '경농관': { type: 'none', rise: 0.45 }, // 캠퍼스맵 10번 사진: 북쪽 현관동 문 앞은 평지붕 차양(OSM 지붕 조각)과 계단뿐, 박공 포치를 따로 달지 않는다
   '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
@@ -253,7 +253,7 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-const PIER = { brick: '#8b4a3a', stone: '#cbbfa5', tile: '#c9a99a', round: '#e4e1da' };
+const PIER = { brick: '#8b4a3a', stone: '#cbbfa5', tile: '#c9a99a', round: '#e4e1da', square: '#dcdad4' };
 
 export function buildEntrances(ents, terrain, opts) {
   const H = meshHeight(terrain);
