@@ -92,7 +92,10 @@ export class Raster {
   poly(pts) {
     let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
     for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
-    for (let z = minz; z <= maxz; z += this.res) for (let x = minx; x <= maxx; x += this.res) if (pointInPoly(x, z, pts)) this.disc(x, z, this.res * 0.7);
+    // 칸 가운데가 안에 있으면 칠한다 (점을 찍어 원으로 칠하면 경계가 격자에 딱 맞는 다각형은 한 칸도 안 칠해졌다)
+    const i0 = Math.max(0, Math.floor((minx - this.x0) / this.res)), i1 = Math.min(this.w - 1, Math.floor((maxx - this.x0) / this.res));
+    const j0 = Math.max(0, Math.floor((minz - this.z0) / this.res)), j1 = Math.min(this.d - 1, Math.floor((maxz - this.z0) / this.res));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointInPoly(this.x0 + (i + 0.5) * this.res, this.z0 + (j + 0.5) * this.res, pts)) this.a[j * this.w + i] = 1;
   }
   on(x, z) {
     const i = Math.floor((x - this.x0) / this.res), j = Math.floor((z - this.z0) / this.res);
@@ -340,7 +343,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);
   const UP = new THREE.Vector3(0, 1, 0);
   const C = {
-    brick: lin('#9e5646'), edge: lin('#c9c4b8'), walk: lin('#a9a59c'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
+    brick: lin('#ad6f5c'), edge: lin('#c9c4b8'), walk: lin('#a9a59c'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
     asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), white: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
@@ -473,10 +476,14 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (car[r.t]) continue;
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
     if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') {
-      const brick = campus && r.t !== 'pedestrian';
+      // 캠퍼스 인도는 넓은 보행로까지 모두 붉은 벽돌 (사진: 창공관 앞, 하늘못 둘레길). 판석 광장 안을 지나는 구간은 광장 바닥에 맡긴다
+      const brick = campus;
       const col = brick ? C.brick : r.t === 'pedestrian' ? C.slab : C.walk, pat = brick ? BRICK : SLAB;
       const lift = brick ? LIFT.brick : r.t === 'pedestrian' ? LIFT.slab : LIFT.walk;
-      ground.strip(resample(r.pts, BODY), -w / 2, w / 2, lift, col, pat); // 몸통은 굵게 (가장자리는 촘촘한 띠와 같은 선)
+      const inPlaza = brick && S.some((p) => areaR.on(p.x, p.z));
+      const open = (a, b) => { const [mx, mz] = midOf(a, b, 0); return !areaR.on(mx, mz); };
+      if (inPlaza) ground.strip(S, -w / 2, w / 2, lift, col, pat, open);
+      else ground.strip(resample(r.pts, BODY), -w / 2, w / 2, lift, col, pat); // 몸통은 굵게 (가장자리는 촘촘한 띠와 같은 선)
       if (brick) {
         const e = 0.15;
         for (const side of [-1, 1]) {
@@ -484,8 +491,9 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
           ground.strip(S, side < 0 ? -w / 2 - e : w / 2, side < 0 ? -w / 2 : w / 2 + e, LIFT.edge, C.edge, SLAB, keep);
         }
       }
-      for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (walkC.other(p[0], p[1], id) && !carC.any(p[0], p[1])) disc(ground, p[0], p[1], w / 2, lift, col, pat);
-      for (const p of sharpVerts(r.pts)) disc(ground, p[0], p[1], w / 2, lift, col, pat);
+      const free = (p) => !(brick && areaR.on(p[0], p[1])); // 판석 광장 위에는 둥근 이음을 두지 않는다
+      for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (walkC.other(p[0], p[1], id) && !carC.any(p[0], p[1]) && free(p)) disc(ground, p[0], p[1], w / 2, lift, col, pat);
+      for (const p of sharpVerts(r.pts)) if (free(p)) disc(ground, p[0], p[1], w / 2, lift, col, pat);
     } else if (r.t === 'steps') {
       stairs(r.pts, w * 0.95);
     }

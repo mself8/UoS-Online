@@ -263,7 +263,7 @@ function paintGround(data, rect, size) {
 
   // 보행 광장(면)
   for (const r of data.roads.filter((r) => r.area && r.pts.length > 3)) {
-    if (r.paving === 'brick') fill(r.pts, '#9e5646', 'brick');
+    if (r.paving === 'brick') fill(r.pts, '#ad6f5c', 'brick');
     else fill(r.pts, inCampus(r.pts) ? '#bcb7ad' : '#b0aba1', 'slab');
   }
 
@@ -274,8 +274,7 @@ function paintGround(data, rect, size) {
   for (const r of roads) {
     if (isCar(r.t)) continue;
     const w = ROAD_W[r.t] || 2, campus = inCampus(r.pts);
-    if (r.t === 'footway' || r.t === 'cycleway') stroke(r.pts, campus ? '#9e5646' : '#a9a59c', w - 0.2, campus ? 'brick' : 'slab');
-    else if (r.t === 'pedestrian') stroke(r.pts, campus ? '#bcb7ad' : '#b0aba1', w - 0.2, 'slab');
+    if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') stroke(r.pts, campus ? '#ad6f5c' : r.t === 'pedestrian' ? '#b0aba1' : '#a9a59c', w - 0.2, campus ? 'brick' : 'slab');
     else if (r.t === 'path' || r.t === 'track') stroke(r.pts, campus ? '#c0a77f' : '#8d7759', w);
     else if (r.t === 'steps') stroke(r.pts, '#c4c0b6', w - 0.2, 'slab');
   }
