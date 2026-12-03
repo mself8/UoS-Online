@@ -25,7 +25,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   sill      창 아래 띠 색      lintel  창 위 띠 색     band  층 사이 띠 색
   apron     낱개 창 바로 밑 판 색 (apronH 창 높이 대비)
   spandrel  창 사이 벽 색 (ribbon, grid)             fin   세로 루버 색, fins 칸당 개수
-  ground    same | glass | pilotis | shop | solid | arcade      groundWall  1층 벽 색
+  ground    same | glass | pilotis | shop | solid | arcade | blank(창 없음)      groundWall  1층 벽 색
   top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
   floor     층 높이(m)        bay  칸 너비(m)        roof  지붕 색      rough  거칠기
   ac        창 아래 실외기 확률   tint  건물마다 밝기 차이 (0.04 = ±4%)
@@ -463,6 +463,7 @@ function paintGlassFloor(g, ge, r, o, y0, fins) {
 function paintGround(g, ge, r, o, y0) {
   const W = FW, F = FLOOR, kind = o.ground || 'same';
   if (kind === 'same') return paintFloor(g, ge, r, o, y0, 'ground');
+  if (kind === 'blank') return paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F); // 창 없는 1층 (유리 로비 같은 것은 building_overrides windows 로)
   if (kind === 'solid') {
     paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F);
     const oo = { ...o, winW: 0.5, winH: 0.42, sill: null, ac: 0 };

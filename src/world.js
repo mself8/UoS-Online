@@ -646,7 +646,7 @@ function ivyHoles(S, pts, bay, uOff, base, fh, n) {
       const yy = y0 + y - base, f = Math.floor(yy / fh);
       if (f < 0 || f >= n) return false;
       const w = kindOf(f);
-      if (w === 'none' || w === 'solid') return false;
+      if (w === 'none' || w === 'solid' || w === 'blank') return false;
       if (GLASSY.has(w)) return true;
       const tv = yy / fh - f;
       if (tv < v0 - mv || tv > v1 + mv) return false;
