@@ -38,6 +38,16 @@ export const LEVELS = [
     ],
   },
   {
+    // 학생회관 서쪽 벽돌길과 위 정원 사이 단 (사용자 2026-12: "학생회관 앞 공터와 대강당 앞 광장 사이에도 단차가 있어서 계단이 있어").
+    // 위성사진: 대로에서 학생회관 서쪽을 따라 북쪽으로 벽돌길(x 10~17)이 대로 높이로 이어지다 북쪽 끝 회색 계단으로 위 정원(산울타리, 잔디)에 오른다.
+    // 서쪽은 나무 비탈, 동쪽은 석축 화단(F004 …784/785, 0.5m), 남쪽 끝은 대로 쪽으로 넓어진다. 계단 C039 …183 (폭 6.8m, z -63.6..-59.8).
+    // 위키미디어 사진(서울시립대학교 학생회관.jpg): 학생회관 남서쪽 벽돌 광장, 돌 놓인 화단, 왼쪽 뒤로 넓은 계단이 올라간다
+    name: '학생회관 서쪽 벽돌길', level: 14.35, color: '#9c7766', open: true,
+    pts: [[10.2, -59.8], [17.1, -59.6], [17.3, -46.0], [18.0, -40.0], [5.5, -40.0], [8.2, -46.0], [10.2, -46.0]],
+    stairs: [{ a: [13.65, -59.75], b: [13.6, -63.6], w: 6.8, name: '학생회관 서쪽 계단' }],
+    reroute: [[[11, -61], [13.6, -66.2]]], // OSM 보행로 두 길이 만나는 점(벽돌길보다 3m 서쪽, 비탈 중간)을 계단 위 끝으로
+  },
+  {
     // 21세기관 안뜰 (북쪽 7층 동과 남쪽 3층 동 사이, 동쪽 대강당 쪽으로 열림): 통로보다 3m 넘게 낮다 (사용자).
     // 서쪽 끝 계단: 수치지형도 C039 …000166 (폭 4.3m, x -99.0..-89.1) 를 OSM 계단 선(-89.7,-11.9)→(-96.7,-12.7) 에 맞춰
     name: '21세기관 안뜰', level: 13.7, sunken: true,
@@ -121,8 +131,9 @@ export function gradeLevels(data, terrain) {
       let fit = null;
       for (const d of [5.5, 4.5, 3.5, 2.5, 1.5]) {
         const ok = (u) => { for (let v = 0.05; v < d; v += 0.5) if (!inside(u, v)) return false; return inside(u, d); };
-        let u0 = 0.05; while (u0 < len && !ok(u0)) u0 += 0.25;
-        let u1 = len - 0.05; while (u1 > u0 && !ok(u1)) u1 -= 0.25;
+        // 안으로 꺾인 꼭짓점에서는 옆 띠와 사이에 쐐기 틈이 생기니 마당 안이면 가장자리 끝 너머까지 늘린다
+        let u0 = -3; while (u0 < len && !ok(u0)) u0 += 0.25;
+        let u1 = len + 3; while (u1 > u0 && !ok(u1)) u1 -= 0.25;
         if (u1 - u0 > len * 0.6) { fit = { u0, u1, d }; break; }
       }
       if (fit) holes.push({ o: [ax, az], t: [tx, tz], r: [fit.u0, fit.u1, 0, fit.d], L });
@@ -136,6 +147,33 @@ export function gradeLevels(data, terrain) {
   for (const s of stairs) {
     const P = (u, v) => [s.S.a[0] + s.d[0] * u + s.n[0] * v, s.S.a[1] + s.d[1] * u + s.n[1] * v], w = s.S.w / 2 + 0.6;
     keep.push([P(-1, -w), P(s.len + 0.5, -w), P(s.len + 0.5, w), P(-1, w)]);
+  }
+  // OSM 보행로 점 옮기기 (reroute: [옛 점, 새 점], 1.5m 안의 꼭짓점)
+  for (const L of LEVELS) for (const [from, to] of L.reroute || []) for (const r of data.roads) {
+    if (r.area) continue;
+    r.pts = r.pts.map((p) => (Math.hypot(p[0] - from[0], p[1] - from[1]) < 1.5 ? to.slice() : p));
+  }
+  // 걷는 길(보도, 길)이 계단 자리를 지나면 그 토막을 뺀다 (땅 비탈에 깔린 길이 계단 단 사이로 비치지 않게, 계단은 hidden 계단 길이 잇는다)
+  const stairRect = stairs.map((st) => { const w = st.S.w / 2 + 0.3, Q = (u, v) => [st.S.a[0] + st.d[0] * u + st.n[0] * v, st.S.a[1] + st.d[1] * u + st.n[1] * v]; return [Q(-1.6, -w), Q(st.len + 1.6, -w), Q(st.len + 1.6, w), Q(-1.6, w)]; }); // 길 끝 둥근 마감(반지름 1.5m 쯤)이 계단 단을 덮지 않게
+  const inStair = (x, z) => stairRect.some((R) => pip(x, z, R));
+  const WALK = new Set(['footway', 'path', 'pedestrian', 'cycleway']);
+  for (let k = data.roads.length - 1; k >= 0; k--) {
+    const r = data.roads[k];
+    if (r.area || !WALK.has(r.t) || r.pts.length < 2) continue;
+    const dense = [];
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
+      for (let m = i === 1 ? 0 : 1; m <= n; m++) dense.push([ax + (bx - ax) * m / n, az + (bz - az) * m / n, m === 0 || m === n]);
+    }
+    if (!dense.some(([x, z]) => inStair(x, z))) continue;
+    const runs = []; let cur = [];
+    const ins = dense.map(([x, z]) => inStair(x, z));
+    for (let i = 0; i < dense.length; i++) {
+      if (ins[i]) { if (cur.length) runs.push(cur); cur = []; continue; }
+      if (dense[i][2] || !cur.length || ins[i - 1] || ins[i + 1]) cur.push([dense[i][0], dense[i][1]]); // 꼭짓점과 계단 앞뒤 끝점만
+    }
+    if (cur.length) runs.push(cur);
+    data.roads.splice(k, 1, ...runs.filter((R) => R.length > 1 && Math.hypot(R[0][0] - R.at(-1)[0], R[0][1] - R.at(-1)[1]) > 1).map((R) => ({ ...r, pts: R })));
   }
   // OSM 계단 중 마당 위나 이 계단 자리에 있는 것은 빼고 (지형을 따라 그린 계단이 겹친다), 이 계단은 걷는 길 그물에만 (그림은 여기서)
   const inKeep = (x, z) => keep.some((K) => pip(x, z, K));
@@ -151,7 +189,7 @@ export function buildLevels(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [];
   if (!G) return { group, surfaces, colliders };
   const H = (x, z) => terrain.heightAt(x, z);
-  const slab = [], wall = [], hedge = [], step = [];
+  const slabs = {}, wall = [], hedge = [], step = [];
   const quad = (list, a, b, c, d) => { // 네 점(시계 반대로 바깥에서 볼 때)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
@@ -182,7 +220,7 @@ export function buildLevels(G, terrain, opts = {}) {
       for (const t of tris) for (const i of [t[0], t[2], t[1]]) pos.push(P[i][0], top, P[i][1]);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
       if (g.attributes.normal.getY(0) < 0) { for (let k = 0; k < pos.length; k += 9) { for (let c = 0; c < 3; c++) { const t = pos[k + 3 + c]; pos[k + 3 + c] = pos[k + 6 + c]; pos[k + 6 + c] = t; } } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); }
-      slab.push(g);
+      (slabs[L.color || '#c3bfb5'] ||= []).push(g);
       surfaces.push({ poly: P, y: top, ...bbox(P) });
     }
     // 가장자리: 1m 토막마다 바깥 땅과 비교
@@ -211,7 +249,7 @@ export function buildLevels(G, terrain, opts = {}) {
         }
         // 옹벽 면: 판 윗면에서 바깥 땅 밑까지 (낮은 턱도: 안쪽 지형 구멍 사이로 판 밑이 비치지 않게)
         if (lo < top - 0.01) quad(wall, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
-        if (lo > L.level - 0.4 || opening(pm[0], pm[1])) continue;
+        if (L.open || lo > L.level - 0.4 || opening(pm[0], pm[1])) continue;
         // 벽 위 관목 띠 (안쪽 0.15~0.85m) 와 충돌 띠
         const hx0 = p0[0] - ox * 0.5, hz0 = p0[1] - oz * 0.5, hx1 = p1[0] - ox * 0.5, hz1 = p1[1] - oz * 0.5;
         boxAt(hedge, (hx0 + hx1) / 2, (hz0 + hz1) / 2, tx, tz, 0.7, s1 - s0 + 0.02, top - 0.12, top + 0.55); // 밑면은 판 밑에 묻는다
@@ -251,7 +289,7 @@ export function buildLevels(G, terrain, opts = {}) {
     m.name = name; m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows;
     group.add(m);
   };
-  add(slab, new THREE.MeshStandardMaterial({ color: '#c3bfb5', roughness: 0.88 }), '마당 판');
+  for (const [c, list] of Object.entries(slabs)) add(list, new THREE.MeshStandardMaterial({ color: c, roughness: 0.88 }), '마당 판');
   add(wall, new THREE.MeshStandardMaterial({ color: '#b4b1aa', roughness: 0.9, side: THREE.DoubleSide }), '옹벽');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3d6234', roughness: 0.95 }), '관목');
   add(step, new THREE.MeshStandardMaterial({ color: '#c9c5bb', roughness: 0.85 }), '계단');

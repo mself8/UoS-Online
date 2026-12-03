@@ -1128,7 +1128,7 @@ export async function buildWorld(data, opts, progress) {
   if (SKP) { const h = sunkenHoleUniforms(SKP); HOLES.push({ o: [h.uHoleO.value.x, h.uHoleO.value.y], t: [h.uHoleT.value.x, h.uHoleT.value.y], r: h.uHoleR.value.toArray() }); }
   HOLES.push(...garageHoles(GAR));
   HOLES.push(...LVP.holes); // 옹벽 마당에서 바깥이 더 높은 가장자리 띠 (levels.js)
-  const NH = 8;
+  const NH = 16;
   if (HOLES.length > NH) console.warn('지형 구멍이 셰이더 한도보다 많다', HOLES.length);
   const HOLE_U = { uHoleO: { value: [] }, uHoleT: { value: [] }, uHoleR: { value: [] } };
   for (let i = 0; i < NH; i++) {
