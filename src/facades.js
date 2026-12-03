@@ -256,6 +256,8 @@ export const FACADES = {
     roof: '#7f8285', floor: 3.2, tint: 0.06,
   },
 };
+// 1층에 가게가 든 동네 건물 (signs.js 가 OSM 가게 점으로 정한다): 같은 외관에 1층만 상가 유리와 간판 띠
+for (const k of ['villa', 'villaB', 'villaC', 'houseA', 'houseB', 'apt']) FACADES[k + 'Shop'] = { ...FACADES[k], ground: 'shop' };
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;

@@ -19,6 +19,7 @@ import { gradeHqPlaza, buildHqPlaza, planHqJunction } from './hqplaza.js';
 import { planFountain, buildFountain } from './fountain.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planLots } from './lots.js';
+import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt } from './wallart.js';
@@ -313,6 +314,10 @@ function paintGround(data, rect, size) {
 // 외관(style)은 src/facades.js 의 FACADES 이름. 건물별 외관, 지붕, 층수는 data/building_overrides.json 에서 정한다.
 const LEGACY = { brick: 'redbrick' };
 function styleOf(b) {
+  const s0 = baseStyle(b);
+  return b.shop && !b.campus && FACADES[s0 + 'Shop'] ? s0 + 'Shop' : s0; // 가게 든 건물은 1층 상가 (signs.js)
+}
+function baseStyle(b) {
   const s = LEGACY[b.style] || b.style;
   if (s && (FACADES[s] || s === 'glass')) return s;
   if (b.campus) return 'redbrick';
@@ -1018,8 +1023,11 @@ export async function buildWorld(data, opts, progress) {
 
   progress(0.45, '건물을 세우는 중…');
   await tick();
+  const SGP = planSigns(data); // 동네 가게 간판 자리 (가게 든 건물은 1층을 상가 외관으로)
   const B = buildBuildings(data, terrain, opts);
   B.group.name = '건물'; scene.add(B.group);
+  const SG = buildSigns(SGP, (b) => { const st = styleOf(b); return b.floor || (st === 'glass' ? 3.8 : FACADES[st].floor) || 3.8; }, opts);
+  SG.group.name = '간판'; scene.add(SG.group);
   const MU = buildMusic(MP, terrain, opts); MU.name = '음악관'; scene.add(MU);
   const grid = new Grid(24);
   for (const c of B.colliders) grid.add(c, c);
@@ -1211,7 +1219,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, paveLift, entrances: EP.list,
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
