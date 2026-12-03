@@ -408,6 +408,24 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // 겉모습(색, 무늬)이 다른 면은 겹칠 때 깨져 보이지 않게 모두 높이를 달리한다 (tools/check_ground.py 가 검사한다).
 // 면: 주차장 < 건물 둘레 < 광장 / 보도: 테두리 < 회색 보도 < 벽돌 보도 < 판석 길 / 차도 / 선: 흰 선 < 노란 선
 const LIFT = { fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094 };
+// 주차 칸 줄용: 거의 곧은 꼭짓점(꺾임 12° 미만, 줄에서 0.8m 안)을 빼서 칸이 마디마다 새로 시작해 어긋나지 않게
+function straighten(P, closed, deg = 12, tol = 0.8) {
+  let Q = P.map((p) => p.slice()), changed = true;
+  const cosMax = Math.cos((deg * Math.PI) / 180);
+  while (changed && Q.length > (closed ? 3 : 2)) {
+    changed = false;
+    for (let i = closed ? 0 : 1; i < (closed ? Q.length : Q.length - 1); i++) {
+      const a = Q[(i - 1 + Q.length) % Q.length], b = Q[i], c = Q[(i + 1) % Q.length];
+      const d1x = b[0] - a[0], d1z = b[1] - a[1], d2x = c[0] - b[0], d2z = c[1] - b[1];
+      const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z), lc = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      if (!l1 || !l2 || !lc) { Q.splice(i, 1); changed = true; break; }
+      const cos = (d1x * d2x + d1z * d2z) / (l1 * l2), off = Math.abs((c[0] - a[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (c[1] - a[1])) / lc;
+      if (cos > cosMax && off < tol) { Q.splice(i, 1); changed = true; break; }
+    }
+  }
+  return Q;
+}
+
 export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [] }) {
   const H = meshHeight(terrain);
   const step = opts.low ? 2.5 : 1.5;
@@ -822,7 +840,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       if (lot ? !pointInPoly(x, z, lot.pts) : !lotR.on(x, z)) return false;
       if (isBlocked && isBlocked(x, z, 0.3)) return false;
       if (walkC.any(x, z) || areaR.on(x, z)) return false;
-      if (selfId ? carC.other(x, z, selfId) : carC.any(x, z)) return false;
+      // 손으로 정한 칸 줄(lot.rows)은 위성사진의 차 자리라, 경사로 끝이나 통로 모서리 차도 폭 여유에 걸려도 긋는다
+      if (!lot?.rows && (selfId ? carC.other(x, z, selfId) : carC.any(x, z))) return false;
     }
     const lineQ = (a0, b0, a1, b1, t) => {
       const dx = a1 - a0, db = b1 - b0, L = Math.hypot(dx, db) || 1, pa = -db / L * t / 2, pb = dx / L * t / 2;
@@ -838,14 +857,24 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const k = key(cx, cz); if (!taken.has(k)) taken.set(k, []); taken.get(k).push([cx, cz]);
     return true;
   };
+  // 칸 줄을 정해 둔 주차장 (garage.js): 그 줄대로만 긋는다
+  for (const lot of lots) for (const R of lot.rows || []) {
+    for (let k = 0; k < R.count; k++) {
+      const t = SW * (k + 0.5);
+      tryStall(R.o[0] + R.u[0] * t, R.o[1] + R.u[1] * t, R.u[0], R.u[1], R.n[0], R.n[1], 0, lot);
+    }
+  }
   for (const r of roads) {
+    if (lotOf(...r.pts[Math.floor(r.pts.length / 2)])?.rows) continue;
     if (!aisle(r) && !(r.t === 'service' && lotOf(...r.pts[Math.floor(r.pts.length / 2)]))) continue;
-    const w = widthOf(r), id = idOf.get(r);
-    for (let i = 1; i < r.pts.length; i++) {
-      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
-      if (L < SW) continue;
+    const w = widthOf(r), id = idOf.get(r), Q = straighten(r.pts, false);
+    for (let i = 1; i < Q.length; i++) {
+      const [ax, az] = Q[i - 1], [bx, bz] = Q[i], L = Math.hypot(bx - ax, bz - az);
+      if (L < SW + 1) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L;
-      for (let t = SW / 2 + 0.5; t <= L - SW / 2 - 0.5; t += SW) {
+      // 칸을 가운데로 모아 양 끝 여유를 같게
+      const n = Math.floor((L - 1) / SW), t0 = (L - n * SW) / 2 + SW / 2;
+      for (let t = t0, k = 0; k < n; t += SW, k++) {
         const x = ax + ux * t, z = az + uz * t;
         for (const sd of [-1, 1]) {
           const nx = -uz * sd, nz = ux * sd;
@@ -855,14 +884,16 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     }
   }
   for (const lot of lots) {
-    const pts = lot.pts;
-    for (let i = 0; i < pts.length; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
-      if (L < SW + 1) continue;
+    if (lot.rows) continue;
+    const pts = lot.pts, Q = straighten(pts, true);
+    for (let i = 0; i < Q.length; i++) {
+      const [ax, az] = Q[i], [bx, bz] = Q[(i + 1) % Q.length], L = Math.hypot(bx - ax, bz - az);
+      if (L < 2 * SW + 1.2) continue;  // 한 칸만 비스듬히 남는 짧은 가장자리는 두지 않는다
       const ux = (bx - ax) / L, uz = (bz - az) / L;
       let nx = -uz, nz = ux;
       if (!pointInPoly((ax + bx) / 2 + nx * 0.6, (az + bz) / 2 + nz * 0.6, pts)) { nx = -nx; nz = -nz; }
-      for (let t = SW / 2 + 0.6; t <= L - SW / 2 - 0.6; t += SW) tryStall(ax + ux * t + nx * 0.4, az + uz * t + nz * 0.4, ux, uz, nx, nz, 0, lot);
+      const n = Math.floor((L - 1.2) / SW), t0 = (L - n * SW) / 2 + SW / 2;
+      for (let t = t0, k = 0; k < n; t += SW, k++) tryStall(ax + ux * t + nx * 0.4, az + uz * t + nz * 0.4, ux, uz, nx, nz, 0, lot);
     }
   }
 

@@ -17,8 +17,24 @@ export const RAMPS = [
   { name: '100주년기념관 동쪽', top: [[-315.0, -164.2], [-307.2, -164.7]], bot: [[-315.8, -183.2], [-308.5, -183.8]], drop: 2.6, roof: 'steel' },
   { name: '과학기술관 서쪽', top: [[-199.1, -262.7], [-191.7, -263.0]], bot: [[-201.3, -294.5], [-194.1, -294.9]], drop: 3.3, roof: 'poly' },
 ];
-// 경사로 옆을 비스듬히 지나던 땅 위 주차 통로(과학기술관 서쪽 주차줄로 가는 길)는 지붕 동쪽 차로로 돌린다 (위성사진)
-const REROUTE = [{ from: [-194.1, -260.0], to: [-188.3, -289.8], via: [[-189.7, -266.5]] }];
+// 과학기술관 서쪽 주차장 (V-World 위성사진 z19, 수치지형도 옹벽·경사로 윤곽, 사용자 2026-12: "지하주차장 근처 길들이 삐뚤빼뚤").
+//   OSM 주차장 면은 꼭짓점이 들쭉날쭉하고 통로가 경사로 지붕을 비스듬히 지나서, 실제 포장 자리로 다시 그린다:
+//   서쪽은 대운동장 옹벽 선, 동쪽은 과학기술관 앞 보도(x -182), 남쪽 끝은 경사로 들머리와 벽돌 띠(대각선), 경사로 자리는 뺀다.
+//   통로는 경사로 동쪽 벽과 나란히 북쪽으로 올라가 지붕 북쪽 끝 너머에서 서쪽으로 꺾인다.
+//   주차 칸 (위성사진의 차 자리): 통로 북쪽 줄 6칸, 경사로 지붕 북쪽 끝 3칸, 통로 동쪽 세로줄 7칸.
+const LOT = {
+  near: [-190, -295],
+  pts: [[-205.6, -312.1], [-181.8, -311.8], [-182.0, -283.0], [-186.0, -282.6], [-188.8, -262.5], [-191.6, -262.5],
+    [-194.0, -295.2], [-201.4, -294.8], [-199.2, -262.5], [-202.2, -262.5]],
+  rows: [
+    { o: [-203.4, -306.5], u: [1, 0], n: [0, -1], count: 6 },
+    { o: [-201.8, -301.1], u: [1, 0], n: [0, 1], count: 3 },
+    { o: [-187.5, -283.6], u: [-0.0744, -0.9972], n: [0.9972, -0.0744], count: 7 },
+  ],
+  aisle: { from: [-194.2, -259.6], to: [-204.7, -302.7], pts: [[-194.2, -259.6], [-188.8, -264.0], [-191.6, -301.5], [-193.0, -303.8], [-204.7, -303.8]] },
+};
+// 길 꼭짓점 옮기기: 과학기술관 남서쪽 삼거리에서 남북 길이 서쪽으로 꺾였다 돌아오던 것을 곧게 (위성사진 횡단보도 x -195.5..-190)
+const MOVES = [{ from: [-197.7, -215.5], to: [-194.0, -216.2] }, { from: [-196.7, -210.3], to: [-194.6, -210.3] }];
 const CAR = new Set(['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary_link', 'secondary']);
 const TH = 0.3, FLAT = 1.2, EASE = 0.22, OPEN = 2.7, RECESS = 4;
 
@@ -47,14 +63,18 @@ export function planGarage(data) {
       }
     }
   }
-  for (const f of REROUTE) for (const r of data.roads) {
-    if (r.area) continue;
-    for (let i = 1; i < r.pts.length; i++) {
-      const a = r.pts[i - 1], b = r.pts[i];
-      if (near(a, f.from) && near(b, f.to)) { r.pts.splice(i, 0, ...f.via.map((p) => p.slice())); break; }
-      if (near(a, f.to) && near(b, f.from)) { r.pts.splice(i, 0, ...f.via.slice().reverse().map((p) => p.slice())); break; }
+  // 과학기술관 서쪽 주차장: 면, 통로, 주차 칸 줄
+  const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+  const lot = data.areas.find((a) => a.t === 'amenity=parking' && pip(...LOT.near, a.pts));
+  if (lot) { lot.pts = LOT.pts.map((p) => p.slice()); lot.rows = LOT.rows; }
+  for (const r of data.roads) {
+    if (r.area || r.sv !== 'parking_aisle' || r.tn) continue;
+    const a = r.pts[0], b = r.pts[r.pts.length - 1];
+    if ((near(a, LOT.aisle.from) && near(b, LOT.aisle.to)) || (near(b, LOT.aisle.from) && near(a, LOT.aisle.to))) {
+      r.pts = LOT.aisle.pts.map((p) => p.slice()); if (near(b, LOT.aisle.from)) r.pts.reverse();
     }
   }
+  for (const m of MOVES) for (const r of data.roads) for (const p of r.pts) if (near(p, m.from, 0.3)) { p[0] = m.to[0]; p[1] = m.to[1]; }
   // 나무, 가로등, 틈 메우기가 들어가지 않을 자리 (지붕보다 30cm 넓게)
   const keep = ramps.map((G) => G.rect(-0.3, G.L + 0.3, -G.w / 2 - 0.3, G.w / 2 + 0.3));
   return { ramps, keep, holes: ramps.map((G) => G.hole) };
