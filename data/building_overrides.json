@@ -51,7 +51,7 @@
     "미디어관": { "levels": 5, "style": "concreteGlass", "source": "캠퍼스맵 25번: 1~5층. 사진: 회색 콘크리트, 유리 커튼월" },
     "대강당": { "levels": 2, "floor": 5.0, "style": "redbrick", "facade": { "ground": "blank", "glass": ["#7d91a2", "#b4c3cf"] }, "windows": [{ "face": "W", "from": 0.22, "to": 0.84, "cols": 8, "floors": [0], "w": 2.05, "h": 4.3 }], "_1층": "사진(캠퍼스맵 27번, 위키미디어 공용 대강당.jpg): 1층은 서쪽 면 가운데 유리 로비만 유리이고 나머지는 벽돌 벽", "roof": "pyramid", "roofColor": "#9dbca3", "pitch": 0.28, "entrances": [[-0.9, 3.8]], "ivy": [{ "face": "SW", "near": [4, 23.3], "from": 0, "to": 0.4, "y1": 9.6, "holes": false }, { "face": "W", "from": 0.86, "to": 1.0, "y1": 5.0, "holes": false }], "_담쟁이": "캠퍼스맵 27번 사진, 위키미디어 공용 대강당.jpg: 유리 로비 오른쪽(남쪽) 벽돌 벽과 꺾인 옆벽을 땅에서 처마까지", "source": "캠퍼스맵 27번: 2층 건물. 사진: 붉은 벽돌, 흰 띠, 1층 유리. 항공사진: 옅은 초록 팔각 지붕. 출입구: 서쪽 곧은 벽 가운데 유리 로비와 넓은 벽돌 계단 (위키미디어 공용 대강당.jpg). 뒤쪽 동편 주차장 쪽에는 출입구 없음 (사용자 확인)" },
     "서울시립대학교박물관": { "levels": 1, "style": "oldbrick", "source": "캠퍼스맵 29번: 1층, 1937년. 사진: 벽돌 박공 건물" },
-    "웰니스센터": { "levels": 2, "style": "curtain", "source": "캠퍼스맵 32번: 지하1~2층. 사진: 유리 커튼월, 옥상 정원" },
+    "웰니스센터": { "levels": 2, "style": "curtain", "facade": { "glass": ["#bcd6d2", "#eaf4f2"], "frame": "#e2e6e6", "band": "#eceeed", "groundFrame": "#d6dbdb" }, "source": "캠퍼스맵 32번: 지하1~2층. 사진: 유리 커튼월, 옥상 정원. 사진대로 연초록 밝은 유리, 은색 틀, 흰 띠" },
     "국제학사(신관)": { "levels": 7, "style": "dormPanel", "pitch": 0.2, "source": "2019년 개관 기사: 지하1 지상6층 (비탈 아래쪽에서 지하층이 드러나 수치지형도 건물 층수 7). 사진: 크림색, 적갈색 패널, 낮은 금속 지붕" },
     "국제학사(본관)": { "levels": 5, "style": "dormPanel", "pitch": 0.2, "source": "수치지형도 건물(국토지리정보원) 층수 5. 사진: 캠퍼스맵 34번" },
     "자동화온실": { "levels": 1, "style": "glass" },
