@@ -39,6 +39,7 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // type: box 두꺼운 상자 캐노피, slab 얇은 판, curved 휜 금속 캐노피, frame 벽에서 튀어나온 문틀, gable 박공 현관,
 //       portico 기둥 여럿에 평지붕, overhang 위층이 내민 아래 큰 유리벽(캐노피 없음), none 문과 단만
 // color 캐노피(문틀) 색, extra 문보다 넓은 폭(m), depth 내민 길이, fascia/thick 두께, text 이름 글자 색(없으면 이름판 없음),
+// landD 문 앞 단 깊이, soffit frame 윗보 밑면 색
 // piers 기둥(brick, stone, tile, round, square 밝은 회색 네모), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
 // door 주출입구 문 폭(m, 없으면 3.6: 좁은 벽에 문을 둘 때), soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
 // grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
@@ -48,7 +49,8 @@ export const LOOKS = {
   '건설공학관': { type: 'box', color: '#7b6a68', fascia: 1.5, depth: 3.2, extra: 3.6, text: '#d9b866' },
   // 창공관: 짙은 회색 높은 띠의 큰 상자 캐노피(밑면은 흰 격자 천장), 굵은 벽돌 기둥, 넓은 단 앞 가운데 계단과 양옆 벽돌 화단(회양목, 파란 안내판)
   '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 6.4, extra: 8.6, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 11.5, steps: 4.8, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
-  '창의혁신관': { type: 'frame', color: '#c9a85c', height: 4.4, depth: 1.8, extra: 2.4, text: '#4d3f22', rise: 1.2, rails: true },
+  // 창의혁신관 (위키미디어 '창의혁신관(구.제2공학관).jpg' 2026-05-28): 옛 노란 처마 대신 짙은 회색 두꺼운 ㄷ자 문틀, 밑면 나무 판, 문틀 안에 흰 돌 계단
+  '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35 },
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
   '시대융합관': { type: 'none', rise: 0.15 },
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
@@ -307,7 +309,7 @@ export function buildEntrances(ents, terrain, opts) {
   for (const e of ents) {
     const L = e.look, W = e.W;
     const CW = W + (L.extra ?? 1.6), CD = L.depth ?? 1.8;
-    const LW = L.landW ?? Math.max(W + (e.main ? 2.4 : 1.6), L.type === 'frame' ? CW - 1.2 : 0), LD = e.main ? Math.max(2.4, Math.min(CD, 3.6)) : 1.6;
+    const LW = L.landW ?? Math.max(W + (e.main ? 2.4 : 1.6), L.type === 'frame' ? CW - 1.2 : 0), LD = L.landD ?? (e.main ? Math.max(2.4, Math.min(CD, 3.6)) : 1.6);
     const rise = L.rise ?? (e.main ? 0.3 : 0.15);
     // 단: 바닥에서 가장 높은 곳보다 rise 만큼 위
     // 판 아래 땅 높이: 50cm 간격으로 (모서리만 보면 가운데 솟은 땅이 판 위로 비친다)
@@ -428,6 +430,7 @@ export function buildEntrances(ents, terrain, opts) {
         colliders.push({ x: cx, z: cz, r: 0.45, h: FH });
       }
       solid.push(tint(boxAt(e, 0, FD / 2, top + FH - BH / 2, CW, BH, FD), L.color));
+      if (L.soffit) solid.push(tint(boxAt(e, 0, FD / 2, top + FH - BH - 0.03, CW - 2 * FT, 0.06, FD), L.soffit)); // 윗보 밑면 (나무 판 등)
       if (L.panel) {
         solid.push(tint(boxAt(e, 0, 0.12, top + 3.1, Math.min(W + 0.8, CW - 2 * FT), 0.55, 0.1), L.panel));
         if (L.text) sign(e, 0.18, top + 3.1, 0.4, Math.min(W + 0.6, CW - 2 * FT - 0.2));

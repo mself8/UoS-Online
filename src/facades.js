@@ -155,7 +155,7 @@ export const FACADES = {
   // 창의혁신관: 흰 타일 + 창 둘레 회색 판, 낱개 창
   panelGrey: {
     wall: '#e3e1db', mat: 'tile', joint: '#d2d0ca', tileW: 32, tileH: 32, win: 'punched', winW: 0.46, winH: 0.46, split: 2,
-    glass: ['#34495c', '#8399ac'], frame: '#4d5258', surround: '#a5a7a8', ground: 'same',
+    glass: ['#34495c', '#8399ac'], frame: '#4d5258', surround: '#a5a7a8', ground: 'solid', groundWall: '#cbb68c', groundMat: 'panel',
     parapet: '#d8d6d0', roof: '#9a9c9c', tint: 0.02,
   },
   // 시대융합관(2023): 유리 커튼월 앞에 흰 세로 루버
