@@ -1,4 +1,4 @@
-// 달리는 차 (사용자 2026-12: "차도에는 차가 다니도록"). 주차된 차(cars.js)와 같은 모양의 세단, SUV 가
+// 달리는 차 (사용자 2026-12: "차도에는 차가 다니도록"). 주차된 차(cars.js)와 같은 차종들(동네 큰길에는 트럭, 택시가 더 많다)이
 // 차도 그물(캠퍼스 서비스 도로, 큰길, 동네 길)을 따라 오른쪽 차로로 달린다.
 //   - 차도 선을 갈림길(두 길 이상이 만나는 점, 길 끝)에서 토막으로 나누고, 토막 끝에서 갈 수 있는 다음 토막을 고른다.
 //     되돌아가기는 막다른 길에서만. 일방통행(oneway)은 그 방향으로만.
@@ -6,9 +6,9 @@
 //   - 캠퍼스 안 20~30km/h, 큰길 40~50km/h. 높이는 world.groundAt (다리 판 포함) + 도로 두께.
 //   - 지하 차도(data.tunnels, 대운동장 밑 주차장 통로)도 달린다. 그 위에서는 지하 주차장 경사로 안(world.visibleAt)에서만 보인다:
 //     경사로를 내려가 어두운 입구로 들어가면 사라지고, 다른 경사로로 올라온다.
-// 그리기는 모델(세단, SUV)마다 몸통, 유리, 바퀴 InstancedMesh 한 벌.
+// 그리기는 차종마다 몸통, 유리, 칠한 부분 InstancedMesh 한 벌.
 import * as THREE from 'three';
-import { MODELS, pickPaint } from './cars.js';
+import { KINDS, carMeshes, pickKind, pickPaint } from './cars.js';
 import { pointInPoly } from './world.js';
 
 const CAR_T = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
@@ -76,19 +76,16 @@ export function buildTraffic(data, world, opts = {}) {
   for (let i = 0; i < nCampus + nTown; i++) {
     const s = pick(i < nCampus ? campusSegs : townSegs);
     const dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1;
-    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: 0, kind: r() < 0.38 ? 'suv' : 'sedan', color: pickPaint(r()), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
+    const kind = pickKind(r(), i < nCampus ? 'park' : 'town');
+    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: 0, kind, color: pickPaint(r(), kind), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
   }
   // 그리기
-  const paint = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#1a2129', roughness: 0.1, metalness: 0.6 });
-  const tyre = new THREE.MeshStandardMaterial({ color: '#18191b', roughness: 0.9 });
   const sets = {};
   const col = new THREE.Color();
-  for (const kind of ['sedan', 'suv']) {
+  for (const kind of KINDS) {
     const list = cars.filter((c) => c.kind === kind);
     if (!list.length) continue;
-    const M = MODELS[kind];
-    const meshes = [new THREE.InstancedMesh(M.body, paint, list.length), new THREE.InstancedMesh(M.glass, glass, list.length), new THREE.InstancedMesh(M.wheel, tyre, list.length)];
+    const meshes = carMeshes(kind, list.length);
     list.forEach((c, i) => { c.slot = i; meshes[0].setColorAt(i, col.set(c.color)); });
     for (const m of meshes) { m.castShadow = !!opts.shadows; m.receiveShadow = false; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
     sets[kind] = meshes;
