@@ -8,6 +8,7 @@
 //           { face, from, to, cols, y0, y1, mid? }: from~to 를 cols 칸으로 나눠 y0~y1 을 한 장으로 (여러 층에 걸친 유리 띠, w 없으면 칸 폭 - 0.12)
 //           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. frame: 틀 색. mid: 가운데 가로 틀
 //           block: true 면 유리 블록(0.2m 칸 밝은 반투명 블록, 회색 줄눈). panel: '#색' 이면 창 대신 그 색 민판 (박공 벽 가운데 판 등, 틀 없음)
+//           grid: [가로 칸, 세로 칸] 이면 창 하나를 그만큼 틀로 나눈다 (계단탑의 여러 칸 큰 창)
 //           유리 색은 facade.glass[0], facade.sheen(0~1)을 주면 그늘에서도 하늘빛(glass[1])이 비친다
 //   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align, color? }]: 흰 칠 그림(text 는 color 로 다른 색). y0/y1 은 1층 바닥 위 높이(m)
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
@@ -139,18 +140,30 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.05 });
   };
-  const win = (W, s0, s1, ya, yb, fc, mid, gm) => {
+  const win = (W, s0, s1, ya, yb, fc, mid, gm, grid) => {
     const fm = frameOf(fc);
     group.add(plane(W, null, s0 - 0.08, s1 + 0.08, ya - 0.08, yb + 0.08, 0.02, fm));
     group.add(plane(W, null, s0, s1, ya, yb, 0.035, gm || glassM));
     if (mid) group.add(plane(W, null, s0, s1, (ya + yb) / 2 - 0.06, (ya + yb) / 2 + 0.06, 0.045, fm));
+    if (grid) { // 칸 틀은 한 덩어리로
+      const R = [];
+      for (let i = 1; i < grid[0]; i++) { const s = s0 + (s1 - s0) * i / grid[0]; R.push([s - 0.035, s + 0.035, ya, yb]); }
+      for (let j = 1; j < grid[1]; j++) { const y = ya + (yb - ya) * j / grid[1]; R.push([s0, s1, y - 0.035, y + 0.035]); }
+      if (R.length) {
+        const t = [(W.R[0] - W.L[0]) / W.len, (W.R[1] - W.L[1]) / W.len], off = 0.045;
+        const P = (s, y) => [W.L[0] + t[0] * s + W.n[0] * off, y, W.L[1] + t[1] * s + W.n[1] * off], V = [];
+        for (const [x0, x1, y0, y1] of R) { const a = P(x0, y0), b2 = P(x1, y0), c = P(x1, y1), d = P(x0, y1); V.push(...a, ...b2, ...c, ...a, ...c, ...d); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.computeVertexNormals();
+        group.add(new THREE.Mesh(g, fm));
+      }
+    }
   };
   for (const w of b.windows || []) {
     const W = wallOf(pts, w.face, w.near);
     if (!W) continue;
-    if (w.panel) { group.add(plane(W, null, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, 0.025, new THREE.MeshStandardMaterial({ color: w.panel, roughness: 0.8 }))); continue; }
+    if (w.panel) { group.add(plane(W, null, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, 0.012, new THREE.MeshStandardMaterial({ color: w.panel, roughness: 0.8 }))); continue; } // 창 틀(0.02)보다 뒤
     if (w.y0 !== undefined && !w.cols) {
-      win(W, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, w.frame, false, w.block ? blockM(W.len * (w.x1 - w.x0), w.y1 - w.y0) : null);
+      win(W, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, w.frame, w.mid, w.block ? blockM(W.len * (w.x1 - w.x0), w.y1 - w.y0) : null, w.grid);
       continue;
     }
     if (w.y0 !== undefined) { // 여러 층에 걸친 유리 띠
@@ -235,32 +248,55 @@ function ivyCanvases(wm, hm, seed, hole, flat) {
 }
 
 // holeOf(W, s0, y0) → (s, y) => 창 자리인가 (s, y 는 덩굴 판 왼쪽 아래에서 m)
-// 처마 (b.eave [{ from: [x, z], to: [x, z], d, h?, color? }]): 윤곽을 따라 from 에서 to 까지(둘레가 짧은 쪽) 지붕 끝에서 d m 내민 얇은 판.
-// pts 는 반시계로 맞춘 윤곽(바깥 법선 = (dz, -dx)), top 은 난간 위 높이
-export function buildEave(b, pts, top, opts = {}) {
+// 처마 (b.eave [{ from: [x, z], to: [x, z], d, h?, y?, color? }]): 윤곽을 따라 from 에서 to 까지(둘레가 짧은 쪽) 지붕 끝에서 d m 내민 얇은 판.
+// from, to 는 윤곽 위 가장 가까운 점으로 (벽 가운데서 끊을 수 있다). y 를 주면 지붕 끝 대신 1층 바닥 위 y m 에 (벽 중간 차양, 창 밑 선반)
+// pts 는 반시계로 맞춘 윤곽(바깥 법선 = (dz, -dx)), top 은 난간 위 높이, base 는 1층 바닥 높이
+export function buildEave(b, pts, top, opts = {}, base = 0) {
   const group = new THREE.Group(), n = pts.length;
-  const nearest = (p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const dd = Math.hypot(q[0] - p[0], q[1] - p[1]); if (dd < bd) { bd = dd; bi = i; } }); return bi; };
   const nrm = (i) => { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n], L = Math.hypot(x1 - x0, z1 - z0) || 1; return [(z1 - z0) / L, -(x1 - x0) / L]; };
-  const run = (i0, i1) => { const idx = [i0], len = [0]; for (let i = i0; i !== i1 && idx.length <= n; ) { const j = (i + 1) % n; len[0] += Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]); idx.push(j); i = j; } return { idx, len: len[0] }; };
+  // 윤곽 위 가장 가까운 점: [변 번호, 그 변 위 비율 0~1]
+  const onRing = (p) => {
+    let bi = 0, bt = 0, bd = Infinity;
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n], ex = x1 - x0, ez = z1 - z0, L2 = ex * ex + ez * ez || 1e-9;
+      const t = Math.max(0, Math.min(1, ((p[0] - x0) * ex + (p[1] - z0) * ez) / L2)), dd = Math.hypot(p[0] - x0 - ex * t, p[1] - z0 - ez * t);
+      if (dd < bd - 1e-6) { bd = dd; bi = i; bt = t; }
+    }
+    return [bi, bt];
+  };
+  const at = (i, t) => { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n]; return [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]; };
+  // 앞으로(꼭짓점 번호가 느는 쪽) a 에서 b 까지: 점들과 점 사이 토막마다 바깥 법선
+  const walk = ([i0, t0], [i1, t1]) => {
+    const P = [at(i0, t0)], N = [];
+    let i = i0;
+    if (!(i1 === i0 && t1 >= t0)) {
+      for (let k = 0; k <= n; k++) { N.push(nrm(i)); i = (i + 1) % n; P.push(pts[i]); if (i === i1) break; }
+    }
+    N.push(nrm(i1)); P.push(at(i1, t1));
+    let len = 0; for (let k = 1; k < P.length; k++) len += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+    // 길이 0 인 토막(꼭짓점에서 끊긴 끝)은 뺀다
+    const Q = [P[0]], M = [];
+    for (let k = 1; k < P.length; k++) if (Math.hypot(P[k][0] - Q[Q.length - 1][0], P[k][1] - Q[Q.length - 1][1]) > 1e-3) { Q.push(P[k]); M.push(N[k - 1]); }
+    return { P: Q, N: M, len };
+  };
   for (const e of b.eave) {
-    const a0 = nearest(e.from), a1 = nearest(e.to), f = run(a0, a1), r = run(a1, a0), idx = (f.len <= r.len ? f : r).idx;
-    const d = e.d ?? 1.2, yt = top + 0.03, yb = top - (e.h ?? 0.4);
-    const inner = idx.map((i) => pts[i]);
-    const outer = idx.map((i, k) => {
-      const prev = nrm((i - 1 + n) % n), next = nrm(i);
-      const n0 = k === 0 ? next : prev, n1 = k === idx.length - 1 ? prev : next;
+    const a = onRing(e.from), c = onRing(e.to), f = walk(a, c), r = walk(c, a), { P: inner, N: segN } = f.len <= r.len ? f : r;
+    if (inner.length < 2) continue;
+    const d = e.d ?? 1.2, yt = e.y !== undefined ? base + e.y : top + 0.03, yb = yt - 0.03 - (e.h ?? 0.4);
+    const outer = inner.map((p, k) => {
+      const n0 = segN[Math.max(0, k - 1)], n1 = segN[Math.min(segN.length - 1, k)];
       const kk = Math.max(0.3, 1 + n0[0] * n1[0] + n0[1] * n1[1]);
-      return [pts[i][0] + d * (n0[0] + n1[0]) / kk, pts[i][1] + d * (n0[1] + n1[1]) / kk];
+      return [p[0] + d * (n0[0] + n1[0]) / kk, p[1] + d * (n0[1] + n1[1]) / kk];
     });
     const P = [], tri = (...v) => { for (const q of v) P.push(q[0], q[1], q[2]); };
     const T = (p, y) => [p[0], y, p[1]];
-    for (let k = 0; k + 1 < idx.length; k++) {
+    for (let k = 0; k + 1 < inner.length; k++) {
       const ia = inner[k], ib = inner[k + 1], oa = outer[k], ob = outer[k + 1];
       tri(T(ia, yt), T(ib, yt), T(ob, yt)); tri(T(ia, yt), T(ob, yt), T(oa, yt)); // 윗면
       tri(T(ia, yb), T(ob, yb), T(ib, yb)); tri(T(ia, yb), T(oa, yb), T(ob, yb)); // 밑면
       tri(T(oa, yt), T(ob, yt), T(ob, yb)); tri(T(oa, yt), T(ob, yb), T(oa, yb)); // 바깥 끝
     }
-    for (const k of [0, idx.length - 1]) { const ia = inner[k], oa = outer[k]; tri(T(ia, yt), T(oa, yt), T(oa, yb)); tri(T(ia, yt), T(oa, yb), T(ia, yb)); }
+    for (const k of [0, inner.length - 1]) { const ia = inner[k], oa = outer[k]; tri(T(ia, yt), T(oa, yt), T(oa, yb)); tri(T(ia, yt), T(oa, yb), T(ia, yb)); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
     // 밑면은 그늘이라 낮에는 땅에서 되비친 빛만큼 조금 밝힌다 (밤에는 끔)

@@ -184,6 +184,12 @@ export const FACADES = {
     wall: '#a3624b', mat: 'panel', joint: '#7d4636', tileW: 7, tileH: 128, win: 'punched', winW: 0.6, winH: 0.56, split: 2,
     glass: ['#3b4d55', '#b7c8ce'], frame: '#aab4b8', ground: 'same', parapet: '#93563f', roof: '#9a9c98', tint: 0.02, bay: 4.0,
   },
+  // 시대인재관 서쪽 끝 동과 계단탑 사이 (주출입구 위, Commons 2026-05-28 사진): 창 없는 붉은 벽돌(가는 세로창과 작은 창은 building_overrides 의 windows),
+  // 4층부터 위는 베이지 회벽
+  sidaeMid: {
+    wall: '#8a4537', mat: 'brick', joint: '#b39d8e', win: 'none', ground: 'same', topFloor: { wall: '#d6c7ab', mat: 'stucco', win: 'none' },
+    parapet: '#d6c7ab', parapetMat: 'stucco', coping: '#3f9a76', roof: '#cfd1ce', tint: 0.02, bay: 6.4,
+  },
   // 시대인재관 서쪽 끝 동: 베이지 회벽, 작은 낱개 창
   sidaeEnd: {
     wall: '#d8c9ae', mat: 'stucco', win: 'punched', winW: 0.3, winH: 0.46, split: 2,

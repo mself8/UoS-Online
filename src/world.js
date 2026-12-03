@@ -792,7 +792,7 @@ function buildBuildings(data, terrain, opts) {
       for (let y = Math.max(base, liftY ?? -Infinity); y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plainG.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
     }
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
-    if (b.eave) arts.push(buildEave(b, pts, top, opts));
+    if (b.eave) arts.push(buildEave(b, pts, top, opts, base));
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n), top - paraH));
 
     let perim = 0;
