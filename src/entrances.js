@@ -96,7 +96,7 @@ export function planEntrances(data, terrain, isBlocked) {
   const out = [];
   for (const b of data.buildings) {
     if (!b.campus || b.style === 'glass' || b.style === 'shed') continue;
-    if (b.area < (b.name ? 120 : 400)) continue;
+    if (b.area < (b.name ? 120 : 400) && !b.entrances) continue; // 작은 조각도 정해 준 출입구(building_overrides entrances)는 둔다
     const pts = signedArea(b.pts) < 0 ? b.pts.slice().reverse() : b.pts;
     // 벽 i 의 위치 t 에 문을 둘 수 있는지 보고, 되면 자리 정보를 돌려준다
     const at = (i, t, W) => {
@@ -118,7 +118,8 @@ export function planEntrances(data, terrain, isBlocked) {
       const w = nearestWall(x, z, pts);
       if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind });
     };
-    if (b.entrances) for (const [x, z] of b.entrances) add(x, z, 0, 'main');
+    // 정해 준 출입구: [x, z] 주출입구, [x, z, 'side'] 작은 문. 빈 목록이면 문을 두지 않는다 (옆 조각에 문이 있는 덩어리)
+    if (b.entrances) for (const [x, z, k] of b.entrances) add(x, z, 0, k || 'main');
     else {
       for (const [x, z, k] of osm) add(x, z, k === 'main' ? 1 : 2, k);
       for (const r of data.roads) {
@@ -134,10 +135,10 @@ export function planEntrances(data, terrain, isBlocked) {
       const W = chosen.length === 0 ? 3.6 : 2.4;
       const e = at(c.i, c.t, W);
       if (!e || chosen.some((o) => Math.hypot(o.x - e.x, o.z - e.z) < 10)) continue;
-      chosen.push({ ...e, W });
+      chosen.push({ ...e, W, kind: c.kind });
     }
     // 없으면: 길이 가장 가까운 쪽 벽
-    if (!chosen.length) {
+    if (!chosen.length && !b.entrances) {
       let best = null;
       for (let i = 0; i < pts.length; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
@@ -154,7 +155,7 @@ export function planEntrances(data, terrain, isBlocked) {
       if (best) chosen.push({ ...best, W: 3.6 });
     }
     chosen.forEach((e, k) => {
-      const main = k === 0 && b.area >= 250;
+      const main = k === 0 && e.kind !== 'side' && (b.area >= 250 || (!!b.entrances && e.kind === 'main'));
       out.push({ x: e.x, z: e.z, nx: e.nx, nz: e.nz, tx: e.nz, tz: -e.nx, W: e.W, main, name: b.name, look: lookOf(b, main), floor: b.base });
     });
   }
