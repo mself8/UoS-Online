@@ -40,7 +40,7 @@ function segDist(x, z, ax, az, bx, bz) {
 // 간판을 달 가게 점과 그 건물 벽 (건물 외관을 고르기 전에: 가게가 있는 건물은 1층을 상가로)
 export function planSigns(data) {
   const G = 20, cells = new Map();
-  const bs = data.buildings.filter((b) => !b.campus && !b.custom && b.pts.length >= 3);
+  const bs = data.buildings.filter((b) => !b.campus && !b.custom && !b.canopy && b.pts.length >= 3);
   for (const b of bs) {
     let a = 1e9, c = -1e9, d = 1e9, e = -1e9;
     for (const [x, z] of b.pts) { a = Math.min(a, x); c = Math.max(c, x); d = Math.min(d, z); e = Math.max(e, z); }
