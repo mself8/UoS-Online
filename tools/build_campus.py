@@ -908,7 +908,9 @@ def main():
             continue
         b0 = buildings[max(idx, key=lambda i: buildings[i]['area'])]
         if spec.get('base'):
-            nb = make_building(b0['id'], b0['pts'], pname, b0['kind'], b0['campus'], part=spec['base'])
+            # base.pts: 받침 윤곽을 따로 정한 것 (예: 수치지형도 건물 윤곽). 없으면 OSM 윤곽
+            bpts = [tuple(p) for p in spec['base']['pts']] if spec['base'].get('pts') else b0['pts']
+            nb = make_building(b0['id'], bpts, pname, b0['kind'], b0['campus'], part=spec['base'])
             buildings[buildings.index(b0)] = nb
         for blk in spec.get('blocks', []):
             nb = make_building(nid, grow([tuple(p) for p in blk['pts']], 0.25), pname, b0['kind'], b0['campus'], part=blk)
