@@ -15,6 +15,7 @@ import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js
 import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './sunken.js';
 import { planTerraces, buildTerraces } from './terraces.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
+import { faceMatch, buildWallArt } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -550,7 +551,7 @@ function buildBuildings(data, terrain, opts) {
   const parts = {}; // 외관 이름 -> 벽 정점
   const specs = {};
   const roof = { pos: [], nor: [], col: [] };
-  const colliders = [], labels = [], domes = [];
+  const colliders = [], labels = [], domes = [], arts = [];
   const tint = new THREE.Color(), rc = new THREE.Color();
   const push = (key) => (parts[key] ||= { pos: [], nor: [], uv: [], col: [] });
   const RV = FLOOR_V;
@@ -617,6 +618,13 @@ function buildBuildings(data, terrain, opts) {
     }
     if (n >= 2) bands.push([base + (n - 1) * fh, base + n * fh, ROWS.top[0], ROWS.top[1]]);
     if (paraH > 0) bands.push([top - paraH, top, ROWS.para[0], ROWS.para[1]]);
+    // 창 없는 면 (b.blank, 사진): 1층 위 보통 층과 꼭대기 층 자리를 민벽 띠(난간 띠의 벽 부분, 0.9m 마다)로
+    let plain = null;
+    if (b.blank) {
+      plain = bands.filter(([, yb, va]) => yb <= base + 1e-3 || va < ROWS.typ[0] - 1e-6 || va >= ROWS.para[0] - 1e-6);
+      for (let y = base + fh; y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plain.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
+    }
+    if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
 
     let perim = 0;
     for (let i = 0; i < ring.length; i++) {
@@ -632,7 +640,7 @@ function buildBuildings(data, terrain, opts) {
         P.uv.push(u0, va, u1, vb, u1, va, u0, va, u0, vb, u1, vb);
         for (let k = 0; k < 6; k++) { P.nor.push(nx, 0, nz); P.col.push(tint.r, tint.g, tint.b); }
       };
-      for (const [ya, yb, va, vb] of bands) quad(ya, ya, yb, yb, va, vb);
+      for (const [ya, yb, va, vb] of (plain && faceMatch(b.blank, nx, nz) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
       if (gable) { // 박공 벽 (지붕 아래 삼각형 부분)
         const h0 = H(x0, z0), h1 = H(x1, z1);
         if (h0 > top + 0.05 || h1 > top + 0.05) quad(top, top, h0, h1, ROWS.para[0] + 0.004, ROWS.para[1] - 0.004);
@@ -700,6 +708,7 @@ function buildBuildings(data, terrain, opts) {
   roofMesh.receiveShadow = opts.shadows;
   roofMesh.castShadow = opts.shadows;
   group.add(roofMesh);
+  for (const a of arts) group.add(a); // 손으로 놓은 창, 벽 그림
   const domeMat = new THREE.MeshStandardMaterial({ color: '#6f9c86', roughness: 0.55, metalness: 0.15 });
   for (const d of domes) {
     const bb = polyBounds(d.pts);
