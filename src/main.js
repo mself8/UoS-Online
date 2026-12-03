@@ -4,6 +4,7 @@ import { seasonState, seasonSetting, fallingOf, SUN_HEIGHT } from './season.js';
 import { buildWorld, makeSky } from './world.js';
 import { Input, Player, FollowCam } from './player.js';
 import { Crowd, Cats, People } from './npc.js';
+import { Population } from './population.js';
 import { Game, hasSave } from './game.js';
 import { COLLEGES, CATS, PEOPLE } from './content.js';
 import { MapMode } from './mapmode.js';
@@ -82,10 +83,13 @@ async function boot() {
   const people = new People(world, peopleDefs);
   const spots = Object.fromEntries(game.places.map((p, i) => [p.id, game.offsetSpot(p, 10, 18, i * 2.3)]));
   const cats = new Cats(world, CATS, spots);
-  // 군중: 낮은 화질은 90명, 보통은 280명까지 (시각에 따라 이 중 일부만 나와 있다)
-  const crowd = new Crowd(world, data, { count: low ? 90 : 280, low, gate: game.placeById.gate?.point });
+  // 캠퍼스 사람들: 가상의 학부생, 대학원생, 교수, 교직원, 교환학생 (보통 1300명쯤, 낮은 화질은 그 35%).
+  // 저마다 시간표대로 건물을 오가고, 동시에 걷는 사람은 보통 300명, 낮은 화질 100명까지
+  const population = new Population(game.catalog, { scale: low ? 0.35 : 1 });
+  population.forTerm(1); population.forTerm(0); // 두 학기 강사까지 미리 만들어 둔다
+  const crowd = new Crowd(world, data, { population, count: low ? 100 : 300, low, gate: game.placeById.gate?.point });
   scene.add(people.group, cats.group, crowd.group);
-  Object.assign(game, { people, cats, crowd });
+  Object.assign(game, { people, cats, crowd, population });
 
   // ------------------------------------------------ 이름표
   const labelLayer = $('labels');
@@ -288,14 +292,14 @@ async function boot() {
       scene.fog.near = d * 0.8 + 300; scene.fog.far = d * 2 + 1600;
       lighting(mapMode.hour, mapMode.focus, mapMode.shadowReach);
       crowd.group.visible = mapMode.showPeople;
-      if (mapMode.showPeople) crowd.update(dt, camera, { hour: mapMode.hour, wd: 1, t: -1e6 });
+      if (mapMode.showPeople) crowd.update(dt, camera, { hour: mapMode.hour, wd: 1, t: -1e6, term: game.s ? game.term : 0 });
       cats.update(dt, { x: 1e9, z: 1e9 });
       input.endFrame();
     } else {
       setNear(0.3);
       player.update(dt, input, cam.yaw, game.s.energy);
       cam.update(dt, input, player.pos);
-      crowd.update(dt, camera, { hour: game.hour, wd: game.weekday, t: game.s.t });
+      crowd.update(dt, camera, { hour: game.hour, wd: game.weekday, t: game.s.t, term: game.term });
       cats.update(dt, player.pos);
       people.update(dt, player.pos);
       game.update(dt);

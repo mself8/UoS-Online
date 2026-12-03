@@ -1,28 +1,15 @@
-// 캠퍼스를 오가는 학생들, 고양이, 이름 있는 인물
+// 캠퍼스를 오가는 사람들(population.js 의 가상 학생, 교수, 교직원), 고양이, 이름 있는 인물
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { makeCharacter } from './player.js';
 import { rng, pointInPoly } from './world.js';
-import { figureParts, randomLook, paletteOf, paletteMaterial, NSLOT, JOINT } from './figure.js';
+import { figureParts, paletteOf, paletteMaterial, NSLOT, JOINT } from './figure.js';
+import { stayAt } from './population.js';
 
 const WALKWAY = new Set(['footway', 'pedestrian', 'service', 'steps', 'living_street']);
-// 사람이 몰리는 건물 (이름은 OSM 그대로). 나머지 건물은 0.8
-const HOT = { 학생회관: 3, 중앙도서관: 3, 대학본부: 2.6, 정보기술관: 1.4, '21세기관': 1.4, 미래관: 1.3, 자연과학관: 1.3, 창공관: 1.3, 인문학관: 1.2, 시대인재관: 1.2, '100주년 기념관': 1.2, 법학관: 1.1, 전농관: 1.1, 배봉관: 1.1, 과학기술관: 1.1 };
-const FOOD = new Set(['학생회관', '자연과학관', '100주년 기념관']);
-const DORM = /국제학사|생활관/;
-const CLASS_STARTS = [540, 630, 720, 810, 900, 990, 1080]; // 시간표의 수업 시작 시각
-const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-
-// 시각별 붐비는 정도 (0~1): 아침에 늘고, 쉬는 시간과 점심에 몰리고, 밤엔 한산하다. 주말은 40%
-export function crowdDensity(hour, wd) {
-  const m = hour * 60;
-  let d = 0.05 + 0.45 * ramp(390, 510, m) - 0.28 * ramp(1080, 1260, m) - 0.12 * ramp(1260, 1380, m);
-  for (const s of CLASS_STARTS) { const x = (m - (s - 8)) / 10; d += 0.5 * Math.exp(-x * x); }
-  const l = (m - 740) / 55; d += 0.28 * Math.exp(-l * l);
-  if (wd >= 5) d *= 0.4;
-  return Math.min(1, Math.max(0.04, d));
-}
+const SEEN_R2 = 60 * 60, SEEN_KEEP = 8; // 60 m 안에서 본 사람은 8초 동안 지우지 않는다
+const LATE = 12; // 출발하고 게임 시간으로 12분이 지나도 못 닿았으면, 안 보일 때 들어간 것으로 친다
 
 // 인스턴스 행렬: 위치(x,y,z), 방향(c,s = cos,sin), 크기 k, X축 회전 a, 관절 위치(px,py,pz)
 function setM(e, o, c, s, k, x, y, z, a, px, py, pz) {
@@ -33,40 +20,52 @@ function setM(e, o, c, s, k, x, y, z, a, px, py, pz) {
   e[o + 12] = x + k * (c * px + s * pz); e[o + 13] = y + k * py; e[o + 14] = z + k * (-s * px + c * pz); e[o + 15] = 1;
 }
 
-// 걸어 다니는 학생들. 길을 그래프로 만들고, 건물 출입구와 정문 사이를 최단 경로로 오간다.
-// 시각에 따라 건물에서 나오고 들어가며 인원이 바뀐다. 몸은 부위별 InstancedMesh 한 벌로 그린다.
+// 캠퍼스 사람들. 사람마다 그날 일정(population.js)이 있고, 머무는 건물이 바뀔 때 그 건물 문에서 나와
+// 다음 건물 문까지 길 그래프의 최단 경로로 걷는다. 건물 안에 있을 땐 보이지 않는다.
+// 사람은 문에서 나타나고 문(또는 캠퍼스 가장자리)으로 들어갈 때만 사라진다. 화면 안이나 방금 본 사람은 지우지 않는다.
+// 게임 시계(현실 1초 = 게임 1분)가 걷는 속도보다 훨씬 빨라서, 문이 안 보이는 곳에서 출발하는 사람은
+// 경로 위 안 보이는 곳에서 걷기 시작하고, 늦어진 사람은 안 보일 때 건물에 든 것으로 친다.
 export class Crowd {
   constructor(world, data, o = {}) {
     this.world = world;
-    this.max = o.count ?? 200;
+    this.pop = o.population || null;
     this.low = !!o.low;
-    this.maxD2 = (o.low ? 150 : 230) ** 2;
+    this.cap = o.count ?? 300; // 동시에 걷는 사람 (일행 포함)
+    this.maxD = o.low ? 150 : 230;
+    this.maxD2 = this.maxD ** 2;
     this.group = new THREE.Group();
-    const r = (this.r = rng(77));
+    this.r = rng(77);
     this.graph(data);
+    this.outlines = new Map();
+    for (const b of data.buildings) if (b.name && b.campus && b.pts) { if (!this.outlines.has(b.name)) this.outlines.set(b.name, []); this.outlines.get(b.name).push(b.pts); }
     this.makeDoors(o.gate);
     this.trees = new Map();
-    // 셋 중 하나쯤은 둘셋이 같이 다닌다
-    this.leaders = []; this.all = [];
-    while (this.all.length < this.max) {
-      const L = this.person(r);
-      this.leaders.push(L);
-      const g = r() < 0.3 ? (r() < 0.7 ? 1 : 2) : 0;
-      for (let k = 0; k < g && this.all.length < this.max; k++) { const f = this.person(r); f.lead = L; f.slot = k; L.fol.push(f); }
+    this.warm = [...new Set(this.doors.map((d) => d.node))];
+    this.all = []; this.leaders = [];
+    const byId = new Map();
+    for (const P of this.pop ? this.pop.people : []) byId.set(P.id, this.person(P));
+    for (const n of this.all) {
+      const L = n.P.lead === null || n.P.lead === undefined ? null : byId.get(n.P.lead);
+      if (L && !L.lead && L.fol.length < 2) { n.lead = L; n.slot = L.fol.length; L.fol.push(n); } else this.leaders.push(n);
     }
+    this.max = Math.max(1, this.all.length);
     this.buildMeshes();
     this.season = '';
     this.setSeason('blossom');
-    this.active = 0; this.target = 0; this.acc = 0; this.racc = 0; this.lastT = null; this.wKey = -1; this.cursor = 0; this.drawn = 0;
+    this.active = 0; this.drawn = 0; this.now = 0;
+    this.extT = null; this.vT = 0; this.base = { day: 0, wd: 0 };
+    this.events = []; this.ev = 0; this.evDay = null; this.evTerm = null;
     this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere(new THREE.Vector3(), 1.3);
+    this.cam = new THREE.Vector3();
   }
-  person(r) {
-    const look = randomLook(r), jog = r() < 0.035;
-    if (jog) Object.assign(look, { bag: null, sling: false, skirt: false, outer: 0, tee: true, shorts: true, pants: '#1f1f22' });
-    const p = { i: this.all.length, look, lead: null, fol: [], slot: 0, on: false, jog,
-      k: 0.92 + r() * 0.13, speed: jog ? 2.6 + r() * 0.7 : 0.95 + r() * 0.5, side: 0.2 + r() * 1.1, sn: 0,
+  person(P) {
+    const r = rng(1000 + P.id), staff = P.kind === 'prof' || P.kind === 'staff';
+    const p = { i: this.all.length, P, look: P.look, lead: null, fol: [], slot: 0, on: false, jog: false,
+      k: (P.gender === '남' ? 0.97 : 0.91) + r() * 0.08, speed: staff ? 0.95 + r() * 0.3 : 1.0 + r() * 0.5, side: 0.2 + r() * 1.1, sn: 0,
       x: 0, y: 0, z: 0, hd: 0, ph: r() * 6.28, mv: 0, t: 0, len: 1, u: -1, end: null, dest: null, tree: null,
-      ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, mode: 'walk', timer: 0, pose: 0, face: 0, vis: false, tt: r() * 10 };
+      ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, mode: 'walk', prevMode: 'walk', timer: 0, pauseT: 0, pose: 0, face: 0, vis: false, tt: r() * 10,
+      where: null, door: null, doorOf: undefined, stay: null, plan: null, tripT: 0, lost: false, seenAt: -1e9, gvis: false, talkT: 0, talkFace: 0, outDoor: null };
+    p.outDoor = this.outDoorFor(P);
     this.all.push(p);
     return p;
   }
@@ -144,34 +143,77 @@ export class Crowd {
     for (const [, i] of this.near(x, z, R)) if (this.big(i) && this.clear(x, z, this.X[i], this.Z[i])) return i;
     return -1;
   }
-  // 오가는 곳: 건물 출입구, 정문, 캠퍼스 경계의 길 끝
+  // 문: 건물 출입구(이름별), 정문, 캠퍼스 경계의 길 끝
   makeDoors(gate) {
-    const W = this.world, doors = [];
+    const W = this.world, doors = [], byName = new Map();
     for (const e of W.entrances || []) {
       const x = e.x + e.nx * 1.2, z = e.z + e.nz * 1.2;
       if (this.solid(x, z)) continue;
       const n = this.nodeNear(x, z, 30);
       if (n < 0) continue;
-      doors.push({ kind: 'door', name: e.name, x, z, y: W.groundAt(x, z), node: n, w: (HOT[e.name] || 0.8) * (e.main ? 1.2 : 0.8), nx: e.nx, nz: e.nz });
+      const d = { kind: 'door', name: e.name, main: !!e.main, x, z, y: W.groundAt(x, z), node: n, nx: e.nx, nz: e.nz };
+      doors.push(d);
+      if (e.name) { if (!byName.has(e.name)) byName.set(e.name, []); byName.get(e.name).push(d); }
     }
+    this.gateDoor = null;
     if (gate) {
       const n = this.nodeNear(gate[0], gate[1], 50);
-      if (n >= 0) doors.push({ kind: 'gate', name: '정문', x: gate[0], z: gate[1], y: W.groundAt(gate[0], gate[1]), node: n, w: 2.6, nx: 0, nz: 0 });
+      if (n >= 0) doors.push(this.gateDoor = { kind: 'gate', name: '정문', x: gate[0], z: gate[1], y: W.groundAt(gate[0], gate[1]), node: n, nx: 0, nz: 0 });
     }
     const ex = [];
+    this.exitDoors = [];
     for (const n of this.exits) {
       if (!this.big(n) || ex.some((m) => Math.hypot(this.X[m] - this.X[n], this.Z[m] - this.Z[n]) < 30)) continue;
       if (gate && Math.hypot(this.X[n] - gate[0], this.Z[n] - gate[1]) < 40) continue;
       ex.push(n);
-      doors.push({ kind: 'exit', name: '', x: this.X[n], z: this.Z[n], y: this.Y[n], node: n, w: 0.5, nx: 0, nz: 0 });
+      const d = { kind: 'exit', name: '', x: this.X[n], z: this.Z[n], y: this.Y[n], node: n, nx: 0, nz: 0 };
+      doors.push(d); this.exitDoors.push(d);
     }
-    this.doors = doors;
+    this.doors = doors; this.byName = byName;
+  }
+  // 캠퍼스 밖과 오가는 곳: 정문 또는 사람마다 정해 둔 다른 출입구
+  outDoorFor(P) {
+    const E = this.exitDoors;
+    if ((P.entry === 'gate' || !E.length) && this.gateDoor) return this.gateDoor;
+    return E.length ? E[(P.id * 2654435761 >>> 3) % E.length] : null;
+  }
+  // 건물 이름 → 문들. 출입구 자료에 없는 건물은 윤곽에서 가장 가까운 길 위 점을 문으로 삼는다
+  doorsOf(name) {
+    let L = this.byName.get(name);
+    if (L) return L;
+    L = [];
+    let best = -1, bd = 40;
+    for (const pts of this.outlines.get(name) || []) {
+      for (let i = 0; i < pts.length; i++) {
+        const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez || 1;
+        for (const [d, j] of this.near((x0 + x1) / 2, (z0 + z1) / 2, bd + Math.sqrt(l2) / 2)) {
+          if (!this.big(j)) continue;
+          const t = Math.max(0, Math.min(1, ((this.X[j] - x0) * ex + (this.Z[j] - z0) * ez) / l2));
+          const dd = Math.hypot(this.X[j] - x0 - ex * t, this.Z[j] - z0 - ez * t);
+          if (dd < bd) { bd = dd; best = j; }
+          if (d > bd + Math.sqrt(l2)) break;
+        }
+      }
+    }
+    if (best >= 0) L.push({ kind: 'door', name, main: true, x: this.X[best], z: this.Z[best], y: this.Y[best], node: best, nx: 0, nz: 0 });
+    this.byName.set(name, L);
+    return L;
+  }
+  // 사람마다 그 건물에서 늘 쓰는 문 (열에 일곱은 주 출입구)
+  doorFor(n, b) {
+    if (b === null || b === undefined) return n.outDoor;
+    const L = this.doorsOf(b);
+    if (!L.length) return null;
+    const h = (Math.imul(n.P.id + 1, 2654435761) ^ (b.charCodeAt(0) * 40503 + b.length * 97)) >>> 0;
+    const mains = L.filter((d) => d.main);
+    if (mains.length && h % 10 < 7) return mains[(h >>> 4) % mains.length];
+    return L[(h >>> 8) % L.length];
   }
   // 목적지 하나로 가는 최단 경로 나무 (모든 점에서 다음 점)
   tree(src) {
     let t = this.trees.get(src);
     if (t) return t;
-    const { X, Z, adj } = this, N = X.length, dist = new Float32Array(N).fill(Infinity), next = new Int32Array(N).fill(-1);
+    const { X, Z, adj } = this, N = X.length, dist = new Float64Array(N).fill(Infinity), next = new Int32Array(N).fill(-1); // Float32 면 반올림 때문에 아직 유효한 점을 낡은 것으로 보고 건너뛴다
     const hn = [], hd = [];
     const push = (n, d) => {
       let i = hn.length; hn.push(n); hd.push(d);
@@ -196,32 +238,121 @@ export class Crowd {
     this.trees.set(src, t);
     return t;
   }
-  // 시각별 목적지 무게 (5분마다 새로)
-  weights(hour, wd) {
-    const key = Math.floor(hour * 12) + wd * 1000;
-    if (key === this.wKey) return;
-    this.wKey = key;
-    const lunch = hour >= 11.3 && hour < 13.7, dinner = hour >= 17.3 && hour < 19, night = hour >= 21 || hour < 7;
-    // 정문과 길 끝: 아침엔 들어오는 사람이, 저녁엔 나가는 사람이 많다
-    const inbound = hour < 10 ? 2.2 : 1, outbound = hour >= 17 ? 2.2 : hour < 10 ? 0.5 : 1;
-    this.w = this.doors.map((d) => {
-      let w = d.w;
-      if (FOOD.has(d.name) && (lunch || dinner)) w *= d.name === '학생회관' ? 3 : 1.8;
-      if (DORM.test(d.name)) w *= night ? 4 : 0.8;
-      else if (d.name === '중앙도서관') w *= hour >= 18 || wd >= 5 ? 2 : 1;
-      else if (d.kind === 'door' && night) w *= 0.25;
-      return w;
-    });
-    this.wFrom = this.w.map((w, i) => (this.doors[i].kind === 'door' ? w : w * inbound));
-    this.wTo = this.w.map((w, i) => (this.doors[i].kind === 'door' ? w : w * outbound));
+
+  // ------------------------------------------------ 시계와 일정
+  // 바깥 시계(게임, 지도 모드, 타이틀)를 따라가는 시계. 바깥 시계가 멈춰 있으면 혼자 1초에 1분씩 간다
+  clockOf(vT) {
+    const day = Math.floor(vT / 1440), off = day - this.base.day;
+    return { day, wd: (((this.base.wd + off) % 7) + 7) % 7, m: vT - day * 1440 };
   }
-  pickDoor(from, avoid, w = this.wTo) {
-    const D = this.doors, ok = (d) => d !== avoid && (from < 0 || (d.node !== from && this.comp[d.node] === this.comp[from]));
-    let sum = 0;
-    for (let i = 0; i < D.length; i++) if (ok(D[i])) sum += w[i];
-    let x = this.r() * sum;
-    for (let i = 0; i < D.length; i++) if (ok(D[i])) { x -= w[i]; if (x <= 0) return D[i]; }
-    return null;
+  // 하루치 이동 목록: 머무는 건물이 바뀔 때마다 [그날 분, 사람, 일정 번호]
+  ensureDay(day, wd, term) {
+    if (this.evDay === day && this.evTerm === term) return;
+    this.evDay = day; this.evTerm = term;
+    this.pop.forTerm(term);
+    const E = [];
+    for (const n of this.leaders) {
+      const pl = this.pop.plan(n.P, day, wd);
+      n.plan = pl;
+      for (let i = 1; i < pl.length; i++) if (pl[i].b !== pl[i - 1].b) E.push([pl[i].from, n, i]);
+    }
+    E.sort((a, b) => a[0] - b[0]);
+    this.events = E; this.ev = 0;
+  }
+  inView(x, y, z) {
+    const dx = x - this.cam.x, dz = z - this.cam.z;
+    if (dx * dx + dz * dz > this.maxD2) return false;
+    this.sph.center.set(x, y + 0.9, z);
+    return this.fr.intersectsSphere(this.sph);
+  }
+  // 시각이 크게 바뀌면(처음, 잠, 시간 건너뛰기, 지도 시각) 지금 일정대로 다시 놓는다
+  reset(term) {
+    for (const n of this.leaders) this.retire(n);
+    const c = this.clockOf(this.vT);
+    this.evDay = null;
+    this.ensureDay(c.day, c.wd, term);
+    const E = this.events;
+    let lo = 0, hi = E.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (E[mid][0] <= c.m) lo = mid + 1; else hi = mid; }
+    this.ev = lo;
+    const L = this.leaders, off = Math.floor(this.r() * L.length);
+    for (let k = 0; k < L.length; k++) {
+      const n = L[(k + off) % L.length], pl = n.plan, st = stayAt(pl, c.m), i = pl.indexOf(st);
+      n.where = st.b; n.stay = st; n.door = this.doorFor(n, st.b); n.doorOf = st.b; n.lost = false;
+      if (i > 0 && c.m - st.from < LATE && pl[i - 1].b !== st.b) { // 막 출발한 사람은 길 위에
+        const from = this.doorFor(n, pl[i - 1].b);
+        if (from && n.door && from !== n.door && this.startTrip(n, from, n.door, true)) n.tripT = this.vT - (c.m - st.from);
+      } else if (st.what === 'hang' && n.door && this.r() < 0.7 && this.active + 1 + n.fol.length <= this.cap) { // 건물 앞에서 친구와
+        const p = this.spot(n.door);
+        if (!p) continue;
+        n.dest = n.door; n.tree = this.tree(n.door.node);
+        this.wake(n);
+        n.bx = p.x; n.bz = p.z; n.by = p.y;
+        this.go(n, p.x, p.z, p.y, -1, 'stand');
+        n.x = p.x; n.z = p.z; n.y = p.y; n.t = 1;
+        this.stand(n);
+        n.timer *= this.r();
+      }
+    }
+  }
+  // 일정이 바뀌는 때: 건물 안에 있었으면 문에서 나오고, 걷던 중이면 새 목적지로
+  fire(n, stay) {
+    const prevB = n.where;
+    n.where = stay.b; n.stay = stay;
+    const to = this.doorFor(n, stay.b);
+    if (n.on) {
+      if (to) this.redirect(n, to); else n.lost = true;
+      n.door = to; n.doorOf = stay.b;
+      return;
+    }
+    const from = n.door && n.doorOf === prevB ? n.door : this.doorFor(n, prevB);
+    n.door = to; n.doorOf = stay.b;
+    if (from && to && from !== to) this.startTrip(n, from, to, false);
+  }
+  // 걷기 시작: 문이 보이면 문에서 나오고, 안 보이면 경로 위 안 보이는 곳 아무 데서나 (mid: 다시 놓을 때)
+  startTrip(n, from, to, mid) {
+    if (this.active + 1 + n.fol.length > this.cap) return false;
+    if (this.comp[from.node] !== this.comp[to.node] || !this.big(from.node)) return false;
+    const tr = this.tree(to.node);
+    if (from.node !== to.node && tr.next[from.node] < 0) return false;
+    const path = [from.node];
+    for (let u = from.node, g = 0; u !== to.node && g < 4000; g++) { u = tr.next[u]; if (u < 0) return false; path.push(u); }
+    let k = -1;
+    if (path.length > 1 && (mid || !this.inView(from.x, from.y, from.z))) {
+      const cand = [];
+      for (let i = 0; i < path.length - 1; i++) { const u = path[i]; if (!this.inView(this.X[u], this.Y[u], this.Z[u])) cand.push(i); }
+      if (cand.length) k = cand[Math.floor(this.r() * cand.length)];
+      else if (mid) k = Math.floor(this.r() * (path.length - 1));
+    }
+    n.dest = to; n.tree = tr; n.tripT = this.vT; n.lost = false;
+    this.wake(n);
+    if (k < 0) { // 문에서 나온다
+      const j = this.jitter(from);
+      n.bx = j.x; n.bz = j.z; n.by = j.y;
+      n.x = j.x; n.z = j.z; n.y = j.y; n.hd = Math.atan2(this.X[from.node] - j.x, this.Z[from.node] - j.z);
+      this.go(n, this.X[from.node], this.Z[from.node], this.Y[from.node], from.node, null);
+    } else {
+      const u = path[k], v = path[k + 1];
+      n.bx = this.X[u]; n.bz = this.Z[u]; n.by = this.Y[u];
+      this.go(n, this.X[v], this.Z[v], this.Y[v], v, null);
+      n.t = this.r() * 0.9;
+      n.hd = Math.atan2(this.X[v] - this.X[u], this.Z[v] - this.Z[u]);
+      n.x = n.ax + (n.bx - n.ax) * n.t; n.z = n.az + (n.bz - n.az) * n.t; n.y = n.ay + (n.by - n.ay) * n.t;
+    }
+    for (const f of n.fol) f.on = false; // 일행은 follow() 가 옆자리에 놓는다
+    return true;
+  }
+  // 걷거나 서 있던 사람의 목적지를 바꾼다
+  redirect(n, to) {
+    const standing = n.mode === 'stand' || (n.mode === 'pause' && n.prevMode === 'stand');
+    let u = n.u;
+    if (standing || u < 0) { // 문 앞에 서 있었거나 문으로 들어가던 중: 그 문 앞 길로 돌아간다
+      u = n.dest.node;
+      if (this.comp[u] !== this.comp[to.node]) { n.lost = true; return; }
+      if (n.mode === 'pause') n.prevMode = 'walk'; else n.mode = 'walk';
+      this.go(n, this.X[u], this.Z[u], this.Y[u], u, null);
+    } else if (this.comp[u] !== this.comp[to.node]) { n.lost = true; return; }
+    n.dest = to; n.tree = this.tree(to.node); n.tripT = this.vT; n.lost = false;
   }
 
   // ------------------------------------------------ 움직임
@@ -230,52 +361,14 @@ export class Crowd {
     n.bx = bx; n.bz = bz; n.by = by; n.u = u; n.end = end;
     n.len = Math.max(0.05, Math.hypot(bx - n.ax, bz - n.az)); n.t = 0;
   }
-  route(n, from, avoid) {
-    const d = this.pickDoor(from, avoid);
-    if (!d) return false;
-    n.dest = d; n.tree = this.tree(d.node);
-    return true;
-  }
   wake(n) {
-    n.on = true; n.mode = 'walk'; n.sn = n.side;
+    n.on = true; n.mode = 'walk'; n.sn = n.side; n.pauseT = 0;
     this.active += 1 + n.fol.length;
   }
   retire(n) {
     if (!n.on) return;
-    n.on = false; n.vis = false;
+    n.on = false; n.vis = false; n.mode = 'walk';
     this.active -= 1 + n.fol.length;
-  }
-  // 등장: 처음엔 길 위나 문 앞 곳곳에, 그다음부터는 건물이나 정문에서 나온다
-  spawn(n, init) {
-    const { X, Z, Y, r } = this;
-    if (init && r() < 0.6) {
-      const u = this.nodes[Math.floor(r() * this.nodes.length)];
-      n.bx = X[u]; n.bz = Z[u]; n.by = Y[u]; n.u = u;
-      if (!this.route(n, u, null)) return;
-      this.wake(n);
-      this.reach(n);
-      n.t = r();
-      return;
-    }
-    const d = this.pickDoor(-1, null, init ? this.wTo : this.wFrom);
-    if (!d) return;
-    if (init) { // 문 앞에서 머무는 중
-      const p = this.spot(d);
-      if (!p) return;
-      n.bx = p.x; n.bz = p.z; n.by = p.y; n.dest = d;
-      this.wake(n);
-      this.go(n, p.x, p.z, p.y, -1, 'stand');
-      n.x = p.x; n.z = p.z; n.y = p.y;
-      this.stand(n);
-      n.timer *= r();
-      return;
-    }
-    const j = this.jitter(d);
-    n.bx = j.x; n.bz = j.z; n.by = j.y;
-    if (!this.route(n, d.node, d)) return;
-    this.wake(n);
-    n.x = j.x; n.z = j.z; n.y = j.y; n.hd = Math.atan2(X[d.node] - j.x, Z[d.node] - j.z);
-    this.go(n, X[d.node], Z[d.node], Y[d.node], d.node, null);
   }
   // 문 앞 한 점 (문 폭 안에서, 정문과 길 끝은 반경 3 m 안에서)
   jitter(d) {
@@ -299,42 +392,46 @@ export class Crowd {
   reach(n) {
     if (n.u < 0) {
       if (n.end === 'stand') return this.stand(n);
-      return this.retire(n); // 건물로 들어감
+      return this.retire(n); // 건물로 들어감 (또는 캠퍼스 밖으로)
     }
     const u = n.u;
     if (u === n.dest.node) return this.arrive(n);
-    let v = n.tree.next[u];
-    if (v < 0) {
-      if (!this.route(n, u, n.dest)) return this.retire(n);
-      v = n.tree.next[u];
-      if (v < 0) return this.retire(n);
-    }
+    const v = n.tree.next[u];
+    if (v < 0) { n.lost = true; n.mode = 'stand'; n.timer = 1e9; n.pose = 1; n.face = n.hd; n.mv = 0; return; } // 길을 잃으면 서서 휴대폰을 본다 (안 보일 때 사라진다)
     this.go(n, this.X[v], this.Z[v], this.Y[v], v, null);
   }
+  // 문 앞에 닿으면 들어간다. 친구와 수다 떠는 일정이면 문 앞에 둘러선다
   arrive(n) {
     const d = n.dest;
-    if (d.kind === 'exit') return this.retire(n);
-    const pIn = this.active > this.target ? 0.85 : d.kind === 'gate' ? 0.55 : 0.4;
-    const p = this.r() < pIn ? null : this.spot(d);
-    if (p) this.go(n, p.x, p.z, p.y, -1, 'stand');
-    else { const j = this.jitter(d); this.go(n, j.x, j.z, j.y, -1, 'in'); }
+    if (d.kind === 'door' && n.stay && n.stay.what === 'hang') {
+      const p = this.spot(d);
+      if (p) return this.go(n, p.x, p.z, p.y, -1, 'stand');
+    }
+    const j = this.jitter(d);
+    this.go(n, j.x, j.z, j.y, -1, 'in');
   }
   stand(n) {
     n.mode = 'stand';
-    const hot = (HOT[n.dest.name] || 0) >= 2.5 || n.dest.kind === 'gate';
-    n.timer = (5 + this.r() * 25) * (hot ? 1.8 : 1) * (n.jog ? 0.2 : 1);
+    const left = n.stay ? n.stay.to - this.clockOf(this.vT).m : 20;
+    n.timer = Math.max(8, Math.min(90, left));
     n.pose = n.fol.length ? 2 : this.r() < 0.45 ? 1 : 0;
     n.face = this.r() * Math.PI * 2;
   }
   step(n, dt) {
+    if (n.mode === 'pause') { // 말 거는 사람 쪽을 보고 멈춰 있다
+      n.mv = 0;
+      n.hd += angDiff(n.face, n.hd) * Math.min(1, dt * 5);
+      if ((n.pauseT -= dt) > 0) return;
+      n.mode = n.prevMode || 'walk';
+      if (n.mode !== 'walk') return;
+    }
     if (n.mode === 'stand') {
       n.mv = 0;
       n.hd += angDiff(n.face, n.hd) * Math.min(1, dt * 4);
       if ((n.timer -= dt) > 0) return;
-      n.mode = 'walk';
-      const back = n.dest.node;
-      if (!this.route(n, back, n.dest)) return this.retire(n);
-      this.go(n, this.X[back], this.Z[back], this.Y[back], back, null);
+      n.mode = 'walk'; // 다 기다렸으면 건물로 들어간다
+      const j = this.jitter(n.dest);
+      this.go(n, j.x, j.z, j.y, -1, 'in');
     }
     const sp = n.speed * (n.fol.length ? 0.88 : 1);
     n.t += (sp * dt) / n.len;
@@ -358,7 +455,8 @@ export class Crowd {
   follow(f, dt) {
     const L = f.lead;
     let tx, tz, want;
-    if (L.mode === 'stand') {
+    const standing = L.mode === 'stand' || (L.mode === 'pause' && L.prevMode === 'stand');
+    if (standing) {
       const cx = L.x + Math.sin(L.face) * 0.6, cz = L.z + Math.cos(L.face) * 0.6;
       const a = L.face + Math.PI + (f.slot ? -2.1 : 2.1);
       tx = cx + Math.sin(a) * 0.6; tz = cz + Math.cos(a) * 0.6;
@@ -368,15 +466,36 @@ export class Crowd {
       tx = L.x - c * lx + s * lz; tz = L.z + s * lx + c * lz;
       want = L.hd;
     }
+    if (f.talkT > 0) { f.talkT -= dt; want = f.talkFace; }
     if (!f.on) { f.x = tx; f.z = tz; f.hd = want; }
-    const ox = f.x, oz = f.z, j = L.mode === 'stand' ? 2.5 : 6;
+    const ox = f.x, oz = f.z, j = standing ? 2.5 : 6;
     f.x += (tx - f.x) * Math.min(1, dt * j); f.z += (tz - f.z) * Math.min(1, dt * j);
     const moved = Math.hypot(f.x - ox, f.z - oz) / Math.max(dt, 1e-3);
-    f.mv = L.mode === 'stand' ? (moved > 0.25 ? moved : 0) : L.mv;
-    f.hd += angDiff(f.mv > 0.2 && L.mode === 'stand' ? Math.atan2(tx - ox, tz - oz) : want, f.hd) * Math.min(1, dt * 5);
+    f.mv = standing ? (moved > 0.25 ? moved : 0) : L.mv;
+    f.hd += angDiff(f.mv > 0.2 && standing ? Math.atan2(tx - ox, tz - oz) : want, f.hd) * Math.min(1, dt * 5);
     f.y = L.y; f.on = true;
     f.pose = 2; f.speed = L.speed;
   }
+  // 말 걸기: 가장 가까이 보이는 사람
+  nearest(x, z, R) {
+    let best = null, bd = R;
+    const test = (n) => { if (!n.vis) return; const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } };
+    for (const L of this.leaders) { if (!L.on) continue; test(L); for (const f of L.fol) test(f); }
+    return best ? { n: best, d: bd } : null;
+  }
+  // 말 거는 동안 일행째 멈추고, 말 건 사람은 이쪽을 본다
+  pause(n, px, pz, sec = 10) {
+    const L = n.lead || n;
+    if (!L.on) return;
+    if (L.mode !== 'pause') { L.prevMode = L.mode; L.mode = 'pause'; }
+    L.pauseT = Math.max(L.pauseT, sec);
+    const face = Math.atan2(px - n.x, pz - n.z);
+    if (n === L) L.face = face; else { n.talkT = sec; n.talkFace = face; }
+  }
+  // 사람이 지금 걷는 중인가 (소개 글에)
+  walking(n) { const L = n.lead || n; return L.on && (L.mode === 'walk' || (L.mode === 'pause' && L.prevMode === 'walk')); }
+  // 그 사람 일정의 날짜, 요일, 분
+  clockNow() { return this.clockOf(this.vT); }
 
   // ------------------------------------------------ 그리기
   buildMeshes() {
@@ -395,7 +514,7 @@ export class Crowd {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false; m.count = 0; m.receiveShadow = !this.low;
       this.group.add(m);
-      return { m, e: m.instanceMatrix.array, pal: pal.array, attr: pal, n: 0 };
+      return { m, e: m.instanceMatrix.array, pal: pal.array, attr: pal, n: 0, cap };
     };
     const cnt = (f) => this.all.filter((p) => f(p.look)).length;
     this.P = {
@@ -431,8 +550,8 @@ export class Crowd {
     this.tex.needsUpdate = true;
   }
   draw(p, cam, dt) {
-    const dx = p.x - cam.x, dz = p.z - cam.z;
-    if (dx * dx + dz * dz > this.maxD2) return false;
+    const dx = p.x - cam.x, dz = p.z - cam.z, d2 = dx * dx + dz * dz;
+    if (d2 > this.maxD2) return false;
     this.sph.center.set(p.x, p.y + 0.9, p.z);
     if (!this.fr.intersectsSphere(this.sph)) return false;
     const J = JOINT, l = p.look;
@@ -453,7 +572,9 @@ export class Crowd {
     } else {
       arL = 0.04 * Math.sin(p.tt * 0.9); arR = -0.04 * Math.sin(p.tt * 0.9);
     }
-    const c = Math.cos(p.hd), s = Math.sin(p.hd), k = p.k, x = p.x, y = p.y, z = p.z, yb = y + bob, P = this.P;
+    // 멀어지면 갑자기 사라지지 않게 마지막 15% 거리에서 작아지며 사라진다
+    const fade = Math.min(1, (this.maxD - Math.sqrt(d2)) / (0.15 * this.maxD));
+    const c = Math.cos(p.hd), s = Math.sin(p.hd), k = p.k * fade, x = p.x, y = p.y, z = p.z, yb = y + bob * fade, P = this.P;
     const put = (part, a, px, py, pz, yy) => { const i = part.n++; setM(part.e, i * 16, c, s, k, x, yy, z, a, px, py, pz); part.pal[i] = p.i; };
     put(P.core, 0, 0, 0, 0, yb);
     put(P.hair[l.hairStyle], 0, 0, 0, 0, yb);
@@ -467,56 +588,57 @@ export class Crowd {
     put(P.shin, thL + knL, -J.hipX, J.hipY - J.thigh * Math.cos(thL), -J.thigh * Math.sin(thL), y);
     put(P.shin, thR + knR, J.hipX, J.hipY - J.thigh * Math.cos(thR), -J.thigh * Math.sin(thR), y);
     const S = this.shadow;
-    if (S && dx * dx + dz * dz < 4900) {
+    if (S && d2 < 4900) {
       const o = S.n++ * 16, e = S.e;
       e[o] = k; e[o + 5] = 1; e[o + 10] = k; e[o + 12] = x; e[o + 13] = y + 0.04; e[o + 14] = z; e[o + 15] = 1;
     }
     return true;
   }
-  idle() {
-    const L = this.leaders;
-    for (let k = 0; k < L.length; k++) {
-      const n = L[(this.cursor + k) % L.length];
-      if (!n.on) { this.cursor = (this.cursor + k + 1) % L.length; return n; }
-    }
-    return null;
-  }
-  // clock: { hour, wd(0=월), t(게임 분) }
+  // clock: { hour, wd(0=월), t(게임 분, 지도·타이틀은 -1e6), term }
   update(dt, camera, clock) {
-    this.weights(clock.hour, clock.wd);
-    this.target = Math.round(this.max * crowdDensity(clock.hour, clock.wd));
-    // 처음, 또는 시간을 크게 건너뛰면 새로 채운다
-    if (this.lastT === null || Math.abs(clock.t - this.lastT) > 20) {
-      for (const n of this.leaders) this.retire(n);
-      for (let g = 0; this.active < this.target && g < this.leaders.length; g++) { const n = this.idle(); if (!n) break; this.spawn(n, true); }
-    }
-    this.lastT = clock.t;
-    // 모자라면 건물과 정문에서 나오고, 넘치면 화면 밖 사람부터 들어간다
-    if (this.active < this.target) {
-      this.acc += dt * Math.max(2, (this.target - this.active) * 0.7);
-      while (this.acc >= 1 && this.active < this.target) { const n = this.idle(); if (!n) break; this.spawn(n, false); this.acc -= 1; }
-    } else this.acc = 0;
-    if (this.active > this.target + 3) {
-      this.racc += dt * (this.active - this.target) * 0.4;
-      for (let g = 0; this.racc >= 1 && g < 40; g++) {
-        const n = this.leaders[Math.floor(this.r() * this.leaders.length)];
-        if (n.on && !n.vis) { this.retire(n); this.racc -= 1; }
-      }
-    } else this.racc = 0;
-    for (const n of this.leaders) if (n.on) this.step(n, dt);
-    // 그리기
+    if (!this.pop) return;
+    this.now += dt;
     camera.updateMatrixWorld();
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert());
     this.fr.setFromProjectionMatrix(this.pm);
+    this.cam.copy(camera.position);
+    // 시계
+    const day = clock.t > -1e5 ? Math.floor(clock.t / 1440) : 0, T = day * 1440 + clock.hour * 60, term = clock.term ?? 0;
+    if (this.extT === null || Math.abs(T - this.extT) > 20) { this.base = { day, wd: clock.wd }; this.vT = T; this.reset(term); }
+    else if (T !== this.extT) { this.base = { day, wd: clock.wd }; this.vT = T; }
+    else { this.vT += dt; if (this.vT - T > 120) { this.vT = T; this.reset(term); } }
+    this.extT = T;
+    // 경로 나무는 미리 조금씩
+    for (let g = 0; g < 2 && this.warm.length; g++) this.tree(this.warm.pop());
+    // 그 사이 일정이 바뀐 사람들 (한 번에 너무 많으면 다음 프레임으로)
+    const c = this.clockOf(this.vT);
+    if (this.evDay !== c.day || this.evTerm !== term) this.ensureDay(c.day, c.wd, term);
+    const E = this.events;
+    for (let g = 0; this.ev < E.length && E[this.ev][0] <= c.m && g < 300; g++) { const [, n, i] = E[this.ev++]; this.fire(n, n.plan[i]); }
+    // 늦었거나 길을 잃은 사람은 안 보이고 한동안 본 적도 없을 때만 건물에 든 것으로
+    for (const n of this.leaders) {
+      if (!n.on || n.gvis || this.now - n.seenAt < SEEN_KEEP) continue;
+      if (n.lost || (n.mode === 'walk' && this.vT - n.tripT > LATE)) this.retire(n);
+    }
+    for (const n of this.leaders) if (n.on) this.step(n, dt);
+    // 그리기
     for (const part of this.parts) part.n = 0;
     if (this.shadow) this.shadow.n = 0;
-    const cam = camera.position;
+    const cam = this.cam;
     let drawn = 0;
     for (const n of this.leaders) {
-      if (!n.on) { for (const f of n.fol) f.on = false; continue; }
+      if (!n.on) { n.gvis = false; for (const f of n.fol) { f.on = false; f.vis = false; } continue; }
       n.vis = this.draw(n, cam, dt);
+      let seen = n.vis && (n.x - cam.x) ** 2 + (n.z - cam.z) ** 2 < SEEN_R2, gvis = n.vis;
       drawn += n.vis;
-      for (const f of n.fol) { this.follow(f, dt); drawn += this.draw(f, cam, dt); }
+      for (const f of n.fol) {
+        this.follow(f, dt);
+        f.vis = this.draw(f, cam, dt);
+        drawn += f.vis;
+        if (f.vis) { gvis = true; seen ||= (f.x - cam.x) ** 2 + (f.z - cam.z) ** 2 < SEEN_R2; }
+      }
+      n.gvis = gvis;
+      if (seen) n.seenAt = this.now;
     }
     this.drawn = drawn;
     for (const part of this.parts) {
@@ -531,6 +653,7 @@ export class Crowd {
     }
   }
 }
+
 
 // 고양이
 function makeCat(fur, patch) {

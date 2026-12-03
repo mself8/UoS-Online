@@ -6,6 +6,7 @@ import { makeBike } from './player.js';
 import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
 import { Catalog, clash, gridHTML, attNeed, gradeOf, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
 import { Router, RouteLine, WALK_SPEED } from './route.js';
+import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
   WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES,
@@ -370,11 +371,13 @@ export class Game {
     this.nearPlaces = inside.sort((a, b) => (b.point ? 1 : 0) - (a.point ? 1 : 0));
     $('where').textContent = nearD <= 18 ? `📍 ${near.name}${nearD > 0 ? ' 근처' : ''}` : '';
 
-    // 상호작용 대상 고르기: 인물 > 고양이 > 따릉이 > 장소
+    // 상호작용 대상 고르기: 인물, 지나가는 사람, 고양이, 따릉이, 장소
     // 가장 가까운 것을 고른다. 장소는 거리 2m로 친다.
     let cur = null, best = Infinity;
     const offer = (d, max, c) => { if (d < max && d < best) { best = d; cur = c; } };
     for (const pp of this.people.list) offer(Math.hypot(pp.x - x, pp.z - z), 2.6, { kind: 'npc', ref: pp, text: `${pp.name}에게 말 걸기` });
+    const ps = this.crowd?.nearest(x, z, 2.2);
+    if (ps) offer(ps.d, 2.2, { kind: 'passer', ref: ps.n, text: `${personTitle(ps.n.P)} (${ps.n.P.kind === 'prof' ? ps.n.P.pos : KIND_LABEL[ps.n.P.kind]})에게 말 걸기` });
     for (const c of this.cats.list) offer(Math.hypot(c.x - x, c.z - z), 1.8, { kind: 'cat', ref: c, text: `고양이 ${c.name}` });
     for (const st of this.stations) offer(Math.hypot(st.x - x, st.z - z), 4.5, { kind: 'bike', ref: st, text: this.player.riding ? '따릉이 반납하기' : '따릉이 빌리기' });
     if (this.nearPlaces.length) offer(2, 3, { kind: 'place', ref: this.nearPlaces, text: this.nearPlaces.map((P) => P.name).join(', ') });
@@ -405,6 +408,7 @@ export class Game {
     const c = this.current;
     if (!c) return;
     if (c.kind === 'npc') this.talkTo(c.ref);
+    else if (c.kind === 'passer') this.passerMenu(c.ref);
     else if (c.kind === 'cat') this.catMenu(c.ref);
     else if (c.kind === 'bike') this.bikeMenu(c.ref);
     else this.placeMenu(c.ref);
@@ -420,6 +424,26 @@ export class Game {
       ]);
     };
     step();
+  }
+
+  // 지나가는 사람(population.js): 신분, 학번, 오늘 일정을 보여 주고 인사할 수 있다
+  passerMenu(n) {
+    const P = n.P, cr = this.crowd, ck = cr.clockNow(), s = this.s;
+    cr.pause(n, this.player.pos.x, this.player.pos.z, 12);
+    const M = (s.metToday ||= { day: -1, ids: [] });
+    if (M.day !== this.day) { M.day = this.day; M.ids = []; }
+    const done = M.ids.includes(P.id);
+    const role = P.kind === 'prof' ? P.pos : KIND_LABEL[P.kind];
+    const hi = P.kind === 'prof' ? pick(['반가워요. 수업은 잘 듣고 있어요?', '안녕하세요. 질문 있으면 연구실로 와요.', '오늘 날씨 좋네요.'])
+      : P.kind === 'staff' ? pick(['안녕하세요! 무슨 일로 오셨어요?', '안녕하세요. 좋은 하루 보내세요.'])
+        : P.kind === 'exch' ? pick(['Hi! 안녕하세요!', '안녕하세요! 한국어 공부 중이에요.', 'Nice to meet you!'])
+          : pick(['안녕하세요!', '앗, 안녕하세요!', '반가워요!', '혹시 같은 수업 듣지 않아요?']);
+    this.modal(`${personTitle(P)} · ${role}`, profile(P, this.population, ck.day, ck.wd, Math.floor(ck.m), cr.walking(n)), [
+      { label: '인사하기', sub: done ? '오늘은 이미 인사했어요' : '경험치 +3', cls: 'primary', disabled: done, onClick: () => {
+        M.ids.push(P.id); this.gainXP(3);
+        this.toast(`${personTitle(P)}: "${hi}"`);
+      } },
+    ]);
   }
 
   catMenu(c) {
