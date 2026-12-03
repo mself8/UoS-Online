@@ -2,7 +2,8 @@
 // 근거: 학교 사진(광장 안에서 본 정면: 회색 벽돌 옹벽 + 흰 살 난간, 아래층 초록 유리, 오른쪽 승강기),
 //       위키미디어 공용 '시대융합관(구.제1공학관).jpg'(남쪽에서: 왼쪽 낮은 광장, 난간 달린 계단, 오른쪽 잔디 단과 흰 공),
 //       Esri 항공사진 z19 (건물 가운데 앞 약 13m 폭 띠, 동쪽 잔디 단 줄무늬).
-// 좌표: 건물 남쪽 벽의 서쪽 끝 O 에서 벽을 따라 동쪽으로 u, 바깥(남쪽)으로 v. 앞마당은 남쪽으로 조금 낮아진다.
+// 좌표: 틀(FRAME)의 서쪽 끝 O 에서 동쪽으로 u, 바깥(남쪽)으로 v. 앞마당은 남쪽으로 조금 낮아진다.
+// 틀은 옛 OSM 윤곽의 남쪽 선(지하 1층 지붕 테라스 끝 = 광장 북쪽 끝). 본관 벽은 v≈-6.9 (수치지형도 건물, building_overrides).
 // 광장 안은 지형 메시를 그리지 않고(셰이더 구멍) 바닥 높이는 광장 바닥으로 바꾼다 — 5m 격자로는 곧은 옹벽을 깎을 수 없어서.
 import * as THREE from 'three';
 import { lawnGrassMaterial } from './music.js';
@@ -11,9 +12,13 @@ export const FUSION = '시대융합관';
 // 사진(정면, 지붕 위, 남쪽에서 본 잔디 단)과 항공사진: 광장 바닥은 남쪽 앞마당(v≈48)까지 길게 이어지고,
 // 양옆 옹벽 윗선과 동쪽 잔디 단은 건물 앞(U)에서 남쪽으로 내려가 앞마당 땅 높이에서 끝난다 (사용자: 잔디 단은 앞길보다 높다).
 // 광장 바닥(지하 1층)은 앞마당보다 낮아 남쪽 끝 넓은 계단으로 앞마당에 오른다
+// 위치: Esri z19 항공사진을 이 틀로 돌려 잰 것 (사용자 2026-12: "시대융합관 쪽 인도가 비스듬함"). 자갈빛 광장 바닥 u 21.6~36.4,
+// 흰 옹벽 갓돌 뒤 계단 띠 36.6~39, 잔디 단(흰 공) 39~57.8. 서쪽 옹벽을 따라 2m 보도, 건물 앞은 테라스
+const FRAME = [[-119.59, -174.92], [-62.33, -178.92]];
 const L = {
-  pit: [28.0, 40.3], pitV: 0.9, south: 48,              // 광장 u 범위, 북쪽 벽, 남쪽 끝(앞마당)
-  stair: [40.6, 43.0], lawn: [43.0, 57.3], lawnV: 1.0,  // 동쪽 계단, 잔디 단 u 범위
+  pit: [21.6, 36.4], pitV: 0.9, south: 48,              // 광장 u 범위, 북쪽 벽, 남쪽 끝(앞마당)
+  stair: [36.6, 39.0], lawn: [39.0, 57.8], lawnV: 1.0,  // 동쪽 계단, 잔디 단 u 범위
+  walk: 20.4, terrace: -2.5, face: -6.9,                 // 서쪽 보도 가운데 u, 건물 앞 테라스 길 v, 본관 남쪽 벽 v
   depth: 4.3, riser: 0.4, wall: 0.3,                     // 광장 깊이, 잔디 단 높이(대략), 옹벽 두께
   stepR: 0.16, stepT: 0.36,                              // 광장 남쪽 계단 챌판, 디딤판
 };
@@ -21,15 +26,8 @@ const L = {
 // 지형 고르기(남쪽으로 기운 앞마당, 잔디 단 밑 낮추기), 걸리는 옛 길 빼기, 칠할 포장 면. 지형 메시 전에 부른다.
 export function planSunken(data, terrain) {
   const b = data.buildings.find((o) => o.name === FUSION);
-  if (!b || b.pts.length !== 4 || b.ground === undefined) return null;
-  let best = null;
-  for (let i = 0; i < 4; i++) {
-    const a = b.pts[i], c = b.pts[(i + 1) % 4], mz = (a[1] + c[1]) / 2;
-    if (!best || mz > best.mz) best = { a, c, mz };
-  }
-  const [a, c] = best.a[0] < best.c[0] ? [best.a, best.c] : [best.c, best.a];
-  const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
-  if (Math.abs(len - 57.4) > 3) return null; // OSM 윤곽이 바뀌었으면 하지 않는다
+  if (!b || b.ground === undefined) return null;
+  const [a, c] = FRAME, len = Math.hypot(c[0] - a[0], c[1] - a[1]);
   const tx = (c[0] - a[0]) / len, tz = (c[1] - a[1]) / len, nx = -tz, nz = tx;
   const W = (u, v) => [a[0] + tx * u + nx * v, a[1] + tz * u + nz * v];
   const local = (x, z) => { const dx = x - a[0], dz = z - a[1]; return [dx * tx + dz * tz, dx * nx + dz * nz]; };
@@ -49,10 +47,11 @@ export function planSunken(data, terrain) {
   const side = (u) => { const e = u < 2 ? (2 - u) / 8 : u > 61 ? (u - 61) / 8 : 0; return Math.min(1, e); };
   for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
     const [u, v] = local(x0 + i * step, z0 + j * step);
-    if (u < -6 || u > 69 || v < 0 || v > L.south + 13) continue;
+    if (u < -6 || u > 69 || v < L.face - 2 || v > L.south + 13) continue;
     const k = j * gx + i, orig = h[k];
     let t;
-    if (v <= L.south && u > L.pit[0] - 1 && u < L.pit[1] + 0.5) t = v > L.south - step ? Gs - 0.12 : Pf - 0.3; // 광장 밑 (그리지 않음). 남쪽 끝 한 칸은 맨 위 계단 바로 밑
+    if (v < -3) t = U; // 건물 앞 테라스 (지하 1층 지붕): 1층 앞 땅 높이
+    else if (v <= L.south && u > L.pit[0] - 1 && u < L.pit[1] + 0.5) t = v > L.south - step ? Gs - 0.12 : Pf - 0.3; // 광장 밑 (그리지 않음). 남쪽 끝 한 칸은 맨 위 계단 바로 밑
     else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : slope(v);
     else { const e = Math.min(1, Math.max(0, (v - L.south - step) / 12)), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; } // 남쪽 첫 칸은 맨 위 계단 밑에 둔다
     const e = side(u), s = e * e * (3 - 2 * e);
@@ -67,20 +66,34 @@ export function planSunken(data, terrain) {
     }
     return false;
   };
+  // OSM 길은 남북으로 곧아 이 틀과 4° 어긋나 광장 서쪽 옹벽 쪽으로 비스듬히 모였다. 항공사진대로: 서쪽 옹벽을 따라 곧은 보도,
+  // 건물 앞 테라스를 동서로 지나 동쪽 잔디 단 옆 보도로. (OSM 길을 두 끝점으로 찾아 선만 바꾼다)
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
+  const reshape = (e0, e1, pts) => {
+    for (const rd of data.roads) {
+      const p = rd.pts[0], q = rd.pts[rd.pts.length - 1];
+      if (!rd.area && ((near(p, e0) && near(q, e1)) || (near(p, e1) && near(q, e0)))) rd.pts = pts;
+    }
+  };
+  const WK = L.walk, TR = L.terrace;
+  reshape([-94.94, -125.18], [-93.86, -174.31], [[-94.94, -125.18], W(WK, L.south + 1.6), W(WK, 35.2), W(WK, TR)]); // 서쪽 옹벽 따라
+  reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, 35.2), [-100.5, -141.15]]);                                  // 서쪽 숲길 잇기
+  reshape([-94.1, -171.02], [-135.02, -167.84], [W(WK, TR), W(-3, TR), [-124.78, -171], [-135.02, -167.84]]);       // 서쪽 계단 쪽
+  data.roads.push({ t: 'footway', pts: [W(WK, TR), W(59.8, TR), W(59.8, 33.1), [-55.7, -146.18]] });                // 테라스, 동쪽 보도
   const SMALL = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'service']);
   const before = data.roads.length;
   data.roads = data.roads.filter((rd) => !(SMALL.has(rd.t) && crosses(rd.pts)));
   const removed = before - data.roads.length;
   // 앞마당 남쪽 가장자리를 따라 동쪽 길로 잇는다 (뺀 대각선 길 대신)
-  if (removed) data.roads.push({ t: 'footway', pts: [W(23.5, L.south + 1.6), W(62.3, L.south + 1.6)] }); // 서쪽 길과 동쪽 길(u≈62)을 앞마당으로 잇는다
+  data.roads.push({ t: 'footway', pts: [W(WK, L.south + 1.6), W(62.3, L.south + 1.6)] }); // 서쪽 길과 동쪽 길(u≈62)을 앞마당으로 잇는다
   // 바닥 그림: 광장 서쪽 길, 남쪽 앞마당 포장
   const poly = (u0, u1, v0, v1) => [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
-  const paved = [poly(22.4, L.pit[0], 0, L.south + 0.5), poly(20, L.lawn[1] + 4, L.south, L.south + 7)];
+  const paved = [poly(WK - 1, L.pit[0], 0, L.south + 0.5), poly(WK - 3, L.lawn[1] + 4, L.south, L.south + 7), poly(-4, 61, L.face, L.pitV)];
   for (const pts of paved) data.areas.push({ t: 'area:paved', pts, c: W(30, 10), campus: true });
   return {
     a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, slope, treads, r, d, removed, ns, floorEnd,
     hole: [L.pit[0], L.pit[1], L.pitV, L.south],
-    keep: [poly(20, L.lawn[1] + 2, -1, L.south + 6.5)],
+    keep: [poly(WK - 1.5, L.lawn[1] + 2, -1, L.south + 6.5), poly(-4, 61, L.face, 1)],
   };
 }
 
