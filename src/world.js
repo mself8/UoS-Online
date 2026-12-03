@@ -678,7 +678,7 @@ function terrainSkirt(terrain) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#7f8471', roughness: 1, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#8b9187', roughness: 1, side: THREE.DoubleSide }));
   m.userData.terrain = true; m.name = '바깥 땅';
   return m;
 }
@@ -691,14 +691,31 @@ export function makeSky() {
       top: { value: new THREE.Color('#4f8fd6') }, horizon: { value: new THREE.Color('#cfe3f5') },
       bottom: { value: new THREE.Color('#9fb0bf') }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
       sunColor: { value: new THREE.Color('#fff2cc') }, stars: { value: 0 },
+      time: { value: 0 }, cloud: { value: 0.45 },
     },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunColor; uniform float stars; varying vec3 vDir;
+    // 구름: 하늘 높이 깔린 평면에 비춘 잡음(fbm). 해 쪽 가장자리는 밝게, 지평선 가까이는 옅게, 천천히 흐른다
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunColor; uniform float stars; uniform float time; uniform float cloud; varying vec3 vDir;
       float hash(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-      void main(){ float y = vDir.y; vec3 c = y > 0.0 ? mix(horizon, top, pow(clamp(y,0.0,1.0),0.55)) : mix(horizon, bottom, clamp(-y*4.0,0.0,1.0));
-        float s = max(dot(vDir, sunDir), 0.0); c += sunColor * (pow(s, 600.0)*2.0 + pow(s, 12.0)*0.25);
+      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(h2(i), h2(i+vec2(1.0,0.0)), f.x), mix(h2(i+vec2(0.0,1.0)), h2(i+vec2(1.0,1.0)), f.x), f.y); }
+      float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a*n2(p); p = p*2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+      void main(){ float y = vDir.y; vec3 c = y > 0.0 ? mix(horizon, top, pow(clamp(y,0.0,1.0),0.45)) : mix(horizon, bottom, clamp(-y*4.0,0.0,1.0));
+        float s = max(dot(vDir, sunDir), 0.0), cov = 0.0;
+        if (y > 0.0 && cloud > 0.0) {
+          vec2 uv = vDir.xz / (y + 0.16) * 1.15 + vec2(time*0.006, time*0.002);
+          float f = fbm(uv), f2 = fbm(uv + sunDir.xz*0.12);
+          cov = smoothstep(0.62 - cloud*0.3, 0.86 - cloud*0.3, f) * smoothstep(0.015, 0.22, y);
+          float day = clamp(sunDir.y*3.0 + 0.2, 0.0, 1.0);
+          vec3 cc = mix(horizon*0.9, vec3(1.0), 0.7*day) * clamp(0.82 + (f - f2)*3.0, 0.62, 1.12) + sunColor*pow(s, 5.0)*0.35*day;
+          c = mix(c, cc, cov*0.92);
+        }
+        c += sunColor * (pow(s, 600.0)*2.0*(1.0 - cov) + pow(s, 12.0)*0.25);
         if (stars > 0.0 && y > 0.05) { vec3 q = floor(vDir*420.0); float h = hash(q); c += vec3(step(0.9975, h)) * stars * smoothstep(0.05,0.3,y); }
-        gl_FragColor = vec4(c, 1.0); }`,
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
   });
   const m = new THREE.Mesh(geo, mat);
   m.renderOrder = -1;

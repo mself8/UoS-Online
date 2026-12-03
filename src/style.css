@@ -31,7 +31,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .loading-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--warm)); transition: width .2s; }
 #loadtext { color: var(--muted); font-size: 13px; }
 
-#title { background: linear-gradient(180deg, rgba(11,21,48,.15), rgba(11,21,48,.65)); flex-direction: column; }
+#title { background: linear-gradient(180deg, rgba(11,21,48,0) 45%, rgba(11,21,48,.42)); flex-direction: column; }
 .title-card { width: min(380px, 88vw); padding: 30px 28px; border-radius: 18px; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--line); text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
 .title-card .sub { margin: 4px 0 22px; color: var(--muted); }
 .title-card form { text-align: left; }

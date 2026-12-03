@@ -137,8 +137,8 @@ async function boot() {
     [0, C('#050b1f'), C('#16233f'), C('#9fb4e0'), 0.45, 0.55, 1],
     [5, C('#0b1630'), C('#2b3150'), C('#9fb4e0'), 0.45, 0.55, 1],
     [6.3, C('#3d5f99'), C('#f2b38a'), C('#ffb98a'), 1.2, 0.6, 0.6],
-    [8, C('#3f86d8'), C('#c4ddf3'), C('#fff1d6'), 2.3, 1.05, 0],
-    [16, C('#3b82d4'), C('#c9def2'), C('#fff1d6'), 2.4, 1.05, 0],
+    [8, C('#2b78da'), C('#b6d6f5'), C('#fff1d6'), 2.3, 1.05, 0],
+    [16, C('#2a76d6'), C('#bad7f3'), C('#fff1d6'), 2.4, 1.05, 0],
     [18.3, C('#4d6fae'), C('#f6b27a'), C('#ffae6b'), 1.5, 0.75, 0.3],
     [19.5, C('#1e2c5a'), C('#a5617a'), C('#ff9a6b'), 0.6, 0.55, 0.9],
     [21, C('#081230'), C('#1d2848'), C('#9fb4e0'), 0.45, 0.55, 1],
@@ -153,6 +153,7 @@ async function boot() {
     if (k === seasonKey) return;
     seasonKey = k; seasonNow = st.season;
     world.setSeason(st.season, { snow: st.cover, falling: fallingOf(st.season, st.snowing) });
+    sky.material.uniforms.cloud.value = st.snowing ? 0.95 : 0.45; // 눈 오는 날은 흐리게
     crowd.setSeason(st.season);
   };
   // reach: 그림자를 그릴 반지름 (3D 지도에서 멀리 볼 때 넓힌다)
@@ -238,7 +239,7 @@ async function boot() {
   // 타이틀 뒤에서 캠퍼스를 빙 도는 카메라
   const gate = game.placeById.gate;
   player.place(gate.anchor[0] + 18, gate.anchor[1] - 2, Math.PI / 2);
-  const orbitCenter = new THREE.Vector3(-20, 30, -60);
+  const orbitCenter = new THREE.Vector3(-45, 22, -100);
 
   scene.fog.near = 500; scene.fog.far = 2200;
   progress(1, '준비 완료');
@@ -257,7 +258,8 @@ async function boot() {
     checkGround: async (o) => (await import('./groundcheck.js')).checkGround(world, o) }; // 바닥 겹침 검사 (tools/check_ground.py)
 
   let last = performance.now();
-  let titleT = 0, fpsAcc = 0, fpsN = 0;
+  let titleT = 1.25, fpsAcc = 0, fpsN = 0; // 남동쪽에서 캠퍼스와 배봉산을 보며 시작
+  const TITLE_HOUR = 10.6; // 시작 화면: 맑은 늦은 아침
   const TITLE_CLOCK = { hour: 12.2, wd: 1, t: -1e6 };
   renderer.setAnimationLoop(() => {
     const now = performance.now();
@@ -270,11 +272,12 @@ async function boot() {
     else applySeason(seasonState(game.day));
     world.update?.(now / 1000, camera.position);
     if (mode === 'title') {
+      if (window.__uos.titleT != null) { titleT = window.__uos.titleT; window.__uos.titleT = null; } // 시험용: 도는 각도 정하기
       titleT += dt * 0.04;
-      camera.position.set(orbitCenter.x + Math.cos(titleT) * 420, 190, orbitCenter.z + Math.sin(titleT) * 420);
+      camera.position.set(orbitCenter.x + Math.cos(titleT) * 285, 128, orbitCenter.z + Math.sin(titleT) * 285);
       camera.lookAt(orbitCenter);
       setNear(5);
-      lighting(16.5, orbitCenter);
+      lighting(TITLE_HOUR, orbitCenter);
       crowd.update(dt, camera, TITLE_CLOCK);
       cats.update(dt, { x: 1e9, z: 1e9 });
       input.endFrame();
@@ -300,6 +303,7 @@ async function boot() {
       input.endFrame();
     }
     sky.position.copy(camera.position);
+    sky.material.uniforms.time.value = now / 1000;
     updateLabels(mode === 'map' ? mapMode : null);
     renderer.render(scene, camera);
     fpsAcc += dt; fpsN++;
