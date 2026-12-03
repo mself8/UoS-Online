@@ -206,6 +206,44 @@ function ivyCanvases(wm, hm, seed, hole, flat) {
 }
 
 // holeOf(W, s0, y0) → (s, y) => 창 자리인가 (s, y 는 덩굴 판 왼쪽 아래에서 m)
+// 처마 (b.eave [{ from: [x, z], to: [x, z], d, h?, color? }]): 윤곽을 따라 from 에서 to 까지(둘레가 짧은 쪽) 지붕 끝에서 d m 내민 얇은 판.
+// pts 는 반시계로 맞춘 윤곽(바깥 법선 = (dz, -dx)), top 은 난간 위 높이
+export function buildEave(b, pts, top, opts = {}) {
+  const group = new THREE.Group(), n = pts.length;
+  const nearest = (p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const dd = Math.hypot(q[0] - p[0], q[1] - p[1]); if (dd < bd) { bd = dd; bi = i; } }); return bi; };
+  const nrm = (i) => { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n], L = Math.hypot(x1 - x0, z1 - z0) || 1; return [(z1 - z0) / L, -(x1 - x0) / L]; };
+  const run = (i0, i1) => { const idx = [i0], len = [0]; for (let i = i0; i !== i1 && idx.length <= n; ) { const j = (i + 1) % n; len[0] += Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]); idx.push(j); i = j; } return { idx, len: len[0] }; };
+  for (const e of b.eave) {
+    const a0 = nearest(e.from), a1 = nearest(e.to), f = run(a0, a1), r = run(a1, a0), idx = (f.len <= r.len ? f : r).idx;
+    const d = e.d ?? 1.2, yt = top + 0.03, yb = top - (e.h ?? 0.4);
+    const inner = idx.map((i) => pts[i]);
+    const outer = idx.map((i, k) => {
+      const prev = nrm((i - 1 + n) % n), next = nrm(i);
+      const n0 = k === 0 ? next : prev, n1 = k === idx.length - 1 ? prev : next;
+      const kk = Math.max(0.3, 1 + n0[0] * n1[0] + n0[1] * n1[1]);
+      return [pts[i][0] + d * (n0[0] + n1[0]) / kk, pts[i][1] + d * (n0[1] + n1[1]) / kk];
+    });
+    const P = [], tri = (...v) => { for (const q of v) P.push(q[0], q[1], q[2]); };
+    const T = (p, y) => [p[0], y, p[1]];
+    for (let k = 0; k + 1 < idx.length; k++) {
+      const ia = inner[k], ib = inner[k + 1], oa = outer[k], ob = outer[k + 1];
+      tri(T(ia, yt), T(ib, yt), T(ob, yt)); tri(T(ia, yt), T(ob, yt), T(oa, yt)); // 윗면
+      tri(T(ia, yb), T(ob, yb), T(ib, yb)); tri(T(ia, yb), T(oa, yb), T(ob, yb)); // 밑면
+      tri(T(oa, yt), T(ob, yt), T(ob, yb)); tri(T(oa, yt), T(ob, yb), T(oa, yb)); // 바깥 끝
+    }
+    for (const k of [0, idx.length - 1]) { const ia = inner[k], oa = outer[k]; tri(T(ia, yt), T(oa, yt), T(oa, yb)); tri(T(ia, yt), T(oa, yb), T(ia, yb)); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+    // 밑면은 그늘이라 낮에는 땅에서 되비친 빛만큼 조금 밝힌다 (밤에는 끔)
+    const mat = new THREE.MeshStandardMaterial({ color: e.color || '#efede7', roughness: 0.7, side: THREE.DoubleSide, emissive: e.color || '#efede7', emissiveIntensity: 0.22 });
+    SHEEN.push([mat, 0.22]);
+    const m = new THREE.Mesh(g, mat);
+    m.castShadow = m.receiveShadow = !!opts.shadows;
+    group.add(m);
+  }
+  return group;
+}
+
 export function buildIvy(b, pts, base, opts, holeOf, top) {
   const group = new THREE.Group();
   (b.ivy || []).forEach((v, k) => {

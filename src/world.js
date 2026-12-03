@@ -25,7 +25,7 @@ import { planLots } from './lots.js';
 import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
-import { faceMatch, buildWallArt, buildIvy, setIvySeason, setWallArtNight } from './wallart.js';
+import { faceMatch, buildWallArt, buildIvy, buildEave, setIvySeason, setWallArtNight } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -779,6 +779,7 @@ function buildBuildings(data, terrain, opts) {
       for (let y = base + fh; y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plain.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
     }
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
+    if (b.eave) arts.push(buildEave(b, pts, top, opts));
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n), top - paraH));
 
     let perim = 0;

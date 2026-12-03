@@ -32,6 +32,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기)     gridPier  grid 창의 기둥 굵기
   glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
   boards    노출 콘크리트 거푸집 세로 무늬
+  groundCap 1층 위 끝 난간 띠 색 (1층 위 테라스의 돌 난간)
   ground2   1층 위 둘째 층도 1층 벽(groundWall, groundMat)으로. 값은 그 층의 창 모양 (예: 'round'). 보통 층은 3층씩 되풀이
 */
 export const FACADES = {
@@ -465,6 +466,15 @@ function paintGlassFloor(g, ge, r, o, y0, fins) {
 }
 
 function paintGround(g, ge, r, o, y0) {
+  paintGroundBody(g, ge, r, o, y0);
+  if (o.groundCap) { // 돌 난간: 위 손잡이, 동자 사이 틈, 아래 띠
+    const h = FLOOR * 0.17;
+    g.fillStyle = o.groundCap; g.fillRect(0, y0, FW, h);
+    g.fillStyle = 'rgba(0,0,0,.38)'; for (let x = 2; x < FW; x += 9) g.fillRect(x, y0 + 5, 4, h - 9);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, y0 + h, FW, 3);
+  }
+}
+function paintGroundBody(g, ge, r, o, y0) {
   const W = FW, F = FLOOR, kind = o.ground || 'same';
   if (kind === 'same') return paintFloor(g, ge, r, o, y0, 'ground');
   if (kind === 'blank') return paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F); // 창 없는 1층 (유리 로비 같은 것은 building_overrides windows 로)
