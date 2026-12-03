@@ -196,6 +196,8 @@ async function boot() {
   }
   $('btn-new').onclick = () => { $('title-main').classList.add('hidden'); $('title-new').classList.remove('hidden'); $('in-name').focus(); };
   $('btn-back').onclick = () => { $('title-new').classList.add('hidden'); $('title-main').classList.remove('hidden'); };
+  $('btn-credits').onclick = () => { $('title-main').classList.add('hidden'); $('title-credits').classList.remove('hidden'); };
+  $('btn-credits-back').onclick = () => { $('title-credits').classList.add('hidden'); $('title-main').classList.remove('hidden'); };
   let mode = 'title';
   const begin = () => {
     $('title').classList.add('hidden');
