@@ -857,7 +857,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const k = key(cx, cz); if (!taken.has(k)) taken.set(k, []); taken.get(k).push([cx, cz]);
     return true;
   };
-  // 칸 줄을 정해 둔 주차장 (garage.js): 그 줄대로만 긋는다
+  // 칸 줄을 정해 둔 주차장 (garage.js, lots.js): 그 줄대로만 긋는다
   for (const lot of lots) for (const R of lot.rows || []) {
     for (let k = 0; k < R.count; k++) {
       const t = SW * (k + 0.5);
@@ -878,6 +878,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const x = ax + ux * t, z = az + uz * t;
         for (const sd of [-1, 1]) {
           const nx = -uz * sd, nz = ux * sd;
+          if (lotOf(x + nx * (w / 2 + SD / 2), z + nz * (w / 2 + SD / 2))?.rows) continue; // 칸 줄을 정해 둔 주차장 안 (lots.js)
           tryStall(x + nx * (w / 2), z + nz * (w / 2), ux, uz, nx, nz, id, null);
         }
       }

@@ -18,6 +18,7 @@ import { planTerraces, buildTerraces } from './terraces.js';
 import { gradeHqPlaza, buildHqPlaza, planHqJunction } from './hqplaza.js';
 import { planFountain, buildFountain } from './fountain.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
+import { planLots } from './lots.js';
 import { buildEmblems } from './emblem.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt } from './wallart.js';
@@ -949,6 +950,7 @@ export async function buildWorld(data, opts, progress) {
   data.roads = data.roads.filter((r) => !(r.tn && CAR_T.has(r.t)));
   const GAR = planGarage(data); // 대운동장 밑 지하 주차장 경사로 두 곳 (경사로로 들어가는 길 끝 모으기)
   addTowerIsland(data); // 시립대학교탑이 서는 진입로 가운데 섬
+  planLots(data); // 캠퍼스 주차장 칸 줄과 통로 (항공사진에서 잰 줄, lots.js)
   planHqJunction(data); // 대학본부 남서쪽 갈림목: 쐐기 잔디 섬을 아스팔트 마당으로, 북쪽 끝 둥근 경계석 머리 (hqplaza.js)
   const MP = prepMusic(data); // 음악관: 아래층 윤곽(로비만큼 파냄)과 문 자리
 
