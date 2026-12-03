@@ -175,11 +175,11 @@ export const FACADES = {
     glass: ['#4a5c74', '#a6b8cc'], frame: '#6b737a', band: '#7e8285', ground: 'solid', groundWall: '#9a9b99',
     parapet: '#8a8c8b', roof: '#8c8e8d', tint: 0.02,
   },
-  // 미래관: 흰 석재 + 작은 사각 창 격자, 사이사이 세로로 긴 청록 유리 띠
+  // 미래관 탑: 흰 석재 면에 작은 네모 창이 듬성듬성 (캠퍼스맵 33번 사진 1~3). 남쪽 유리 커튼월과 서쪽 큰 창은 building_overrides 의 windows
   stoneGrid: {
-    wall: '#dcdad4', mat: 'stone', joint: '#c9c6bf', tileW: 32, tileH: 32, win: 'pair', winW: 0.42, winH: 0.32, split: 1,
-    glass: ['#24343f', '#5d7282'], frame: '#9d9a93', glassBay: 3, bayGlass: ['#1f5059', '#6fa3a8'],
-    ground: 'glass', groundFrame: '#5d6064', parapet: '#e2e0da', roof: '#bdb8ac', tint: 0.01,
+    wall: '#dcdad4', mat: 'stone', joint: '#c9c6bf', tileW: 32, tileH: 32, win: 'pair', winW: 0.22, winH: 0.16, split: 1,
+    glass: ['#2b4f55', '#7aa9ab'], frame: '#8f8c86',
+    ground: 'same', parapet: '#e2e0da', roof: '#cfccc4', tint: 0.01,
   },
   // 웰니스센터: 유리 커튼월 + 흰 패널 (반쯤 땅에 묻힌 체육관, 옥상 정원)
   curtain: {

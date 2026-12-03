@@ -610,7 +610,7 @@ function gradeMiraePlaza(data, terrain) {
   }
   for (const [k, y] of writes) h[k] = y;
   const floor = target(P.door[0], P.door[1] + 5) + P.stepUp; // 계단 아래(광장) 높이 + 단 높이
-  for (const b of data.buildings) if (b.campus && b.name === P.building) b.base = floor;
+  for (const b of data.buildings) if (b.campus && b.name === P.building && !b.ownFloor) b.base = floor; // ownFloor: 운동장 쪽 낮은 서쪽 날개는 제 둘레 땅에
   data.roads.push({ t: 'pedestrian', area: true, pts: P.pts, name: '미래관 앞 광장' });
   data.roads.push({ t: 'steps', pts: P.stairSE, w: 3.9, name: '미래관 남동 계단' });
 }
