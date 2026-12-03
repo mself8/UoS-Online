@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
 import { buildLandscape, roadW, LANDMARKS } from './landscape.js';
-import { buildPaths, paverPattern } from './paths.js';
+import { buildPaths, paverPattern, meshHeight } from './paths.js';
 import { planGates, buildGates } from './gates.js';
 import { grassTint } from './season.js';
 import { planEntrances, entranceWalks, buildEntrances, surfaceHeight, LOOKS } from './entrances.js';
@@ -1166,8 +1166,15 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
 
   const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells });
   L.group.name = '조경'; scene.add(L.group);
-  // 길, 광장 포장은 지형보다 5~9cm 위에 그린다 (paths.js LIFT). 자전거 바퀴가 묻히지 않게 그 위로 올릴 높이 (계단, 단 위는 그 면 그대로)
-  const paveLift = (x, z) => (groundAt(x, z) > terrain.heightAt(x, z) + 0.01 ? 0.01 : L.roadMask.on(x, z, 0, true) ? 0.07 : 0.015);
+  // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
+  // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다
+  // (계단, 단 위는 그 면 그대로, 경사로 구멍 안은 경사로 바닥 그대로)
+  const MHg = meshHeight(terrain), holeG = garageHoleAt(GAR);
+  const paveLift = (x, z) => {
+    if (groundAt(x, z) > terrain.heightAt(x, z) + 0.01) return 0.01;
+    const d = holeG(x, z) ? 0 : Math.max(0, MHg(x, z) - terrain.heightAt(x, z));
+    return d + (L.roadMask.on(x, z, 0, true) ? 0.08 : 0.05);
+  };
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
   for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders, ...HQ.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];

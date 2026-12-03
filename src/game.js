@@ -135,15 +135,21 @@ export class Game {
         const s = this.walkableNear({ anchor: [x, z], b: null });
         [x, z] = s;
       }
-      const y = this.world.terrain.heightAt(x, z) + (this.world.paveLift ? this.world.paveLift(x, z) : 0); // 포장 면 위 (바퀴가 묻히지 않게)
+      // 포장 면 위 높이 (바퀴가 묻히지 않게): 바퀴 닿는 앞뒤 자리마다 재서 비탈을 따라 기울인다
+      const G = (px, pz) => this.world.terrain.heightAt(px, pz) + (this.world.paveLift ? this.world.paveLift(px, pz) : 0);
+      const y = G(x, z);
       const rack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.08), rackMat);
       rack.position.set(x, y + 0.7, z);
       g.add(rack);
+      const S = 0.95, F = 0.68 * S, Bk = 0.38 * S;
       for (let i = 0; i < 3; i++) {
-        const b = makeBike();
-        b.position.set(x - 1.1 + i * 1.1, y, z + 0.1);
-        b.rotation.y = Math.PI / 2 + Math.PI / 2;
-        b.scale.setScalar(0.95);
+        const b = makeBike(), bx = x - 1.1 + i * 1.1, bz = z + 0.1;
+        // 앞이 -z (rotation.y = π): 앞바퀴 bz - F, 뒷바퀴 bz + Bk
+        const yf = G(bx, bz - F), yb = G(bx, bz + Bk);
+        b.position.set(bx, yb + (yf - yb) * Bk / (F + Bk), bz);
+        b.rotation.y = Math.PI;
+        b.rotation.x = Math.atan2(yf - yb, F + Bk);
+        b.scale.setScalar(S);
         g.add(b);
       }
       this.stations.push({ name: p.name, x, z, y });
