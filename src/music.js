@@ -119,7 +119,7 @@ function stoneNightTexture() {
   const K = 16, [c, g] = canvas(STONE_W * K, STONE_H * K), r = rng(21);
   g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
   for (const [x, y, w, h] of STONE_WINS) {
-    if (r() < 0.3) continue;
+    if (r() < 0.7) continue;
     const l = 0.6 + r() * 0.4, X = x * K, Y = (STONE_H - y - h) * K;
     const gr = g.createLinearGradient(0, Y, 0, Y + h * K);
     gr.addColorStop(0, `rgba(255,226,176,${l})`); gr.addColorStop(1, `rgba(200,160,110,${l * 0.8})`);
@@ -134,7 +134,7 @@ function glassNightTexture(H) {
   const h = c.height, mid = h / 2;
   g.fillStyle = '#060504'; g.fillRect(0, 0, c.width, h);
   for (let i = 0; i < GN; i++) for (const [y0, y1] of [[0, mid], [mid, h]]) {
-    if (r() < 0.2) continue;
+    if (r() < 0.62) continue;
     const l = 0.55 + r() * 0.45, gr = g.createLinearGradient(0, y0, 0, y1);
     gr.addColorStop(0, `rgba(255,236,200,${l})`); gr.addColorStop(0.25, `rgba(250,220,170,${l * 0.85})`); gr.addColorStop(1, `rgba(190,150,100,${l * 0.55})`);
     g.fillStyle = gr; g.fillRect(i * PW, y0, PW, y1 - y0);
@@ -305,8 +305,8 @@ export function buildMusic(plan, terrain, opts) {
   };
   group.userData.setNight = (win) => {
     night.value = win;
-    M.stone.emissiveIntensity = win * 1.0;
-    M.lobby.emissiveIntensity = win * 0.85;
+    M.stone.emissiveIntensity = win * 0.8;
+    M.lobby.emissiveIntensity = win * 0.55;
   };
   for (const [k, list] of Object.entries(lists)) {
     if (!list.length) continue;

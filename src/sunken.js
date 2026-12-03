@@ -289,6 +289,6 @@ export function buildSunken(P, terrain, opts) {
     m.receiveShadow = opts.shadows; m.castShadow = opts.shadows && k !== 'grass' && k !== 'pave';
     group.add(m);
   }
-  const setNight = (win) => { M.glass.emissiveIntensity = win * 0.7; ballM.emissiveIntensity = 0.1 + win * 1.5; M.sign.emissiveIntensity = 0.2 + win * 0.6; };
+  const setNight = (win) => { M.glass.emissiveIntensity = win * 0.4; ballM.emissiveIntensity = 0.1 + win * 1.5; M.sign.emissiveIntensity = 0.2 + win * 0.6; };
   return { group, surfaces, colliders, props, setNight };
 }

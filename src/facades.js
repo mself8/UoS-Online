@@ -351,7 +351,7 @@ function paintFloor(g, ge, r, o, y0, kind) {
   const win = kind === 'top' && o.top && o.top !== 'same' ? o.top : o.win;
   if (kind === 'top' && win === 'glass') return paintGlassFloor(g, ge, r, o, y0, (o.fins ?? 5) > 0);
   if (win === 'none') return;
-  const litP = 0.42;
+  const litP = 0.17; // 저녁에 불 켜진 창 비율 (사용자: 실제는 많이 안 켜져 있다)
   const wh = F * (o.winH ?? 0.5), wy = y0 + (F - wh) * 0.42;
   if (win === 'punched' || win === 'pair' || win === 'arch' || win === 'round' || win === 'slit') {
     const per = win === 'pair' ? 2 : win === 'slit' ? (o.split || 4) : 1;
