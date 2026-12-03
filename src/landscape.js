@@ -149,6 +149,17 @@ function plan(data, terrain, isBlocked, opts) {
     || (() => { const d = Math.hypot(x - L.amphitheater.x, z - L.amphitheater.z); return d > L.amphitheater.r0 - 3 && d < L.amphitheater.r1 + 2 && z < L.amphitheater.z; })();
   const freeSpot = (x, z, pad, rad, side = true) => inWorld(x, z) && !mask.on(x, z, pad, side) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
 
+  // 1) 가로등. 두 길이 만나거나 나란한 곳에서 길마다 세운 가로등이 몇 m 거리로 겹쳐 서지 않게 가로등끼리 거리를 둔다
+  //    (사용자 2026-12: 전농관 옆 큰길 가로등 둘이 4.7m 로 나란히). 큰 가로등끼리 14m, 그 밖에는 6m
+  const lampGrid = new Map(), LG = 14;
+  const lampFree = (x, z, big) => {
+    const i = Math.floor(x / LG), j = Math.floor(z / LG);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const o of lampGrid.get((i + di) * 7919 + (j + dj)) || []) {
+      const d = (big && o.big ? 14 : 6); if ((o.x - x) ** 2 + (o.z - z) ** 2 < d * d) return false;
+    }
+    return true;
+  };
+  const lampAdd = (x, z, big) => { const k = Math.floor(x / LG) * 7919 + Math.floor(z / LG); if (!lampGrid.has(k)) lampGrid.set(k, []); lampGrid.get(k).push({ x, z, big }); };
   // 1) 가로등
   for (const rd of data.roads) {
     if (rd.area) continue;
@@ -161,8 +172,8 @@ function plan(data, terrain, isBlocked, opts) {
       for (const s of along(rd.pts, rd.t === 'footway' ? 26 : 24)) {
         const side = rd.t === 'footway' ? 1 : (k++ % 2 ? 1 : -1);
         const x = s.x + s.nx * (w / 2 + 0.6) * side, z = s.z + s.nz * (w / 2 + 0.6) * side;
-        if (!inCampus(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1)) continue;
-        lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1);
+        if (!inCampus(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1) || !lampFree(x, z, false)) continue;
+        lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1); lampAdd(x, z, false);
       }
     } else if (['secondary', 'secondary_link', 'tertiary', 'residential'].includes(rd.t)) {
       const big = rd.t !== 'residential';
@@ -170,8 +181,8 @@ function plan(data, terrain, isBlocked, opts) {
       for (const s of along(rd.pts, big ? 30 : 34)) {
         const side = big ? (k++ % 2 ? 1 : -1) : 1;
         const x = s.x + s.nx * (w / 2 + 0.5) * side, z = s.z + s.nz * (w / 2 + 0.5) * side;
-        if (!inWorld(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1)) continue;
-        lamps.push({ x, z, type: big ? 'tall' : 'alley', ax: -s.nx * side, az: -s.nz * side }); sp.add(x, z, 1);
+        if (!inWorld(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1) || !lampFree(x, z, big)) continue;
+        lamps.push({ x, z, type: big ? 'tall' : 'alley', ax: -s.nx * side, az: -s.nz * side }); sp.add(x, z, 1); lampAdd(x, z, big);
       }
     }
   }
