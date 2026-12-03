@@ -61,8 +61,8 @@ export const LOOKS = {
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true },
   '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.2, extra: 3.4, piers: 'round', rise: 0.6 },
   '경농관': { type: 'gable', color: '#5b4a3c', depth: 3.0, extra: 2.4, piers: 'brick', rise: 0.45 },
-  '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.9 },
-  '시대인재관': { type: 'frame', color: '#2f3236', height: 3.6, depth: 1.0, extra: 1.6, text: '#f0f0f0', rise: 0.6 },
+  '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
+  '시대인재관': { type: 'frame', color: '#2f3236', height: 3.6, depth: 1.0, extra: 1.6, text: '#f0f0f0', rise: 0.2 }, // 사진: 길에서 한두 단
   '정보기술관': { type: 'slab', color: '#d0d3d6', depth: 2.0, extra: 2.0, thick: 0.25 },
   '대강당': { type: 'none', rise: 0.6 },
   '미디어관': { type: 'none', rise: 0.15 },
