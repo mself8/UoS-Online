@@ -846,6 +846,37 @@ function fixRoads(data) {
   for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, pts: a.pts.map((p) => p.slice()) });
   // 수치지형도 인도 면 (보도블록): 광장보다 낮은 층에 깔아 겹치는 곳은 광장이 보인다
   for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, pts: pts.map((p) => p.slice()) });
+  trimStepsAtRoads(data);
+}
+
+// 계단이 차도 위로 들어가지 않게 (사용자 2026-12: "테니스장 출입구 계단이 도로를 가로막고 있을 리가 없다").
+// OSM 계단 선의 끝이 차도 가운데에 찍힌 곳(차도에서 보도로 오르는 계단)은 차도 가장자리 + 30cm 에서 자른다.
+const CAR_T = new Set(['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary_link', 'secondary']);
+function trimStepsAtRoads(data) {
+  const cars = data.roads.filter((r) => CAR_T.has(r.t) && !r.area && r.pts.length > 1);
+  const inCar = (x, z) => cars.some((r) => {
+    const h = (roadW(r) || 4.6) / 2 + 0.3;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
+      if (Math.min(ax, bx) - h > x || Math.max(ax, bx) + h < x || Math.min(az, bz) - h > z || Math.max(az, bz) + h < z) continue;
+      const ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+      if (Math.hypot(x - ax - ex * t, z - az - ez * t) < h) return true;
+    }
+    return false;
+  });
+  for (const r of data.roads) {
+    if (r.t !== 'steps' || r.area || r.pts.length < 2) continue;
+    for (const end of [0, 1]) {
+      const P = end ? r.pts.slice().reverse() : r.pts.slice(), [a, b] = P;
+      if (!inCar(...a)) continue;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let t = 0;
+      while (t < L && inCar(a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L)) t += 0.1;
+      if (t > L - 0.8) continue; // 거의 다 차도 위: 손대지 않는다
+      P[0] = [a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L];
+      r.pts = end ? P.reverse() : P;
+    }
+  }
 }
 
 // 촘촘한 바닥 그림을 쓸 캠퍼스 둘레 사각형: 캠퍼스 경계에서 75m 여유, 5m 격자에 맞춰 지형 안으로

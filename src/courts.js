@@ -111,6 +111,19 @@ export function buildCourts(data, terrain, opts) {
   const solids = { post: [], net: [], tape: [], board: [], rim: [], fence: [], rail: [] };
   const posts = [];
   const walks = data.roads.filter((r) => !r.area && ['footway', 'pedestrian', 'path', 'service', 'steps'].includes(r.t));
+  // 차도 위인가 (차도 폭 + 40cm)
+  const CAR_W = { service: 4.6, residential: 6.5, unclassified: 6, living_street: 5, tertiary: 10, secondary: 15, primary: 15, secondary_link: 8, tertiary_link: 8 };
+  const cars = data.roads.filter((r) => !r.area && CAR_W[r.t] && r.pts.length > 1);
+  const onCar = (x, z) => cars.some((r) => {
+    const h = (r.w || CAR_W[r.t]) / 2 + 0.4;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
+      if (Math.min(ax, bx) - h > x || Math.max(ax, bx) + h < x || Math.min(az, bz) - h > z || Math.max(az, bz) + h < z) continue;
+      const ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+      if (Math.hypot(x - ax - ex * t, z - az - ez * t) < h) return true;
+    }
+    return false;
+  });
 
   const courts = data.areas.filter((a) => a.t === 'leisure=pitch' && (a.sport === 'tennis' || a.sport === 'basketball'));
   const tennis = courts.filter((a) => a.sport === 'tennis');
@@ -174,13 +187,28 @@ export function buildCourts(data, terrain, opts) {
       // 울타리: 윤곽을 따라 3.6m 철망. 이웃 테니스장과 붙은 변은 빼고, 길에 가장 가까운 변 가운데에 문
       const pts = a.pts, FH = 3.6;
       const shared = (x, z) => tennis.some((o) => o !== a && (pointInPoly(x, z, o.pts) || distToPoly(x, z, o.pts) < 1.2));
-      let gate = null, gd = Infinity;
+      // 출입문: 보행로(보도, 오솔길, 계단)에 가까운 변. 단 위 코트면 문 앞 계단이 바깥으로 뻗는 자리가 차도에 걸리지 않는 변만
+      // (사용자 2026-12: "테니스장 출입구 계단이 도로를 가로막고 있을 리가 없다")
+      let ar = 0;
+      for (let i = 0; i < pts.length; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length]; ar += x0 * z1 - x1 * z0; }
+      const sg = ar > 0 ? -1 : 1;
+      let gate = null, gd = Infinity, any = null, anyD = Infinity;
       pts.forEach((p, i) => {
-        const q = pts[(i + 1) % pts.length], mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
-        if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 4 || shared(mx, mz)) return;
-        for (const w of walks) for (const [x, z] of w.pts) { const d = Math.hypot(x - mx, z - mz); if (d < gd) { gd = d; gate = i; } }
+        const q = pts[(i + 1) % pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
+        if (L < 4 || shared(mx, mz)) return;
+        let d = Infinity;
+        for (const w of walks) for (const [x, z] of w.pts) d = Math.min(d, Math.hypot(x - mx, z - mz) + (w.t === 'service' ? 15 : 0));
+        if (d < anyD) { anyD = d; any = i; }
+        if (a.level !== undefined) {
+          const dx = (q[0] - p[0]) / L, dz = (q[1] - p[1]) / L, nx = -dz * sg, nz = dx * sg, top = a.level + 0.1;
+          let drop = top - H0(mx + nx * 1.3, mz + nz * 1.3), run = 0;
+          for (let it = 0; it < 2; it++) { run = Math.ceil(Math.max(0, drop) / 0.16) * 0.32; drop = top - H0(mx + nx * (run + 0.6), mz + nz * (run + 0.6)); }
+          for (let v = 0.3; v <= run + 0.9 && d < Infinity; v += 0.5) for (const u of [-1.1, 0, 1.1]) if (onCar(mx + nx * v + dx * u, mz + nz * v + dz * u)) { d = Infinity; break; }
+        }
+        if (d < gd) { gd = d; gate = i; }
       });
-      a.gate = gate;
+      a.gate = gate ?? any;
+      a.gateStair = gate !== null; // 계단 놓을 자리가 없으면 문만 (차도를 막지 않게)
       for (let i = 0; i < pts.length; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
         const n = Math.max(1, Math.round(L / 3));
@@ -290,7 +318,7 @@ export function buildCourts(data, terrain, opts) {
         quadG([x0, top + 0.08, z0], [x1, top + 0.08, z1], [o1[0], top + 0.08, o1[1]], [o0[0], top + 0.08, o0[1]], UP);
       }
       // 출입문 앞 계단 (단 높이 16cm, 너비 32cm)
-      if (i !== a.gate) continue;
+      if (i !== a.gate || a.gateStair === false) continue;
       const cx = (ax + bx) / 2, cz = (az + bz) / 2;
       let drop = top - H0(cx + nx * (O + 1), cz + nz * (O + 1));
       for (let it = 0; it < 2; it++) { const run = Math.ceil(Math.max(0, drop) / 0.16) * 0.32; drop = top - H0(cx + nx * (O + run + 0.3), cz + nz * (O + run + 0.3)); }
