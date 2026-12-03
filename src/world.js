@@ -536,6 +536,48 @@ function gradeRoads(data, terrain) {
 }
 
 // 지형을 다 다진 뒤: 건물 바닥의 가장 낮은 곳, 높은 곳
+// 미래관 앞 세모 광장 (사용자 2026-12: 앞은 세모난 광장이고 계단을 올라 건물로 들어간다).
+// 수치지형도 37705063 도로경계선이 둘러싼 세모: 큰길 인도 가(대각선), 조형관 동쪽 끝, 미래관 남쪽 면 앞 계단 띠.
+// 넓은 계단은 남쪽 면 서쪽 끝 x -232 ~ -201, 남동 모서리는 따로 계단(C039 …153, 폭 3.9m)이 인도에서 올라온다.
+// 큰길이 서쪽에서 동쪽으로 2m 내려가므로 광장은 인도 가 band m 안에서만 길 높이를 따르고 건물 쪽은 평평하게 (계단 발치가 수평이 되게).
+// 사진(캠퍼스맵 33번 3): 광장은 큰길 인도와 같은 높이의 밝은 판석 바닥이고, 건물 앞 넓은 계단을 올라 입구 단으로 간다.
+// 5m 등고선 지형은 건물 쪽으로 2m 쯤 내려가 있어서, 광장 땅을 인도 높이(물매 1%)로 올리고
+// 미래관 1층 바닥을 광장보다 stepUp 위에 둔다 (출입구 단과 계단은 entrances.js 가 그 높이로 짓는다).
+export const MIRAE_PLAZA = {
+  building: '미래관', stepUp: 1.35, door: [-216.5, -152.2], band: 7,
+  edge: [[-232.8, -118.3], [-195.4, -144.7]], // 인도 쪽 대각선
+  stairSE: [[-198.25, -145.55], [-198.8, -152.75]], // 남동 모서리 계단 가운데 선 (인도 → 건물 앞)
+  // 북쪽 끝은 수치지형도 안쪽 선 대신 건물 앞 계단 발치(남쪽 면에서 5m, 면과 나란히)까지: 계단 사이에 잔디가 남지 않게
+  pts: [[-232.8, -118.3], [-195.4, -144.7], [-195.8, -148.6], [-232.4, -146.1], [-232.0, -142.0],
+    [-230.5, -142.1], [-230.2, -139.0], [-231.6, -138.9], [-231.2, -135.2], [-231.1, -134.2], [-229.1, -134.4], [-228.5, -127.3], [-232.1, -127.1], [-233.3, -127.0]],
+  // 땅을 맞출 곳: 광장 + 건물 앞 계단 띠 (건물 안쪽 한 줄까지, 면 앞이 꺼져 보이지 않게)
+  grade: [[-233.4, -117.8], [-194.0, -144.4], [-194.4, -157.6], [-233.9, -155.0], [-232.6, -146.2], [-231.4, -127.0]],
+};
+function gradeMiraePlaza(data, terrain) {
+  const P = MIRAE_PLAZA, [A, B] = P.edge;
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]), tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L;
+  let nx = tz, nz = -tx; // 인도 쪽
+  if ((-220 - A[0]) * nx + (-138 - A[1]) * nz > 0) { nx = -nx; nz = -nz; }
+  const edgeH = (s) => terrain.heightAt(A[0] + tx * s + nx * 1.5, A[1] + tz * s + nz * 1.5);
+  let flat = 0;
+  for (let k = 0; k <= 20; k++) flat += edgeH(L * k / 20) / 21;
+  const target = (x, z) => {
+    const s = Math.max(0, Math.min(L, (x - A[0]) * tx + (z - A[1]) * tz)), d = Math.max(0, -((x - A[0]) * nx + (z - A[1]) * nz));
+    const w = Math.min(1, d / P.band), t = w * w * (3 - 2 * w);
+    return edgeH(s) * (1 - t) + flat * t + 0.05 + 0.005 * d;
+  };
+  const { nx: NX, nz: NZ, step, x0, z0, h } = terrain, writes = [];
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const x = x0 + i * step, z = z0 + j * step;
+    if (pointInPoly(x, z, P.grade)) writes.push([j * NX + i, target(x, z)]);
+  }
+  for (const [k, y] of writes) h[k] = y;
+  const floor = target(P.door[0], P.door[1] + 5) + P.stepUp; // 계단 아래(광장) 높이 + 단 높이
+  for (const b of data.buildings) if (b.campus && b.name === P.building) b.base = floor;
+  data.roads.push({ t: 'pedestrian', area: true, pts: P.pts, name: '미래관 앞 광장' });
+  data.roads.push({ t: 'steps', pts: P.stairSE, w: 3.9, name: '미래관 남동 계단' });
+}
+
 function siteHeights(data, terrain) {
   for (const b of data.buildings) {
     if (b.pts.length < 3) continue;
@@ -911,6 +953,7 @@ export async function buildWorld(data, opts, progress) {
   for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
+  gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);

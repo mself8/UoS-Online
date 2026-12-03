@@ -69,7 +69,9 @@ export const LOOKS = {
   '전농관': { type: 'none', rise: 0.3 },
   '법학관': { type: 'none', rise: 0 },
   '웰니스센터': { type: 'none', rise: 0 },
-  '100주년 기념관': { type: 'none', rise: 0, grade: true }, // 사진: 벽돌 기둥 밑 통로가 보도와 같은 높이로 이어진다 (단, 계단 없음)
+  '100주년 기념관': { type: 'none', rise: 0, grade: true },
+  // 캠퍼스맵 33번 사진 3: 남쪽 면 가운데 들어간 유리 로비, 오른쪽에 베이지 석재 틀. 앞 세모 광장에서 남쪽 면 폭의 넓은 계단을 올라 입구 단으로
+  '미래관': { type: 'frame', color: '#d8cdb8', height: 8.0, depth: 1.2, extra: 2.4, panel: '#ece6da', text: '#5a5040', rise: 1.35, landW: 31, steps: 31, rails: true }, // 사진: 벽돌 기둥 밑 통로가 보도와 같은 높이로 이어진다 (단, 계단 없음)
 };
 // 사진이 없는 건물: 기둥 없이 얇은 판 하나 (외관 색에 맞춰 밝게 또는 어둡게), 옆문은 더 작게
 const lookOf = (b, main) => {
