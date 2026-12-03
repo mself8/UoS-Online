@@ -3,6 +3,8 @@
 //   windows 바깥에서 면을 볼 때 왼쪽 끝 0 ~ 오른쪽 끝 1 로 자리를 잡는 낱개 창. 두 가지로 적는다
 //           { face, x0, x1, y0, y1 }: 창 하나, x 는 면 비율, y 는 1층 바닥 위 높이(m)
 //           { face, from, to, cols, floors, w, h }: from~to 를 cols 칸으로 나눠 floors(1층 = 0) 마다 w x h(m) 창
+//           { face, from, to, cols, y0, y1, mid? }: from~to 를 cols 칸으로 나눠 y0~y1 을 한 장으로 (여러 층에 걸친 유리 띠, w 없으면 칸 폭 - 0.12)
+//           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. frame: 틀 색. mid: 가운데 가로 틀
 //   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align }]: 흰 칠 그림. y0/y1 은 1층 바닥 위 높이(m)
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
 //   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m, 'top' 이면 벽 위 끝)까지 덩굴이 자라 오르고
@@ -100,24 +102,33 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); m.receiveShadow = !!opts.shadows; return m;
   };
-  const win = (W, s0, s1, ya, yb) => {
-    group.add(plane(W, null, s0 - 0.08, s1 + 0.08, ya - 0.08, yb + 0.08, 0.02, frameM));
+  const frames = new Map();
+  const frameOf = (c) => { if (!c) return frameM; if (!frames.has(c)) frames.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.2 })); return frames.get(c); };
+  const win = (W, s0, s1, ya, yb, fc, mid) => {
+    const fm = frameOf(fc);
+    group.add(plane(W, null, s0 - 0.08, s1 + 0.08, ya - 0.08, yb + 0.08, 0.02, fm));
     group.add(plane(W, null, s0, s1, ya, yb, 0.035, glassM));
+    if (mid) group.add(plane(W, null, s0, s1, (ya + yb) / 2 - 0.06, (ya + yb) / 2 + 0.06, 0.045, fm));
   };
   for (const w of b.windows || []) {
-    const W = wallOf(pts, w.face);
+    const W = wallOf(pts, w.face, w.near);
     if (!W) continue;
-    if (w.y0 !== undefined) { win(W, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1); continue; }
+    if (w.y0 !== undefined && !w.cols) { win(W, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, w.frame); continue; }
+    if (w.y0 !== undefined) { // 여러 층에 걸친 유리 띠
+      const cell = W.len * (w.to - w.from) / w.cols, ww = w.w ?? cell - 0.12;
+      for (let k = 0; k < w.cols; k++) { const s = W.len * w.from + cell * (k + 0.5); win(W, s - ww / 2, s + ww / 2, base + w.y0, base + w.y1, w.frame, w.mid); }
+      continue;
+    }
     for (let k = 0; k < (w.cols || 1); k++) {
       const s = W.len * (w.from + (w.to - w.from) * (k + 0.5) / (w.cols || 1));
       for (const f of w.floors) {
         const ya = base + f * fh + (fh - w.h) * 0.55, yb = ya + w.h;
-        win(W, s - w.w / 2, s + w.w / 2, ya, yb);
+        win(W, s - w.w / 2, s + w.w / 2, ya, yb, w.frame);
       }
     }
   }
   for (const m of b.mural || []) {
-    const W = wallOf(pts, m.face);
+    const W = wallOf(pts, m.face, m.near);
     if (!W) continue;
     const cv = m.kind === 'text' ? textCanvas(m.lines || [''], W.len * (m.to - m.from) / (m.y1 - m.y0), m.align) : hawkCanvas();
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
