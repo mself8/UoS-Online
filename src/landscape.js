@@ -217,12 +217,28 @@ function plan(data, terrain, isBlocked, opts) {
       }
     }
   }
+  // 3-1) 넓은 포장 띠(edgeTrees: 간격 m) 긴 가장자리 바깥 잔디에 가로수 한 줄: 띠 안(길 가운데)에는 두지 않는다
+  for (const rd of data.roads) {
+    if (!rd.area || !rd.edgeTrees) continue;
+    const P = rd.pts, ccw = polyArea(P) > 0, name = street[hashStr(P[0].join(',')) % street.length] === 'meta' ? 'zelkova' : street[hashStr(P[0].join(',')) % street.length];
+    for (let i = 0; i < P.length; i++) {
+      const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % P.length], len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 8) continue;
+      let nx = (z1 - z0) / len, nz = -(x1 - x0) / len;
+      if (!ccw) { nx = -nx; nz = -nz; }
+      if (pointInPoly((x0 + x1) / 2 + nx * 0.5, (z0 + z1) / 2 + nz * 0.5, P)) { nx = -nx; nz = -nz; } // 바깥쪽
+      for (let s = rd.edgeTrees / 2; s < len; s += rd.edgeTrees) {
+        const x = x0 + (x1 - x0) * s / len + nx * 2.0 + (r() - 0.5) * 0.4, z = z0 + (z1 - z0) * s / len + nz * 2.0 + (r() - 0.5) * 0.4;
+        if (inCampus(x, z)) addTree(name, x, z, 0.9 + r() * 0.3, 0.8, 0.55);
+      }
+    }
+  }
   for (const [x, z] of data.trees) addTree('zelkova', x, z, 1 + r() * 0.2, 0.5);
   // 4) 캠퍼스 잔디밭 곳곳 (항공사진에서 캠퍼스는 나무가 빽빽하다)
   {
     const b = bounds(data.campus);
-    const n = Math.abs(polyArea(data.campus)) / 260;
-    for (let k = 0, made = 0; k < n * 3 && made < n; k++) {
+    const n = Math.abs(polyArea(data.campus)) / 190; // 사용자 2026-12: 사진처럼 잔디 위에 나무가 더 많다
+    for (let k = 0, made = 0; k < n * 4 && made < n; k++) {
       const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
       if (!inCampus(x, z)) continue;
       if (addTree(pick([['zelkova', 30], ['pine', 30], ['cherry', 15], ['ginkgo', 10], ['meta', 6], ['oak', 9]]), x, z, 0.8 + r() * 0.35, 2)) made++;
