@@ -40,7 +40,7 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 //       portico 기둥 여럿에 평지붕, overhang 위층이 내민 아래 큰 유리벽(캐노피 없음), none 문과 단만
 // color 캐노피(문틀) 색, extra 문보다 넓은 폭(m), depth 내민 길이, fascia/thick 두께, text 이름 글자 색(없으면 이름판 없음),
 // piers 기둥(brick, stone, tile, round), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
-// soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
+// door 주출입구 문 폭(m, 없으면 3.6: 좁은 벽에 문을 둘 때), soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
 // grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
 // benches 앞마당 양옆 벤치 수, court 앞마당 포장('brick' 붉은 벽돌, 없으면 화강석), courtW/courtD 앞마당을 더 넓게/깊게
 // overhang: height 내민 바닥 높이, glassW 유리벽 폭, wallSign [u, 높이] 벽에 붙인 이름 글자 자리
@@ -64,7 +64,8 @@ export const LOOKS = {
   '학생회관': { type: 'frame', color: '#8a4535', height: 7.4, depth: 2.4, extra: 4.0, panel: '#ece9e2', text: '#6e2e26', rise: 0.45 }, // 캠퍼스맵 12번 사진 3: 2층 높이 벽돌 기둥 둘과 윗보, 어두운 천장, 몇 단 계단
   '경농관': { type: 'none', rise: 0.45 }, // 캠퍼스맵 10번 사진: 북쪽 현관동 문 앞은 평지붕 차양(OSM 지붕 조각)과 계단뿐, 박공 포치를 따로 달지 않는다
   '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
-  '시대인재관': { type: 'frame', color: '#2f3236', height: 3.6, depth: 1.0, extra: 1.6, text: '#f0f0f0', rise: 0.2 }, // 사진: 길에서 한두 단
+  // 시대인재관 (캠퍼스맵 13번 2026년 사진): 서쪽 끝 동과 계단탑 사이 좁은 남쪽 벽에 1층 높이 짙은 회색 문틀, 흰 글자, 몇 단 계단
+  '시대인재관': { type: 'frame', color: '#2f3236', height: 4.0, depth: 1.0, extra: 3.0, door: 2.4, text: '#f0f0f0', rise: 0.2 },
   '정보기술관': { type: 'slab', color: '#d0d3d6', depth: 2.0, extra: 2.0, thick: 0.25 },
   '대강당': { type: 'none', rise: 0.6 },
   '미디어관': { type: 'none', rise: 0.15 },
@@ -134,7 +135,7 @@ export function planEntrances(data, terrain, isBlocked) {
     const max = b.area > 1500 ? 3 : 2;
     for (const c of cand) {
       if (chosen.length >= max) break;
-      const W = chosen.length === 0 ? 3.6 : 2.4;
+      const W = chosen.length === 0 ? (LOOKS[b.name]?.door ?? 3.6) : 2.4;
       const e = at(c.i, c.t, W);
       if (!e || chosen.some((o) => Math.hypot(o.x - e.x, o.z - e.z) < 10)) continue;
       chosen.push({ ...e, W, kind: c.kind });

@@ -33,6 +33,8 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
   boards    노출 콘크리트 거푸집 세로 무늬
   groundCap 1층 위 끝 난간 띠 색 (1층 위 테라스의 돌 난간)
+  topFloor  맨 위층만 바꿀 항목 { wall, mat, win, winW, winH, split, ledge(창 밑 내민 선반 색) }
+  parapetMat 난간 재료   coping 난간 위 금속 덮개 색   piersTop 세로 날개(piers)를 난간까지
   ground2   1층 위 둘째 층도 1층 벽(groundWall, groundMat)으로. 값은 그 층의 창 모양 (예: 'round'). 보통 층은 3층씩 되풀이
 */
 export const FACADES = {
@@ -166,11 +168,25 @@ export const FACADES = {
     glass: ['#22303b', '#52687a'], frame: '#3a3d40', ground: 'glass', groundFrame: '#3a3d40', top: 'glass', fin: '#d8dcdc', fins: 5,
     parapet: '#4a4d50', roof: '#4f5356', tint: 0.01,
   },
-  // 시대인재관: 베이지 벽 + 짙은 가로 창, 아래는 붉은 벽돌
-  beigeBrick: {
-    wall: '#d9c9ae', mat: 'stucco', win: 'ribbon', winW: 1, winH: 0.42, split: 4,
-    glass: ['#2f4252', '#6e8697'], frame: '#3b4650', spandrel: null, ground: 'solid', groundWall: '#8b4636', groundMat: 'brick',
-    parapet: '#cdbd9f', roof: '#7b8a80', tint: 0.02,
+  // 시대인재관 (캠퍼스맵 13번 2026년 사진): 붉은 벽돌 몸통에 짙은 틀의 두 짝 창, 맨 위층은 베이지 벽에 넓은 여러 칸 창(밑에 내민 선반),
+  // 칸 사이 흰 세로 기둥이 난간 위까지, 베이지 난간에 초록 금속 덮개
+  sidaeBrick: {
+    wall: '#8a4537', mat: 'brick', joint: '#b39d8e', win: 'pair', winW: 0.36, winH: 0.5, split: 2,
+    glass: ['#33444d', '#a3b5bc'], frame: '#2c2d2f', sill: null, ground: 'same',
+    topFloor: { wall: '#d6c7ab', mat: 'stucco', win: 'punched', winW: 0.74, winH: 0.6, split: 4, ledge: '#c9bba1' },
+    piers: '#ebe8e1', pierW: 12, piersTop: true, parapet: '#d6c7ab', parapetMat: 'stucco', coping: '#3f9a76',
+    roof: '#cfd1ce', tint: 0.02, bay: 6.4,
+  },
+  // 시대인재관 서쪽 끝 동: 베이지 회벽, 작은 낱개 창
+  sidaeEnd: {
+    wall: '#d8c9ae', mat: 'stucco', win: 'punched', winW: 0.3, winH: 0.46, split: 2,
+    glass: ['#33444d', '#a3b5bc'], frame: '#2c2d2f', ground: 'same', parapet: '#d8c9ae', parapetMat: 'stucco', roof: '#c9cbc8', tint: 0.02, bay: 4.2,
+  },
+  // 시대인재관 계단탑: 노란 베이지 벽, 짙은 틀의 여러 칸 큰 창, 1층과 맨 위는 민벽, 초록 덮개
+  sidaeTower: {
+    wall: '#d4bf8c', mat: 'stucco', win: 'punched', winW: 0.86, winH: 0.66, split: 3,
+    glass: ['#33444d', '#a3b5bc'], frame: '#2c2d2f', ground: 'blank', top: 'none', parapet: '#d4bf8c', parapetMat: 'stucco', coping: '#3f9a76',
+    roof: '#7fa891', tint: 0.01, bay: 2.2,
   },
   // 미디어관: 회색 콘크리트 + 유리 커튼월 띠
   concreteGlass: {
@@ -529,10 +545,19 @@ export function paintFacade(spec, seed, scale = 1) {
   ge.fillStyle = '#000'; ge.fillRect(0, 0, FW, FH);
   paintMaterial(g, r, o, o.mat || 'plain', o.wall, 0, 0, FW, FH);
   // 옥상 난간
-  if (o.parapet) paintMaterial(g, r, o, o.mat === 'brick' ? 'brick' : 'plain', o.parapet, 0, Y.para, FW, PARA);
+  if (o.parapet) paintMaterial(g, r, o, o.parapetMat || (o.mat === 'brick' ? 'brick' : 'plain'), o.parapet, 0, Y.para, FW, PARA);
   g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 0, FW, 4);
   g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, PARA - 3, FW, 3);
-  paintFloor(g, ge, r, o, Y.top, 'top');
+  if (o.coping) { g.fillStyle = o.coping; g.fillRect(0, 0, FW, 6); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 6, FW, 2); }
+  if (o.piers && o.piersTop) paintPiers(g, o, 0, PARA);
+  // 맨 위층만 다른 벽과 창 (topFloor), ledge: 창 밑 내민 선반
+  const ot = o.topFloor ? { ...o, ...o.topFloor } : o;
+  if (o.topFloor?.wall) paintMaterial(g, r, ot, ot.mat || 'plain', ot.wall, 0, Y.top, FW, FLOOR);
+  if (ot.ledge) {
+    const ly = Y.top + (FLOOR - FLOOR * (ot.winH ?? 0.5)) * 0.42 + FLOOR * (ot.winH ?? 0.5);
+    g.fillStyle = ot.ledge; g.fillRect(0, ly, FW, 9); g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(0, ly + 9, FW, 4);
+  }
+  paintFloor(g, ge, r, ot, Y.top, 'top');
   for (let f = 0; f < 4; f++) {
     const y = Y.typ + f * FLOOR;
     if (f === 3 && o.ground2) { // 맨 아래 보통 층 줄 = 둘째 층 (world.js 가 따로 붙인다)
