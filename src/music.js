@@ -3,12 +3,13 @@
 //            오른쪽(남) 짙은 회색 금속판 덩어리 (사선 줄눈, 흰 '음악관' 글자), 가운데 깊이 들어간 두 층 높이 유리 로비.
 // 위 두 층: 아래 덩어리 위에 통째로 얹힌 유리 상자. 앞에 흰 세로 핀이 줄지어 서고, 짙은 금속 지붕판이 내밀며
 //           지붕선은 가운데가 낮은 V 자.
-// 좌표: 서쪽 벽(정면)의 북쪽 끝 N0 에서 남쪽으로 s, 건물 안쪽(동쪽)으로 d. 윤곽은 약 34 x 22.7m 네모.
+// 좌표: 서쪽 벽(정면)의 북쪽 끝 N0 에서 남쪽으로 s, 건물 안쪽(동쪽)으로 d. 윤곽은 수치지형도 건물(약 33.4 x 40m, building_overrides split).
+//   OSM 윤곽(34 x 22.7m)은 정면이 14m 동쪽, 6~12m 남쪽이었다 (항공사진 지붕 가장자리와 서쪽 주차 길은 수치지형도와 1m 안).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 export const MUSIC = '음악관';
-const N0 = [267.17, -47.97], S0 = [255.96, -15.8]; // OSM 윤곽의 정면 두 꼭짓점 (z 는 남쪽이 +: N0 가 북쪽 끝)
+const N0 = [252.29, -58.54], S0 = [241.36, -26.99]; // 수치지형도 윤곽의 정면 두 꼭짓점 (z 는 남쪽이 +: N0 가 북쪽 끝)
 const STONE_END = 17, DARK_START = 23.5, RECESS = 6, LOBBY_BACK = 14;
 const LOW = 9.0, BAND = 1.2, GLASS_TOP = 17.0, ROOF_HI = 19.0, ROOF_LO = 17.9, VALLEY = 17, OVER = 1.2;
 
@@ -327,55 +328,52 @@ export function buildMusic(plan, terrain, opts) {
 }
 
 // ---------------------------------------------------------------- 정면 잔디 계단
-// 사진(서쪽 아래에서 본 정면): 건물 앞 평지 아래로 화강석 턱을 두른 넓은 잔디 단이 여러 켜, 단 위에 흰 공 조명, 가운데 계단.
-// 항공사진: 단은 건물 쪽(동쪽)을 가운데로 휜 동심 호. 북쪽은 OSM 보도와 계단이 지나가서 단을 건물 가운데~남쪽 앞에 둔다.
-// 지형(5m 격자)으로는 3m 폭 단을 못 만들어서, 단마다 평평한 잔디 판(걸을 수 있는 면)을 깔고 그 밑 땅을 낮춘다.
-const T = { cd: 50, r0: 60, n: 7, depth: 3.0, riser: 0.5, slope: 0.06, cap: 0.35, a0: -0.38, a1: 0.1, blend: 14, stair: -0.12 };
+// 사진(위키미디어 '서울시립대 음악관.jpg' 2026-05, 남서쪽 아래 잔디에서): 화강석 턱을 두른 넓은 잔디 단이 여러 켜, 단 위에 흰 공 조명.
+// 수치지형도 계단 면(C039 …439, …440)과 항공사진의 호: 단은 건물 앞이 아니라 서쪽 길 건너, 북서쪽 둥근 마당 (192.5, -64) 을
+// 가운데로 한 동심 호(반지름 25.3 ~ 43.2m, 방위 동쪽에서 남쪽으로 9 ~ 91°). 가운데(북서) 쪽이 낮다: 등고선 35m 가 반지름 29m,
+// 40m 가 반지름 53m 언저리. 방위 50.6° 에 곧은 계단(수치지형도 …439 와 …440 사이 틈, 폭 2.4m)이 둥근 마당에서 단 위까지.
+// 지형(2.5m 격자)으로는 3m 폭 단을 못 만들어서, 단마다 평평한 잔디 판(걸을 수 있는 면)을 깔고 그 밑 땅을 낮춘다.
+const T = { C: [192.5, -64.0], rIn: 25.3, rOut: 43.2, n: 6, a0: 9.0 * Math.PI / 180, a1: 91.0 * Math.PI / 180, stair: 50.6 * Math.PI / 180, stairW: 2.4, cap: 0.35, blend: 10, edge: 4 };
 
 // 단 자리와 높이. 지형을 고친다 (지형 메시 전에, 건물 터 다지기 뒤에)
 export function planMusicLawn(plan, terrain) {
   if (!plan) return null;
-  const { W } = plan;
-  const C = W(STONE_END, T.cd);
-  const out = [-plan.iv[0], -plan.iv[1]], uN = [-plan.u[0], -plan.u[1]]; // 바깥(서), 북쪽
-  // 방향 a (북쪽이 +) 의 단위 벡터
-  const dir = (a) => [out[0] * Math.cos(a) + uN[0] * Math.sin(a), out[1] * Math.cos(a) + uN[1] * Math.sin(a)];
-  const at = (r, a) => { const d = dir(a); return [C[0] + d[0] * r, C[1] + d[1] * r]; };
-  // 건물 앞 평지 높이: 앞 서비스 도로 땅 높이
-  const road = W(STONE_END, -3);
-  const Y0 = terrain.heightAt(road[0], road[1]) - 0.1;
+  const C = T.C, dir = (a) => [Math.cos(a), Math.sin(a)];
+  const at = (r, a) => [C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r];
+  // 아래(둥근 마당 쪽)와 위(단 바깥 둘레) 높이: 원래 땅을 여러 방위에서 재어 평균
+  const avg = (r) => { let t = 0, k = 0; for (let a = T.a0; a <= T.a1 + 1e-6; a += (T.a1 - T.a0) / 8) { const [x, z] = at(r, a); t += terrain.heightAt(x, z); k++; } return t / k; };
+  const Yb0 = avg(T.rIn - 3), Yt0 = avg(T.rOut + 3);
+  const riser = Math.max(0.35, Math.min(0.7, (Yt0 - Yb0) / (T.n + 1)));
+  const Yb = Yb0, Yt = Yb + (T.n + 1) * riser, dep = (T.rOut - T.rIn) / T.n;
   const treads = [];
-  for (let k = 0; k < T.n; k++) {
-    const r0 = T.r0 + k * T.depth, r1 = r0 + T.depth;
-    const yIn = Y0 - (k + 1) * T.riser - k * T.depth * T.slope, yOut = yIn - T.depth * T.slope;
-    treads.push({ k, r0, r1, yIn, yOut });
-  }
-  const R1 = T.r0 + T.n * T.depth, Yb = treads[T.n - 1].yOut;
-  const treadY = (r) => { if (r < T.r0) return Y0; if (r >= R1) return Yb - T.riser; const t = treads[Math.floor((r - T.r0) / T.depth)]; return t.yIn + (t.yOut - t.yIn) * ((r - t.r0) / T.depth); };
-  // 지형: 단 밑은 판보다 낮게(격자 사이 보간까지 생각해 7m 바깥 판 높이 기준), 바깥 둘레는 원래 땅으로 잇는다
+  for (let k = 0; k < T.n; k++) treads.push({ k, r0: T.rIn + k * dep, r1: T.rIn + (k + 1) * dep, y: Yb + (k + 1) * riser });
+  const treadY = (r) => (r < T.rIn ? Yb : r >= T.rOut ? Yt : treads[Math.min(T.n - 1, Math.floor((r - T.rIn) / dep))].y);
+  // 지형: 단 밑은 판보다 낮게(격자 사이 보간까지 생각해 7m 안쪽 판 높이 기준), 안팎 둘레는 원래 땅으로 잇는다
   const { nx, nz, step, x0, z0 } = terrain, h = terrain.h;
-  const margin = 0.12;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * step, z = z0 + j * step, dx = x - C[0], dz = z - C[1];
     const r = Math.hypot(dx, dz);
-    if (r < T.r0 - 6 || r > R1 + T.blend) continue;
-    const a = Math.atan2(dx * uN[0] + dz * uN[1], dx * out[0] + dz * out[1]);
-    if (a < T.a0 - margin || a > T.a1 + margin) continue;
+    // 격자(2.5m) 보간이 판 위로 솟지 않게, 가장자리 바깥 3m(PAD)까지는 단 쪽 낮은 땅을 그대로 두고 그다음에 원래 땅으로 잇는다
+    const PAD = 3;
+    if (r < T.rIn - PAD - 6 || r > T.rOut + PAD + T.blend) continue;
+    const a = Math.atan2(dz, dx), pa = PAD / Math.max(r, 1), m = T.edge / Math.max(r, 1);
+    if (a < T.a0 - pa - m || a > T.a1 + pa + m) continue;
     const k = j * nx + i, orig = h[k];
     let v;
-    if (r < T.r0) v = Y0 - 0.05; // 건물 앞 평지
-    else if (r <= R1 + 1) v = treadY(r + 7.1) - 0.3;
-    else { const t = Math.min(1, (r - R1) / T.blend), s = t * t * (3 - 2 * t); v = (Yb - T.riser - 0.1) * (1 - s) + orig * s; }
-    // 옆 가장자리: 각도 밖으로 갈수록 원래 땅
-    const e = a < T.a0 ? (T.a0 - a) / margin : a > T.a1 ? (a - T.a1) / margin : 0;
+    if (r < T.rIn) { const t = Math.max(0, (T.rIn - PAD - r) / 6), s = t * t * (3 - 2 * t); v = (Yb - 0.05) * (1 - s) + orig * s; } // 둥근 마당 쪽 평지
+    else if (r <= T.rOut) v = treadY(r - 7.1) - 0.3;
+    else if (r <= T.rOut + PAD) v = Yt - 0.05 - 0.45 * (1 - (r - T.rOut) / PAD); // 맨 위 턱 뒤: 살짝 낮게 (턱 윗돌이 덮는다)
+    else { const t = Math.min(1, (r - T.rOut - PAD) / T.blend), s = t * t * (3 - 2 * t); v = (Yt - 0.05) * (1 - s) + orig * s; }
+    // 옆 가장자리: 방위 밖 PAD 너머로 갈수록 원래 땅
+    const e = a < T.a0 - pa ? (T.a0 - pa - a) / m : a > T.a1 + pa ? (a - T.a1 - pa) / m : 0;
     const s = e * e * (3 - 2 * e);
     h[k] = v * (1 - s) + orig * s;
   }
   // 나무, 시설을 두지 않을 자리 (단 둘레)
   const keep = [];
-  for (let a = T.a0 - 0.05; a <= T.a1 + 0.05001; a += 0.05) keep.push(at(T.r0 - 2, a));
-  for (let a = T.a1 + 0.05; a >= T.a0 - 0.05; a -= 0.05) keep.push(at(R1 + 2, a));
-  return { C, dir, at, Y0, treads, R1, Yb, keep };
+  for (let a = T.a0 - 0.05; a <= T.a1 + 0.05001; a += 0.05) keep.push(at(T.rIn - 2, a));
+  for (let a = T.a1 + 0.05; a >= T.a0 - 0.05; a -= 0.05) keep.push(at(T.rOut + 2, a));
+  return { C, dir, at, Yb, Yt, riser, dep, treads, keep };
 }
 
 function grassTexture() {
@@ -397,65 +395,61 @@ export function lawnGrassMaterial(opts) {
   return m;
 }
 
-// 잔디 판, 화강석 턱과 앞면, 옆 마감, 가운데 계단, 흰 공 조명. { group, surfaces, colliders }
+// 잔디 판, 화강석 턱과 앞면, 옆 마감, 곧은 계단, 흰 공 조명. { group, surfaces, colliders }
 export function buildMusicLawn(lawn, terrain, opts) {
   const group = new THREE.Group(), surfaces = [], colliders = [];
   if (!lawn) return { group, surfaces, colliders };
-  const { at, treads, Y0 } = lawn;
+  const { at, treads, Yb, Yt, dep } = lawn;
   const grass = { p: [], uv: [], i: [] }, stone = { p: [], i: [] };
   const vtx = (B, x, y, z) => { B.p.push(x, y, z); if (B.uv) B.uv.push(x / 3, z / 3); return B.p.length / 3 - 1; };
   const quad = (B, a, b, c, d) => { const k = [a, b, c, d].map((q) => vtx(B, ...q)); B.i.push(k[0], k[1], k[2], k[0], k[2], k[3]); };
   const P3 = (r, a, y) => { const [x, z] = at(r, a); return [x, y, z]; };
-  // 호를 약 2m 토막으로 (계단 폭 가장자리를 토막 경계에 맞춘다)
-  const SW = 0.018, n0 = Math.ceil((T.a1 - T.a0) * (T.r0 + T.n * T.depth) / 2.0);
-  const angs = [...new Set([...[...Array(n0 + 1)].map((_, k) => T.a0 + (T.a1 - T.a0) * k / n0), T.stair - SW, T.stair + SW].map((v) => +v.toFixed(6)))].sort((p, q) => p - q);
-  const segs = angs.length - 1, A = (k) => angs[k];
+  const rect = (r0, r1, a0, a1, y) => { // 걸을 수 있는 면: 토막을 바깥 둘레 현 길이만큼 덮는 네모
+    const am = (a0 + a1) / 2, [cx, cz] = at((r0 + r1) / 2, am), ox = Math.cos(am), oz = Math.sin(am), half = Math.sin((a1 - a0) / 2) * r1 + 0.15;
+    const cs = [P3(r0, a0, 0), P3(r0, a1, 0), P3(r1, a1, 0), P3(r1, a0, 0)];
+    surfaces.push({ e: { x: cx, z: cz, tx: -oz, tz: ox, nx: ox, nz: oz }, u0: -half, u1: half, v0: -(r1 - r0) / 2, v1: (r1 - r0) / 2, y,
+      minx: Math.min(...cs.map((p) => p[0])) - 1, maxx: Math.max(...cs.map((p) => p[0])) + 1, minz: Math.min(...cs.map((p) => p[2])) - 1, maxz: Math.max(...cs.map((p) => p[2])) + 1 });
+  };
+  // 호를 약 2m 토막으로. 계단 자리(방위 stair ± 폭/2, 반지름마다 각이 다르니 바깥 둘레 기준)는 따로
+  const SW = T.stairW / 2 / T.rOut, n0 = Math.ceil((T.a1 - T.a0) * T.rOut / 2.0);
+  const angs = [...new Set([...[...Array(n0 + 1)].map((_, k) => T.a0 + (T.a1 - T.a0) * k / n0).filter((a) => Math.abs(a - T.stair) > SW), T.stair - SW, T.stair + SW].map((v) => +v.toFixed(6)))].sort((p, q) => p - q);
   const inStair = (a0, a1) => Math.abs((a0 + a1) / 2 - T.stair) < SW;
-  // 맨 위 턱 (건물 앞 평지 끝)
-  const edges = [{ r: T.r0, yTop: Y0, yBot: treads[0].yIn }];
-  for (const t of treads) edges.push({ r: t.r1, yTop: t.yOut, yBot: t === treads[treads.length - 1] ? lawn.Yb - T.riser - 0.6 : treads[t.k + 1].yIn });
-  for (let s = 0; s < segs; s++) {
-    const a0 = A(s), a1 = A(s + 1), am = (a0 + a1) / 2;
+  // 턱: 단 안쪽 끝마다 (가운데를 바라보는 앞면). 맨 바깥 턱은 위 평지(Yt) 끝
+  const edges = treads.map((t) => ({ r: t.r0, yTop: t.y, yBot: t.k === 0 ? Yb : treads[t.k - 1].y }));
+  edges.push({ r: T.rOut, yTop: Yt, yBot: treads[treads.length - 1].y });
+  for (let s = 0; s + 1 < angs.length; s++) {
+    const a0 = angs[s], a1 = angs[s + 1], st = inStair(a0, a1);
     for (const t of treads) {
-      // 잔디 판 (턱 안쪽까지, 바깥으로 살짝 기운다)
-      const rIn = t.r0, rOut = t.r1 - T.cap;
-      const yA = t.yIn, yB = t.yIn + (t.yOut - t.yIn) * ((rOut - t.r0) / T.depth);
-      quad(grass, P3(rIn, a0, yA), P3(rIn, a1, yA), P3(rOut, a1, yB), P3(rOut, a0, yB));
-      // 걸을 수 있는 면: 각 토막을 바깥 둘레 현 길이만큼 덮는 네모
-      const [cx, cz] = at((t.r0 + t.r1) / 2, am), [ox, oz] = lawn.dir(am), half = Math.sin((a1 - a0) / 2) * t.r1 + 0.15;
-      const e = { x: cx, z: cz, tx: -oz, tz: ox, nx: ox, nz: oz };
-      const cs = [P3(t.r0, a0, 0), P3(t.r0, a1, 0), P3(t.r1, a1, 0), P3(t.r1, a0, 0)];
-      surfaces.push({ e, u0: -half, u1: half, v0: -T.depth / 2, v1: T.depth / 2, y: t.yIn, y1: t.yOut,
-        minx: Math.min(...cs.map((p) => p[0])) - 1, maxx: Math.max(...cs.map((p) => p[0])) + 1, minz: Math.min(...cs.map((p) => p[2])) - 1, maxz: Math.max(...cs.map((p) => p[2])) + 1 });
+      // 판: 턱 윗돌 바깥부터 다음 턱까지. 계단 자리는 돌 층계참
+      quad(st ? stone : grass, P3(t.r0 + T.cap, a0, t.y), P3(t.r0 + T.cap, a1, t.y), P3(t.r1, a1, t.y), P3(t.r1, a0, t.y));
+      rect(t.r0, t.r1, a0, a1, t.y);
     }
-    // 턱: 윗돌(폭 0.35m) + 바깥 앞면
     for (const E of edges) {
-      const ri = E.r - T.cap, top = E.yTop + 0.04;
-      quad(stone, P3(ri, a0, top), P3(ri, a1, top), P3(E.r, a1, top), P3(E.r, a0, top));
-      if (inStair(a0, a1)) continue; // 계단 자리는 앞면 대신 계단
+      const top = E.yTop + 0.04;
+      quad(stone, P3(E.r, a0, top), P3(E.r, a1, top), P3(E.r + T.cap, a1, top), P3(E.r + T.cap, a0, top)); // 윗돌 (폭 0.35m)
+      if (st) continue; // 계단 자리는 앞면 대신 층계
       quad(stone, P3(E.r, a0, top), P3(E.r, a1, top), P3(E.r, a1, E.yBot - 0.15), P3(E.r, a0, E.yBot - 0.15));
     }
   }
-  // 가운데 계단: 턱마다 0.5m 를 세 칸으로
+  // 곧은 계단: 턱마다 단 높이를 약 16cm 씩, 턱 안쪽(아래 단)으로 내려선다
   const stairG = [];
-  for (const E of edges.slice(0, -1)) {
-    const n = 3, rise = (E.yTop + 0.04 - E.yBot) / n, w = 2 * Math.sin(SW) * E.r;
-    for (let q = 1; q <= n; q++) {
-      const r = E.r + (q - 0.5) * 0.34, y = E.yTop + 0.04 - q * rise;
-      const [x, z] = at(r, T.stair), [ox, oz] = lawn.dir(T.stair);
-      const g = new THREE.BoxGeometry(w, Math.max(0.1, y - E.yBot + 0.3), 0.34);
+  const [sx, sz] = [Math.cos(T.stair), Math.sin(T.stair)];
+  for (const E of edges) {
+    const m = Math.max(2, Math.round((E.yTop - E.yBot) / 0.16)), rise = (E.yTop + 0.04 - E.yBot) / m;
+    for (let q = 1; q < m; q++) {
+      const r = E.r - (q - 0.5) * 0.32, y = E.yTop + 0.04 - q * rise, [x, z] = at(r, T.stair);
+      const g = new THREE.BoxGeometry(T.stairW, Math.max(0.1, y - E.yBot + 0.3), 0.32);
       g.translate(0, (y + E.yBot - 0.3) / 2, 0);
-      g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(ox, oz)));
+      g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(sx, sz)));
       g.translate(x, 0, z);
       stairG.push(g);
+      surfaces.push({ e: { x, z, tx: -sz, tz: sx, nx: sx, nz: sz }, u0: -T.stairW / 2, u1: T.stairW / 2, v0: -0.16, v1: 0.16, y, minx: x - 2, maxx: x + 2, minz: z - 2, maxz: z + 2 });
     }
   }
-  // 옆 마감: 단 양 끝 돌 벽
-  // (땅이 판보다 낮은 만큼만 내려온다)
+  // 옆 마감: 단 양 끝 돌 벽 (땅이 판보다 낮은 만큼만 내려온다)
   const low = (r, a, y) => { const [x, z] = at(r, a); return Math.min(y - 0.1, terrain.heightAt(x, z) - 0.25); };
   for (const a of [T.a0, T.a1]) for (const t of treads) {
-    const ra = t.r0 - T.cap;
-    quad(stone, P3(ra, a, t.yIn + 0.04), P3(t.r1, a, t.yOut + 0.04), P3(t.r1, a, low(t.r1, a, t.yOut)), P3(ra, a, low(ra, a, t.yIn)));
+    quad(stone, P3(t.r0, a, t.y + 0.04), P3(t.r1, a, t.y + 0.04), P3(t.r1, a, low(t.r1, a, t.y)), P3(t.r0, a, low(t.r0, a, t.y)));
   }
   const mk = (B, mat) => {
     const g = new THREE.BufferGeometry();
@@ -468,14 +462,15 @@ export function buildMusicLawn(lawn, terrain, opts) {
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#c9c5bb', roughness: 0.85, side: THREE.DoubleSide });
   mk(stone, stoneMat);
   if (stairG.length) { const m = new THREE.Mesh(mergeGeometries(stairG, false), stoneMat); m.castShadow = m.receiveShadow = opts.shadows; group.add(m); }
-  // 흰 공 조명: 단마다 턱 가까이 두세 개 (계단 자리 비움)
+  // 흰 공 조명: 단마다 몇 m 걸러 하나씩 (계단 자리 비움)
   const ballG = new THREE.SphereGeometry(0.32, 16, 10), ballM = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.4, emissive: '#fff4d6', emissiveIntensity: 0.12 });
   const rnd = rng(9), balls = [];
   for (const t of treads) {
-    for (let a = T.a0 + 0.03 + rnd() * 0.05; a < T.a1 - 0.02; a += 0.09 + rnd() * 0.08) {
-      if (Math.abs(a - T.stair) < 0.04) continue;
-      const r = t.r1 - T.cap - 0.6 - rnd() * 0.8, [x, z] = at(r, a), y = t.yIn + (t.yOut - t.yIn) * ((r - t.r0) / T.depth);
-      balls.push([x, y + 0.26, z]);
+    const rm = (t.r0 + t.r1) / 2;
+    for (let a = T.a0 + (2 + rnd() * 3) / rm; a < T.a1 - 1.5 / rm; a += (6 + rnd() * 6) / rm) {
+      if (Math.abs(a - T.stair) < (T.stairW / 2 + 1.2) / rm) continue;
+      const r = t.r0 + T.cap + 0.7 + rnd() * (dep - T.cap - 1.4), [x, z] = at(r, a);
+      balls.push([x, t.y + 0.26, z]);
       colliders.push({ x, z, r: 0.32, h: 0.6 });
     }
   }
