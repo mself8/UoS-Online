@@ -323,7 +323,12 @@ export class Game {
     else if (this.modalOpen) {
       for (let i = 1; i <= 9; i++) if (k(String(i))) { const b = $('m-btns').children[i - 1]; if (b && !b.disabled) b.click(); }
       if (k('e', 'ㄷ') || k(' ')) { const b = $('m-btns').querySelector('.btn.next'); if (b) b.click(); }
-    } else if (this.mapOpen && k('m', 'ㅡ')) this.closeMap();
+    } else if (this.mapOpen) {
+      if (k('m', 'ㅡ')) this.closeMap();
+      else if (k('+') || k('=')) this.mapZoomBy(1.5);
+      else if (k('-') || k('_')) this.mapZoomBy(1 / 1.5);
+      else if (k('0')) this.mapFitView('all');
+    }
 
     // 목표 기둥
     const tg = this.targetPos();
@@ -1137,7 +1142,12 @@ export class Game {
       const w = b.dataset.open;
       if (w === 'map') this.openMap(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else if (w === 'tt') this.openTimetable(); else this.openSystem();
     }));
-    $('bigmap').addEventListener('pointerdown', (e) => this.mapClick(e));
+    this.bindMapGestures();
+    $('map-zoom').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-z]'); if (!b) return;
+      const z = b.dataset.z;
+      if (z === 'in') this.mapZoomBy(1.5); else if (z === 'out') this.mapZoomBy(1 / 1.5); else if (z === 'me') this.mapFitView('me'); else this.mapFitView(z);
+    });
     $('map-search').addEventListener('input', (e) => this.searchDest(e.target.value));
     $('map-search').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { const h = this.searchDest(e.target.value); if (h.length) this.pickDest(h[0]); }
@@ -1172,6 +1182,13 @@ export class Game {
       g.strokeStyle = ['footway', 'path', 'steps', 'pedestrian'].includes(r.t) ? '#f3ede2' : '#ffffff';
       g.lineWidth = w * S; g.stroke();
     }
+    // 철도: 회색 띠에 흰 토막 (지도 철도 표시), 승강장
+    for (const a of this.data.areas) if (a.t === 'landuse=railway') { path(a.pts, true); g.fillStyle = '#cdc8bd'; g.fill(); }
+    for (const a of this.data.areas) if (a.t === 'railway=platform') { path(a.pts, true); g.fillStyle = '#e6e1d6'; g.fill(); }
+    for (const r of this.data.rails || []) { path(r.pts, false); g.strokeStyle = '#7d7a74'; g.lineWidth = (r.sv ? 1.6 : 2.6) * S; g.stroke(); }
+    g.setLineDash([7 * S, 7 * S]);
+    for (const r of this.data.rails || []) { if (r.sv) continue; path(r.pts, false); g.strokeStyle = '#f4f1ea'; g.lineWidth = 1.2 * S; g.stroke(); }
+    g.setLineDash([]);
     for (const b of this.data.buildings) { path(b.pts, true); g.fillStyle = b.campus ? '#5b7fb4' : '#b3aca0'; g.fill(); }
     path(this.data.campus, true); g.strokeStyle = 'rgba(29,58,107,.6)'; g.lineWidth = 3; g.setLineDash([10, 6]); g.stroke(); g.setLineDash([]);
     this.mapBase = c;
@@ -1229,7 +1246,8 @@ export class Game {
   }
 
   openMap() {
-    this.mapOpen = true; $('mapview').classList.remove('hidden'); this.drawBigMap();
+    this.mapOpen = true; $('mapview').classList.remove('hidden');
+    this.mapFitView(this.route ? 'route' : 'campus');
     $('map-clear').classList.toggle('hidden', !this.waypoint);
   }
   closeMap() { this.mapOpen = false; $('mapview').classList.add('hidden'); $('map-results').classList.add('hidden'); $('map-search').blur(); }
@@ -1255,12 +1273,11 @@ export class Game {
     const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
     cv.width = r.width * dpr; cv.height = r.height * dpr;
     const g = cv.getContext('2d'), t = this.world.terrain;
-    // 캠퍼스와 통학 역(청량리역, 회기역)이 다 들어오게
-    const cb = polyBounds([...this.data.campus, ...this.places.map((P) => P.anchor)]), pad = 60;
-    const vx0 = cb.minx - pad, vz0 = cb.minz - pad, vw = cb.maxx - cb.minx + pad * 2, vh = cb.maxz - cb.minz + pad * 2;
-    const k = Math.min(cv.width / vw, cv.height / vh);
-    const ox = (cv.width - vw * k) / 2, oz = (cv.height - vh * k) / 2;
-    this.bigView = { k, ox, oz, vx0, vz0 };
+    // 보는 자리: mapCam (가운데 cx, cz 와 전체 보기 대비 배율 zoom)
+    if (!this.mapCam) this.mapFitView('campus', false);
+    const k0 = this.mapK0(cv.width, cv.height), cam = this.mapCam;
+    const k = k0 * cam.zoom, ox = cv.width / 2 - cam.cx * k, oz = cv.height / 2 - cam.cz * k, vx0 = 0, vz0 = 0;
+    this.bigView = { k, ox, oz, vx0, vz0, dpr };
     const toS = (x, z) => [ox + (x - vx0) * k, oz + (z - vz0) * k];
     g.fillStyle = '#d9d4c7'; g.fillRect(0, 0, cv.width, cv.height);
     const S = this.mapScale;
@@ -1268,6 +1285,23 @@ export class Game {
     g.drawImage(this.mapBase, sx0, sz0, (this.mapBase.width / S) * k, (this.mapBase.height / S) * k);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const fs = Math.max(11, 12 * dpr);
+    // 가까이 보면 캠퍼스 건물 이름 (겹치는 이름은 뺀다)
+    const placed = [];
+    const free = (x, y, w, h) => { if (placed.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 && Math.abs(q[1] - y) < (q[3] + h) / 2)) return false; placed.push([x, y, w, h]); return true; };
+    for (const P of this.places) { const [x, y] = toS(P.anchor[0], P.anchor[1]); placed.push([x, y + fs * 0.1, fs * 7, fs * 2.6]); }
+    if (k / dpr > 0.9) {
+      g.font = `500 ${fs * 0.85}px sans-serif`;
+      const shown = new Set(this.places.flatMap((P) => [P.name, ...[].concat(P.b || [])]));
+      for (const d of this.dests) {
+        if (d.kind !== 'bld' || shown.has(d.name)) continue;
+        const [x, y] = toS(d.x, d.z);
+        if (x < -50 || y < -20 || x > cv.width + 50 || y > cv.height + 20) continue;
+        const w = g.measureText(d.name).width + 6 * dpr;
+        if (!free(x, y, w, fs * 1.1)) continue;
+        g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeText(d.name, x, y);
+        g.fillStyle = '#20345c'; g.fillText(d.name, x, y);
+      }
+    }
     for (const P of this.places) {
       const [x, y] = toS(P.anchor[0], P.anchor[1]);
       const stamped = this.s.stamps[P.id];
@@ -1302,15 +1336,109 @@ export class Game {
     g.beginPath(); g.moveTo(0, -u); g.lineTo(u * 0.75, u * 0.75); g.lineTo(0, u * 0.35); g.lineTo(-u * 0.75, u * 0.75); g.closePath(); g.fill(); g.stroke();
     g.restore();
   }
+  // 전체 보기(캠퍼스 + 청량리역, 회기역)일 때 1m 당 화면 점
+  mapK0(W, H) {
+    const b = this.mapAll || (this.mapAll = (() => { const cb = polyBounds([...this.data.campus, ...this.places.map((P) => P.anchor)]), pad = 60; return { minx: cb.minx - pad, maxx: cb.maxx + pad, minz: cb.minz - pad, maxz: cb.maxz + pad }; })());
+    return Math.min(W / (b.maxx - b.minx), H / (b.maxz - b.minz));
+  }
+  mapCanvasSize() { const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2); return [Math.max(1, r.width * dpr), Math.max(1, r.height * dpr), dpr]; }
+  // 보기 맞추기: all(전체), campus(캠퍼스와 내 자리), route(경로와 내 자리), me(내 자리 가까이)
+  mapFitView(what, draw = true) {
+    const [W, H, dpr] = this.mapCanvasSize(), k0 = this.mapK0(W, H), p = this.player.pos;
+    let pts;
+    if (what === 'all') { const b = this.mapAll; pts = [[b.minx, b.minz], [b.maxx, b.maxz]]; }
+    else if (what === 'route' && this.route) pts = [...this.route.pts, [p.x, p.z]];
+    else if (what === 'me') pts = [[p.x - 120, p.z - 120], [p.x + 120, p.z + 120]];
+    else pts = [...this.data.campus, [p.x, p.z]];
+    const b = polyBounds(pts), pad = what === 'all' ? 0 : 40;
+    const k = Math.min(W / (b.maxx - b.minx + pad * 2), H / (b.maxz - b.minz + pad * 2));
+    this.mapCam = { cx: (b.minx + b.maxx) / 2, cz: (b.minz + b.maxz) / 2, zoom: 1 };
+    this.mapCam.zoom = this.mapClampZoom(k / k0, W, H, dpr);
+    this.mapClampCenter();
+    if (draw) this.drawBigMap();
+  }
+  mapClampZoom(z, W, H, dpr) { const k0 = this.mapK0(W, H); return Math.max(1, Math.min(z, (4 * dpr) / k0)); } // 가장 가까이: 1m = 4점
+  // 화면이 지형(자료가 있는 곳) 밖으로 나가지 않게. 화면이 지형보다 넓으면 지형 가운데
+  mapClampCenter() {
+    const t = this.world.terrain, c = this.mapCam, [W, H] = this.mapCanvasSize(), k = this.mapK0(W, H) * c.zoom;
+    const hw = W / 2 / k, hh = H / 2 / k;
+    c.cx = 2 * hw >= t.w ? t.x0 + t.w / 2 : Math.max(t.x0 + hw, Math.min(t.x0 + t.w - hw, c.cx));
+    c.cz = 2 * hh >= t.d ? t.z0 + t.d / 2 : Math.max(t.z0 + hh, Math.min(t.z0 + t.d - hh, c.cz));
+  }
+  // 화면 점(sx, sy: 캔버스 점)을 붙잡고 배율을 f 배
+  mapZoomBy(f, sx, sy) {
+    if (!this.mapCam) return;
+    const [W, H, dpr] = this.mapCanvasSize(), c = this.mapCam, k0 = this.mapK0(W, H);
+    if (sx === undefined) { sx = W / 2; sy = H / 2; }
+    const k = k0 * c.zoom, wx = c.cx + (sx - W / 2) / k, wz = c.cz + (sy - H / 2) / k;
+    c.zoom = this.mapClampZoom(c.zoom * f, W, H, dpr);
+    const k2 = k0 * c.zoom;
+    c.cx = wx - (sx - W / 2) / k2; c.cz = wz - (sy - H / 2) / k2;
+    this.mapClampCenter();
+    this.mapRedraw();
+  }
+  mapRedraw() { if (this.mapRaf) return; this.mapRaf = requestAnimationFrame(() => { this.mapRaf = 0; this.drawBigMap(); }); }
+  // 끌어서 옮기기, 휠과 두 손가락으로 확대. 거의 움직이지 않은 한 번 누름만 고르기(mapClick)
+  bindMapGestures() {
+    const cv = $('bigmap'), ptrs = new Map();
+    let drag = null, pinch = null;
+    const local = (e) => { const r = cv.getBoundingClientRect(), d = cv.width / r.width; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; };
+    cv.addEventListener('pointerdown', (e) => {
+      cv.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, local(e));
+      if (ptrs.size === 1) drag = { p: local(e), cx: this.mapCam.cx, cz: this.mapCam.cz, moved: false };
+      else if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, zoom: this.mapCam.zoom, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], cx: this.mapCam.cx, cz: this.mapCam.cz };
+        if (drag) drag.moved = true;
+      }
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.set(e.pointerId, local(e));
+      const [W, H, dpr] = this.mapCanvasSize(), c = this.mapCam, k0 = this.mapK0(W, H);
+      if (pinch && ptrs.size >= 2) {
+        const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        // 처음 두 손가락 가운데에 있던 땅이 지금 가운데에 오게
+        const k1 = k0 * pinch.zoom, wx = pinch.cx + (pinch.m[0] - W / 2) / k1, wz = pinch.cz + (pinch.m[1] - H / 2) / k1;
+        c.zoom = this.mapClampZoom(pinch.zoom * d / pinch.d, W, H, dpr);
+        const k2 = k0 * c.zoom;
+        c.cx = wx - (m[0] - W / 2) / k2; c.cz = wz - (m[1] - H / 2) / k2;
+        this.mapClampCenter(); this.mapRedraw();
+      } else if (drag) {
+        const [x, y] = local(e), dx = x - drag.p[0], dy = y - drag.p[1];
+        if (!drag.moved && Math.hypot(dx, dy) < 6 * dpr) return;
+        drag.moved = true;
+        const k = k0 * c.zoom;
+        c.cx = drag.cx - dx / k; c.cz = drag.cz - dy / k;
+        this.mapClampCenter(); this.mapRedraw();
+      }
+    });
+    const end = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (e.type === 'pointerup' && drag && !drag.moved && !pinch && ptrs.size === 0) this.mapClick(e);
+      if (ptrs.size < 2) pinch = null;
+      if (ptrs.size === 1) { const p = [...ptrs.values()][0]; drag = { p, cx: this.mapCam.cx, cz: this.mapCam.cz, moved: true }; }
+      if (ptrs.size === 0) drag = null;
+    };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const [x, y] = local(e);
+      this.mapZoomBy(Math.exp(-Math.max(-300, Math.min(300, e.deltaY * (e.deltaMode === 1 ? 30 : 1))) * 0.0018), x, y);
+    }, { passive: false });
+  }
   mapClick(e) {
     const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = cv.width / r.width;
     const { k, ox, oz, vx0, vz0 } = this.bigView;
     const x = ((e.clientX - r.left) * dpr - ox) / k + vx0, z = ((e.clientY - r.top) * dpr - oz) / k + vz0;
     // 가까운 장소 표시(30m 안) > 누른 건물 > 누른 자리
-    let best = null, bd = 30;
+    let best = null, bd = Math.min(40, Math.max(6, (22 * cv.width / r.width) / k)); // 손가락 크기쯤 (화면 22점)
     for (const P of this.places) { const d = Math.hypot(P.anchor[0] - x, P.anchor[1] - z); if (d < bd) { bd = d; best = P; } }
     const bld = !best && this.dests.find((d) => d.kind === 'bld' && pointInPoly(x, z, d.pts));
-    if (this.waypoint && !best && !bld && Math.hypot(this.waypoint[0] - x, this.waypoint[1] - z) < 20) this.clearDest('길 안내를 껐어요');
+    if (this.waypoint && !best && !bld && Math.hypot(this.waypoint[0] - x, this.waypoint[1] - z) < Math.min(20, bd)) this.clearDest('길 안내를 껐어요');
     else if (best) this.setDest(this.dests.find((d) => d.name === best.name) || { name: best.name, x: best.spot[0], z: best.spot[1] });
     else if (bld) this.setDest(bld);
     else if (this.world.terrain.inBounds(x, z, 10)) this.setDest({ name: '고른 곳', x, z });

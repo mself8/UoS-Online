@@ -137,6 +137,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .map-body { position: relative; flex: 1; min-height: 0; display: flex; }
 #bigmap { flex: 1; width: 100%; min-height: 0; border-radius: 10px; background: #8f8b80; cursor: crosshair; touch-action: none; }
 #map-search { width: 190px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: inherit; font: inherit; font-size: 14px; }
+#map-zoom { position: absolute; left: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 4px; }
+#map-zoom button { width: 36px; height: 36px; border: 1px solid rgba(0,0,0,.15); border-radius: 8px; background: rgba(255,255,255,.92); color: #1d3a6b; font: 600 18px/1 sans-serif; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+#map-zoom button:hover { background: #fff; }
+#bigmap:active { cursor: grabbing; }
 #map-results { position: absolute; top: 6px; right: 6px; width: 250px; max-height: calc(100% - 12px); overflow: auto; padding: 6px; border-radius: 10px; background: rgba(14,26,50,.96); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
 #map-results button { text-align: left; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 #map-results button:hover { background: rgba(255,255,255,.1); }
