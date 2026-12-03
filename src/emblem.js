@@ -15,12 +15,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 export const EMBLEMS = [
-  { name: '정문 교표 조형물', c: [-373.6, -56.4], dir: [0.9931, -0.1173], bed: 3.2 },
+  { name: '정문 교표 조형물', c: [-373.6, -56.4], dir: [0.9931, -0.1173], bed: 4.3 },
   { name: '시대융합관 교표 조형물', c: [-102.0, -131.1], dir: [1, 0], bed: 0 },
 ];
-const LB = 10.6, DB = 1.1, HB = 0.65;                 // 받침 길이, 깊이, 앞면 평균 높이
-const EX = 0.3, EW = 3.0, EH = 1.9, ER = 0.6;          // 교표: 왼쪽 여백, 폭, 높이, 둥근 모서리 반지름
-const SW = 0.13, SP = 0.25, SD = 0.32;                 // 막대 폭, 간격, 두께
+const LB = 11.2, DB = 1.1, HB = 0.65;                 // 받침 길이, 깊이, 앞면 평균 높이
+const EX = 0.3, EH = 1.8, EW = EH * 1.99, SD = 0.32;  // 교표: 왼쪽 여백, 높이, 폭(공식 교표 가로:세로 1.99), 막대 두께
+// 공식 교표 (uos.ac.kr 상징 > 교표, UI 그리드 그림): 세로 막대 위 9개, 아래 9개가 가운데를 중심으로 180° 돌린 대칭.
+// 위 막대는 윗변에서 비스듬한 선까지(왼쪽 끝 넓은 덩어리는 왼쪽 위 모서리가 둥글다), 아래 막대는 그 선에서 밑변까지.
+// 위 막대 가로 자리 (폭 0..1, 왼쪽부터): 넓은 덩어리에서 오른쪽으로 갈수록 가늘어지고 틈은 넓어진다
+const BARS = [[0, 0.18], [0.202, 0.328], [0.349, 0.464], [0.494, 0.585], [0.622, 0.693], [0.732, 0.79], [0.83, 0.871], [0.912, 0.942], [0.982, 1]];
+const DIAG = (u) => 0.5 + 0.247 * (1 - 2 * u), DGAP = 0.016, CR = 0.18; // 비스듬한 선 (높이 0..1), 위아래 틈, 둥근 모서리 반지름 (높이 비)
 const TX = EX + EW + 0.25, TW = LB - TX - 0.3, TH = 1.18, TY = 0.32, TD = 0.26, TL = 7; // 글자: 시작, 폭, 높이, 다리 높이, 두께, 글자 수
 const NAVY = '#1c2e6e', WHITE = '#f3f4f5', SIDE = '#aebbd6';
 const KO_FONT = '"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
@@ -81,25 +85,18 @@ function layered(w, h, d, n) {
   geo.addGroup(0, 6, 0); geo.addGroup(6, (n - 2) * 6, 1); geo.addGroup((n - 1) * 6, 6, 0);
   return geo;
 }
-// 교표 막대들: 위 막대는 둥근 왼쪽 위 모서리에서 비스듬한 틈까지, 아래 막대는 반 칸 엇갈려 틈에서 바닥(오른쪽 아래는 둥글게)까지
-function emblemGeometries() {
-  const split = (u) => EH * (0.74 - 0.56 * (u / EW)), gap = 0.07;
-  const topAt = (u) => (u < ER ? EH - ER + Math.sqrt(Math.max(0, ER * ER - (ER - u) ** 2)) : EH);
-  const botAt = (u) => (u > EW - ER ? ER - Math.sqrt(Math.max(0, ER * ER - (u - (EW - ER)) ** 2)) : 0);
-  const white = [], navy = [];
-  const slat = (u, y0, y1) => {
-    if (y1 - y0 < 0.08) return;
-    const h = y1 - y0;
-    const f = new THREE.PlaneGeometry(SW, h); f.translate(u, (y0 + y1) / 2, SD / 2); white.push(f);           // 앞
-    const bk = new THREE.PlaneGeometry(SW, h); bk.rotateY(Math.PI); bk.translate(u, (y0 + y1) / 2, -SD / 2); white.push(bk); // 뒤
-    for (const s of [-1, 1]) { const p = new THREE.PlaneGeometry(SD, h); p.rotateY(s * Math.PI / 2); p.translate(u + s * SW / 2, (y0 + y1) / 2, 0); navy.push(p); }
-    for (const [y, r] of [[y1, -Math.PI / 2], [y0, Math.PI / 2]]) { const p = new THREE.PlaneGeometry(SW, SD); p.rotateX(r); p.translate(u, y, 0); white.push(p); }
-  };
-  for (let u = SW / 2; u <= EW - SW / 2 + 1e-6; u += SP) slat(u, split(u) + gap, topAt(u));
-  for (let u = SW / 2 + SP / 2; u <= EW - SW / 2 + 1e-6; u += SP) slat(u, botAt(u), split(u) - gap);
-  return [mergeGeometries(white), mergeGeometries(navy)];
+// 교표 막대 모양들 (교표 평면 좌표, m): 위 막대 9개 + 180° 돌린 아래 막대 9개
+function emblemShapes() {
+  const out = [], r = CR * EH;
+  for (const [a, b] of BARS) {
+    const x0 = a * EW, x1 = b * EW, y0 = (DIAG(a) + DGAP) * EH, y1 = (DIAG(b) + DGAP) * EH;
+    const P = [[x0, y0], [x1, y1], [x1, EH]];
+    if (a === 0) { for (let k = 0; k <= 8; k++) { const t = (Math.PI / 2) * (1 + k / 8); P.push([r + r * Math.cos(t), EH - r + r * Math.sin(t)]); } }
+    else P.push([x0, EH]);
+    out.push(P, P.map(([x, y]) => [EW - x, EH - y]));
+  }
+  return out.map((P) => new THREE.Shape(P.map(([x, y]) => new THREE.Vector2(x, y))));
 }
-
 export function buildEmblems(terrain, opts = {}) {
   const group = new THREE.Group(); group.name = '교표조형물';
   const colliders = [];
@@ -113,9 +110,8 @@ export function buildEmblems(terrain, opts = {}) {
   const leg = new THREE.MeshStandardMaterial({ color: '#8d9096', roughness: 0.5, metalness: 0.4 });
   const nameM = new THREE.MeshStandardMaterial({ map: nameTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const soil = new THREE.MeshStandardMaterial({ color: '#5b5338', roughness: 1 });
-  const leaf = new THREE.MeshStandardMaterial({ color: '#3d6a33', roughness: 0.9 });
   const rock = new THREE.MeshStandardMaterial({ color: '#cfccc4', roughness: 0.9, flatShading: true });
-  const [emWhite, emNavy] = emblemGeometries();
+  const emGeos = emblemShapes().map((sh) => { const g = new THREE.ExtrudeGeometry(sh, { depth: SD, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, -SD / 2); return g; });
   const letGeo = layered(TW, TH, TD, 9);
   const legGeo = mergeGeometries(Array.from({ length: TL * 2 }, (_, k) => {
     const g = new THREE.BoxGeometry(0.06, TY + 0.04, 0.06); g.translate(-TW / 2 + (TW / TL) * (Math.floor(k / 2) + (k % 2 ? 0.7 : 0.3)), (TY + 0.04) / 2, 0); return g;
@@ -132,7 +128,8 @@ export function buildEmblems(terrain, opts = {}) {
     const base = shadow(new THREE.Mesh(new THREE.BoxGeometry(LB, top - bot, DB), [granite, granite, granite, granite, graniteFront, granite]));
     base.position.set(0, (bot - top) / 2, DB / 2); g.add(base);
     const em = new THREE.Group(); em.position.set(-LB / 2 + EX, 0, DB / 2);
-    em.add(shadow(new THREE.Mesh(emWhite, whiteM)), shadow(new THREE.Mesh(emNavy, navyM))); g.add(em);
+    for (const eg of emGeos) em.add(shadow(new THREE.Mesh(eg, [whiteM, navyM]))); // 앞뒤는 흰색, 옆은 남색 (사진)
+    g.add(em);
     const lt = shadow(new THREE.Mesh(letGeo, letMats)); lt.position.set(-LB / 2 + TX + TW / 2, TY, DB / 2); g.add(lt);
     const lg = shadow(new THREE.Mesh(legGeo, leg)); lg.position.set(-LB / 2 + TX + TW / 2, 0, DB / 2); g.add(lg);
     const nm = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.225), nameM); nm.position.set(LB / 2 - 2.0, -0.17, DB + 0.004); nm.userData.noGroundCheck = true; g.add(nm);
@@ -141,9 +138,10 @@ export function buildEmblems(terrain, opts = {}) {
     const xs = C.map((p) => p[0]), zs = C.map((p) => p[1]);
     colliders.push({ pts: C, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: top + EH, name: E.name });
 
-    // 뒤 화단: 땅을 따라 덮은 흙, 둥글게 다듬은 관목 두 줄, 양 끝에 돌 몇 개 (사진)
+    // 뒤 화단 (사용자 2026-12: "실제처럼 뒤쪽에 화단을 풍성하게"): 사진처럼 받침 뒤로 자연석, 둥글게 다듬은 회양목,
+    // 철쭉, 붉은 매자, 키 큰 관목이 숲 비탈까지 켜켜이. 땅을 따라 덮은 흙 위에 네 줄로 심는다
     if (E.bed) {
-      const nu = 24, nv = 6, u0 = -LB / 2 - 0.4, u1 = LB / 2 + 0.4, pos = [], idx = [];
+      const nu = 28, nv = 8, u0 = -LB / 2 - 0.6, u1 = LB / 2 + 0.6, pos = [], idx = [];
       for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
         const [x, z] = W(u0 + ((u1 - u0) * i) / nu, -E.bed * (j / nv));
         pos.push(x, terrain.heightAt(x, z) + 0.07, z);
@@ -151,15 +149,29 @@ export function buildEmblems(terrain, opts = {}) {
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setIndex(idx); bg.computeVertexNormals();
       const bed = new THREE.Mesh(bg, soil); bed.receiveShadow = !!opts.shadows; bed.userData.noGroundCheck = true; group.add(bed);
-      const sg = new THREE.SphereGeometry(1, 12, 8);
-      let k = 0;
-      for (let u = u0 + 0.6; u < u1 - 0.4; u += 1.15, k++) for (const [v, r0] of [[-0.85, 0.5], [-2.2, 0.62]]) {
-        const r = r0 * (0.85 + 0.3 * ((k * 7 + (v < -1 ? 3 : 0)) % 5) / 4), [x, z] = W(u + (v < -1 ? 0.5 : 0), v);
-        const m = shadow(new THREE.Mesh(sg, leaf)); m.scale.set(r, r * 0.75, r); m.position.set(x, terrain.heightAt(x, z) + r * 0.45, z); group.add(m);
-      }
+      const hash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+      const ROWS = [ // 뒤로 떨어진 거리, 간격, 반지름, 색들
+        { v: -0.55, step: 0.62, r: [0.32, 0.46], c: ['#3f6e34', '#4b7b3b', '#3a6630'] },             // 회양목
+        { v: -1.35, step: 0.8, r: [0.42, 0.62], c: ['#355e2c', '#7a3a3c', '#2f5a2a', '#8d4a3c', '#5c7a34'] }, // 철쭉, 붉은 매자, 황금 사철
+        { v: -2.35, step: 1.0, r: [0.6, 0.85], c: ['#2f5328', '#3b6a33', '#46703a'] },
+        { v: -3.45, step: 1.25, r: [0.8, 1.15], c: ['#2d4f27', '#35592d'] },
+      ];
+      const sg = new THREE.SphereGeometry(1, 12, 8), items = [];
+      ROWS.forEach((R, ri) => { for (let u = u0 + 0.3 + (ri % 2) * R.step * 0.5, k = 0; u < u1 - 0.2; u += R.step, k++) {
+        const h1 = hash(u, ri), h2 = hash(ri, u), r = R.r[0] + (R.r[1] - R.r[0]) * h1;
+        const [x, z] = W(u + (h2 - 0.5) * R.step * 0.5, R.v + (h1 - 0.5) * 0.35);
+        items.push({ x, z, r, c: R.c[Math.floor(h2 * R.c.length) % R.c.length] });
+      } });
+      const shrubM = new THREE.MeshStandardMaterial({ roughness: 0.9 }), inst = new THREE.InstancedMesh(sg, shrubM, items.length), m4 = new THREE.Matrix4(), col = new THREE.Color();
+      items.forEach((it, i) => {
+        m4.compose(new THREE.Vector3(it.x, terrain.heightAt(it.x, it.z) + it.r * 0.42, it.z), new THREE.Quaternion(), new THREE.Vector3(it.r, it.r * 0.78, it.r));
+        inst.setMatrixAt(i, m4); inst.setColorAt(i, col.set(it.c));
+      });
+      inst.castShadow = !!opts.shadows; inst.receiveShadow = !!opts.shadows; group.add(inst);
       const rg = new THREE.DodecahedronGeometry(1, 0);
-      for (const [u, v, s] of [[LB / 2 + 0.1, -0.3, 0.45], [LB / 2 - 0.5, -0.25, 0.35], [LB / 2 + 0.2, -1.0, 0.38], [-LB / 2 - 0.1, -0.35, 0.4]]) {
-        const [x, z] = W(u, v), m = shadow(new THREE.Mesh(rg, rock)); m.scale.set(s, s * 0.7, s * 0.85); m.rotation.y = u; m.position.set(x, terrain.heightAt(x, z) + s * 0.3, z); group.add(m);
+      for (const [u, v, s] of [[LB / 2 + 0.2, -0.3, 0.5], [LB / 2 - 0.6, -0.2, 0.36], [LB / 2 + 0.4, -1.0, 0.42], [-LB / 2 - 0.2, -0.35, 0.45],
+        [-LB / 2 + 0.6, -0.15, 0.3], [-1.2, -0.95, 0.32], [2.4, -0.9, 0.28], [-3.6, -1.9, 0.38], [3.9, -1.8, 0.34]]) {
+        const [x, z] = W(u, v), m = shadow(new THREE.Mesh(rg, rock)); m.scale.set(s, s * 0.7, s * 0.85); m.rotation.y = u * 3.1; m.position.set(x, terrain.heightAt(x, z) + s * 0.3, z); group.add(m);
       }
     }
   }
