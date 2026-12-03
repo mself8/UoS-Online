@@ -4,6 +4,8 @@
 //     되돌아가기는 막다른 길에서만. 일방통행(oneway)은 그 방향으로만.
 //   - 앞차, 사람(플레이어, 걷는 사람)이 차로 앞에 있으면 늦추고 멈춘다. 꺾이는 곳에서는 천천히.
 //   - 캠퍼스 안 20~30km/h, 큰길 40~50km/h. 높이는 world.groundAt (다리 판 포함) + 도로 두께.
+//   - 지하 차도(data.tunnels, 대운동장 밑 주차장 통로)도 달린다. 그 위에서는 지하 주차장 경사로 안(world.visibleAt)에서만 보인다:
+//     경사로를 내려가 어두운 입구로 들어가면 사라지고, 다른 경사로로 올라온다.
 // 그리기는 모델(세단, SUV)마다 몸통, 유리, 바퀴 InstancedMesh 한 벌.
 import * as THREE from 'three';
 import { MODELS, pickPaint } from './cars.js';
@@ -20,7 +22,8 @@ function rng(seed) {
 
 // 차도 토막 그물
 function network(data) {
-  const roads = data.roads.filter((r) => !r.area && CAR_T[r.t] && r.pts.length > 1 && r.sv !== 'parking_aisle');
+  const roads = [...data.roads.filter((r) => !r.area && CAR_T[r.t] && r.pts.length > 1 && (r.sv !== 'parking_aisle' || r.ramp)),
+    ...(data.tunnels || []).filter((r) => CAR_T[r.t] && r.pts.length > 1).map((r) => ({ ...r, under: true }))];
   const key = (p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`;
   const use = new Map();
   for (const r of roads) r.pts.forEach((p, i) => { const k = key(p); use.set(k, (use.get(k) || 0) + (i === 0 || i === r.pts.length - 1 ? 2 : 1)); });
@@ -39,7 +42,7 @@ function network(data) {
       if (L > 0.5) {
         const A = node(pts[0]), B = node(pts[pts.length - 1]);
         const lanes = r.lanes || (big ? (w >= 12 ? 4 : 2) : r.oneway ? 1 : 2);
-        const s = { pts, cum, L, A, B, w, lanes, oneway: !!r.oneway, campus, big, vmax: big ? 11 + (w >= 12 ? 2.5 : 0) : campus ? 6.5 : 8 };
+        const s = { pts, cum, L, A, B, w, lanes, oneway: !!r.oneway, campus, big, under: !!r.under, vmax: big ? 11 + (w >= 12 ? 2.5 : 0) : campus ? 6.5 : 8 };
         segs.push(s);
         A.out.push({ s, dir: 1 });
         if (!s.oneway) B.out.push({ s, dir: -1 });
@@ -65,7 +68,7 @@ export function buildTraffic(data, world, opts = {}) {
   const group = new THREE.Group();
   const N = network(data);
   const r = rng(77);
-  const campusSegs = N.segs.filter((s) => s.campus && s.L > 8), townSegs = N.segs.filter((s) => !s.campus && s.L > 8);
+  const campusSegs = N.segs.filter((s) => s.campus && s.L > 8 && !s.under), townSegs = N.segs.filter((s) => !s.campus && s.L > 8 && !s.under);
   const nCampus = Math.min(opts.low ? 10 : 22, campusSegs.length), nTown = Math.min(opts.low ? 18 : 45, townSegs.length);
   // 큰길에 더 많이: 길이에 비례해 고른다
   const pick = (list) => { let tot = 0; for (const s of list) tot += s.L * (s.big ? 3 : 1); let x = r() * tot; for (const s of list) { x -= s.L * (s.big ? 3 : 1); if (x <= 0) return s; } return list[list.length - 1]; };
@@ -124,15 +127,15 @@ export function buildTraffic(data, world, opts = {}) {
         const ahead = at(c.s, c.dir, Math.min(c.s.L, c.d)), fx = ahead.dx, fz = ahead.dz;
         let gap = 99;
         for (const o of cars) {
-          if (o === c) continue;
+          if (o === c || o.hidden !== c.hidden) continue;
           const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz;
           if (f <= 0 || f > 14) continue;
           const side = Math.abs(dx * fz - dz * fx);
           if (side < 1.6 && o.fx * fx + o.fz * fz > -0.2) gap = Math.min(gap, f - 4.8); // 마주 오는 차는 빼고
         }
         const look = (px, pz) => { const dx = px - c.x, dz = pz - c.z, f = dx * fx + dz * fz; if (f > 0 && f < 9 && Math.abs(dx * fz - dz * fx) < 1.7) gap = Math.min(gap, f - 3.2); };
-        if (who) look(who.x, who.z);
-        for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
+        if (who && !c.hidden) look(who.x, who.z);
+        if (!c.hidden) for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
         const want = Math.min(c.vmax, Math.max(0, gap) * 0.9);
         c.v += Math.max(-6 * dt, Math.min(2.2 * dt, want - c.v));
         c.d += c.v * dt;
@@ -145,7 +148,8 @@ export function buildTraffic(data, world, opts = {}) {
       let dy = goalYaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       c.yaw = c.x === 0 && c.z === 0 ? goalYaw : c.yaw + dy * Math.min(1, dt * 8);
       c.x = x; c.z = z; c.y = (yf + yb) / 2 + LIFT; c.fx = p.dx; c.fz = p.dz;
-      o3.position.set(c.x, c.y, c.z); o3.rotation.set(0, c.yaw, Math.atan2(yf - yb, 3.2), 'YZX'); o3.updateMatrix();
+      c.hidden = c.s.under && !(world.visibleAt && world.visibleAt(x, z)); // 지하 통로 안
+      o3.position.set(c.x, c.y, c.z); o3.rotation.set(0, c.yaw, Math.atan2(yf - yb, 3.2), 'YZX'); o3.scale.setScalar(c.hidden ? 0 : 1); o3.updateMatrix();
       for (const m of sets[c.kind]) m.setMatrixAt(c.slot, o3.matrix);
     }
     for (const k in sets) for (const m of sets[k]) m.instanceMatrix.needsUpdate = true;

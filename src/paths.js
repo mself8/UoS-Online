@@ -239,7 +239,28 @@ export class Builder {
   }
   // 지형에 붙여 까는 볼록 다각형 ([x, z] 들, 지형 위 lift m). 지형 삼각형 경계에서 잘라 조각마다 지형과 나란히 둔다.
   // 그냥 꼭짓점만 지형에 맞추면 가운데가 지형 굴곡보다 떠오르거나 파묻혀, 땅이 비치거나 다른 겹과 높이가 엇갈린다
+  inHole(x, z) {
+    return this.holes.some((h) => {
+      if (x < h.minx || x > h.maxx || z < h.minz || z > h.maxz) return false;
+      let sgn = 0;
+      for (let i = 0; i < h.pts.length; i++) {
+        const a = h.pts[i], b = h.pts[(i + 1) % h.pts.length], c = (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]);
+        if (c !== 0) { if (sgn && Math.sign(c) !== sgn) return false; sgn = Math.sign(c); }
+      }
+      return true;
+    });
+  }
   drape(Q, lift, color, pat) {
+    if (this.holes?.length) {
+      let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+      for (const [x, z] of Q) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+      let pieces = null;
+      for (const h of this.holes) {
+        if (h.minx > maxx || h.maxx < minx || h.minz > maxz || h.maxz < minz) continue;
+        pieces = (pieces || [Q]).flatMap((pc) => subtractConvex(pc, h.pts));
+      }
+      if (pieces) { for (const pc of pieces) for (let i = 1; i + 1 < pc.length; i++) this.drapeTri([pc[0], pc[i], pc[i + 1]], lift, color, pat); return; }
+    }
     for (let i = 1; i + 1 < Q.length; i++) this.drapeTri([Q[0], Q[i], Q[i + 1]], lift, color, pat);
   }
   drapeTri(T, lift, color, pat) {
@@ -301,6 +322,7 @@ export class Builder {
   // 세운 면 (경계석 옆면, 계단 챌판): 양면. 법선은 모양에서 구한다
   wall(A, B, y0a, y1a, y0b, y1b, color) {
     if (!this.inB(A[0], A[1]) || !this.inB(B[0], B[1])) return;
+    if (this.holes?.length && this.inHole((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) return; // 경사로 구멍 안 경계석
     const ex = B[0] - A[0], ez = B[1] - A[1], L = Math.hypot(ex, ez) || 1;
     const n = new THREE.Vector3(-ez / L, 0, ex / L), m = n.clone().negate();
     const P = [[A[0], y0a, A[1]], [B[0], y0b, B[1]], [B[0], y1b, B[1]], [A[0], y1a, A[1]]];
@@ -386,11 +408,14 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // 겉모습(색, 무늬)이 다른 면은 겹칠 때 깨져 보이지 않게 모두 높이를 달리한다 (tools/check_ground.py 가 검사한다).
 // 면: 주차장 < 건물 둘레 < 광장 / 보도: 테두리 < 회색 보도 < 벽돌 보도 < 판석 길 / 차도 / 선: 흰 선 < 노란 선
 const LIFT = { fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094 };
-export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [] }) {
+export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [] }) {
   const H = meshHeight(terrain);
   const step = opts.low ? 2.5 : 1.5;
   // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
   const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);
+  // 지형을 그리지 않는 구멍(지하 주차장 경사로)에는 아무것도 깔지 않는다 (경사로 바닥은 garage.js 가 깐다)
+  const HB = holes.map((pts) => ({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])) }));
+  for (const b of [base, ground, road, lines]) b.holes = HB;
   const UP = new THREE.Vector3(0, 1, 0);
   const C = {
     brick: lin('#ad6f5c'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),

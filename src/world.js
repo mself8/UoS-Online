@@ -16,6 +16,7 @@ import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js
 import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './sunken.js';
 import { planTerraces, buildTerraces } from './terraces.js';
 import { gradeHqPlaza, buildHqPlaza } from './hqplaza.js';
+import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt } from './wallart.js';
 
@@ -938,6 +939,10 @@ export async function buildWorld(data, opts, progress) {
   const scene = new THREE.Group();
   fixRoads(data);
   const GP = planGates(data); // 정문 진입로 (섬, 왕복 2차로) 와 차량 출입 통제기
+  // 지하 차도 (OSM tunnel): 땅 위에 그리지 않고 달리는 차만 지나간다 (대운동장 밑 주차장 통로 등)
+  data.tunnels = data.roads.filter((r) => r.tn && CAR_T.has(r.t));
+  data.roads = data.roads.filter((r) => !(r.tn && CAR_T.has(r.t)));
+  const GAR = planGarage(data); // 대운동장 밑 지하 주차장 경사로 두 곳 (경사로로 들어가는 길 끝 모으기)
   addTowerIsland(data); // 시립대학교탑이 서는 진입로 가운데 섬
   const MP = prepMusic(data); // 음악관: 아래층 윤곽(로비만큼 파냄)과 문 자리
 
@@ -999,6 +1004,7 @@ export async function buildWorld(data, opts, progress) {
   const tgCore = terrainGeo(uvCore, idxCore), tgOuter = idxOuter.length ? terrainGeo(uvAll, idxOuter) : null;
   const groundHeights = terrain.h.slice(); // 그린 지형 높이 (바닥 겹침 검사가 쓴다)
   sunkenHeights(SKP, terrain); // 이제부터 선큰 광장 안 높이는 광장 바닥 (지형 메시는 그 자리를 그리지 않는다)
+  garageHeights(GAR, terrain); // 지하 주차장 경사로 안 높이는 경사로 바닥 (지형 메시는 그 자리를 그리지 않는다)
 
   progress(0.45, '건물을 세우는 중…');
   await tick();
@@ -1039,7 +1045,15 @@ export async function buildWorld(data, opts, progress) {
   paver.anisotropy = opts.anisotropy;
   const detail = new THREE.CanvasTexture(noiseCanvas(128, 3, 70));
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-  const HOLE_U = sunkenHoleUniforms(SKP);
+  // 지형을 그리지 않는 사각형 (선큰 광장, 지하 주차장 경사로): 원점, 방향, u0 u1 v0 v1. 셰이더는 4개까지
+  const HOLES = [];
+  if (SKP) { const h = sunkenHoleUniforms(SKP); HOLES.push({ o: [h.uHoleO.value.x, h.uHoleO.value.y], t: [h.uHoleT.value.x, h.uHoleT.value.y], r: h.uHoleR.value.toArray() }); }
+  HOLES.push(...garageHoles(GAR));
+  const NH = 4, HOLE_U = { uHoleO: { value: [] }, uHoleT: { value: [] }, uHoleR: { value: [] } };
+  for (let i = 0; i < NH; i++) {
+    const h = HOLES[i] || { o: [0, 0], t: [1, 0], r: [1, 0, 1, 0] };
+    HOLE_U.uHoleO.value.push(new THREE.Vector2(...h.o)); HOLE_U.uHoleT.value.push(new THREE.Vector2(...h.t)); HOLE_U.uHoleR.value.push(new THREE.Vector4(...h.r));
+  }
   const groundMaterial = (G) => {
   const groundTex = new THREE.CanvasTexture(G.canvas);
   groundTex.colorSpace = THREE.SRGBColorSpace;
@@ -1055,9 +1069,9 @@ export async function buildWorld(data, opts, progress) {
     Object.assign(sh.uniforms, HOLE_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetailUv;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv; uniform vec2 uHoleO; uniform vec2 uHoleT; uniform vec4 uHoleR;')
-      .replace('#include <map_fragment>', `vec2 hd = vDetailUv - uHoleO; float hu = dot(hd, uHoleT), hv = dot(hd, vec2(-uHoleT.y, uHoleT.x));
-if (hu > uHoleR.x && hu < uHoleR.y && hv > uHoleR.z && hv < uHoleR.w) discard; // 선큰 광장 자리
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv; uniform vec2 uHoleO[4]; uniform vec2 uHoleT[4]; uniform vec4 uHoleR[4];')
+      .replace('#include <map_fragment>', `for (int k = 0; k < 4; k++) { vec2 hd = vDetailUv - uHoleO[k]; float hu = dot(hd, uHoleT[k]), hv = dot(hd, vec2(-uHoleT[k].y, uHoleT[k].x));
+  if (hu > uHoleR[k].x && hu < uHoleR[k].y && hv > uHoleR[k].z && hv < uHoleR[k].w) discard; } // 선큰 광장, 지하 주차장 경사로 자리
 #include <map_fragment>
 vec3 mk = texture2D(maskMap, vMapUv).rgb;
 vec3 pv = texture2D(paverMap, vDetailUv / 1.2).rgb;
@@ -1083,9 +1097,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   }
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const lawnKeep = [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep]; // 잔디 단, 선큰, 광장 계단 (틈 메우기가 건드리지 않는다)
+  const lawnKeep = [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep)]; // 나무, 관목을 두지 않는 자리
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep });
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: GAR.holes });
   paths.group.name = '길'; scene.add(paths.group);
   const K = buildCourts(data, terrain, opts);
   K.group.name = '코트'; scene.add(K.group);
@@ -1119,6 +1133,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const HQ = buildHqPlaza(HQP, terrain, opts);
   HQ.group.name = '대학본부계단'; scene.add(HQ.group);
   for (const c of HQ.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 대운동장 밑 지하 주차장 경사로 (바닥, 옹벽, 지붕, 지하 입구)
+  const GA = buildGarage(GAR, opts);
+  GA.group.name = '지하주차장경사로'; scene.add(GA.group);
+  for (const c of GA.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
   for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces]) surf.add(sf, sf);
@@ -1128,7 +1146,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     return y;
   };
   // 달리는 차 (차도 그물, 오른쪽 차로)
-  const TF = buildTraffic(data, { groundAt }, opts);
+  const TF = buildTraffic(data, { groundAt, visibleAt: garageVisible(GAR) }, opts);
   TF.group.name = '달리는 차'; scene.add(TF.group);
   progress(0.75, '나무를 심는 중…');
   await tick();
@@ -1176,7 +1194,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     },
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
     // 바닥 겹침 검사 (groundcheck.js): 그린 지형 높이와 지형을 그리지 않는 자리
-    groundHeights, holeAt: SKP ? (x, z) => { const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; } : null,
+    groundHeights, holeAt: ((ramp) => (x, z) => { if (ramp(x, z)) return true; if (!SKP) return false; const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; })(garageHoleAt(GAR)),
   };
 }
 
