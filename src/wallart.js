@@ -1,5 +1,6 @@
 // 면마다 사진에 맞춘 창과 벽 그림 (building_overrides 의 blank, windows, mural).
 //   blank   'all' 또는 ['S', 'W', ...]: 그 방향 면은 1층 위를 창 없는 민벽으로 (world.js 가 민벽 띠로 그린다)
+//           { face, near: [x, z] }: 같은 방향 벽이 여럿일 때 이 점(1.5m 안)을 지나는 벽만
 //   windows 바깥에서 면을 볼 때 왼쪽 끝 0 ~ 오른쪽 끝 1 로 자리를 잡는 낱개 창. 두 가지로 적는다
 //           { face, x0, x1, y0, y1 }: 창 하나, x 는 면 비율, y 는 1층 바닥 위 높이(m)
 //           { face, from, to, cols, floors, w, h }: from~to 를 cols 칸으로 나눠 floors(1층 = 0) 마다 w x h(m) 창
@@ -15,10 +16,18 @@ import * as THREE from 'three';
 import { HAWK, HAWK_ASPECT } from './hawk.js';
 
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], NE: [0.7071, -0.7071], NW: [-0.7071, -0.7071], SE: [0.7071, 0.7071], SW: [-0.7071, 0.7071] };
-export function faceMatch(spec, nx, nz) {
+// seg [x0, z0, x1, z1]: 그 벽. { face, near: [x, z] } 항목은 방향이 맞고 near 에서 1.5m 안을 지나는 벽만 (같은 방향 벽 가운데 하나만)
+export function faceMatch(spec, nx, nz, seg) {
   if (!spec) return false;
   if (spec === 'all') return true;
-  return spec.some((f) => { const d = DIRS[f]; return d && nx * d[0] + nz * d[1] > 0.64; });
+  return spec.some((f) => {
+    const d = DIRS[f.face || f];
+    if (!d || nx * d[0] + nz * d[1] <= 0.64) return false;
+    if (!f.near || !seg) return !f.near;
+    const [x0, z0, x1, z1] = seg, ex = x1 - x0, ez = z1 - z0, L2 = ex * ex + ez * ez || 1e-9;
+    const t = Math.max(0, Math.min(1, ((f.near[0] - x0) * ex + (f.near[1] - z0) * ez) / L2));
+    return Math.hypot(f.near[0] - x0 - ex * t, f.near[1] - z0 - ez * t) < 1.5;
+  });
 }
 
 // 방향에 맞는 가장 긴 벽 (near [x, z] 를 주면 방향이 맞는 벽 가운데 그 점에서 가장 가까운 벽): 바깥에서 볼 때 왼쪽 끝 L, 오른쪽 끝 R, 바깥 법선 n

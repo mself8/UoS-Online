@@ -781,7 +781,7 @@ function buildBuildings(data, terrain, opts) {
     let plain = null;
     if (b.blank) {
       plain = bands.filter(([, yb, va]) => yb <= base + 1e-3 || va < ROWS.typ[0] - 1e-6 || va >= ROWS.para[0] - 1e-6);
-      for (let y = base + fh; y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plain.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
+      for (let y = Math.max(base + fh, liftY ?? -Infinity); y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plain.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
     }
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
     if (b.eave) arts.push(buildEave(b, pts, top, opts));
@@ -801,7 +801,7 @@ function buildBuildings(data, terrain, opts) {
         P.uv.push(u0, va, u1, vb, u1, va, u0, va, u0, vb, u1, vb);
         for (let k = 0; k < 6; k++) { P.nor.push(nx, 0, nz); P.col.push(tint.r, tint.g, tint.b); }
       };
-      for (const [ya, yb, va, vb] of (plain && faceMatch(b.blank, nx, nz) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
+      for (const [ya, yb, va, vb] of (plain && faceMatch(b.blank, nx, nz, [x0, z0, x1, z1]) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
       if (gable) { // 박공 벽 (지붕 아래 삼각형 부분)
         const h0 = H(x0, z0), h1 = H(x1, z1);
         if (h0 > top + 0.05 || h1 > top + 0.05) quad(top, top, h0, h1, ROWS.para[0] + 0.004, ROWS.para[1] - 0.004);

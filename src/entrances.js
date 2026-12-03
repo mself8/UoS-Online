@@ -52,7 +52,8 @@ export const LOOKS = {
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
   '시대융합관': { type: 'none', rise: 0.15 },
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
-  '중앙도서관': { type: 'curved', color: '#9d9b97', depth: 3.6, extra: 3.0, piers: 'tile', rise: 0.6, rails: true },
+  // 중앙도서관 (캠퍼스맵 21번 2025년 사진): 두 층 높이로 3m 들어간 현관(building_overrides split) 안에서 밖으로 내민 짙은 회색 상자 차양, 금색 글자
+  '중앙도서관': { type: 'box', color: '#4a4c50', fascia: 0.9, depth: 5.0, extra: 7.0, text: '#dcc27a', rise: 0.6, rails: true },
   '생활관': { type: 'slab', color: '#b9bcbf', depth: 3.4, extra: 5.0, thick: 0.3, rise: 0.9, tilt: 0.06 },
   '21세기관': { type: 'box', color: '#c5ab9b', fascia: 0.9, depth: 2.8, extra: 3.0 },
   '자연과학관': { type: 'slab', color: '#2f5446', depth: 2.6, extra: 2.4, thick: 0.18, tilt: -0.12 },

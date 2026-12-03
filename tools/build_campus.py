@@ -553,7 +553,7 @@ NGII_USE = {'근린생활시설': 'commercial', '숙박시설': 'commercial', '�
             '종교시설': 'church', '업무시설': 'office', '노유자(노인및어린이)시설': 'civic', '주택': 'house'}
 
 
-def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels):
+def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, no_canopy=()):
     lay = ngii_layers(['N3A_B0010000'])['N3A_B0010000']
     if not lay:
         return
@@ -642,6 +642,8 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels):
             continue
         A, cam = abs(area(g['ring'])), inside(centroid(g['ring']), uni_ring)
         if A < (6 if cam else 10) or cover(g['ring'], osm) > 0.5 or cover(g['ring'], car) > (0.5 if cam else 0.15):
+            continue
+        if any(inside(p, g['ring']) for p in no_canopy):  # building_overrides noCanopy: 사진에 없는(바뀐) 차양
             continue
         uf = str(g['uf'])
         bid = -(2_000_000_000 + int(uf[5:13]) % 1000 * 1_000_000 + int(uf[-12:]) % 1_000_000)
@@ -1012,7 +1014,8 @@ def main():
     # 캠퍼스 밖: 수치지형도 건물로 층수와 빠진 건물 채우기
     tagged = {e['id'] for e in els if e.get('tags', {}).get('building:levels') or e.get('tags', {}).get('height')}
     ngii_buildings(buildings, roads, uni_ring, (xmin, zmin, xmin + (nx - 1) * step, zmin + (nz - 1) * step), make_building,
-                   lambda b: b['id'] in tagged or (b['name'] and b['name'] in ovb) or b['id'] < 0)
+                   lambda b: b['id'] in tagged or (b['name'] and b['name'] in ovb) or b['id'] < 0,
+                   [tuple(c['near']) for c in ov.get('noCanopy', [])])
 
     # 여러 고리 건물의 한 고리만 고치기 (생활관 둥근 로비 2층 등): buildings 항목 위에 덧씌운다
     for rg in ov.get('rings', []):

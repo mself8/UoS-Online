@@ -104,11 +104,12 @@ export const FACADES = {
     glass: ['#3b4650', '#7b8a95'], frame: '#8a7f70', ground: 'same', parapet: '#e4ddcd',
     roof: '#5a5f63', roofType: 'gable', floor: 5.5, tint: 0.02,
   },
-  // 중앙도서관: 분홍빛 도는 베이지 타일 + 가로 창 + 둥근 기둥이 선 1층
-  tilePink: {
-    wall: '#c4a68e', mat: 'tile', joint: '#d6c0ad', tileW: 22, tileH: 11, win: 'ribbon', winW: 1, winH: 0.4, split: 4,
-    glass: ['#40576a', '#93aabb'], frame: '#585f66', sill: '#d9c6b4', lintel: null, ground: 'arcade',
-    parapet: '#b99b84', roof: '#a7a59c', tint: 0.02,
+  // 중앙도서관: 2016~2019 외관 리모델링으로 붉은 벽돌 (캠퍼스맵 21번 2025년 사진. 그 전의 베이지 타일, 둥근 기둥은 없어졌다).
+  // 짙은 회색 틀의 가로로 긴 창, 칸 사이 벽돌 기둥 (옛 열주 자리)
+  redbrickLib: {
+    wall: '#9b513f', mat: 'brick', joint: '#c2a493', win: 'punched', winW: 0.72, winH: 0.44, split: 3,
+    glass: ['#34516c', '#98b6cf'], frame: '#3b4147', sill: null, piers: '#a45946', pierW: 12,
+    ground: 'same', parapet: '#954e3d', roof: '#c9c6be', tint: 0.02,
   },
   // 건설공학관 (캠퍼스맵 3번 사진, 위키미디어 공용 2011): 큰 베이지 석재 타일(줄눈이 조금 짙다), 청록 유리,
   // 칸마다 튀어나온 세로 기둥 사이에 두 짝 창, 1층도 같은 타일 벽 (출입구만 갈색 상자 캐노피)
