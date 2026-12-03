@@ -69,13 +69,14 @@ export const FACADES = {
     glass: ['#3f5a58', '#86a39c'], frame: '#3d4744', sill: '#8a4a3c', ground: 'same', parapet: '#7a4034',
     roof: '#7d6550', tint: 0.03,
   },
-  // 대학본부: 황갈색(카키) 벽돌 + 흰 창틀 낱개 창 격자, 창 밑 어두운 회색 판, 맨 위층은 유리 상자
-  // 벽 색은 캠퍼스맵 사진 두 장(해 드는 면 #c8ae7e, 그늘진 면 #9b8254)의 가운데쯤
-  tanBrick: {
-    wall: '#a88f65', mat: 'brick', joint: '#c4b596', win: 'punched', winW: 0.56, winH: 0.48, split: 2,
-    glass: ['#2f4a63', '#86a2bb'], frame: '#efece6', sill: null, apron: '#5e5f5c', apronH: 0.34, ground: 'arcade', groundFrame: '#55585a',
-    top: 'glass', fins: 0, parapet: '#9c8460', roof: '#8e7a5c', ac: 0.08, tint: 0.02,
+  // 대학본부: 2016년 사진(캠퍼스맵 7번 1, 2)은 황갈색 벽돌에 흰 창틀이었으나 외관 리모델링 뒤(사진 3, 2023년)
+  // 주황빛 붉은 벽돌, 짙은 청회색 알루미늄 틀의 깊은 낱개 창 격자(창 밑 판 없음), 맨 위층은 하늘이 비치는 유리 상자
+  redbrickHQ: {
+    wall: '#ab573d', mat: 'brick', joint: '#c9a896', win: 'punched', winW: 0.62, winH: 0.54, split: 2,
+    glass: ['#35597a', '#a9c3d8'], frame: '#4d5a66', surround: '#93492f', sill: null, ground: 'arcade', groundFrame: '#55585a',
+    top: 'glass', topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#ab573d', roof: '#8e7a5c', ac: 0, tint: 0.02,
   },
+
   // 100주년 기념관 가동: 창이 거의 없는 붉은 벽돌 상자
   redbrickBlock: {
     wall: '#a24f3a', mat: 'brick', joint: '#c9ae98', win: 'punched', winW: 0.2, winH: 0.36, split: 1,
