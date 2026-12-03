@@ -536,7 +536,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // 건물 둘레 포장 (캠퍼스 건물, 폭 1.8m)
   const apronC = lin('#bab6ad');
   for (const b of data.buildings) {
-    if (!b.campus || b.area < 60) continue;
+    if (!b.campus || b.canopy || b.area < 60) continue;
     const pts = b.pts, n = pts.length, AW = 1.8;
     const nrm = [];
     for (let i = 0; i < n; i++) {

@@ -633,7 +633,20 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels):
         bid = -(1_000_000_000 + int(uf[5:13]) % 1000 * 1_000_000 + int(uf[-12:]) % 1_000_000)
         buildings.append(make_building(bid, list(g['ring']), None, kind, False, lv=g['fl'] or None))
         nadd += 1
-    print(f'수치지형도 건물: OSM 건물 층수 {nlv}개, 새 건물 {nadd}개', file=sys.stderr)
+    # 3) 캠퍼스 안 무벽건물: 지붕 판과 기둥만 (쉼터, 현관 차양, 자전거 보관대, 지붕 덮인 통로). 항공사진으로 하나씩 확인.
+    #    OSM 건물과 반 넘게 겹치는 것(건물에 붙은 차양을 OSM 이 이미 건물로 그린 것)과 차도 위는 뺀다
+    ncan = 0
+    for g in ng:
+        if g['kind'] != '무벽건물' or abs(area(g['ring'])) < 6 or not inside(centroid(g['ring']), uni_ring):
+            continue
+        if cover(g['ring'], osm) > 0.5 or cover(g['ring'], car) > 0.5:
+            continue
+        uf = str(g['uf'])
+        bid = -(2_000_000_000 + int(uf[5:13]) % 1000 * 1_000_000 + int(uf[-12:]) % 1_000_000)
+        A = abs(area(g['ring']))
+        buildings.append(make_building(bid, list(g['ring']), None, 'roof', True, part={'canopy': True, 'height': 3.8 if A >= 60 else 3.2}))
+        ncan += 1
+    print(f'수치지형도 건물: OSM 건물 층수 {nlv}개, 새 건물 {nadd}개, 캠퍼스 무벽건물 지붕 {ncan}개', file=sys.stderr)
 
 
 def bare_earth(raw, els, xmin, zmin, step, dil=3, win=13, pct=10, sigma=2.0):

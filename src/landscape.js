@@ -261,7 +261,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 5) 건물 앞 관목 (회양목 줄, 철쭉 무리, 모퉁이 향나무)
   const maxShrubs = opts.low ? 1200 : 4200;
   for (const bld of data.buildings) {
-    if (!bld.campus || bld.area < 150) continue;
+    if (!bld.campus || bld.canopy || bld.area < 150) continue;
     let pts = bld.pts;
     if (polyArea(pts) < 0) pts = pts.slice().reverse();
     for (let i = 0; i < pts.length; i++) {
