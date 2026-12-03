@@ -14,6 +14,8 @@ const W = (u, v) => [F.cx + F.ux * u + F.vx * v, F.cz + F.uz * u + F.vz * v];
 const TURF = { u0: -31.5, u1: 31.5, v0: -47.3, v1: 47.2, r: 7 };
 const FLOOR = { u0: -40.7, u1: 40.3, v0: -73.5, v1: 53.6 };
 const COURT = { u0: -31.8, u1: 39.6, v0: -71.8, v1: -53.6 };
+// 서쪽 스탠드 뒤(옹벽 너머) 인조잔디 족구장: 둘레는 수치지형도 도로경계(0.2m 안), 안은 항공사진에서 잰 자리
+const JOK = { u0: -67, u1: -49.6, v0: 10.5, v1: 53.5 };
 const LANE = 1.2, RING = { b: 1.5, n: 4 };  // 잔디 둘레 회색 띠, 둘레를 도는 레인
 const WEST = { border: [-33, -31.5], lanes: [-39, -33], n: 5, walk: [-40.7, -39] };
 const EAST = { border: [31.5, 33], lanes: [33, 39], n: 5 };
@@ -59,6 +61,19 @@ export function planStadium(data, terrain) {
   // 농구장은 위성사진에서 잰 자리(OSM 윤곽과 1m 안)로 맞추고 새단장 색을 준다
   const court = data.areas.find((a) => a.t === 'leisure=pitch' && a.sport === 'basketball' && pointInPoly(...W(0, -61), a.pts));
   if (court) { court.pts = rect(COURT); court.palette = { surround: '#6f8fb4', east: '#2a9fdf', west: '#2d5cc4', stripe: 0.12 }; }
+  // 족구장 (항공사진: 15 x 6.5m 흰 선 코트, 학교 안내: 대운동장에 족구 시설). OSM 운동장 윤곽의 서쪽 혹(잔디밭으로 그려지던 자리)은
+  // 떼어 내고 운동장은 족구장 동쪽 가까지만. 코트 땅은 그대로 (원래 0.4m 안으로 거의 평평하고, 5m 지형 칸을 다지면 스탠드 앞 바닥까지 번진다)
+  const field = data.areas.find((a) => a.t === 'leisure=pitch' && a.name === '운동장');
+  if (field) {
+    const uv = ([x, z]) => [(x - F.cx) * F.ux + (z - F.cz) * F.uz, (x - F.cx) * F.vx + (z - F.cz) * F.vz];
+    const lobe = (p) => { const [u, v] = uv(p); return u < -52 && v > 0; };
+    const i = field.pts.findIndex(lobe);
+    if (i >= 0) {
+      field.pts = field.pts.filter((p) => !lobe(p));
+      field.pts.splice(i, 0, W(JOK.u1, JOK.v1), W(JOK.u1, JOK.v0));
+      data.areas.push({ t: 'leisure=pitch', sport: 'jokgu', name: '족구장', campus: true, pts: rect(JOK), c: W((JOK.u0 + JOK.u1) / 2, (JOK.v0 + JOK.v1) / 2) });
+    }
+  }
   // 나무, 시설이 스탠드 위에 서지 않게
   const foot = rect({ u0: -47, u1: 47.4, v0: -79, v1: 54 });
   data.areas.push({ t: 'leisure=stadium', synthetic: true, pts: foot, c: W(0, 0) });

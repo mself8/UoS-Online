@@ -257,6 +257,7 @@ function paintGround(data, rect, size) {
         // 테니스장, 농구장은 courts.js 가 코트를 그린다. 바닥 그림은 멀리서 보일 색만
         if (a.sport === 'tennis') { fill(a.pts, '#a8644e', 'none'); break; }
         if (a.sport === 'basketball') { fill(a.pts, '#557f66', 'none'); break; }
+        if (a.sport === 'jokgu') { fill(a.pts, '#5e8a5f', 'none'); break; }
         const color = nm === '운동장' && a.campus ? '#5f9a46' : '#5c9446';
         fill(a.pts, color);
         path(g, a.pts, true); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(1, 0.25 * sx); g.stroke();
@@ -1016,6 +1017,12 @@ const PLAZA_ADD = [
   // 대강당과 21세기관 사이: 북쪽 길에서 두 건물 사이를 지나 남쪽까지. 항공사진에 포장 바닥과 나무 그림자 (사용자 2026-12)
   // 서쪽 가는 21세기관 동쪽 벽과 안뜰 입구 (수치지형도 건물 윤곽)
   { pts: [[-38.3, -34.5], [-20, -33.5], [0, -31], [9, -29.5], [12.3, -21.2], [-0.7, -10.4], [-2.3, 17.2], [-1, 20], [-37.9, 20], [-37.84, 18.84], [-36.27, -1.69], [-38.66, -19.35], [-38.01, -30.11]] },
+  // 족구장(대운동장 서쪽, stadium.js) 북쪽과 서쪽 벽돌 마당: 수치지형도 도로경계 (서쪽 화단 둘은 빼고), 항공사진의 붉은 벽돌.
+  // 게임에는 OSM 운동장 윤곽의 서쪽 혹이 잔디밭으로 덮고 있었다. 서쪽 계단 앞 굽은 옹벽 사이는 밝은 포장
+  { paving: 'brick', pts: [[-297.37, -235.15], [-297.83, -238.09], [-315.75, -236.92], [-318.0, -234.35], [-317.55, -228.92], [-324.03, -227.49], [-323.01, -224.63], [-322.61, -225.13], [-317.3, -226.07], [-316.76, -218.21], [-322.91, -216.98], [-322.43, -214.38], [-319.75, -214.52], [-313.48, -215.61], [-314.73, -233.97]] },
+  { pts: [[-313.48, -215.61], [-319.75, -214.52], [-318.87, -210.67], [-313.17, -211.11]] },
+  { paving: 'brick', pts: [[-318.87, -210.67], [-321.75, -210.4], [-321.62, -206.94], [-320.52, -190.0], [-316.12, -190.32], [-311.81, -191.07], [-311.96, -193.24], [-314.14, -193.24], [-317.35, -193.09], [-318.19, -207.48]] },
+  { paving: 'brick', pts: [[-315.03, -207.63], [-314.14, -193.24], [-311.96, -193.24], [-313.17, -211.11], [-318.87, -210.67], [-318.19, -207.48]] },
 ];
 // 넓힌 지도(청량리역, 회기역)에서 처음 나오는 길 종류: 게임이 아는 종류로 맞추거나 뺀다
 const ROAD_ALIAS = { primary: 'secondary', primary_link: 'secondary_link', trunk: 'secondary', trunk_link: 'secondary_link', busway: 'service' };
@@ -1057,7 +1064,7 @@ function fixRoads(data) {
       p[0] = f.arc.x + dx / L * f.arc.r; p[1] = f.arc.z + dz / L * f.arc.r;
     }
   }
-  for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, ...(a.sidewalk && { sidewalk: true }), pts: a.pts.map((p) => p.slice()) });
+  for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, ...(a.sidewalk && { sidewalk: true }), ...(a.paving && { paving: a.paving }), pts: a.pts.map((p) => p.slice()) });
   // 수치지형도 인도 면 (보도블록): 광장보다 낮은 층에 깔아 겹치는 곳은 광장이 보인다
   for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, pts: pts.map((p) => p.slice()) });
   trimStepsAtRoads(data);

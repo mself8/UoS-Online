@@ -1,6 +1,7 @@
 // 테니스장과 농구장 (OSM leisure=pitch 의 sport=tennis, basketball).
 // 테니스: 붉은 바깥 바닥에 초록 코트(항공사진의 하드코트 색), 흰 선, 네트, 철망 울타리(출입문 하나).
 // 농구: 초록 바닥에 붉은 제한구역, 흰 선, 양 끝 골대.
+// 족구: 대운동장 서쪽 인조잔디 코트 (stadium.js 가 자리를 정한다), 흰 선만.
 // 비탈의 테니스장은 평평한 단(붙은 코트는 한 단) 위에 놓고, 낮은 쪽은 옹벽, 출입문 앞은 계단.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
@@ -119,7 +120,8 @@ export function buildCourts(data, terrain, opts) {
   const group = new THREE.Group(), colliders = [], surfaces = [], frames = [];
   const surround = new Builder(H, terrain), court = new Builder(H, terrain), lines = new Builder(H, terrain);
   const col = (h) => new THREE.Color(h);
-  const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea') };
+  const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea'),
+    turf: col('#5e8a5f'), dark: col('#4e5d52'), rim: col('#a8a69e') };
   const NONE = [0, 0, 0];
   const solids = { post: [], net: [], tape: [], board: [], rim: [], fence: [], rail: [] };
   const posts = [];
@@ -138,7 +140,7 @@ export function buildCourts(data, terrain, opts) {
     return false;
   });
 
-  const courts = data.areas.filter((a) => a.t === 'leisure=pitch' && (a.sport === 'tennis' || a.sport === 'basketball'));
+  const courts = data.areas.filter((a) => a.t === 'leisure=pitch' && (a.sport === 'tennis' || a.sport === 'basketball' || a.sport === 'jokgu'));
   const tennis = courts.filter((a) => a.sport === 'tennis');
 
   for (const a of courts) {
@@ -161,8 +163,8 @@ export function buildCourts(data, terrain, opts) {
         lines.drape([[s0, r - t / 2], [s1, r - t / 2], [s1, r + t / 2], [s0, r + t / 2]].map(([s, rr]) => P(cu + ou + Math.cos(s) * rr, cv + Math.sin(s) * rr)), 0.12, C.white, NONE);
       }
     };
-    const tn = a.sport === 'tennis', pal = a.palette;
-    surround.polygon(a.pts, 0.1, tn ? C.clay : pal ? col(pal.surround) : C.bball, NONE);
+    const tn = a.sport === 'tennis', jk = a.sport === 'jokgu', pal = a.palette;
+    surround.polygon(a.pts, 0.1, tn ? C.clay : pal ? col(pal.surround) : jk ? C.rim : C.bball, NONE);
 
     if (tn) {
       // 규격: 23.77 x 10.97 (단식 8.23), 서비스 라인은 네트에서 6.40
@@ -258,6 +260,24 @@ export function buildCourts(data, terrain, opts) {
           solids.rail.push(rg);
         }
       }
+    } else if (jk) {
+      // 족구장 (대운동장 서쪽, stadium.js): 시멘트 테두리 안 인조잔디, 북쪽 끝 5m 는 어두운 바닥 (항공사진 색 그대로),
+      // 15 x 6.5m 코트와 가운데 줄 (족구 규격). 옆줄은 끝줄 너머 3m 씩 더 그어져 있다 (항공사진에서 잰 대로)
+      const S = R.uz > 0 ? [R.ux, R.uz] : [-R.ux, -R.uz], E = [S[1], -S[0]]; // 긴 축은 남쪽, 짧은 축은 동쪽으로
+      const Q = (e, s) => [R.cx + E[0] * e + S[0] * s, R.cz + E[1] * e + S[1] * s];
+      const rq = (B, e0, e1, s0, s1, lift, color) => {
+        const ne = Math.max(1, Math.ceil((e1 - e0) / 2.5)), ns = Math.max(1, Math.ceil((s1 - s0) / 2.5));
+        for (let i = 0; i < ne; i++) for (let j = 0; j < ns; j++) {
+          const a0 = e0 + (e1 - e0) * i / ne, a1 = e0 + (e1 - e0) * (i + 1) / ne, b0 = s0 + (s1 - s0) * j / ns, b1 = s0 + (s1 - s0) * (j + 1) / ns;
+          B.drape([[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([e, s]) => Q(e, s)), lift, color, NONE);
+        }
+      };
+      const e0 = -R.hv + 1.2, e1 = R.hv - 0.8, sB = -R.hu + 4.9;
+      rq(court, e0, e1, -R.hu + 0.1, sB, 0.11, C.dark);
+      rq(court, e0, e1, sB, R.hu - 0.2, 0.11, C.turf);
+      const ce = -0.2, cs = -0.3, t = 0.08; // 코트 가운데
+      for (const k of [-1, 1]) rq(lines, ce + k * 3.25 - t / 2, ce + k * 3.25 + t / 2, cs - 10.45, cs + 10.45, 0.12, C.white);
+      for (const k of [-7.5, 0, 7.5]) rq(lines, ce - 3.25, ce + 3.25, cs + k - t / 2, cs + k + t / 2, 0.12, C.white);
     } else {
       // 농구: 28 x 15 에 맞추되 땅이 작으면 줄인다
       const n = Math.max(1, Math.floor((2 * R.hu + 2) / 31));
