@@ -108,11 +108,12 @@ export const FACADES = {
     glass: ['#40576a', '#93aabb'], frame: '#585f66', sill: '#d9c6b4', lintel: null, ground: 'arcade',
     parapet: '#b99b84', roof: '#a7a59c', tint: 0.02,
   },
-  // 건설공학관: 밝은 베이지 석재 타일 + 낱개 창
+  // 건설공학관 (캠퍼스맵 3번 사진, 위키미디어 공용 2011): 큰 베이지 석재 타일(줄눈이 조금 짙다), 청록 유리,
+  // 칸마다 튀어나온 세로 기둥 사이에 두 짝 창, 1층도 같은 타일 벽 (출입구만 갈색 상자 캐노피)
   tileBeige: {
-    wall: '#cdc4b3', mat: 'tile', joint: '#e0d9cc', tileW: 42, tileH: 26, win: 'punched', winW: 0.6, winH: 0.5, split: 2,
-    glass: ['#33465a', '#7e93a6'], frame: '#8a8378', sill: null, ground: 'glass', groundFrame: '#5b4b48',
-    parapet: '#c2b8a6', roof: '#86705c', tint: 0.03,
+    wall: '#cbbfa8', mat: 'tile', joint: '#ada08a', tileW: 60, tileH: 30, win: 'punched', winW: 0.5, winH: 0.52, split: 2,
+    glass: ['#2f6a70', '#93c9c8'], frame: '#a3a7a4', sill: null, piers: '#d6cbb5', pierW: 14,
+    ground: 'same', groundFrame: '#5b4b48', parapet: '#c4b8a1', roof: '#86705c', tint: 0.03,
   },
   // 21세기관: 베이지 석재 타일 + 깊은 창틀 + 청회색 세로 날개
   beigeFins: {
