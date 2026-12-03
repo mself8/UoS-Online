@@ -5,7 +5,7 @@
 //           { face, from, to, cols, floors, w, h }: from~to 를 cols 칸으로 나눠 floors(1층 = 0) 마다 w x h(m) 창
 //   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align }]: 흰 칠 그림. y0/y1 은 1층 바닥 위 높이(m)
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
-//   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m)까지 덩굴이 자라 오르고
+//   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m, 'top' 이면 벽 위 끝)까지 덩굴이 자라 오르고
 //           창 자리는 비운다(world.js 가 외관 창 배치로 구멍 함수를 준다). top: 'flat' 이면 윗선이 고르다(가운데만 높지 않게)
 //           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. holes: false 면 창 자리도 덮는다
 import * as THREE from 'three';
@@ -185,14 +185,14 @@ function ivyCanvases(wm, hm, seed, hole, flat) {
 }
 
 // holeOf(W, s0, y0) → (s, y) => 창 자리인가 (s, y 는 덩굴 판 왼쪽 아래에서 m)
-export function buildIvy(b, pts, base, opts, holeOf) {
+export function buildIvy(b, pts, base, opts, holeOf, top) {
   const group = new THREE.Group();
   (b.ivy || []).forEach((v, k) => {
     const W = wallOf(pts, v.face, v.near);
     if (!W) return;
     const t = [(W.R[0] - W.L[0]) / W.len, (W.R[1] - W.L[1]) / W.len];
     const s0 = W.len * v.from, s1 = W.len * v.to;
-    const y0 = base + (v.y0 ?? Math.min(b.y0, base) - base - 0.3), y1 = base + v.y1;
+    const y0 = base + (v.y0 ?? Math.min(b.y0, base) - base - 0.3), y1 = v.y1 === 'top' ? top - 0.15 : base + v.y1; // 'top': 처마(벽 위 끝)까지
     const hole = holeOf && v.holes !== false ? holeOf(W, s0, y0) : () => false; // holes: false = 창이 없는 면(외관 그림과 달리 사진에서 민벽)
     const { leaf, stem } = ivyCanvases(s1 - s0, y1 - y0, (Math.abs(b.id) * 31 + k * 977) >>> 0, hole, v.top === 'flat');
     for (const [cv, off, isLeaf] of [[stem, 0.05, false], [leaf, 0.08, true]]) {
