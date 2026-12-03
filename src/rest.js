@@ -1,0 +1,206 @@
+// 쉼터 (사용자 2026-12: "자주터와 학생회관 앞 공터에는 분수도 있고 휴식을 위한 벤치 이런것들이 있으니 만들어줘").
+// 1) 자주터 동쪽 벽돌길의 퍼걸러: OSM 지붕(building=roof, 5 x 23m)을 회색 판 대신 나무 기둥과 살대, 등나무 덮개로.
+//    V-World 위성사진 z19: 판 대신 격자 무늬와 짙은 초록(등나무), 양옆으로 1.7m 남짓한 네모(탁자 자리) 서쪽 셋, 동쪽 다섯.
+//    밑에는 양쪽 기둥 사이마다 안쪽을 보는 벤치, 네모 자리에는 탁자와 양옆 걸상.
+// 2) 학생회관 앞 공터 (없어진 농구장 자리, building_overrides.json area:dirt) 가운데 둥근 분수: 화강석 수반, 가운데 받침 접시와 물줄기,
+//    가장자리에서 가운데로 휘는 물줄기 여덟, 둘레 판석 바닥과 분수를 보는 벤치 여섯. (분수 자리는 사진이 없어 공터 가운데로 대략)
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+
+const PERGOLA_NEAR = [-29.4, -83.5];
+// 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
+const TABLES = [[-92.9, -1], [-88.9, -1], [-84.6, -1], [-93.6, 1], [-88.7, 1], [-85.8, 1], [-81.8, 1], [-76.2, 1]];
+const FOUNTAIN = { x: -6.6, z: -84.5, r: 2.4, plaza: 6.3 };
+
+const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * Math.PI * 2) * r, z + Math.sin((k / n) * Math.PI * 2) * r]);
+
+// 지형 다지기 전에: 퍼걸러가 될 OSM 지붕에 표시 (world.js 가 판 지붕을 그리지 않게), 나무를 두지 않을 자리
+export function planRest(data) {
+  const keep = [circle(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.plaza + 0.4)];
+  for (const b of data.buildings) {
+    if (!b.canopy || !pip(...PERGOLA_NEAR, b.pts)) continue;
+    b.pergola = true;
+    keep.push(b.pts.map((p) => p.slice()));
+  }
+  return { keep };
+}
+
+const colored = (g, hex) => {
+  const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g.index ? g.toNonIndexed() : g;
+};
+const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+// 놓기: 가운데 (x, y, z), 앞(+z 쪽 지역 축)이 바라보는 방향 rot
+const place = (g, x, y, z, rot) => g.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, y, z));
+
+// 벤치 (landscape.js 와 같은 모양: 나무 판, 콘크리트 다리). 앉는 쪽이 지역 -z, 등받이가 +z
+function benchGeo() {
+  return mergeGeometries([
+    colored(box(1.8, 0.06, 0.12, 0, 0.45, -0.18), '#8a5b3a'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0), '#94633f'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0.18), '#8a5b3a'),
+    colored(box(1.8, 0.12, 0.05, 0, 0.72, 0.3), '#94633f'), colored(box(1.8, 0.12, 0.05, 0, 0.88, 0.32), '#8a5b3a'),
+    colored(box(0.12, 0.42, 0.5, -0.75, 0.21, 0.05), '#a9a7a1'), colored(box(0.12, 0.42, 0.5, 0.75, 0.21, 0.05), '#a9a7a1'),
+    colored(box(0.08, 0.5, 0.06, -0.75, 0.62, 0.31), '#a9a7a1'), colored(box(0.08, 0.5, 0.06, 0.75, 0.62, 0.31), '#a9a7a1'),
+  ]);
+}
+// 탁자와 양옆 걸상 (나무 판, 쇠 다리): 탁자 긴 축이 지역 x
+function tableGeo() {
+  const wood = '#9a6a45', dark = '#8a5b3a', iron = '#3b4046';
+  return mergeGeometries([
+    colored(box(1.5, 0.05, 0.8, 0, 0.74, 0), wood),
+    colored(box(0.06, 0.72, 0.6, -0.6, 0.36, 0), iron), colored(box(0.06, 0.72, 0.6, 0.6, 0.36, 0), iron),
+    ...[-1, 1].flatMap((s) => [colored(box(1.5, 0.05, 0.3, 0, 0.44, s * 0.68), dark), colored(box(0.05, 0.42, 0.22, -0.6, 0.21, s * 0.68), iron), colored(box(0.05, 0.42, 0.22, 0.6, 0.21, s * 0.68), iron)]),
+  ]);
+}
+
+// 등나무 잎 덮개: 짙고 옅은 초록 잎 뭉치, 사이사이 빈틈(투명)과 연보라 꽃 몇
+function leafTexture() {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d');
+  let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) {
+    const x = r() * N, y = r() * N, rad = 3 + r() * 9, k = r();
+    g.fillStyle = k < 0.04 ? 'rgba(186,160,214,0.95)' : `rgba(${Math.round(48 + k * 40)},${Math.round(86 + k * 50)},${Math.round(40 + k * 22)},0.97)`;
+    g.beginPath(); g.ellipse(x, y, rad, rad * (0.6 + r() * 0.5), r() * 3, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+// 분수 둘레 판석 (밝은 화강석, 60cm 줄눈)
+function slabTexture() {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d');
+  g.fillStyle = '#9d9a93'; g.fillRect(0, 0, N, N);
+  let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { const k = 0.92 + r() * 0.1; g.fillStyle = `rgb(${Math.round(196 * k)},${Math.round(192 * k)},${Math.round(184 * k)})`; g.fillRect(x * 64 + 1, y * 64 + 1, 62, 62); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function buildRest(data, terrain, opts = {}) {
+  const group = new THREE.Group(), props = [], colliders = [];
+  const H = (x, z) => terrain.heightAt(x, z);
+  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  const parts = [], bench = benchGeo(), table = tableGeo();
+  let update = () => {};
+  const mesh = (geo, mat, name, cast = true) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = !!opts.shadows && cast; m.receiveShadow = !!opts.shadows; m.userData.noGroundCheck = true; group.add(m); return m; };
+
+  // 1) 퍼걸러
+  const PB = data.buildings.find((b) => b.pergola);
+  if (PB) {
+    let P = PB.pts;
+    // 긴 두 변 (서로 마주 보는)
+    const edges = P.map((p, i) => ({ a: p, b: P[(i + 1) % P.length], L: Math.hypot(P[(i + 1) % P.length][0] - p[0], P[(i + 1) % P.length][1] - p[1]) })).sort((e, f) => f.L - e.L).slice(0, 2);
+    const [E1, E2r] = edges, E2 = { a: E2r.b, b: E2r.a }; // E2 를 E1 과 같은 쪽으로
+    if (Math.hypot(E1.a[0] - E2.a[0], E1.a[1] - E2.a[1]) > Math.hypot(E1.a[0] - E2.b[0], E1.a[1] - E2.b[1])) { const t = E2.a; E2.a = E2.b; E2.b = t; }
+    const lerp2 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    const at = (s, w) => lerp2(lerp2(E1.a, E1.b, s), lerp2(E2.a, E2.b, s), w); // s: 길이 방향 0..1, w: E1(0) → E2(1)
+    const L = (E1.L + E2r.L) / 2, n = Math.max(2, Math.round(L / 3.3)) + 1, top = 2.7;
+    const wood = '#6f4b32', beam = '#7a5338';
+    const g0 = (x, z) => H(x, z);
+    const gy = Math.min(...P.map((p) => g0(...p)));
+    const along = [E1.b[0] - E1.a[0], E1.b[1] - E1.a[1]], aL = Math.hypot(...along), ax = along[0] / aL, az = along[1] / aL;
+    const rotAlong = Math.atan2(ax, az); // 지역 +z 를 길이 방향으로
+    for (const w of [0.04, 0.96]) for (let k = 0; k < n; k++) {
+      const s = 0.03 + 0.94 * k / (n - 1), [x, z] = at(s, w), y = g0(x, z);
+      parts.push(colored(box(0.18, top + 0.1, 0.18, x, y + (top + 0.1) / 2 - 0.1, z), wood));
+      props.push({ x, z, r: 0.14, h: 2.2 });
+    }
+    // 긴 보 (기둥 위), 가로 살대 (55cm 마다, 양옆 30cm 내밀어)
+    for (const w of [0.04, 0.96]) {
+      const [x0, z0] = at(0, w), [x1, z1] = at(1, w), m = [(x0 + x1) / 2, (z0 + z1) / 2], len = Math.hypot(x1 - x0, z1 - z0);
+      parts.push(place(colored(box(0.14, 0.24, len + 0.4, 0, 0, 0), beam), m[0], gy + top + 0.02, m[1], Math.atan2(x1 - x0, z1 - z0)));
+    }
+    const nj = Math.round(L / 0.55);
+    for (let k = 0; k <= nj; k++) {
+      const s = k / nj, [x0, z0] = at(s, -0.06), [x1, z1] = at(s, 1.06), m = [(x0 + x1) / 2, (z0 + z1) / 2], len = Math.hypot(x1 - x0, z1 - z0);
+      parts.push(place(colored(box(len, 0.18, 0.07, 0, 0, 0), beam), m[0], gy + top + 0.2, m[1], rotAlong));
+    }
+    // 밑 벤치: 양쪽 기둥 사이마다 안쪽을 본다
+    for (const [w, face] of [[0.13, 1], [0.87, -1]]) for (let k = 0; k < n - 1; k++) {
+      const s = 0.03 + 0.94 * (k + 0.5) / (n - 1), [x, z] = at(s, w);
+      // 등받이(+z)가 바깥 변 쪽: 바깥 = w 가 작은 쪽이면 E1 쪽
+      const [ox, oz] = at(s, w < 0.5 ? 0 : 1), rot = Math.atan2(ox - x, oz - z);
+      parts.push(place(bench, x, g0(x, z), z, rot));
+    }
+    // 덮개: 살대 위 잎 판 (가장자리는 조금 넘친다), 위아래 두 겹
+    const leaf = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+    for (const [dy, inset, rep] of [[0.32, -0.12, 5], [0.42, 0.08, 4.2]]) {
+      const Q = [at(-0.01, -inset), at(1.01, -inset), at(1.01, 1 + inset), at(-0.01, 1 + inset)];
+      const pos = [], uv = [];
+      for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(Q[i][0], gy + top + dy, Q[i][1]); uv.push(Q[i][0] / rep, Q[i][1] / rep); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+      mesh(g, leaf, '등나무');
+    }
+    // 탁자: 변 밖 1m, 긴 축은 변을 따라
+    for (const [z, side] of TABLES) {
+      // 그 z 에서의 변 위 점
+      const E = side < 0 ? (E1.a[0] < E2.a[0] ? E1 : E2) : (E1.a[0] < E2.a[0] ? E2 : E1);
+      const t = (z - E.a[1]) / (E.b[1] - E.a[1]), ex = E.a[0] + (E.b[0] - E.a[0]) * t;
+      const x = ex + side * 1.05;
+      parts.push(place(table, x, g0(x, z), z, rotAlong + Math.PI / 2));
+    }
+  }
+
+  // 2) 학생회관 앞 공터 분수
+  {
+    const { x: fx, z: fz, r: R, plaza } = FOUNTAIN;
+    const gy = Math.min(...circle(fx, fz, plaza, 16).map((p) => H(...p)), H(fx, fz));
+    // 둘레 판석: 땅을 따라 둥근 판 (가운데부터 고리마다)
+    {
+      const pos = [], uv = [], NR = 6, NA = 40, ring = (k) => (k / NR) * plaza;
+      const V = (r, a) => { const x = fx + Math.cos(a) * r, z = fz + Math.sin(a) * r; return [x, Math.max(H(x, z), gy) + 0.04, z]; };
+      for (let k = 0; k < NR; k++) for (let j = 0; j < NA; j++) {
+        const a0 = (j / NA) * Math.PI * 2, a1 = ((j + 1) / NA) * Math.PI * 2;
+        const q = [V(ring(k), a0), V(ring(k + 1), a0), V(ring(k + 1), a1), V(ring(k), a1)];
+        for (const i of [0, 2, 1, 0, 3, 2]) { pos.push(...q[i]); uv.push(q[i][0] / 1.2, q[i][2] / 1.2); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+      const m = mesh(g, new THREE.MeshStandardMaterial({ map: slabTexture(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), '분수광장', false);
+      m.renderOrder = 1;
+    }
+    const granite = new THREE.MeshStandardMaterial({ color: '#b9b5ad', roughness: 0.55 });
+    const rimH = 0.45, wy = gy + rimH - 0.1;
+    // 수반 테두리 (고리), 물 바닥, 물
+    const rim = new THREE.LatheGeometry([[R - 0.38, -0.3], [R, -0.3], [R, rimH], [R - 0.03, rimH + 0.04], [R - 0.35, rimH + 0.04], [R - 0.38, rimH]].map(([r, y]) => new THREE.Vector2(r, y)), 48);
+    mesh(rim.translate(fx, gy, fz), granite, '분수테두리');
+    mesh(new THREE.CircleGeometry(R - 0.37, 40).rotateX(-Math.PI / 2).translate(fx, gy + 0.05, fz), new THREE.MeshStandardMaterial({ color: '#3d5157', roughness: 0.9 }), '분수바닥', false);
+    const water = new THREE.MeshStandardMaterial({ color: '#5f93a0', roughness: 0.04, metalness: 0.35, transparent: true, opacity: 0.8 });
+    mesh(new THREE.CircleGeometry(R - 0.37, 40).rotateX(-Math.PI / 2).translate(fx, wy, fz), water, '분수물', false);
+    // 가운데 받침 기둥과 접시, 꼭대기 작은 접시
+    const bowl = new THREE.LatheGeometry([[0, 0], [0.28, 0], [0.32, 0.55], [0.95, 0.8], [1.0, 0.92], [0.92, 0.94], [0.2, 0.86], [0.16, 1.15], [0.38, 1.32], [0.42, 1.4], [0.12, 1.38], [0.1, 1.5], [0, 1.52]].map(([r, y]) => new THREE.Vector2(r, y)), 32);
+    mesh(bowl.translate(fx, gy + 0.05, fz), granite, '분수접시');
+    mesh(new THREE.CircleGeometry(0.9, 28).rotateX(-Math.PI / 2).translate(fx, gy + 0.05 + 0.9, fz), water, '접시물', false);
+    colliders.push({ pts: circle(fx, fz, R, 16), minx: fx - R, maxx: fx + R, minz: fz - R, maxz: fz + R, top: gy + rimH + 0.6 });
+    // 물: 가운데 솟는 물줄기, 접시 가장자리에서 떨어지는 물막, 테두리에서 가운데로 휘는 물줄기 여덟
+    const jetMat = new THREE.MeshStandardMaterial({ color: '#eef6f8', transparent: true, opacity: 0.6, roughness: 0.2, depthWrite: false });
+    const jet = mesh(new THREE.CylinderGeometry(0.03, 0.09, 1, 10, 1, true).translate(0, 0.5, 0), jetMat, '물줄기', false);
+    jet.position.set(fx, gy + 1.55, fz);
+    const [cv, g2] = (() => { const c = document.createElement('canvas'); c.width = 16; c.height = 64; return [c, c.getContext('2d')]; })();
+    g2.fillStyle = 'rgba(235,245,250,0.5)'; g2.fillRect(0, 0, 16, 64);
+    for (let i = 0; i < 14; i++) { g2.fillStyle = `rgba(255,255,255,${0.3 + (i % 3) * 0.2})`; g2.fillRect((i * 5) % 16, (i * 23) % 64, 2, 18); }
+    const fall = new THREE.CanvasTexture(cv); fall.wrapS = fall.wrapT = THREE.RepeatWrapping; fall.repeat.set(10, 1);
+    const curtain = new THREE.CylinderGeometry(1.0, 1.12, gy + 0.97 - wy, 32, 1, true).translate(fx, (gy + 0.97 + wy) / 2, fz);
+    mesh(curtain, new THREE.MeshStandardMaterial({ map: fall, transparent: true, opacity: 0.8, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false }), '떨어지는물', false);
+    const arcs = [];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r0 = R - 0.25, r1 = 1.15;
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(fx + c * r0, gy + rimH + 0.02, fz + s * r0), new THREE.Vector3(fx + c * (r0 + r1) / 2, gy + rimH + 1.5, fz + s * (r0 + r1) / 2), new THREE.Vector3(fx + c * r1, wy, fz + s * r1));
+      arcs.push(mesh(new THREE.TubeGeometry(curve, 14, 0.025, 5, false), jetMat, '휘는물줄기', false));
+    }
+    // 분수를 보는 벤치 여섯 (판석 가장자리 안쪽)
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + Math.PI / 6, x = fx + Math.cos(a) * (plaza - 1.0), z = fz + Math.sin(a) * (plaza - 1.0);
+      parts.push(place(bench, x, Math.max(H(x, z), gy) + 0.04, z, Math.atan2(x - fx, z - fz)));
+    }
+    update = (t) => {
+      fall.offset.y = (t * 1.6) % 1;
+      jet.scale.y = 0.85 + 0.25 * Math.sin(t * 1.9);
+      arcs.forEach((m, i) => { m.visible = Math.sin(t * 0.7 + i * 0.4) > -0.85; }); // 가끔 하나씩 쉰다
+    };
+  }
+  if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설');
+  return { group, props, colliders, update };
+}

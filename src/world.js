@@ -18,6 +18,7 @@ import { planTerraces, buildTerraces } from './terraces.js';
 import { gradeHqPlaza, buildHqPlaza, planHqJunction } from './hqplaza.js';
 import { prepLevels, gradeLevels, buildLevels } from './levels.js';
 import { planFountain, buildFountain } from './fountain.js';
+import { planRest, buildRest } from './rest.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planLots } from './lots.js';
 import { planSigns, buildSigns } from './signs.js';
@@ -681,7 +682,7 @@ function buildBuildings(data, terrain, opts) {
       if (b.name && b.campus) labels.push({ name: b.name, x: b.c[0], y: base + 22, z: b.c[1], kind: 'bld', area: b.area });
       continue;
     }
-    if (b.canopy) { canopy(b, pts); continue; }
+    if (b.canopy) { if (!b.pergola) canopy(b, pts); continue; } // pergola: rest.js 가 나무 퍼걸러로
     const r = rng(b.id);
     const P = push(key);
     const tv = S.tint ?? 0.06;
@@ -946,6 +947,8 @@ const ROAD_FIX = [
   // 시대인재관과 테니스장 사이 오르막길 (levels.js): 길 가운데로, 시대인재관 북쪽으로 비스듬히 내려가던 끝 토막(경사로 난간 너머 비탈)은 빼고
   // 테니스장 북쪽 보행로와 만나는 점까지
   { ends: [[130.4, -187.7], [116.7, -229.7]], pts: [[130.4, -187.7], [131.75, -191.3], [129.73, -222.9], [130.1, -228.2]], w: 2.6 },
+  // 자주터 동쪽 벽돌길: 위성사진에서 퍼걸러(rest.js)를 품은 폭 10~14m 붉은 벽돌 띠 (x -35..-21, 북쪽 끝은 좁아진다)
+  { ends: [[-25.4, -101], [-28.3, -63.5]], w: 9 },
   { ends: [[122.2, -232.4], [130.1, -228.2]], pts: [[122.2, -232.4], [129.3, -229.6]] }, // 시대인재관 뒤 마당에서 오르는 길: 내리막 북쪽 끝으로 (서쪽 난간을 넘지 않게)
 ];
 // OSM 에 없는 포장 광장 (화강석 판석). 길과 건물 바닥보다 아래에 깔리고, 나무와 잔디는 비킨다
@@ -1066,6 +1069,7 @@ export async function buildWorld(data, opts, progress) {
   gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면
+  const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
   const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
@@ -1208,7 +1212,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   }
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : [])]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
+  const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep)]; // 나무, 관목을 두지 않는 자리
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: GAR.holes });
   paths.group.name = '길'; scene.add(paths.group);
@@ -1252,6 +1256,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const FT = buildFountain(FTP, terrain, opts);
   FT.group.name = '배봉관분수대'; scene.add(FT.group);
   for (const c of FT.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 쉼터: 자주터 퍼걸러와 탁자, 학생회관 앞 공터 분수와 벤치
+  const RS = buildRest(data, terrain, opts);
+  RS.group.name = '쉼터'; scene.add(RS.group);
+  for (const c of RS.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 대운동장 밑 지하 주차장 경사로 (바닥, 옹벽, 지붕, 지하 입구)
   const GA = buildGarage(GAR, opts);
   GA.group.name = '지하주차장경사로'; scene.add(GA.group);
@@ -1285,7 +1293,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     return d + (L.roadMask.on(x, z, 0, true) ? 0.08 : 0.05);
   };
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders, ...HQ.props]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
@@ -1316,7 +1324,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list, courts: K.frames,
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list, courts: K.frames,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
