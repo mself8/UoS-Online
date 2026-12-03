@@ -24,7 +24,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   glass     [위, 아래] 유리 색                       frame  창틀 색
   sill      창 아래 띠 색      lintel  창 위 띠 색     band  층 사이 띠 색
   apron     낱개 창 바로 밑 판 색 (apronH 창 높이 대비)
-  spandrel  창 사이 벽 색 (ribbon, grid)             fin   세로 루버 색, fins 칸당 개수
+  spandrel  창 사이 벽 색 (ribbon, grid)             fin   세로 루버 색, fins 칸당 개수, finW 루버 굵기(px, 칸 128)
   ground    same | glass | pilotis | shop | solid | arcade | blank(창 없음)      groundWall  1층 벽 색
   top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
   floor     층 높이(m)        bay  칸 너비(m)        roof  지붕 색      rough  거칠기
@@ -159,8 +159,8 @@ export const FACADES = {
   },
   // 시대융합관(2023): 유리 커튼월 앞에 흰 세로 루버
   finsWhite: {
-    wall: '#e9e9e4', mat: 'plain', win: 'fins', fins: 6, fin: '#f1f1ec',
-    glass: ['#3f6f86', '#93c4d6'], frame: '#a9b3b8', band: '#d9dcdc', ground: 'glass', groundFrame: '#6c7479',
+    wall: '#e9e9e4', mat: 'plain', win: 'fins', fins: 6, finW: 10, fin: '#f8f8f4',
+    glass: ['#5d9cbc', '#c2e3f0'], frame: '#a9b3b8', band: '#e4e6e5', ground: 'glass', groundFrame: '#6c7479',
     parapet: '#efefea', roof: '#6c7074', tint: 0.01, bay: 3.6,
   },
   // 새 음악관(2016): 짙은 회색 석재 + 맨 위층은 세로 루버 유리
@@ -482,8 +482,9 @@ function paintGlassFloor(g, ge, r, o, y0, fins) {
     const n = (o.fins || 6) * 4, step = W / n;
     for (let i = 0; i < n; i++) {
       const x = i * step + step * 0.3;
-      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 5, y0, 3, F);
-      g.fillStyle = o.fin || '#eeeeea'; g.fillRect(x, y0, 6, F);
+      const fw = o.finW || 6;
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + fw - 1, y0, 3, F);
+      g.fillStyle = o.fin || '#eeeeea'; g.fillRect(x, y0, fw, F);
     }
   }
 }
