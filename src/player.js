@@ -255,13 +255,30 @@ export class Player {
     else if (this.onGround && this.pos.y - gy < 0.6) { this.pos.y = gy; this.vy = 0; } // 내리막 붙기
     else this.onGround = false;
 
+    // 길, 광장 포장은 지형보다 몇 cm 위에 그려져 있어 그만큼 올린다 (발, 바퀴가 묻히지 않게).
+    // 따릉이는 앞뒤 바퀴 닿는 자리의 높이로 비탈을 따라 기울인다
+    {
+      const lift = this.world.paveLift || (() => 0), G = this.world.groundAt || ((x, z) => t.heightAt(x, z));
+      let want = lift(this.pos.x, this.pos.z), pitch = 0;
+      if (this.riding) {
+        const hx = Math.sin(this.heading), hz = Math.cos(this.heading);
+        const f = [this.pos.x + hx * 0.68, this.pos.z + hz * 0.68], b = [this.pos.x - hx * 0.38, this.pos.z - hz * 0.38];
+        const yf = G(...f) + lift(...f), yb = G(...b) + lift(...b);
+        pitch = Math.atan2(yf - yb, 1.06);
+        want = Math.min(Math.max(yb + (yf - yb) * (0.38 / 1.06) - this.pos.y, -0.05), 0.3);
+      }
+      const k = Math.min(1, dt * 12);
+      this.lift = (this.lift ?? want) + (want - (this.lift ?? want)) * k;
+      this.pitch = (this.pitch ?? 0) + (pitch - (this.pitch ?? 0)) * k;
+    }
     animateWalk(this.ch, this.onGround ? this.speed : 0, dt, this.riding);
     if (!this.onGround) { const c = this.ch; c.legL.rotation.x = 0.5; c.legR.rotation.x = -0.4; c.kneeL.rotation.x = 0.3; c.kneeR.rotation.x = 0.7; }
     this.sync();
   }
   sync() {
     this.obj.position.copy(this.pos);
-    if (this.riding) this.obj.position.y += RIDE_LIFT;
+    this.obj.position.y += (this.lift || 0) + (this.riding ? RIDE_LIFT : 0);
+    this.bike.rotation.x = this.riding ? -(this.pitch || 0) : 0;
     this.obj.rotation.y = this.heading;
   }
   // 건물, 연못과 겹치면 밀어낸다

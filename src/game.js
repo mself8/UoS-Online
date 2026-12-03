@@ -135,7 +135,7 @@ export class Game {
         const s = this.walkableNear({ anchor: [x, z], b: null });
         [x, z] = s;
       }
-      const y = this.world.terrain.heightAt(x, z);
+      const y = this.world.terrain.heightAt(x, z) + (this.world.paveLift ? this.world.paveLift(x, z) : 0); // 포장 면 위 (바퀴가 묻히지 않게)
       const rack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.08), rackMat);
       rack.position.set(x, y + 0.7, z);
       g.add(rack);

@@ -1166,6 +1166,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
 
   const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells });
   L.group.name = '조경'; scene.add(L.group);
+  // 길, 광장 포장은 지형보다 5~9cm 위에 그린다 (paths.js LIFT). 자전거 바퀴가 묻히지 않게 그 위로 올릴 높이 (계단, 단 위는 그 면 그대로)
+  const paveLift = (x, z) => (groundAt(x, z) > terrain.heightAt(x, z) + 0.01 ? 0.01 : L.roadMask.on(x, z, 0, true) ? 0.07 : 0.015);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
   for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders, ...HQ.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
@@ -1198,7 +1200,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, entrances: EP.list,
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, paveLift, entrances: EP.list,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
