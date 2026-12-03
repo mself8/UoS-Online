@@ -1,23 +1,17 @@
-// 현수막 거는 곳 (사용자 2026-12: "학교 곳곳에 현수막을 설치하는 공간들이 있으니 만들어줘",
-// "대강당과 21세기관 사이 광장에는 현수막들을 거는 곳도 있어 거기에 가상의 시립대학교 홍보 현수막들을 넣어줘").
-// 1) 현수막 게시대: 쇠기둥 둘 사이에 가로 현수막 세 칸 (폭 5.4m, 칸 높이 0.9m), 양면.
-//    대강당 서쪽 벽돌 띠의 둘은 V-World 위성사진의 동서로 놓인 5.5m 막대 그림자 (x -7.3..-1.5, z -2.5 / 9.5) 자리.
-//    나머지(정문 안, 학생회관 남쪽 대로, 중앙도서관 앞, 대학본부 앞, 자연과학관 앞)는 near 에서 가장 가까운 길 가에 길과 나란히.
-// 2) 광장 현수막 줄: 광장 가운데 나무줄 동쪽의 긴 선(위성사진, x -12.5, z -38..-14)을 따라 낮은 기둥 사이 현수막.
-// 현수막 글은 모두 지어낸 학교 행사, 안내 문구.
+// 현수막 게시대 (사용자 2026-12: "대강당과 21세기관 사이 광장에는 현수막들을 거는 곳도 있어", "실제 위치로 확인된 것들만",
+// "보통은 3단, 4단"). 근거: 서울시립대신문 2009.12.7 '현수막 게시대 운영' — "정문 앞, 대강당 앞, 21C관 앞(2개), 언무관 뒷길,
+// 제1공학관 등 5개 지역에 6개". 사용자와 기사가 함께 확인한 광장의 셋만 둔다 (대강당 앞 하나, 21세기관 앞 둘).
+// 광장 안 정확한 자리는 사진이 없어, 걷는 길을 막지 않는 광장 가장자리에서 광장 쪽을 보게 세운다
+// (21세기관 1층 통로 z -15..-9 는 비킨다). 항공사진의 대강당 앞 막대 둘은 그림자가 짧은 낮은 화단, 벤치라 게시대가 아니다.
+// 쇠기둥 둘 사이에 가로 현수막(폭 5.4m, 칸 높이 0.9m)을 3~4단으로, 양면. 현수막 글은 모두 지어낸 학교 행사, 안내 문구.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 const FRAMES = [
-  { at: [-4.4, -2.5], dir: [1, 0] },
-  { at: [-4.6, 9.5], dir: [1, 0] },
-  { near: [-356, -60] },   // 정문 들어와 로터리 북쪽
-  { near: [40, -113] },    // 학생회관 남쪽 대로
-  { near: [226, -163] },   // 중앙도서관 앞
-  { near: [-190, -127] },  // 대학본부 앞
-  { near: [-16, 87] },     // 자연과학관 앞
+  { at: [-29.6, -26.0], dir: [0, 1], tiers: 4 }, // 21세기관 앞 (광장 서쪽 가, 북쪽)
+  { at: [-29.6, 3.0], dir: [0, 1], tiers: 4 },   // 21세기관 앞 (광장 서쪽 가, 남쪽)
+  { at: [-7.8, -6.0], dir: [0, 1], tiers: 3 },   // 대강당 앞 (서쪽 현관 앞 벽돌 띠 북쪽 끝, 광장 쪽을 본다)
 ];
-const LINES = [{ a: [-12.4, -37.5], b: [-13.1, -14.5] }];
 
 const TEXTS = [
   ['서울시립대학교 2027학년도 신입생 여러분을 환영합니다!', '#1f4f9a', '#ffffff'],
@@ -79,47 +73,16 @@ export function buildBanners(data, terrain, opts = {}) {
     const L = Math.hypot(bx - ax, bz - az);
     steel.push(new THREE.BoxGeometry(L, 0.06, 0.06).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-(bz - az), bx - ax)).setPosition((ax + bx) / 2, y, (az + bz) / 2)));
   };
-  // 길 가 자리: near 에서 가장 가까운 길(차도, 보도) 가장자리 바깥 1.2m, 길과 나란히
-  const W = { footway: 2.5, pedestrian: 4, path: 1.6, service: 4.6, residential: 6.5, tertiary: 10, unclassified: 6, living_street: 5 };
-  const nearRoad = (tx, tz) => {
-    let best = null;
-    for (const r of data.roads) {
-      if (r.area || !W[r.t] || r.hidden || r.pts.length < 2) continue;
-      for (let i = 1; i < r.pts.length; i++) {
-        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
-        const t = Math.max(0, Math.min(1, ((tx - ax) * ex + (tz - az) * ez) / LL)), px = ax + ex * t, pz = az + ez * t, d = Math.hypot(tx - px, tz - pz);
-        if (!best || d < best.d) { const L = Math.sqrt(LL); best = { d, p: [px, pz], dir: [ex / L, ez / L], w: r.w || W[r.t] }; }
-      }
-    }
-    return best;
-  };
   for (const F of FRAMES) {
-    let [x, z] = F.at || F.near, dir = F.dir;
-    if (F.near) {
-      const R = nearRoad(x, z);
-      if (!R) continue;
-      const nx = -R.dir[1], nz = R.dir[0], side = Math.sign((x - R.p[0]) * nx + (z - R.p[1]) * nz) || 1;
-      x = R.p[0] + nx * side * (R.w / 2 + 1.2); z = R.p[1] + nz * side * (R.w / 2 + 1.2); dir = R.dir;
-    }
-    const [dx, dz] = dir, w = 5.4, hw = w / 2 + 0.1;
-    const ya = post(x - dx * hw, z - dz * hw, 4.3, 0.07), yb = post(x + dx * hw, z + dz * hw, 4.3, 0.07), y0 = Math.min(ya, yb);
-    for (let s = 0; s < 3; s++) {
+    const [x, z] = F.at, [dx, dz] = F.dir, w = 5.4, hw = w / 2 + 0.1, top = F.tiers + 1.3;
+    const ya = post(x - dx * hw, z - dz * hw, top, 0.07), yb = post(x + dx * hw, z + dz * hw, top, 0.07), y0 = Math.min(ya, yb);
+    for (let s = 0; s < F.tiers; s++) {
       const yc = y0 + 1.35 + s * 1.0;
       rail(x - dx * hw, z - dz * hw, x + dx * hw, z + dz * hw, yc + 0.5);
       banner(x, yc, z, dx, dz, w, 0.88);
     }
     rail(x - dx * hw, z - dz * hw, x + dx * hw, z + dz * hw, y0 + 1.35 - 0.5);
-    steel.push(new THREE.BoxGeometry(w + 0.5, 0.12, 0.2).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx)).setPosition(x, y0 + 4.3, z))); // 갓
-  }
-  for (const Ln of LINES) {
-    const [ax, az] = Ln.a, [bx, bz] = Ln.b, L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, n = Math.max(1, Math.floor(L / 6));
-    const seg = L / n;
-    for (let s = 0; s <= n; s++) post(ax + dx * seg * s, az + dz * seg * s, 2.6, 0.045);
-    for (let s = 0; s < n; s++) {
-      const cx = ax + dx * seg * (s + 0.5), cz = az + dz * seg * (s + 0.5), y = Math.min(H(ax + dx * seg * s, az + dz * seg * s), H(ax + dx * seg * (s + 1), az + dz * seg * (s + 1)));
-      banner(cx, y + 1.75, cz, dx, dz, seg - 0.5, Math.min(1.2, (seg - 0.5) / 6)); // 글 비율(6:1)대로
-      rail(ax + dx * seg * s, az + dz * seg * s, ax + dx * seg * (s + 1), az + dz * seg * (s + 1), y + 2.42);
-    }
+    steel.push(new THREE.BoxGeometry(w + 0.5, 0.12, 0.2).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx)).setPosition(x, y0 + top, z))); // 갓
   }
   if (steel.length) {
     const m = new THREE.Mesh(mergeGeometries(steel.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshStandardMaterial({ color: '#56606b', roughness: 0.5, metalness: 0.4 }));
