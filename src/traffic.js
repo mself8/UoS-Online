@@ -8,7 +8,7 @@
 //     경사로를 내려가 어두운 입구로 들어가면 사라지고, 다른 경사로로 올라온다.
 // 그리기는 차종마다 몸통, 유리, 칠한 부분 InstancedMesh 한 벌.
 import * as THREE from 'three';
-import { KINDS, carMeshes, pickKind, pickPaint } from './cars.js';
+import { KINDS, carMeshes, pickKind, pickPaint, setCarLamps } from './cars.js';
 import { pointInPoly } from './world.js';
 
 const CAR_T = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
@@ -85,9 +85,9 @@ export function buildTraffic(data, world, opts = {}) {
   for (const kind of KINDS) {
     const list = cars.filter((c) => c.kind === kind);
     if (!list.length) continue;
-    const meshes = carMeshes(kind, list.length);
+    const meshes = carMeshes(kind, list.length, true);
     list.forEach((c, i) => { c.slot = i; meshes[0].setColorAt(i, col.set(c.color)); });
-    for (const m of meshes) { m.castShadow = !!opts.shadows; m.receiveShadow = false; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
+    for (const m of meshes) { m.castShadow = !!opts.shadows && !m.userData.lamps; m.receiveShadow = false; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
     sets[kind] = meshes;
   }
 
@@ -152,5 +152,6 @@ export function buildTraffic(data, world, opts = {}) {
     for (const k in sets) for (const m of sets[k]) m.instanceMatrix.needsUpdate = true;
   };
   update(0.016, null);
-  return { group, cars, update, setPeds: (f) => { peds = f; }, count: cars.length, segs: N.segs.length };
+  const setNight = (win) => setCarLamps(Object.values(sets).flat(), win); // 밤에 전조등, 후미등
+  return { group, cars, update, setNight, setPeds: (f) => { peds = f; }, count: cars.length, segs: N.segs.length };
 }

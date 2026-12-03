@@ -4,6 +4,7 @@
 //   길이, 너비, 높이, 축간거리, 바퀴 크기는 각 차의 제원에 가깝게 잡았다.
 //   몸통: 옆선(범퍼, 보닛, 벨트라인, 트렁크)과 폭(앞뒤 모서리가 좁아진다), 바퀴 아치를 단면으로 이어 붙인 덩어리.
 //   유리 칸: 위로 갈수록 안으로 기울고, 앞 유리, 뒤 유리, 옆 창은 얇은 유리판. A, C 필러는 차 색으로 남고 B 필러는 검게.
+//   달리는 차는 밤에 전조등과 후미등이 켜진다 (등 자리에 조금 큰 빛 상자, 낮에는 숨긴다).
 //   따로 칠한 한 덩어리(정점 색): 전조등(그랜저는 가로 한 줄), 후미등(아반떼, 쏘나타, 그랜저, 카니발은 가로 한 줄, 쏘렌토, 레이는 세로),
 //   그릴, 흰 번호판, 바퀴와 휠, 바퀴집 안쪽 그늘, SUV 의 검은 휠 아치와 사이드 몰딩, 루프랙, 포터 짐칸.
 //   색: 한국 차 색 비율(흰색 1/3, 회색 1/4 남짓, 검정 1/5, 은색, 파랑, 빨강, 갈색 조금). 경차는 밝은 색도, 카니발은 검정이 많고,
@@ -152,7 +153,10 @@ function build(S) {
   for (let x = S.xr; x <= S.xa + 1e-6; x += 0.08) { const b = top(x) + 0.03, t = dloTop(x); if (t - b > 0.03) { lo.push([x, b]); hi.push([x, t]); } }
   if (lo.length > 1) glass.push(onSide([...lo, ...hi.reverse()], zSide, 0.012));
 
-  const det = [];
+  const det = [], lit = [];
+  // 등: 낮 색 상자 + 밤에 켜지는 조금 큰 빛 상자
+  const lamp = (sx, sy, sz, x, y, z, day, night) => { det.push(box(sx, sy, sz, x, y, z, day)); lit.push(box(sx + 0.01, sy + 0.01, sz + 0.01, x + Math.sign(x) * 0.006, y, z, night)); };
+  const HEAD = '#fff3d6', TAIL = '#ff2418';
   for (const xB of S.B) det.push(onSide([[xB - 0.045, top(xB) + 0.02], [xB + 0.045, top(xB) + 0.02], [xB + 0.045, dloTop(xB) + 0.01], [xB - 0.045, dloTop(xB) + 0.01]], zSide, 0.02, '#111214'));
   // 바퀴: 타이어, 휠, 바퀴집 안쪽 그늘
   S.axles.forEach((a, i) => {
@@ -169,19 +173,19 @@ function build(S) {
     const yN = S.noseH, yT = top(-h + 0.02) - 0.07, PLATE = '#f1f1ec';
     // 앞: 전조등, 그릴, 아래 흡기구, 번호판
     if (S.lamp === 'bar') {
-      det.push(box(0.08, 0.035, hw * 1.55, h - 0.06, yN - 0.035, 0, '#f3f6f8'));
-      for (const s of [1, -1]) det.push(box(0.1, 0.07, hw * 0.3, h - 0.02, yN - 0.2, s * hw * 0.6, '#dfe5e9'));
-    } else for (const s of [1, -1]) det.push(box(0.16, 0.09, hw * 0.42, h - 0.07, yN - 0.07, s * hw * 0.58, '#e3e8eb'));
+      lamp(0.08, 0.035, hw * 1.55, h - 0.06, yN - 0.035, 0, '#f3f6f8', HEAD);
+      for (const s of [1, -1]) lamp(0.1, 0.07, hw * 0.3, h - 0.02, yN - 0.2, s * hw * 0.6, '#dfe5e9', HEAD);
+    } else for (const s of [1, -1]) lamp(0.16, 0.09, hw * 0.42, h - 0.07, yN - 0.07, s * hw * 0.58, '#e3e8eb', HEAD);
     const gh = yN - clr - 0.34;
     det.push(box(0.06, gh, hw * S.grille, h - 0.02, clr + 0.2 + gh / 2, 0, '#17181a'));
     det.push(box(0.05, 0.08, hw * 1.25, h - 0.012, clr + 0.18, 0, '#202124'));
     det.push(box(0.02, 0.11, 0.52, h + 0.016, clr + 0.29, 0, PLATE));
     // 뒤: 후미등, 번호판, 범퍼 아래
     if (S.tail === 'bar') {
-      det.push(box(0.06, 0.04, hw * 1.6, -h + 0.02, yT, 0, '#a3141b'));
-      for (const s of [1, -1]) det.push(box(0.08, 0.08, hw * 0.34, -h + 0.03, yT - 0.03, s * hw * 0.6, '#8f1218'));
-    } else if (S.tail === 'vert') for (const s of [1, -1]) det.push(box(0.09, 0.3, 0.13, -h + 0.04, yT - 0.12, s * hw * 0.78, '#9a161c'));
-    else for (const s of [1, -1]) det.push(box(0.1, 0.1, hw * 0.4, -h + 0.04, yT - 0.02, s * hw * 0.6, '#9a161c'));
+      lamp(0.06, 0.04, hw * 1.6, -h + 0.02, yT, 0, '#a3141b', TAIL);
+      for (const s of [1, -1]) lamp(0.08, 0.08, hw * 0.34, -h + 0.03, yT - 0.03, s * hw * 0.6, '#8f1218', TAIL);
+    } else if (S.tail === 'vert') for (const s of [1, -1]) lamp(0.09, 0.3, 0.13, -h + 0.04, yT - 0.12, s * hw * 0.78, '#9a161c', TAIL);
+    else for (const s of [1, -1]) lamp(0.1, 0.1, hw * 0.4, -h + 0.04, yT - 0.02, s * hw * 0.6, '#9a161c', TAIL);
     det.push(box(0.02, 0.11, 0.52, -h - 0.016, (clr + 0.16 + yT) / 2 - 0.04, 0, PLATE));
     det.push(box(0.05, 0.07, hw * 1.45, -h + 0.008, clr + 0.205, 0, '#232427'));
     if (S.clad) { // 검은 휠 아치, 사이드 몰딩
@@ -193,7 +197,7 @@ function build(S) {
     if (S.sign) det.push(box(0.24, 0.14, 0.52, -0.3, H + 0.06, 0, '#f2e6b3')); // 택시 표시등
   } else {
     // 포터 앞: 전조등, 방향지시등, 그릴, 범퍼, 번호판
-    for (const s of [1, -1]) { det.push(box(0.05, 0.15, 0.3, h + 0.005, 0.98, s * 0.58, '#e3e8eb')); det.push(box(0.05, 0.15, 0.08, h + 0.005, 0.98, s * 0.78, '#de8b2c')); }
+    for (const s of [1, -1]) { lamp(0.05, 0.15, 0.3, h + 0.005, 0.98, s * 0.58, '#e3e8eb', HEAD); det.push(box(0.05, 0.15, 0.08, h + 0.005, 0.98, s * 0.78, '#de8b2c')); }
     det.push(box(0.04, 0.16, 0.7, h + 0.005, 0.98, 0, '#202124'));
     det.push(box(0.14, 0.22, S.bedW, h + 0.02, 0.56, 0, '#4b4e52'));
     det.push(box(0.02, 0.11, 0.52, h + 0.1, 0.56, 0, '#f1f1ec'));
@@ -204,11 +208,11 @@ function build(S) {
     det.push(box(0.035, 0.4, S.bedW, -h + 0.018, 1.08, 0, B));
     det.push(box(0.05, 0.8, S.bedW - 0.06, x1 - 0.03, 1.28, 0, '#3a3c40'));
     det.push(box(len, 0.18, 0.9, xm, 0.69, 0, '#1c1d1f'));
-    for (const s of [1, -1]) { det.push(box(0.75, 0.03, 0.36, S.axles[1], 0.77, s * (bw - 0.2), '#1c1d1f')); det.push(box(0.05, 0.1, 0.22, -h - 0.01, 0.7, s * 0.66, '#a3141b')); }
+    for (const s of [1, -1]) { det.push(box(0.75, 0.03, 0.36, S.axles[1], 0.77, s * (bw - 0.2), '#1c1d1f')); lamp(0.05, 0.1, 0.22, -h - 0.01, 0.7, s * 0.66, '#a3141b', TAIL); }
     det.push(box(0.08, 0.08, 1.4, -h + 0.04, 0.62, 0, '#2a2b2d'));
     det.push(box(0.02, 0.11, 0.52, -h - 0.03, 0.72, 0, '#f1f1ec'));
   }
-  return { body: mergeGeometries(body), glass: mergeGeometries(glass), detail: mergeGeometries(det), len: L };
+  return { body: mergeGeometries(body), glass: mergeGeometries(glass), detail: mergeGeometries(det), lamps: mergeGeometries(lit), len: L };
 }
 
 export const MODELS = Object.fromEntries(Object.entries(SPEC).map(([k, S]) => [k, build(S)]));
@@ -237,11 +241,19 @@ const mats = () => MATS || (MATS = {
   paint: new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.25 }),
   glass: new THREE.MeshStandardMaterial({ color: '#27313b', roughness: 0.12, metalness: 0.3, side: THREE.DoubleSide }),
   detail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 }),
+  lamps: new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x000000 }),
 });
-// 차종 하나를 n 대 그릴 InstancedMesh: [몸통(차마다 색), 유리, 칠한 부분]
-export function carMeshes(kind, n) {
+// 차종 하나를 n 대 그릴 InstancedMesh: [몸통(차마다 색), 유리, 칠한 부분, (lamps 면) 밤에 켜지는 등]
+export function carMeshes(kind, n, lamps = false) {
   const M = MODELS[kind], m = mats();
-  return [new THREE.InstancedMesh(M.body, m.paint, n), new THREE.InstancedMesh(M.glass, m.glass, n), new THREE.InstancedMesh(M.detail, m.detail, n)];
+  const out = [new THREE.InstancedMesh(M.body, m.paint, n), new THREE.InstancedMesh(M.glass, m.glass, n), new THREE.InstancedMesh(M.detail, m.detail, n)];
+  if (lamps) { const l = new THREE.InstancedMesh(M.lamps, m.lamps, n); l.visible = false; l.userData.lamps = true; out.push(l); }
+  return out;
+}
+// 밤(win 0 낮 ~ 1 밤): 달리는 차의 등 밝기
+export function setCarLamps(meshes, win) {
+  mats().lamps.color.setScalar(Math.min(1, win * 1.4));
+  for (const m of meshes) if (m.userData.lamps) m.visible = win > 0.05;
 }
 
 export function buildCars(stalls, terrain, opts) {
