@@ -274,7 +274,7 @@ function paintGround(data, rect, size) {
   for (const r of roads) {
     if (isCar(r.t)) continue;
     const w = ROAD_W[r.t] || 2, campus = inCampus(r.pts);
-    if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') stroke(r.pts, campus ? '#ad6f5c' : r.t === 'pedestrian' ? '#b0aba1' : '#a9a59c', w - 0.2, campus ? 'brick' : 'slab');
+    if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') stroke(r.pts, campus ? '#d3d0c8' : r.t === 'pedestrian' ? '#b0aba1' : '#a9a59c', w - 0.2, 'slab');
     else if (r.t === 'path' || r.t === 'track') stroke(r.pts, campus ? '#c0a77f' : '#8d7759', w);
     else if (r.t === 'steps') stroke(r.pts, '#c4c0b6', w - 0.2, 'slab');
   }

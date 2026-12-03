@@ -343,8 +343,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);
   const UP = new THREE.Vector3(0, 1, 0);
   const C = {
-    brick: lin('#ad6f5c'), edge: lin('#c9c4b8'), walk: lin('#a9a59c'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), white: lin('#ecece6'),
+    brick: lin('#ad6f5c'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), yellow: lin('#e0ad24'), paint: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
@@ -362,6 +362,9 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     else if (walkT(r)) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r));
   }
   for (const r of data.roads) if (r.area && r.pts.length > 3) areaR.poly(r.pts);
+  // 차도 옆 4.5m 띠: 이 안을 따라가는 인도는 흰 보도블록, 잔디 사이나 건물 가까이 난 길은 붉은 벽돌 (사용자 2026-12)
+  const nearCar = new Raster(terrain, 1);
+  for (const r of roads) if (car[r.t] && !aisle(r)) nearCar.line(r.pts, widthOf(r) / 2 + 4.5);
   const lots = data.areas.filter((a) => a.t === 'amenity=parking');
   for (const a of lots) lotR.poly(a.pts);
   // 띠 조각 가운데 (옆으로 o 만큼)
@@ -476,10 +479,13 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (car[r.t]) continue;
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
     if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') {
-      // 캠퍼스 인도는 넓은 보행로까지 모두 붉은 벽돌 (사진: 창공관 앞, 하늘못 둘레길). 판석 광장 안을 지나는 구간은 광장 바닥에 맡긴다
-      const brick = campus;
-      const col = brick ? C.brick : r.t === 'pedestrian' ? C.slab : C.walk, pat = brick ? BRICK : SLAB;
-      const lift = brick ? LIFT.brick : r.t === 'pedestrian' ? LIFT.slab : LIFT.walk;
+      // 캠퍼스 인도: 넓은 보행로와 차도를 따라가는 인도는 흰 보도블록, 잔디 사이나 건물 가까이 난 길은 붉은 벽돌 (사용자 2026-12).
+      // 판석 광장 안을 지나는 구간은 광장 바닥에 맡긴다
+      const brick = campus; // 캠퍼스 인도 (테두리, 광장 잘라내기에 쓴다)
+      const byRoad = r.t === 'pedestrian' || S.filter((p) => nearCar.on(p.x, p.z)).length > S.length * 0.5;
+      const red = brick && !byRoad;
+      const col = red ? C.brick : brick ? C.white : r.t === 'pedestrian' ? C.slab : C.walk, pat = red ? BRICK : SLAB;
+      const lift = red ? LIFT.brick : brick ? LIFT.slab : r.t === 'pedestrian' ? LIFT.slab : LIFT.walk;
       const inPlaza = brick && S.some((p) => areaR.on(p.x, p.z));
       const open = (a, b) => { const [mx, mz] = midOf(a, b, 0); return !areaR.on(mx, mz); };
       if (inPlaza) ground.strip(S, -w / 2, w / 2, lift, col, pat, open);
@@ -637,7 +643,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
           const cx = P[0] + nx * k, cz = P[1] + nz * k;
           for (const [s0, s1] of [[-half, 0], [0, half]]) {
-            lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), LIFT.line, C.white, NONE);
+            lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), LIFT.line, C.paint, NONE);
           }
         }
       }
@@ -660,10 +666,10 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE, clear(0.2));
       for (const side of [-1, 1]) {
         const eo = side * (w / 2 - 0.45);
-        lines.strip(S, Math.min(eo, eo + side * 0.15), Math.max(eo, eo + side * 0.15), LIFT.line, C.white, NONE, clear(eo));
+        lines.strip(S, Math.min(eo, eo + side * 0.15), Math.max(eo, eo + side * 0.15), LIFT.line, C.paint, NONE, clear(eo));
         if (r.t === 'secondary') {
           const lo = side * w / 4 + side * 0.4;
-          lines.strip(S, lo - 0.075, lo + 0.075, LIFT.line, C.white, NONE, both(clear(lo), dashed(3, 5)));
+          lines.strip(S, lo - 0.075, lo + 0.075, LIFT.line, C.paint, NONE, both(clear(lo), dashed(3, 5)));
         }
       }
     } else if (campus && r.t === 'service' || campus && r.t === 'residential') {
@@ -698,7 +704,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       for (let k = 0; k < n; k++) {
         const s0 = k / n, s1 = (k + 1) / n;
         lines.drape([[a0 + dx * s0 - pa, b0 + db * s0 - pb], [a0 + dx * s1 - pa, b0 + db * s1 - pb], [a0 + dx * s1 + pa, b0 + db * s1 + pb], [a0 + dx * s0 + pa, b0 + db * s0 + pb]]
-          .map(([a, b]) => P(a, b)), LIFT.line, C.white, NONE);
+          .map(([a, b]) => P(a, b)), LIFT.line, C.paint, NONE);
       }
     };
     lineQ(-SW / 2, 0.2, -SW / 2, SD, 0.12); lineQ(SW / 2, 0.2, SW / 2, SD, 0.12); lineQ(-SW / 2, SD - 0.06, SW / 2, SD - 0.06, 0.12);
