@@ -5,6 +5,7 @@
 //           { face, from, to, cols, floors, w, h }: from~to 를 cols 칸으로 나눠 floors(1층 = 0) 마다 w x h(m) 창
 //           { face, from, to, cols, y0, y1, mid? }: from~to 를 cols 칸으로 나눠 y0~y1 을 한 장으로 (여러 층에 걸친 유리 띠, w 없으면 칸 폭 - 0.12)
 //           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. frame: 틀 색. mid: 가운데 가로 틀
+//           유리 색은 facade.glass[0], facade.sheen(0~1)을 주면 그늘에서도 하늘빛(glass[1])이 비친다
 //   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align }]: 흰 칠 그림. y0/y1 은 1층 바닥 위 높이(m)
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
 //   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m, 'top' 이면 벽 위 끝)까지 덩굴이 자라 오르고
@@ -87,10 +88,18 @@ function textCanvas(lines, aspect, align = 'left') {
   return c;
 }
 
+// 하늘빛이 비치는 유리(facade.sheen)와 그 틀: 밤에는 비칠 하늘이 없으니 끈다 (win: 0 낮 ~ 1 밤)
+const SHEEN = [];
+export function setWallArtNight(win) { for (const [m, k] of SHEEN) m.emissiveIntensity = k * (1 - win); }
+
 // b: 건물, pts: 반시계로 맞춘 윤곽, base: 1층 바닥 높이, fh: 층 높이
 export function buildWallArt(b, pts, base, fh, opts = {}) {
   const group = new THREE.Group();
-  const glassM = new THREE.MeshStandardMaterial({ color: (b.facade && b.facade.glass && b.facade.glass[0]) || '#262e36', roughness: 0.2, metalness: 0.3 });
+  // facade.sheen: 밝은 커튼월이 그늘에서도 하늘을 비추는 것 (사진). 비친 하늘빛(glass[1])을 그만큼 스스로 내게 한다
+  const fa = b.facade || {}, gl = fa.glass || [];
+  const glassM = new THREE.MeshStandardMaterial({ color: gl[0] || '#262e36', roughness: 0.2, metalness: fa.sheen ? 0.1 : 0.3,
+    emissive: fa.sheen ? gl[1] || gl[0] : '#000000', emissiveIntensity: fa.sheen || 0 });
+  if (fa.sheen) SHEEN.push([glassM, fa.sheen]);
   const frameM = new THREE.MeshStandardMaterial({ color: '#3a3c3e', roughness: 0.6 });
   const plane = (W, w, x0, x1, ya, yb, off, mat) => {
     const t = [(W.R[0] - W.L[0]) / W.len, (W.R[1] - W.L[1]) / W.len];
@@ -103,7 +112,8 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = !!opts.shadows; return m;
   };
   const frames = new Map();
-  const frameOf = (c) => { if (!c) return frameM; if (!frames.has(c)) frames.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.2 })); return frames.get(c); };
+  const frameOf = (c) => { if (!c) return frameM; if (!frames.has(c)) { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.2, emissive: fa.sheen ? c : '#000000', emissiveIntensity: (fa.sheen || 0) * 1.3 });
+    frames.set(c, m); if (fa.sheen) SHEEN.push([m, fa.sheen * 1.3]); } return frames.get(c); };
   const win = (W, s0, s1, ya, yb, fc, mid) => {
     const fm = frameOf(fc);
     group.add(plane(W, null, s0 - 0.08, s1 + 0.08, ya - 0.08, yb + 0.08, 0.02, fm));
