@@ -10,6 +10,7 @@ import { planStadium, buildStadium } from './stadium.js';
 import { planBridges, buildBridges } from './bridges.js';
 import { buildCars } from './cars.js';
 import { planRails, buildRails } from './rail.js';
+import { prepMusic, buildMusic } from './music.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -434,6 +435,11 @@ function buildBuildings(data, terrain, opts) {
     const roofType = b.roof || S.roofType || 'flat';
     const bottom = Math.min(b.y0, b.base) - 2, base = b.base ?? b.y0;
     const top = Math.max(base + b.h, b.y1 + floorH * 0.9);
+    if (b.custom) { // 따로 짓는 건물(음악관, music.js): 충돌체와 이름표만
+      colliders.push({ pts, ...polyBounds(pts), top: base + 19, name: b.name, campus: b.campus, id: b.id });
+      if (b.name && b.campus) labels.push({ name: b.name, x: b.c[0], y: base + 22, z: b.c[1], kind: 'bld', area: b.area });
+      continue;
+    }
     const r = rng(b.id);
     const P = push(key);
     const tv = S.tint ?? 0.06;
@@ -636,6 +642,7 @@ export async function buildWorld(data, opts, progress) {
   const terrain = new Terrain(data.terrain);
   const scene = new THREE.Group();
   fixRoads(data);
+  const MP = prepMusic(data); // 음악관: 아래층 윤곽(로비만큼 파냄)과 문 자리
 
   // 물(하늘못 등): 지형을 파고 수면을 놓는다
   const waters = [];
@@ -690,6 +697,7 @@ export async function buildWorld(data, opts, progress) {
   await tick();
   const B = buildBuildings(data, terrain, opts);
   scene.add(B.group);
+  scene.add(buildMusic(MP, terrain, opts));
   const grid = new Grid(24);
   for (const c of B.colliders) grid.add(c, c);
   for (const w of waters) {

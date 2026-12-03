@@ -55,8 +55,8 @@ export const LOOKS = {
   '생활관': { type: 'slab', color: '#b9bcbf', depth: 3.4, extra: 5.0, thick: 0.3, rise: 0.9, tilt: 0.06 },
   '21세기관': { type: 'box', color: '#c5ab9b', fascia: 0.9, depth: 2.8, extra: 3.0 },
   '자연과학관': { type: 'slab', color: '#2f5446', depth: 2.6, extra: 2.4, thick: 0.18, tilt: -0.12 },
-  // 음악관(2016): 위층 유리 상자가 깊게 내민 아래 두 층 높이 유리 로비, 오른쪽 짙은 석재 벽에 흰 '음악관' 글자
-  '음악관': { type: 'overhang', color: '#3b3d40', soffit: '#4a4c50', height: 7.4, depth: 4.8, extra: 12, glassW: 9, wallSign: [6.4, 4.6], text: '#f0f0ee', rise: 0.45 },
+  // 음악관(2016): 건물은 music.js 가 따로 짓는다 (내민 유리 상자 밑 들어간 로비). 문 앞은 단과 계단만
+  '음악관': { type: 'none', rise: 0.45 },
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true },
   '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.2, extra: 3.4, piers: 'round', rise: 0.6 },
   '경농관': { type: 'gable', color: '#5b4a3c', depth: 3.0, extra: 2.4, piers: 'brick', rise: 0.45 },
