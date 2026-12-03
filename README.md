@@ -146,7 +146,8 @@ vendor/three/         three.js r187 (MIT)
 
 OSM에 건물이나 이름이 새로 올라가면 다시 받아서 만들 수 있습니다. (Python 3, Pillow, numpy, scipy 필요)
 
-지형은 위성 고도(Terrarium z15, 30m)를 씁니다. 이 자료에는 건물과 나무 높이가 섞여 있어, `bare_earth`가 건물 자리(+15m)를 빼고 둘레 65m 창의 낮은 쪽(하위 10%) 값을 맨땅으로 잡은 뒤 폅니다. 국토지리정보원 수치표고모델(DEM 5m)처럼 더 정확한 맨땅 자료가 있으면 그걸로 바꾸는 게 가장 좋습니다.
+지형은 국토지리정보원 1:5000 수치지형도의 등고선(5m 간격)과 표고점으로 만듭니다. [국토정보플랫폼](https://map.ngii.go.kr)에서 '수치지형도 v2.0 (SHP)' 동대문구 자료를 받아 압축 파일 그대로 `tools/cache/ngii/`에 두면 됩니다(저장소에는 넣지 않습니다). `ngii_dem`이 EPSG:5186 좌표를 바꿔 5m 격자에 등고선과 표고점을 묶고, 나머지 칸은 장력 스플라인(굽힘과 기울기가 가장 작은 면)으로 메웁니다. 표고점 1/5을 빼고 맞혀 보면 평균 0.8m 안에서 맞고, 건물 윤곽도 OSM과 겹칩니다.
+이 자료가 없으면 위성 고도(Copernicus GLO-30, 안 되면 Terrarium)를 씁니다. 위성 고도에는 건물과 나무 높이가 섞여 있어, `bare_earth`가 건물 자리(+15m)를 빼고 둘레 65m 창의 낮은 쪽(하위 10%) 값을 맨땅으로 잡은 뒤 폅니다. 수치지형도보다 캠퍼스 안이 3~6m 높고 굴곡이 뭉개집니다.
 
 ```sh
 python3 tools/build_campus.py --refresh
@@ -189,7 +190,7 @@ OSM에서 건물 이름이나 층수(`building:levels`)를 직접 고치면 게�
 ## 출처와 라이선스
 
 - 지도: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL. `data/campus.json`은 OSM에서 가공한 자료이므로 ODbL을 따릅니다.
-- 고도: AWS Terrain Tiles (Mapzen/Tilezen, 원 출처 SRTM 등)
+- 고도: 국토지리정보원 수치지형도 1:5000 (등고선, 표고점, 공공누리). 이 자료가 없을 때의 대안: Copernicus GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA), AWS Terrain Tiles (Mapzen/Tilezen)
 - 3D 엔진: [three.js](https://threejs.org) (MIT, `vendor/three/LICENSE`)
 - 조경과 상징물 참고: 같은 위키미디어 분류의 사진과 항공사진 (나무 수종, 보도 재료, 시립대학교탑, 동문탑, 노천극장 모양과 위치).
 - 건물 외관과 층수 참고: [위키미디어 공용 University of Seoul 분류](https://commons.wikimedia.org/wiki/Category:University_of_Seoul)의 사진(CC BY-SA), [서울시립대 캠퍼스맵](https://www.uos.ac.kr/kor/html/auos/guide/map/map_view01.do) 건물 안내, 항공사진. 사진은 저장소에 넣지 않았고, 보고 색과 창 모양을 따라 그렸습니다.

@@ -69,9 +69,10 @@ export function planRails(data, terrain) {
   const blds = data.buildings.map((b) => {
     let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
     for (const [x, z] of b.pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
-    return { pts: b.pts, minx, maxx, minz, maxz };
+    return { pts: b.pts, minx, maxx, minz, maxz, station: b.kind === 'train_station' };
   });
-  const inBuilding = (x, z, pad = 0) => blds.some((b) => x > b.minx - pad && x < b.maxx + pad && z > b.minz - pad && z < b.maxz + pad && pointInPoly(x, z, b.pts));
+  // station: 선상역사(청량리역, 회기역)는 선로 위에 걸친 건물이라 그 밑 선로 띠도 고르게 편다
+  const inBuilding = (x, z, pad = 0, station = true) => blds.some((b) => (station || !b.station) && x > b.minx - pad && x < b.maxx + pad && z > b.minz - pad && z < b.maxz + pad && pointInPoly(x, z, b.pts));
   // 점마다 엇갈리는 길이 덮는가 (길 폭 절반 + 1m 안, 길과 선로가 25도 넘게 엇갈림)
   const crossed = (x, z, tx, tz, pad = 1) => {
     for (const s of roads.near(x, z, 10)) {
@@ -106,7 +107,7 @@ export function planRails(data, terrain) {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = x0 + i * step, z = z0 + j * step;
     if (dist[k] > 4) continue;
-    if (inBuilding(x, z, 1.5)) continue;
+    if (inBuilding(x, z, 1.5, false)) continue;
     let nearRoad = false;
     for (const s of roads.near(x, z, 10)) if (segDist(s, x, z) < s.w + 2.5) { nearRoad = true; break; }
     if (!nearRoad) mask[k] = 1;
@@ -128,7 +129,7 @@ export function planRails(data, terrain) {
     const k = j * nx + i, d = dist[k];
     if (mask[k] || d > 10 || d <= 4) continue;
     const x = x0 + i * step, z = z0 + j * step;
-    if (inBuilding(x, z, 1.5)) continue;
+    if (inBuilding(x, z, 1.5, false)) continue;
     let s = 0, c = 0;
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const q = k + dj * nx + di; if (q >= 0 && q < h.length && mask[q]) { s += h[q]; c++; } }
     if (!c) continue;
@@ -239,8 +240,14 @@ export function buildRails(plan, data, terrain, opts) {
   const plat = [], platSide = [], roofs = [], posts = [], yellow = [];
   for (const a of data.areas) {
     if (a.t !== 'railway=platform') continue;
-    const ys = a.pts.map(([x, z]) => H(x, z)), y0 = Math.min(...ys) - 0.3, top = Math.max(...ys) + 1.15;
-    const pts = a.pts;
+    const pts = a.pts, ys = pts.map(([x, z]) => H(x, z));
+    // 안쪽 땅도 2m 간격으로 본다 (긴 승강장 가운데 땅이 볼록하면 윗면 위로 비친다)
+    {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) if (pointInPoly(x, z, pts)) ys.push(HM(x, z));
+    }
+    const y0 = Math.min(...ys) - 0.3, top = Math.max(...ys) + 1.15;
     yellow.push(flatPoly(pts, top));
     plat.push(flatPoly(offsetPoly(pts, -0.75), top + 0.01));
     for (let i = 0; i < pts.length; i++) {

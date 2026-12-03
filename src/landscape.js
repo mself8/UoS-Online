@@ -563,9 +563,13 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
   }
   // 정문 원형 화단 테두리
   {
-    const c = L.gateCircle, y = terrain.heightAt(c.x, c.z);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(c.r - 0.25, 0.18, 6, 48), granite); // 차도 경계석 바로 안쪽
-    ring.rotation.x = Math.PI / 2; ring.position.set(c.x, y + 0.12, c.z); ring.scale.z = 0.8;
+    // 차도 경계석 바로 안쪽. 화단이 비탈에 있어 둘레 땅높이를 따라 휜 관으로 만든다
+    const c = L.gateCircle, rr = c.r - 0.25, pts = [];
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * Math.PI * 2, x = c.x + Math.cos(a) * rr, z = c.z + Math.sin(a) * rr;
+      pts.push(new THREE.Vector3(x, terrain.heightAt(x, z) + 0.12, z));
+    }
+    const ring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, 0.18, 6, true), granite);
     g.add(shadow(ring));
   }
   // 동문탑: 흰 기둥, 둥근 머리, 날개 편 독수리
@@ -610,11 +614,13 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
         if (mask.on(mx, mz, 0) || wet(mx, mz)) continue; // 길이나 못이 있는 곳은 비운다
         const pts = [t0, t1].map((t) => [A.x + Math.cos(t) * rr, A.z + Math.sin(t) * rr]);
         const out = [t0, t1].map((t) => [A.x + Math.cos(t) * (rr + 0.45), A.z + Math.sin(t) * (rr + 0.45)]);
-        const y0 = terrain.heightAt(...pts[0]), y1 = terrain.heightAt(...pts[1]);
+        // 윗면은 안팎 땅 가운데 높은 쪽에, 앞면 밑은 낮은 쪽보다 깊게 (비탈이 가팔라도 땅이 뚫고 나오지 않게)
+        const lo = [0, 1].map((q) => Math.min(terrain.heightAt(...pts[q]), terrain.heightAt(...out[q])));
+        const [y0, y1] = [0, 1].map((q) => Math.max(terrain.heightAt(...pts[q]), terrain.heightAt(...out[q])));
         const h = 0.42;
         // 앞면 (안쪽, 무대를 향함)
         const nx = -Math.cos(mid), nz = -Math.sin(mid);
-        quad([pts[0][0], y0 - 0.2, pts[0][1]], [pts[1][0], y1 - 0.2, pts[1][1]], [pts[1][0], y1 + h, pts[1][1]], [pts[0][0], y0 + h, pts[0][1]], [nx, 0, nz]);
+        quad([pts[0][0], lo[0] - 0.2, pts[0][1]], [pts[1][0], lo[1] - 0.2, pts[1][1]], [pts[1][0], y1 + h, pts[1][1]], [pts[0][0], y0 + h, pts[0][1]], [nx, 0, nz]);
         // 윗면
         quad([pts[0][0], y0 + h, pts[0][1]], [pts[1][0], y1 + h, pts[1][1]], [out[1][0], y1 + h, out[1][1]], [out[0][0], y0 + h, out[0][1]], [0, 1, 0]);
       }
@@ -627,9 +633,12 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
     // 물길: 돌 테두리 + 물
     const water = new THREE.MeshStandardMaterial({ color: '#4d86a6', roughness: 0.1, metalness: 0.2 });
     for (let rr = A.r0 - 2; rr < A.r1 + 1; rr += 1.1) {
-      const x = A.x + Math.cos(gapA) * rr, z = A.z + Math.sin(gapA) * rr, y = terrain.heightAt(x, z);
+      const x = A.x + Math.cos(gapA) * rr, z = A.z + Math.sin(gapA) * rr;
       if (mask.on(x, z, 0) || wet(x, z)) continue;
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 1.15), granite); edge.position.set(x, y + 0.05, z); g.add(shadow(edge));
+      // 돌 테두리 밑면 네 귀퉁이 가운데 높은 땅 위로 0.2m, 낮은 땅 밑까지 묻는다
+      const hs = [[-0.75, -0.6], [0.75, -0.6], [-0.75, 0.6], [0.75, 0.6]].map(([a, b]) => terrain.heightAt(x + a, z + b));
+      const y = Math.max(...hs), deep = y - Math.min(...hs) + 0.35;
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(1.5, deep, 1.15), granite); edge.position.set(x, y + 0.2 - deep / 2, z); g.add(shadow(edge));
       const w = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 1.15), water); w.position.set(x, y + 0.21, z); g.add(w);
     }
   }

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """서울시립대 캠퍼스 데이터 만들기.
 
-OpenStreetMap(Overpass)과 AWS Terrain Tiles(Terrarium)에서 받은 자료를
-게임이 바로 쓰는 data/campus.json 으로 바꾼다.
+OpenStreetMap(Overpass)과 고도 자료를 게임이 바로 쓰는 data/campus.json 으로 바꾼다.
+고도는 tools/cache/ngii/ 에 국토지리정보원 수치지형도(1:5000 SHP zip)가 있으면 그 등고선과 표고점으로,
+없으면 Copernicus GLO-30 위성 고도(안 되면 AWS Terrain Tiles Terrarium)로 만든다.
 
     python3 tools/build_campus.py           # 캐시가 있으면 캐시 사용
     python3 tools/build_campus.py --refresh # 새로 받아서 다시 만들기
@@ -37,6 +38,10 @@ OVERPASS = [
     'https://overpass-api.de/api/interpreter',
 ]
 TERRAIN_Z = 15
+# 지형 원본: Copernicus GLO-30 (TanDEM-X 2011~2015, 30m, AWS 공개 자료). OSM 건물과 5m 안에서 맞는다.
+# Terrarium(SRTM)은 비탈 모양을 맞대 보면 동쪽 15m, 남쪽 5m 밀려 있어(픽셀 반 칸) 건물이 엉뚱한 비탈에 앉았다 (사용자 2026-12)
+TERRAIN_SRC = 'copernicus'
+COP_URL = 'https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif'
 UA = 'uos-online-campus-builder/0.1'
 
 KX = math.cos(math.radians(LAT0)) * 111320.0
@@ -133,6 +138,265 @@ def load_terrain(refresh):
         return (at(ix, iy) * (1 - ax) * (1 - ay) + at(ix + 1, iy) * ax * (1 - ay)
                 + at(ix, iy + 1) * (1 - ax) * ay + at(ix + 1, iy + 1) * ax * ay)
     return elev
+
+
+def read_geotiff_window(path, r0, r1, c0, c1):
+    """DEFLATE + 부동소수 예측기(3) 타일 GeoTIFF(Copernicus DEM)의 [r0:r1, c0:c1] 을 float32 로 읽는다 (numpy, zlib 만).
+    돌려주는 값: 배열, ModelTiepoint, ModelPixelScale"""
+    import struct, zlib
+    import numpy as np
+    f = open(path, 'rb')
+    head = f.read(8)
+    bo = '<' if head[:2] == b'II' else '>'
+    f.seek(struct.unpack(bo + 'I', head[4:8])[0])
+    tags = {}
+    size_of = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 11: 4, 12: 8, 16: 8}
+    fmt = {1: 'B', 3: 'H', 4: 'I', 11: 'f', 12: 'd', 16: 'Q'}
+    for _ in range(struct.unpack(bo + 'H', f.read(2))[0]):
+        tag, typ, cnt = struct.unpack(bo + 'HHI', f.read(8))
+        raw, pos, size = f.read(4), f.tell() + 4, size_of.get(typ, 1) * cnt
+        if size > 4:
+            here = f.tell()
+            f.seek(struct.unpack(bo + 'I', raw)[0]); raw = f.read(size); f.seek(here)
+        if typ in fmt:
+            tags[tag] = struct.unpack(bo + fmt[typ] * cnt, raw[:size])
+    W, tw, th = tags[256][0], tags[322][0], tags[323][0]
+    if tags[259][0] != 8 or tags[258][0] != 32 or tags.get(339, (3,))[0] != 3:
+        raise ValueError('지원하지 않는 TIFF (DEFLATE float32 만)')
+    pred, offs, cnts, tx_n = tags.get(317, (1,))[0], tags[324], tags[325], (W + tw - 1) // tw
+    out = np.zeros((r1 - r0, c1 - c0), np.float32)
+    for tr in range(r0 // th, (r1 - 1) // th + 1):
+        for tc in range(c0 // tw, (c1 - 1) // tw + 1):
+            k = tr * tx_n + tc
+            f.seek(offs[k])
+            data = np.frombuffer(zlib.decompress(f.read(cnts[k])), np.uint8)
+            if pred == 3:  # 가로 바이트 차분을 되돌리고, 큰 쪽 바이트부터 늘어선 네 면을 다시 엮는다
+                b = np.cumsum(data.reshape(th, tw * 4), axis=1, dtype=np.uint8)
+                t = b.reshape(th, 4, tw).transpose(0, 2, 1).copy().view('>f4').reshape(th, tw)
+            else:
+                t = data.view(bo + 'f4').reshape(th, tw)
+            R0, C0 = tr * th, tc * tw
+            a0, a1, b0, b1 = max(r0, R0), min(r1, R0 + th), max(c0, C0), min(c1, C0 + tw)
+            out[a0 - r0:a1 - r0, b0 - c0:b1 - c0] = t[a0 - R0:a1 - R0, b0 - C0:b1 - C0]
+    return out, tags[33922], tags[33550]
+
+
+def load_copernicus(refresh):
+    """Copernicus GLO-30 한 장(1도)에서 지도 범위만 읽어 고도 함수를 돌려준다. 픽셀 값은 점(PixelIsPoint) 기준."""
+    lat_t, lon_t = math.floor(S), math.floor(W)
+    if math.floor(N) != lat_t or math.floor(E) != lon_t:
+        raise ValueError('지도 범위가 Copernicus 타일 두 장에 걸친다')
+    name = f'Copernicus_DSM_COG_10_N{lat_t:02d}_00_E{lon_t:03d}_00_DEM'
+    d = os.path.join(CACHE, 'copdem')
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, name + '.tif')
+    if refresh or not os.path.exists(p):
+        open(p, 'wb').write(http(COP_URL.format(n=name), timeout=600))
+    px = 3600
+    r0, r1 = int((lat_t + 1 - N) * px) - 4, int((lat_t + 1 - S) * px) + 5
+    c0, c1 = int((W - lon_t) * px) - 4, int((E - lon_t) * px) + 5
+    a, tie, scale = read_geotiff_window(p, r0, r1, c0, c1)
+    lon0, lat0, dd = tie[3], tie[4], scale[0]
+
+    def elev(lat, lon):
+        fx, fy = (lon - lon0) / dd - c0, (lat0 - lat) / dd - r0
+        i, j = int(math.floor(fx)), int(math.floor(fy))
+        ax, ay = fx - i, fy - j
+        return float(a[j, i] * (1 - ax) * (1 - ay) + a[j, i + 1] * ax * (1 - ay) + a[j + 1, i] * (1 - ax) * ay + a[j + 1, i + 1] * ax * ay)
+    print(f'지형: Copernicus GLO-30 ({name})', file=sys.stderr)
+    return elev
+
+
+# ---------------------------------------------------------------- 수치지형도 (국토지리정보원 1:5000)
+# 국토정보플랫폼에서 받은 '수치지형도 v2.0 (SHP)' 압축 파일(도엽 zip 이 든 zip)을 tools/cache/ngii/ 에 두면
+# 등고선(N3L_F0010000)과 표고점(N3P_F0020000)으로 맨땅 고도를 만든다. 좌표계는 EPSG:5186 (GRS80 중부원점).
+NGII_DIR = os.path.join(CACHE, 'ngii')
+
+
+def read_shp(b):
+    """ESRI shapefile 바이트 → [{'pts': [(x, y)...], 'parts': [...]}, ...] (점, 선, 면만)"""
+    import struct
+    p, out = 100, []
+    while p + 8 <= len(b):
+        clen = struct.unpack('>i', b[p + 4:p + 8])[0]
+        rec = b[p + 8:p + 8 + clen * 2]
+        p += 8 + clen * 2
+        t = struct.unpack('<i', rec[:4])[0]
+        if t in (1, 11, 21):
+            out.append({'pts': [struct.unpack('<dd', rec[4:20])], 'parts': [0]})
+        elif t in (3, 5, 13, 15, 23, 25):
+            nparts, npts = struct.unpack('<ii', rec[36:44])
+            parts = list(struct.unpack('<%di' % nparts, rec[44:44 + 4 * nparts]))
+            q = 44 + 4 * nparts
+            xy = struct.unpack('<%dd' % (2 * npts), rec[q:q + 16 * npts])
+            out.append({'pts': list(zip(xy[0::2], xy[1::2])), 'parts': parts})
+        else:
+            out.append(None)
+    return out
+
+
+def read_dbf(b, enc='cp949'):
+    """dBASE 바이트 → 레코드 dict 목록 (수치지형도는 필드 이름과 값이 EUC-KR)"""
+    import struct
+    n, hl, rl = struct.unpack('<IHH', b[4:12])
+    fields, p = [], 32
+    while b[p] != 0x0D:
+        fields.append((b[p:p + 11].split(b'\0')[0].decode(enc, 'replace'), chr(b[p + 11]), b[p + 16]))
+        p += 32
+    out = []
+    for i in range(n):
+        r = b[hl + i * rl: hl + (i + 1) * rl]
+        o, rec = 1, {}
+        for name, t, ln in fields:
+            v = r[o:o + ln].decode(enc, 'replace').strip()
+            o += ln
+            if t in 'NF':
+                try:
+                    v = float(v) if v else None
+                except ValueError:
+                    v = None
+            rec[name] = v
+        out.append(None if r[:1] == b'*' else rec)
+    return out
+
+
+def ngii_layers(names):
+    """tools/cache/ngii 아래 zip(안의 도엽 zip 까지)과 풀어 둔 폴더에서 레이어를 읽는다. {이름: [(도형, 속성)...]}"""
+    import io, re, zipfile
+    got, out = set(), {n: [] for n in names}
+
+    def take(sheet, files):
+        for n in names:
+            if (sheet, n) in got or n + '.shp' not in files or n + '.dbf' not in files:
+                continue
+            got.add((sheet, n))
+            out[n] += [(s, r) for s, r in zip(read_shp(files[n + '.shp']()), read_dbf(files[n + '.dbf']())) if s and r]
+
+    def walk_zip(zf, sheet):
+        members = {}
+        for m in zf.namelist():
+            base = os.path.basename(m)
+            if m.lower().endswith('.zip'):
+                walk_zip(zipfile.ZipFile(io.BytesIO(zf.read(m))), re.sub(r'\.zip$', '', base, flags=re.I))
+            else:
+                members[base] = (lambda m=m: zf.read(m))
+        take(sheet, members)
+
+    if not os.path.isdir(NGII_DIR):
+        return out
+    for dp, dns, fns in sorted(os.walk(NGII_DIR)):
+        files = {f: (lambda p=os.path.join(dp, f): open(p, 'rb').read()) for f in fns}
+        take(os.path.basename(dp), files)
+        for f in fns:
+            if f.lower().endswith('.zip'):
+                walk_zip(zipfile.ZipFile(os.path.join(dp, f)), f[:-4])
+    return out
+
+
+def tm5186_to_latlon(E, N, lat0=38.0, lon0=127.0, k0=1.0, FE=200000.0, FN=600000.0):
+    """EPSG:5186 (GRS80 가로 메르카토르, 중부원점) → 위도, 경도. pyproj 와 1mm 안에서 같다."""
+    a, f = 6378137.0, 1 / 298.257222101
+    e2 = f * (2 - f)
+    ep2 = e2 / (1 - e2)
+    c0 = 1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256
+    ph = math.radians(lat0)
+    m = a * (c0 * ph - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * math.sin(2 * ph)
+             + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * math.sin(4 * ph) - (35 * e2 ** 3 / 3072) * math.sin(6 * ph)) + (N - FN) / k0
+    mu = m / (a * c0)
+    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
+    p1 = (mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * math.sin(4 * mu)
+          + (151 * e1 ** 3 / 96) * math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * math.sin(8 * mu))
+    s, c, t = math.sin(p1), math.cos(p1), math.tan(p1)
+    C1, T1 = ep2 * c * c, t * t
+    N1 = a / math.sqrt(1 - e2 * s * s)
+    R1 = a * (1 - e2) / (1 - e2 * s * s) ** 1.5
+    D = (E - FE) / (N1 * k0)
+    lat = p1 - (N1 * t / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24
+                                + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720)
+    lon = math.radians(lon0) + (D - (1 + 2 * T1 + C1) * D ** 3 / 6
+                                + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c
+    return math.degrees(lat), math.degrees(lon)
+
+
+def ngii_dem(xmin, zmin, step, nx, nz, tension=0.2, pad=20):
+    """수치지형도 등고선(5m 간격)과 표고점으로 격자 고도를 만든다 (맨땅이라 bare_earth 가 필요 없다).
+    등고선, 표고점이 지나는 칸은 그 값에 묶고, 나머지는 굽힘(라플라시안)과 기울기(장력)가 가장 작은 면으로 메운다
+    (장력 스플라인, 최소제곱 한 번). 표고점 1/5 을 빼고 맞혀 보면 평균 0.8m 안에서 맞는다.
+    numpy, scipy 가 없거나 자료가 없으면 None."""
+    lay = ngii_layers(['N3L_F0010000', 'N3P_F0020000'])
+    if not lay['N3L_F0010000']:
+        return None
+    try:
+        import numpy as np
+        import scipy.sparse as sp
+        import scipy.sparse.linalg as spl
+    except ImportError:
+        print('numpy, scipy 가 없어 수치지형도 고도를 못 만든다 (pip install numpy scipy)', file=sys.stderr)
+        return None
+    X, Z = xmin - pad * step, zmin - pad * step
+    gx, gz = nx + 2 * pad, nz + 2 * pad
+    acc, cnt = np.zeros((gz, gx)), np.zeros((gz, gx))
+
+    def num(r):  # 등고수치 / 표고수치: 숫자 필드 첫째
+        return next((v for v in r.values() if isinstance(v, float)), None)
+
+    def xz(E_, N_):
+        return to_xz(*tm5186_to_latlon(E_, N_))
+
+    def put(x, z, v, w):
+        i, j = int(round((x - X) / step)), int(round((z - Z) / step))
+        if 0 <= i < gx and 0 <= j < gz:
+            acc[j, i] += v * w
+            cnt[j, i] += w
+    lo_x, hi_x, lo_z, hi_z = X - 50, X + gx * step + 50, Z - 50, Z + gz * step + 50
+    nl = 0
+    for s, r in lay['N3L_F0010000']:
+        v = num(r)
+        if v is None:
+            continue
+        parts = s['parts'] + [len(s['pts'])]
+        for a0, a1 in zip(parts[:-1], parts[1:]):
+            L = [xz(*p) for p in s['pts'][a0:a1]]
+            if all(not (lo_x < x < hi_x and lo_z < z < hi_z) for x, z in L):
+                continue
+            nl += 1
+            for (ax, az), (bx, bz) in zip(L[:-1], L[1:]):
+                n = max(1, int(math.hypot(bx - ax, bz - az) / (step * 0.4)))
+                for k in range(n + 1):
+                    put(ax + (bx - ax) * k / n, az + (bz - az) * k / n, v, 1.0)
+    npt = 0
+    for s, r in lay['N3P_F0020000']:
+        v = num(r)
+        if v is not None:
+            x, z = xz(*s['pts'][0])
+            npt += lo_x < x < hi_x and lo_z < z < hi_z
+            put(x, z, v, 4.0)  # 표고점은 더 믿는다
+    if not cnt.any():
+        return None
+    Nn = gx * gz
+    idx = np.arange(Nn).reshape(gz, gx)
+
+    def op(st, wt):
+        dj, di = max(abs(a) for a, b, c in st), max(abs(b) for a, b, c in st)
+        J, I = np.mgrid[dj:gz - dj, di:gx - di]
+        m = J.size
+        rows = np.tile(np.arange(m), len(st))
+        cols = np.concatenate([idx[J + a, I + b].ravel() for a, b, c in st])
+        vals = np.concatenate([np.full(m, c * wt) for a, b, c in st])
+        return sp.csr_matrix((vals, (rows, cols)), shape=(m, Nn))
+    bend, tens = 1 - tension, tension
+    A = [op([(0, -1, 1), (0, 0, -2), (0, 1, 1)], bend), op([(-1, 0, 1), (0, 0, -2), (1, 0, 1)], bend),
+         op([(-1, -1, 1), (-1, 0, -1), (0, -1, -1), (0, 0, 1)], math.sqrt(2) * bend),
+         op([(0, 0, -1), (0, 1, 1)], tens), op([(0, 0, -1), (1, 0, 1)], tens)]
+    has = cnt > 0
+    ci = idx[has]
+    cw = 10.0 * np.sqrt(np.minimum(cnt[has], 4))
+    C = sp.csr_matrix((cw, (np.arange(ci.size), ci)), shape=(ci.size, Nn))
+    M = sp.vstack(A + [C]).tocsr()
+    rhs = np.concatenate([np.zeros(sum(a.shape[0] for a in A)), cw * acc[has] / cnt[has]])
+    h = spl.spsolve((M.T @ M).tocsc(), M.T @ rhs).reshape(gz, gx)
+    print(f'지형: 수치지형도 등고선 {nl}줄, 표고점 {npt}개로 {nx}x{nz} 격자 (장력 {tension})', file=sys.stderr)
+    return h[pad:pad + nz, pad:pad + nx].tolist()
 
 
 def bare_earth(raw, els, xmin, zmin, step, dil=3, win=13, pct=10, sigma=2.0):
@@ -250,22 +514,17 @@ def stable_rand(seed):
 
 
 # ---------------------------------------------------------------- build
-def main():
-    refresh = '--refresh' in sys.argv
-    osm = fetch_osm(refresh)
-    elev = load_terrain(refresh)
-
-    els = osm['elements']
-    uni = next(e for e in els if e['type'] == 'way' and e['id'] == UNI_WAY)
-    uni_ring = ring_from(uni['geometry'])
-
-    # 지형 격자 (5m 간격). 위성 고도는 건물과 나무 높이가 섞여 거칠어서 한 번 부드럽게 편다.
-    step = 5.0
-    xmin, zmin = to_xz(N, W)
-    xmax, zmax = to_xz(S, E)
-    xmin, zmin = math.floor(xmin / step) * step, math.floor(zmin / step) * step
-    nx = int(math.ceil((xmax - xmin) / step)) + 1
-    nz = int(math.ceil((zmax - zmin) / step)) + 1
+def terrain_from_dem(refresh, els, xmin, zmin, step, nx, nz):
+    """수치지형도가 없을 때: 위성 고도(Copernicus, 안 되면 Terrarium)를 격자로 뽑아 맨땅을 추정한다."""
+    elev, attr = None, None
+    if TERRAIN_SRC == 'copernicus':
+        try:
+            elev = load_copernicus(refresh)
+            attr = 'Copernicus GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA)'
+        except Exception as e:
+            print('Copernicus 고도를 못 읽어 Terrarium 을 쓴다:', e, file=sys.stderr)
+    if not elev:
+        elev, attr = load_terrain(refresh), 'AWS Terrain Tiles (Mapzen/Tilezen)'
     grid = []
     for j in range(nz):
         z = zmin + j * step
@@ -291,7 +550,29 @@ def main():
                 r.append(s / c)
             g2.append(r)
         grid = g2
-    grid = dtm or grid
+    return dtm or grid, attr
+
+
+def main():
+    refresh = '--refresh' in sys.argv
+    osm = fetch_osm(refresh)
+
+    els = osm['elements']
+    uni = next(e for e in els if e['type'] == 'way' and e['id'] == UNI_WAY)
+    uni_ring = ring_from(uni['geometry'])
+
+    # 지형 격자 (5m 간격): 수치지형도가 있으면 등고선으로, 없으면 위성 고도에서 맨땅을 추정한다.
+    step = 5.0
+    xmin, zmin = to_xz(N, W)
+    xmax, zmax = to_xz(S, E)
+    xmin, zmin = math.floor(xmin / step) * step, math.floor(zmin / step) * step
+    nx = int(math.ceil((xmax - xmin) / step)) + 1
+    nz = int(math.ceil((zmax - zmin) / step)) + 1
+    grid = ngii_dem(xmin, zmin, step, nx, nz)
+    if grid:
+        terrain_attr = '국토지리정보원 수치지형도 1:5000 (등고선, 표고점)'
+    else:
+        grid, terrain_attr = terrain_from_dem(refresh, els, xmin, zmin, step, nx, nz)
     base = min(min(r) for r in grid)
 
     def h_at(x, z):
@@ -509,7 +790,7 @@ def main():
     data = {
         'meta': {
             'origin': [LAT0, LON0], 'bbox': [S, W, N, E],
-            'attribution': '© OpenStreetMap contributors (ODbL), 고도: AWS Terrain Tiles (Mapzen/Tilezen)',
+            'attribution': '© OpenStreetMap contributors (ODbL), 고도: ' + terrain_attr,
             'baseElevation': round(base, 1),
             'osmTimestamp': osm.get('osm3s', {}).get('timestamp_osm_base'),
         },

@@ -54,7 +54,7 @@ export function planSunken(data, terrain) {
     let t;
     if (v <= L.south && u > L.pit[0] - 1 && u < L.pit[1] + 0.5) t = v > L.south - step ? Gs - 0.12 : Pf - 0.3; // 광장 밑 (그리지 않음). 남쪽 끝 한 칸은 맨 위 계단 바로 밑
     else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : slope(v);
-    else { const e = Math.min(1, (v - L.south) / 12), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; }
+    else { const e = Math.min(1, Math.max(0, (v - L.south - step) / 12)), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; } // 남쪽 첫 칸은 맨 위 계단 밑에 둔다
     const e = side(u), s = e * e * (3 - 2 * e);
     h[k] = t * (1 - s) + orig * s;
   }
