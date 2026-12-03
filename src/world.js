@@ -423,8 +423,9 @@ function gradeSites(data, terrain, waters) {
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
   }
   // 1층을 뚫은 통로가 있는 건물(building_overrides split, lift 조각): 높이가 같은 조각은 가장 큰 조각의 1층 바닥에 맞춰 층이 이어지게
-  for (const b of list.filter((o) => o.lift)) {
-    const sib = list.filter((o) => o.id === b.id && o.h === b.h);
+  // alignBase: 같은 건물(id)의 모든 조각을 가장 큰 조각의 1층 바닥에 (앞으로 조금 내민 조각 등)
+  for (const b of list.filter((o) => o.lift || o.alignBase)) {
+    const sib = list.filter((o) => o.id === b.id && (o.h === b.h || b.alignBase));
     const big = sib.reduce((a, o) => (o.area > a.area ? o : a), sib[0]);
     for (const o of sib) if (o !== big) { o.base = big.base; o.ground = big.ground; }
   }
