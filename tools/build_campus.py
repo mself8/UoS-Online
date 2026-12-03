@@ -399,6 +399,22 @@ def ngii_dem(xmin, zmin, step, nx, nz, tension=0.2, pad=20):
     return h[pad:pad + nz, pad:pad + nx].tolist()
 
 
+def ngii_sidewalks(x0, z0, w, d):
+    """수치지형도 인도 면(N3A_A0033320, 보도블록 포장)을 지도 범위 안만 [[x, z]...] 목록으로. 없으면 빈 목록."""
+    out = []
+    for s, r in ngii_layers(['N3A_A0033320'])['N3A_A0033320']:
+        parts = s['parts'] + [len(s['pts'])]
+        ring = [to_xz(*tm5186_to_latlon(*p)) for p in s['pts'][parts[0]:parts[1]]]
+        if len(ring) > 1 and ring[0] == ring[-1]:
+            ring = ring[:-1]
+        if len(ring) < 3 or not any(x0 < x < x0 + w and z0 < z < z0 + d for x, z in ring):
+            continue
+        out.append([[round(x, 2), round(z, 2)] for x, z in ring])
+    if out:
+        print(f'인도: 수치지형도 인도 면 {len(out)}개', file=sys.stderr)
+    return out
+
+
 def bare_earth(raw, els, xmin, zmin, step, dil=3, win=13, pct=10, sigma=2.0):
     """위성 고도(30m, 건물과 나무 높이가 섞인 DSM)에서 맨땅을 추정한다.
     건물 자리(+dil 칸)를 빼고, 둘레 win 칸 창에서 낮은 쪽(pct 백분위) 값을 땅으로 본다(나무, 지붕은 위로 튄다).
@@ -786,6 +802,7 @@ def main():
                 ar.pop('sport', None)
     # 지형: 정수(10cm 단위)로 저장
     hgrid = [[int(round((v - base) * 10)) for v in row] for row in grid]
+    sidewalks = ngii_sidewalks(xmin, zmin, nx * step, nz * step)
 
     data = {
         'meta': {
@@ -797,7 +814,7 @@ def main():
         'terrain': {'x0': xmin, 'z0': zmin, 'step': step, 'nx': nx, 'nz': nz, 'h': hgrid},
         'campus': uni_ring,
         'buildings': buildings, 'roads': roads, 'areas': areas, 'pois': pois, 'trees': trees,
-        'entrances': entrances, 'rails': rails,
+        'entrances': entrances, 'rails': rails, 'sidewalks': sidewalks,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w') as f:

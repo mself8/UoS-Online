@@ -57,8 +57,9 @@ class RoadMask {
     this.x0 = terrain.x0; this.z0 = terrain.z0; this.res = 1;
     this.w = Math.ceil(terrain.w); this.d = Math.ceil(terrain.d);
     this.a = new Uint8Array(this.w * this.d);
+    this.s = new Uint8Array(this.w * this.d); // 인도 면 (가로수, 가로등은 설 수 있다)
     for (const r of roads) {
-      if (r.area) { this.fillPoly(r.pts); continue; }
+      if (r.area) { this.fillPoly(r.pts, r.sidewalk ? this.s : this.a); continue; }
       const w = (roadW(r) || 3) / 2;
       for (let i = 1; i < r.pts.length; i++) {
         const [x0, z0] = r.pts[i - 1], [x1, z1] = r.pts[i];
@@ -67,23 +68,25 @@ class RoadMask {
       }
     }
   }
-  disc(x, z, r) {
+  disc(x, z, r, arr = this.a) {
     const ci = Math.round(x - this.x0), cj = Math.round(z - this.z0), R = Math.ceil(r);
     for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
       if (i < 0 || j < 0 || i >= this.w || j >= this.d) continue;
-      if ((i - (x - this.x0)) ** 2 + (j - (z - this.z0)) ** 2 <= r * r + 0.5) this.a[j * this.w + i] = 1;
+      if ((i - (x - this.x0)) ** 2 + (j - (z - this.z0)) ** 2 <= r * r + 0.5) arr[j * this.w + i] = 1;
     }
   }
-  fillPoly(pts) {
+  fillPoly(pts, arr = this.a) {
     const b = bounds(pts);
-    for (let z = Math.floor(b.minz); z <= b.maxz; z++) for (let x = Math.floor(b.minx); x <= b.maxx; x++) if (pointInPoly(x, z, pts)) this.disc(x, z, 0.5);
+    for (let z = Math.floor(b.minz); z <= b.maxz; z++) for (let x = Math.floor(b.minx); x <= b.maxx; x++) if (pointInPoly(x, z, pts)) this.disc(x, z, 0.5, arr);
   }
-  on(x, z, pad = 0) {
+  // side: 인도 면도 막힌 곳으로 본다 (가로수, 가로등은 false)
+  on(x, z, pad = 0, side = true) {
     const R = Math.ceil(pad);
     const ci = Math.round(x - this.x0), cj = Math.round(z - this.z0);
     for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
       if (i < 0 || j < 0 || i >= this.w || j >= this.d) return true;
-      if (this.a[j * this.w + i]) return true;
+      const k = j * this.w + i;
+      if (this.a[k] || (side && this.s[k])) return true;
     }
     return false;
   }
@@ -138,7 +141,7 @@ function plan(data, terrain, isBlocked, opts) {
   const nearLandmark = (x, z) => Math.hypot(x - L.gateCircle.x, z - L.gateCircle.z) < L.gateCircle.r + 1.5
     || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6
     || (() => { const d = Math.hypot(x - L.amphitheater.x, z - L.amphitheater.z); return d > L.amphitheater.r0 - 3 && d < L.amphitheater.r1 + 2 && z < L.amphitheater.z; })();
-  const freeSpot = (x, z, pad, rad) => inWorld(x, z) && !mask.on(x, z, pad) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
+  const freeSpot = (x, z, pad, rad, side = true) => inWorld(x, z) && !mask.on(x, z, pad, side) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
 
   // 1) 가로등
   for (const rd of data.roads) {
@@ -152,7 +155,7 @@ function plan(data, terrain, isBlocked, opts) {
       for (const s of along(rd.pts, rd.t === 'footway' ? 26 : 24)) {
         const side = rd.t === 'footway' ? 1 : (k++ % 2 ? 1 : -1);
         const x = s.x + s.nx * (w / 2 + 0.6) * side, z = s.z + s.nz * (w / 2 + 0.6) * side;
-        if (!inCampus(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.6) || !sp.ok(x, z, 1)) continue;
+        if (!inCampus(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.6) || !sp.ok(x, z, 1)) continue;
         lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1);
       }
     } else if (['secondary', 'secondary_link', 'tertiary', 'residential'].includes(rd.t)) {
@@ -161,7 +164,7 @@ function plan(data, terrain, isBlocked, opts) {
       for (const s of along(rd.pts, big ? 30 : 34)) {
         const side = big ? (k++ % 2 ? 1 : -1) : 1;
         const x = s.x + s.nx * (w / 2 + 0.5) * side, z = s.z + s.nz * (w / 2 + 0.5) * side;
-        if (!inWorld(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1)) continue;
+        if (!inWorld(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1)) continue;
         lamps.push({ x, z, type: big ? 'tall' : 'alley', ax: -s.nx * side, az: -s.nz * side }); sp.add(x, z, 1);
       }
     }
@@ -175,9 +178,9 @@ function plan(data, terrain, isBlocked, opts) {
 
   const maxTrees = opts.low ? 1900 : 4800;
   const pick = (table) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
-  const addTree = (name, x, z, s, pad, radK = 0.55) => {
+  const addTree = (name, x, z, s, pad, radK = 0.55, side = true) => {
     const rad = SPECIES_R[name] * radK;
-    if (trees.length >= maxTrees || !freeSpot(x, z, pad, rad)) return false;
+    if (trees.length >= maxTrees || !freeSpot(x, z, pad, rad, side)) return false;
     trees.push({ sp: name, x, z, s }); sp.add(x, z, rad); return true;
   };
   // 3) 캠퍼스 길가 가로수: 길마다 한 수종, 일정한 간격
@@ -193,7 +196,7 @@ function plan(data, terrain, isBlocked, opts) {
       for (const side of rd.t === 'footway' ? [r() < 0.5 ? -1 : 1] : [-1, 1]) {
         const off = w / 2 + (name === 'meta' ? 1.4 : 1.8);
         const x = s.x + s.nx * off * side + (r() - 0.5) * 0.4, z = s.z + s.nz * off * side + (r() - 0.5) * 0.4;
-        if (inCampus(x, z)) addTree(name, x, z, 0.85 + r() * 0.3, 1);
+        if (inCampus(x, z)) addTree(name, x, z, 0.85 + r() * 0.3, 1, 0.55, false); // 길가 가로수는 인도 위 나무 구덩이에도
       }
     }
   }
@@ -233,7 +236,7 @@ function plan(data, terrain, isBlocked, opts) {
     const w = roadW(rd);
     const name = hashStr(rd.pts[0].join(',')) % 3 ? 'ginkgo' : 'zelkova';
     for (const s of along(rd.pts, 10)) for (const side of [-1, 1]) {
-      addTree(name, s.x + s.nx * (w / 2 + 1.3) * side, s.z + s.nz * (w / 2 + 1.3) * side, 0.8 + r() * 0.25, 0.5, 0.4);
+      addTree(name, s.x + s.nx * (w / 2 + 1.3) * side, s.z + s.nz * (w / 2 + 1.3) * side, 0.8 + r() * 0.25, 0.5, 0.4, false);
     }
   }
   fillAreas(['landuse=forest', 'natural=wood']);

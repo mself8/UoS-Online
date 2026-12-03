@@ -758,6 +758,8 @@ function fixRoads(data) {
     }
   }
   for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, pts: a.pts.map((p) => p.slice()) });
+  // 수치지형도 인도 면 (보도블록): 광장보다 낮은 층에 깔아 겹치는 곳은 광장이 보인다
+  for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, pts: pts.map((p) => p.slice()) });
 }
 
 // 촘촘한 바닥 그림을 쓸 캠퍼스 둘레 사각형: 캠퍼스 경계에서 75m 여유, 5m 격자에 맞춰 지형 안으로

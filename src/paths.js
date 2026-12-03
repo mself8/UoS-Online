@@ -185,6 +185,34 @@ function resample(pts, step) {
   return out;
 }
 
+// 볼록 다각형 p 에서 볼록 다각형 h 를 뺀 조각들 (볼록 다각형 목록)
+function subtractConvex(p, h) {
+  let cx = 0, cz = 0;
+  for (const [x, z] of h) { cx += x; cz += z; }
+  cx /= h.length; cz /= h.length;
+  const out = [];
+  let rem = p;
+  for (let i = 0; i < h.length && rem.length >= 3; i++) {
+    const a = h[i], b = h[(i + 1) % h.length];
+    const side = (q) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+    const sc = side([cx, cz]) >= 0 ? 1 : -1; // 안쪽 부호
+    const cut = (poly, keepIn) => {
+      const o = [];
+      for (let j = 0; j < poly.length; j++) {
+        const u = poly[j], v = poly[(j + 1) % poly.length], su = side(u) * sc, sv = side(v) * sc;
+        const iu = keepIn ? su >= 0 : su < 0, iv = keepIn ? sv >= 0 : sv < 0;
+        if (iu) o.push(u);
+        if (iu !== iv) { const t = su / (su - sv); o.push([u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]); }
+      }
+      return o;
+    };
+    const outside = cut(rem, false);
+    if (outside.length >= 3) out.push(outside);
+    rem = cut(rem, true);
+  }
+  return out;
+}
+
 export class Builder {
   constructor(H, terrain) {
     this.H = H; this.pos = []; this.nor = []; this.col = []; this.pat = []; this.e = 2.0;
@@ -286,7 +314,8 @@ export class Builder {
     for (const i of order) { const p = P[i]; this.vert(p[0], p[1], p[2], this.normalAt(p[0], p[2]), color, pat); }
   }
   // 면(광장, 앞마당): 2.5m 칸으로 잘라 지형을 따라 깐다
-  polygon(pts, lift, color, pat, cell = 2.5) {
+  // holes: 빼낼 볼록 다각형 목록 (예: 주차장 삼각형). 그 안은 깔지 않는다 (같은 높이 다른 면과 겹치지 않게)
+  polygon(pts, lift, color, pat, cell = 2.5, holes = null) {
     let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
     for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
     const clip = (poly, axis, v, keepLess) => {
@@ -306,7 +335,12 @@ export class Builder {
       q = clip(q, 1, z + cell, true); if (q.length < 3) continue;
       let tris;
       try { tris = THREE.ShapeUtils.triangulateShape(q.map(([a, b]) => new THREE.Vector2(a, b)), []); } catch (e) { continue; }
-      for (const t of tris) this.drapeTri(t.map((i) => q[i]), lift, color, pat);
+      const hs = holes ? holes.filter((h) => h.maxx > x && h.minx < x + cell && h.maxz > z && h.minz < z + cell) : [];
+      for (const t of tris) {
+        let pieces = [t.map((i) => q[i])];
+        for (const h of hs) pieces = pieces.flatMap((pc) => subtractConvex(pc, h.pts));
+        for (const pc of pieces) for (let k = 1; k + 1 < pc.length; k++) this.drapeTri([pc[0], pc[k], pc[k + 1]], lift, color, pat);
+      }
     }
   }
   geometry() {
@@ -351,7 +385,7 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // 지형 위로 띄우는 높이(m). 모든 면을 지형 삼각형마다 잘라 지형과 나란히 까니(drape) 몇 mm 차이로도 위아래가 확실하다.
 // 겉모습(색, 무늬)이 다른 면은 겹칠 때 깨져 보이지 않게 모두 높이를 달리한다 (tools/check_ground.py 가 검사한다).
 // 면: 주차장 < 건물 둘레 < 광장 / 보도: 테두리 < 회색 보도 < 벽돌 보도 < 판석 길 / 차도 / 선: 흰 선 < 노란 선
-const LIFT = { lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094 };
+const LIFT = { side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094 };
 export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [] }) {
   const H = meshHeight(terrain);
   const step = opts.low ? 2.5 : 1.5;
@@ -481,10 +515,25 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       base.drapeTri([[ax, az], [ax + px * AW, az + pz * AW], [ax + nx * AW, az + nz * AW]], LIFT.apron, apronC, SLAB);
     }
   }
-  // 광장과 출입구 앞마당 (면)
+  // 광장과 출입구 앞마당 (면). 인도 면은 주차장과 같은 높이라 주차장 자리를 빼고 깐다
+  let lotTris = null;
+  const lotHoles = () => {
+    if (lotTris) return lotTris;
+    lotTris = [];
+    for (const a of lots) {
+      let tr;
+      try { tr = THREE.ShapeUtils.triangulateShape(a.pts.map(([x, z]) => new THREE.Vector2(x, z)), []); } catch (e) { continue; }
+      for (const t of tr) {
+        const P = t.map((i) => a.pts[i]);
+        lotTris.push({ pts: P, minx: Math.min(...P.map((q) => q[0])), maxx: Math.max(...P.map((q) => q[0])), minz: Math.min(...P.map((q) => q[1])), maxz: Math.max(...P.map((q) => q[1])) });
+      }
+    }
+    return lotTris;
+  };
   for (const r of data.roads) {
     if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
     if (r.paving === 'brick') base.polygon(r.pts, LIFT.plazaBrick, C.brick, BRICK);
+    else if (r.sidewalk) base.polygon(r.pts, LIFT.side, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB, 2.5, lotHoles());
     else base.polygon(r.pts, LIFT.plaza, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
   // 주차장 바닥
