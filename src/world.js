@@ -745,17 +745,21 @@ function buildBuildings(data, terrain, opts) {
     const fh = region / n;
     const bands = []; // [아래 y, 위 y, 아래 v, 위 v]
     // 1층 바닥 아래: 땅이 한 층 넘게 낮으면 지하층(보통 층 창), 그 아래 남는 틈은 기단(난간 띠 아래쪽 민벽을 0.9m 마다)
+    // S.ground2: 맨 아래 보통 층 줄은 둘째 층 전용, 보통 층은 그 위 세 줄을 되풀이
+    const t0 = ROWS.typ[0] + (S.ground2 ? RV : 0), per = S.ground2 ? 3 : 4;
     const nb = Math.max(0, Math.floor((base - b.y0 - 0.5) / fh)), plinthTop = base - nb * fh;
-    for (let f = 0; f < nb; f += 4) {
-      const cnt = Math.min(4, nb - f);
-      bands.push([plinthTop + f * fh, plinthTop + (f + cnt) * fh, ROWS.typ[0], ROWS.typ[0] + cnt * RV]);
+    for (let f = 0; f < nb; f += per) {
+      const cnt = Math.min(per, nb - f);
+      bands.push([plinthTop + f * fh, plinthTop + (f + cnt) * fh, t0, t0 + cnt * RV]);
     }
     const pv0 = ROWS.para[0] + (ROWS.para[1] - ROWS.para[0]) * 0.08, pv1 = ROWS.para[0] + (ROWS.para[1] - ROWS.para[0]) * 0.7;
     for (let y = plinthTop; y > bottom + 1e-3; y -= 0.9) bands.push([Math.max(bottom, y - 0.9), y, pv1 - (pv1 - pv0) * Math.min(1, (y - Math.max(bottom, y - 0.9)) / 0.9), pv1]);
     bands.push([base, base + fh, 0, RV]);
-    for (let f = 1; f <= n - 2; f += 4) {
-      const cnt = Math.min(4, n - 1 - f);
-      bands.push([base + f * fh, base + (f + cnt) * fh, ROWS.typ[0], ROWS.typ[0] + cnt * RV]);
+    let f1 = 1;
+    if (S.ground2 && n >= 3) { bands.push([base + fh, base + 2 * fh, ROWS.typ[0], ROWS.typ[0] + RV]); f1 = 2; }
+    for (let f = f1; f <= n - 2; f += per) {
+      const cnt = Math.min(per, n - 1 - f);
+      bands.push([base + f * fh, base + (f + cnt) * fh, t0, t0 + cnt * RV]);
     }
     if (n >= 2) bands.push([base + (n - 1) * fh, base + n * fh, ROWS.top[0], ROWS.top[1]]);
     if (paraH > 0) bands.push([top - paraH, top, ROWS.para[0], ROWS.para[1]]);

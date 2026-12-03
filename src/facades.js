@@ -32,6 +32,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기)     gridPier  grid 창의 기둥 굵기
   glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
   boards    노출 콘크리트 거푸집 세로 무늬
+  ground2   1층 위 둘째 층도 1층 벽(groundWall, groundMat)으로. 값은 그 층의 창 모양 (예: 'round'). 보통 층은 3층씩 되풀이
 */
 export const FACADES = {
   // --- 캠퍼스. 근거 사진: 위키미디어 공용 Category:University_of_Seoul, 학교 캠퍼스맵 건물 안내 사진
@@ -196,7 +197,7 @@ export const FACADES = {
   // 생활관(2006): 주황빛 벽돌에 흰 네모 틀 속 둥근 창, 아래는 흰 화강석
   dorm: {
     wall: '#b8694b', mat: 'brick', joint: '#d8c2b0', win: 'round', winW: 0.42, winH: 0.42, split: 1,
-    glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', surround: '#f2f0ea', ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone',
+    glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', surround: '#f2f0ea', ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone', ground2: 'round',
     parapet: '#e6e6e2', roof: '#8d8a84', tint: 0.02, bay: 2.8,
   },
   // 생활관 둥근 로비와 동쪽 날개(2층): 흰 화강석, 진한 틀의 네모 창 (캠퍼스맵 22번 사진 안뜰 쪽)
@@ -383,6 +384,9 @@ function paintFloor(g, ge, r, o, y0, kind) {
         const wx = bx + k * cellW + (cellW - Math.min(ww, cellW - 4)) / 2, w2 = Math.min(ww, cellW - 4);
         if (win === 'round') {
           const rr = Math.min(w2, wh) / 2, cx = wx + w2 / 2, cy = wy + wh / 2;
+          // 둘레 판(surround)은 네모 판에 둥근 창, 판 아래쪽에 환기구 (생활관 사진)
+          if (o.surround) { const sq = rr + 11; g.fillStyle = o.surround; g.fillRect(cx - sq, cy - sq, sq * 2, sq * 2 + 12); }
+          g.fillStyle = 'rgba(70,72,74,.7)'; g.fillRect(cx - rr * 0.7, cy + rr + 8, rr * 1.4, 6);
           g.fillStyle = o.frame; g.beginPath(); g.arc(cx, cy, rr + 3, 0, Math.PI * 2); g.fill();
           g.save(); g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.clip();
           glassRect(g, ge, r, o, cx - rr, cy - rr, rr * 2, rr * 2, litP, 1, 'rgba(0,0,0,0)'); g.restore();
@@ -518,7 +522,15 @@ export function paintFacade(spec, seed, scale = 1) {
   g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 0, FW, 4);
   g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, PARA - 3, FW, 3);
   paintFloor(g, ge, r, o, Y.top, 'top');
-  for (let f = 0; f < 4; f++) paintFloor(g, ge, r, o, Y.typ + f * FLOOR, 'typ');
+  for (let f = 0; f < 4; f++) {
+    const y = Y.typ + f * FLOOR;
+    if (f === 3 && o.ground2) { // 맨 아래 보통 층 줄 = 둘째 층 (world.js 가 따로 붙인다)
+      paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y, FW, FLOOR);
+      paintFloor(g, ge, r, { ...o, win: o.ground2, surround: null, ac: 0 }, y, 'typ');
+      continue;
+    }
+    paintFloor(g, ge, r, o, y, 'typ');
+  }
   paintGround(g, ge, r, o, Y.ground);
   const mk = (cv) => {
     const t = new THREE.CanvasTexture(cv);
