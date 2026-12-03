@@ -367,7 +367,9 @@ function gableShape(pts, top, opt = {}) {
   let qx, qz, d0, d1;
   if (best.a1 - best.a0 >= best.n1 - best.n0) { qx = -best.az; qz = best.ax; d0 = best.n0; d1 = best.n1; }
   else { qx = best.ax; qz = best.az; d0 = best.a0; d1 = best.a1; }
-  const dm = (d0 + d1) / 2, half = Math.max(0.5, (d1 - d0) / 2);
+  // opt.shed [x, z]: 외쪽 지붕. 용마루를 그 방향 끝 변에 두고 반대쪽으로만 내린다
+  const shedSide = opt.shed ? (qx * opt.shed[0] + qz * opt.shed[1] >= 0 ? 1 : -1) : 0;
+  const dm = shedSide > 0 ? d1 : shedSide < 0 ? d0 : (d0 + d1) / 2, half = Math.max(0.5, shedSide ? d1 - d0 : (d1 - d0) / 2);
   const rise = Math.min(half * (opt.pitch ?? 0.5), opt.maxRise ?? 7);
   const D = (x, z) => x * qx + z * qz - dm;
   const H = (x, z) => top + rise * (1 - Math.min(1, Math.abs(D(x, z)) / half));
@@ -390,7 +392,7 @@ function gableShape(pts, top, opt = {}) {
     }
     return out;
   };
-  return { ring, H, rise, halves: [clip(1), clip(-1)] };
+  return { ring, H, rise, halves: shedSide ? [clip(shedSide)] : [clip(1), clip(-1)] };
 }
 
 // 건물 터: 1층 바닥(base)은 둘레 땅 높이의 가운데값 + 입구 단 높이. 캠퍼스 건물은 둘레 땅을 그 높이로 다진다
@@ -737,7 +739,10 @@ function buildBuildings(data, terrain, opts) {
 
     // 지붕 모양
     let ring = pts, H = () => top, rise = 0, gable = null;
-    if (roofType === 'gable') { gable = gableShape(pts, top, { pitch: b.pitch ?? 0.55 }); ring = gable.ring; H = gable.H; rise = gable.rise; }
+    if (roofType === 'gable' || roofType === 'shed') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다
+      const sd = roofType === 'shed' ? ({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })[b.shed || 'N'] : null;
+      gable = gableShape(pts, top, { pitch: b.pitch ?? 0.55, shed: sd }); ring = gable.ring; H = gable.H; rise = gable.rise;
+    }
     const paraH = roofType === 'flat' && style !== 'glass' ? Math.min(0.9, (top - base) * 0.12) : 0;
     // 층 나누기: 기단(1층 바닥 아래, 창 없음), 1층, 보통 층(4개씩 반복), 꼭대기 층, 난간
     const region = top - paraH - base;
