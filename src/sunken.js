@@ -8,12 +8,14 @@ import * as THREE from 'three';
 import { lawnGrassMaterial } from './music.js';
 
 export const FUSION = '시대융합관';
-// 사진(정면, 지붕 위, 남쪽에서 본 잔디 단)과 항공사진: 광장 바닥은 평평하게 남쪽 앞길(v≈48, 넓은 포장 마당)까지 이어지고,
-// 양옆 옹벽 윗선과 동쪽 잔디 단은 건물 앞(U)에서 남쪽으로 내려가 앞길에서 광장 바닥 높이와 만난다
+// 사진(정면, 지붕 위, 남쪽에서 본 잔디 단)과 항공사진: 광장 바닥은 남쪽 앞마당(v≈48)까지 길게 이어지고,
+// 양옆 옹벽 윗선과 동쪽 잔디 단은 건물 앞(U)에서 남쪽으로 내려가 앞마당 땅 높이에서 끝난다 (사용자: 잔디 단은 앞길보다 높다).
+// 광장 바닥(지하 1층)은 앞마당보다 낮아 남쪽 끝 넓은 계단으로 앞마당에 오른다
 const L = {
-  pit: [28.0, 40.3], pitV: 0.9, south: 48,              // 광장 u 범위, 북쪽 벽, 남쪽 끝(앞길)
+  pit: [28.0, 40.3], pitV: 0.9, south: 48,              // 광장 u 범위, 북쪽 벽, 남쪽 끝(앞마당)
   stair: [40.6, 43.0], lawn: [43.0, 57.3], lawnV: 1.0,  // 동쪽 계단, 잔디 단 u 범위
-  depth: 4.3, drop: 4.3, n: 10, wall: 0.3,               // 광장 깊이, 남쪽 끝이 건물 앞보다 낮은 만큼, 잔디 단 수, 옹벽 두께
+  depth: 4.3, riser: 0.4, wall: 0.3,                     // 광장 깊이, 잔디 단 높이(대략), 옹벽 두께
+  stepR: 0.16, stepT: 0.36,                              // 광장 남쪽 계단 챌판, 디딤판
 };
 
 // 지형 고르기(남쪽으로 기운 앞마당, 잔디 단 밑 낮추기), 걸리는 옛 길 빼기, 칠할 포장 면. 지형 메시 전에 부른다.
@@ -31,12 +33,17 @@ export function planSunken(data, terrain) {
   const tx = (c[0] - a[0]) / len, tz = (c[1] - a[1]) / len, nx = -tz, nz = tx;
   const W = (u, v) => [a[0] + tx * u + nx * v, a[1] + tz * u + nz * v];
   const local = (x, z) => { const dx = x - a[0], dz = z - a[1]; return [dx * tx + dz * tz, dx * nx + dz * nz]; };
-  const U = b.ground, Gs = U - L.drop, Pf = U - L.depth;
-  const slope = (v) => U - L.drop * Math.min(1, Math.max(0, v / L.south));
-  // 잔디 단 (k=0 건물 쪽): 높이 U - k*r, 남쪽 끝 단 앞은 땅(Gs)으로 한 단 더 내려간다
-  const r = L.drop / L.n, d = (L.south - L.lawnV) / L.n;
-  const treads = [...Array(L.n)].map((_, k) => ({ k, v0: L.lawnV + k * d, v1: L.lawnV + (k + 1) * d, y: U - k * r }));
-  const treadAt = (v) => v < L.lawnV ? U : v >= L.south ? Gs : treads[Math.min(L.n - 1, Math.floor((v - L.lawnV) / d))].y;
+  const U = b.ground, Pf = U - L.depth;
+  // 남쪽 앞마당 높이: 잔디 단 가운데 남쪽 땅 (정문 큰길 고르기 뒤). 건물 앞보다 0.4m 이상, 광장 바닥보다는 높게
+  const Gs = Math.min(U - 0.4, Math.max(Pf + 0.3, terrain.heightAt(...W((L.lawn[0] + L.lawn[1]) / 2, L.south + 3))));
+  const drop = U - Gs, n = Math.max(2, Math.round(drop / L.riser));
+  const slope = (v) => U - drop * Math.min(1, Math.max(0, v / L.south));
+  // 잔디 단 (k=0 건물 쪽): 높이 U - k*r, 남쪽 끝 단 앞은 앞마당(Gs)으로 한 단 더 내려간다
+  const r = drop / n, d = (L.south - L.lawnV) / n;
+  const treads = [...Array(n)].map((_, k) => ({ k, v0: L.lawnV + k * d, v1: L.lawnV + (k + 1) * d, y: U - k * r }));
+  const treadAt = (v) => v < L.lawnV ? U : v >= L.south ? Gs : treads[Math.min(n - 1, Math.floor((v - L.lawnV) / d))].y;
+  // 광장 남쪽 계단: 바닥(Pf)에서 앞마당(Gs)까지
+  const ns = Math.max(0, Math.round((Gs - Pf) / L.stepR)), floorEnd = L.south - ns * L.stepT;
   // 지형: 앞마당은 기운 면, 잔디 단과 계단 밑은 판보다 낮게(격자 보간까지 한 칸 남쪽 높이), 남쪽은 원래 땅으로 잇는다
   const { nx: gx, nz: gz, step, x0, z0 } = terrain, h = terrain.h;
   const side = (u) => { const e = u < 2 ? (2 - u) / 8 : u > 61 ? (u - 61) / 8 : 0; return Math.min(1, e); };
@@ -45,7 +52,8 @@ export function planSunken(data, terrain) {
     if (u < -6 || u > 69 || v < 0 || v > L.south + 13) continue;
     const k = j * gx + i, orig = h[k];
     let t;
-    if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : slope(v);
+    if (v <= L.south && u > L.pit[0] - 1 && u < L.pit[1] + 0.5) t = v > L.south - step ? Gs - 0.12 : Pf - 0.3; // 광장 밑 (그리지 않음). 남쪽 끝 한 칸은 맨 위 계단 바로 밑
+    else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : slope(v);
     else { const e = Math.min(1, (v - L.south) / 12), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; }
     const e = side(u), s = e * e * (3 - 2 * e);
     h[k] = t * (1 - s) + orig * s;
@@ -70,14 +78,16 @@ export function planSunken(data, terrain) {
   const paved = [poly(22.4, L.pit[0], 0, L.south + 0.5), poly(20, L.lawn[1] + 4, L.south, L.south + 7)];
   for (const pts of paved) data.areas.push({ t: 'area:paved', pts, c: W(30, 10), campus: true });
   return {
-    a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, slope, treads, r, d, removed,
+    a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, slope, treads, r, d, removed, ns, floorEnd,
     hole: [L.pit[0], L.pit[1], L.pitV, L.south],
     keep: [poly(20, L.lawn[1] + 2, -1, L.south + 6.5)],
   };
 }
 
-// 광장 안 바닥 높이 (남쪽 끝 앞길까지 평평하다)
-function pitFloor(P) { return P.Pf; }
+// 광장 안 바닥 높이 (남쪽 끝 계단은 걸을 수 있는 면이 따로 있어 경사로로 둔다)
+function pitFloor(P, v) {
+  return v < P.floorEnd ? P.Pf : P.Pf + (P.Gs - P.Pf) * Math.min(1, (v - P.floorEnd) / (L.south - P.floorEnd));
+}
 
 // 지형 메시를 만든 뒤: 광장 안에서는 지형 높이 대신 광장 바닥 (플레이어, 카메라, 이름표가 모두 이 값을 쓴다)
 export function sunkenHeights(P, terrain) {
@@ -85,7 +95,7 @@ export function sunkenHeights(P, terrain) {
   const base = terrain.heightAt.bind(terrain), [u0, u1, v0, v1] = P.hole;
   terrain.heightAt = (x, z) => {
     const [u, v] = P.local(x, z);
-    return u > u0 && u < u1 && v > v0 && v < v1 ? pitFloor(P) : base(x, z);
+    return u > u0 && u < u1 && v > v0 && v < v1 ? pitFloor(P, v) : base(x, z);
   };
 }
 
@@ -187,10 +197,16 @@ export function buildSunken(P, terrain, opts) {
   const [p0, p1] = L.pit, V0 = L.pitV, S = L.south, wt = L.wall, cap = 0.06;
   const low = Pf - 0.3;
 
-  // 광장 바닥: 남쪽 앞길까지 평평하게, 서쪽 가에 노란 줄
-  box('pave', p0, p1, V0, S + 0.4, low, Pf, 'ts'); // 남쪽 끝은 앞마당 땅 위로 조금 덮는다 (구멍 가장자리 틈 없게)
-  surf(p0, p1, V0, S + 0.4, Pf);
-  box('yellow', p0 + 2.2, p0 + 2.32, V0 + 1.5, S, Pf, Pf + 0.008, 't');
+  // 광장 바닥: 남쪽 계단까지 평평하게, 서쪽 가에 노란 줄. 남쪽 끝 넓은 계단으로 앞마당(Gs)에 오른다
+  const fe = P.floorEnd, ns = P.ns, sr = ns ? (Gs - Pf) / ns : 0;
+  box('pave', p0, p1, V0, fe, low, Pf, 't');
+  surf(p0, p1, V0, fe, Pf);
+  box('yellow', p0 + 2.2, p0 + 2.32, V0 + 1.5, fe - 0.3, Pf, Pf + 0.008, 't');
+  for (let i = 0; i < ns; i++) {
+    const v0 = fe + i * L.stepT, v1 = i === ns - 1 ? S + 0.4 : v0 + L.stepT, y = Pf + (i + 1) * sr; // 맨 위 단은 앞마당 땅 위로 조금 덮는다
+    box('stone', p0, p1, v0, v1, y - sr - 0.02, y, 'tn');
+    surf(p0, p1, v0, v1, y);
+  }
   // 북쪽 벽 (지하 1층 앞면: 초록 유리 + 위 벽돌 띠, 위에 난간)
   box('brick', p0 - wt, p1 + wt, -0.3, V0, low, U + cap, 'ts', 'stone');
   panel('glass', [p0 + 0.6, V0 + 0.02], [p1 - 0.6, V0 + 0.02], Pf, Pf + 3.0, Pf, Pf + 3.0, 1);

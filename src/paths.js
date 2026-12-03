@@ -333,7 +333,7 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // 겉모습(색, 무늬)이 다른 면은 겹칠 때 깨져 보이지 않게 모두 높이를 달리한다 (tools/check_ground.py 가 검사한다).
 // 면: 주차장 < 건물 둘레 < 광장 / 보도: 테두리 < 회색 보도 < 벽돌 보도 < 판석 길 / 차도 / 선: 흰 선 < 노란 선
 const LIFT = { lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094 };
-export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked }) {
+export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [] }) {
   const H = meshHeight(terrain);
   const step = opts.low ? 2.5 : 1.5;
   // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
@@ -404,8 +404,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       for (let n = 0; n < 6 && LS.some((l) => Math.abs(y - g - l) < 0.006); n++) y += 0.007;
       return y;
     });
+    // 차도 위, 건물 출입구 단과 계단 자리(출입구 쪽이 따로 짓는다)는 디딤판을 깔지 않는다 (같은 높이로 겹쳐 깜빡인다)
+    const atEntrance = (x, z) => entrances.some((e) => { const dx = x - e.x, dz = z - e.z, o = dx * e.nx + dz * e.nz, t = dx * e.tx + dz * e.tz; return o > -0.5 && o < 6 && Math.abs(t) < e.W / 2 + 2.5; });
     for (let k = 0; k < S.length - 1; k++) {
-      const a = S[k], b = S[k + 1], y = q[k];
+      const a = S[k], b = S[k + 1], y = q[k], mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      if ([0, -w / 2, w / 2].some((o) => carC.any(mx + a.nx * o, mz + a.nz * o)) || atEntrance(mx, mz)) continue;
       ground.quad([side(a, -w / 2), side(b, -w / 2), side(b, w / 2), side(a, w / 2)].map(([x, z]) => [x, y, z]), C.steps, SLAB, UP);
       if (q[k + 1] !== y) ground.wall(side(b, -w / 2), side(b, w / 2), Math.min(y, q[k + 1]), Math.max(y, q[k + 1]), Math.min(y, q[k + 1]), Math.max(y, q[k + 1]), riserC);
       for (const sg of [-1, 1]) {

@@ -135,6 +135,44 @@ def load_terrain(refresh):
     return elev
 
 
+def bare_earth(raw, els, xmin, zmin, step, dil=3, win=13, pct=10, sigma=2.0):
+    """위성 고도(30m, 건물과 나무 높이가 섞인 DSM)에서 맨땅을 추정한다.
+    건물 자리(+dil 칸)를 빼고, 둘레 win 칸 창에서 낮은 쪽(pct 백분위) 값을 땅으로 본다(나무, 지붕은 위로 튄다).
+    빈 칸은 이웃으로 메우고 가우시안으로 편다. numpy, scipy 가 없으면 None (예전처럼 상자 평균만)."""
+    try:
+        import numpy as np
+        from scipy import ndimage
+        from numpy.lib.stride_tricks import sliding_window_view
+        from PIL import Image, ImageDraw
+    except ImportError:
+        print('numpy, scipy 가 없어 지형은 상자 평균만 한다 (pip install numpy scipy)', file=sys.stderr)
+        return None
+    import warnings
+    a = np.array(raw, dtype=float)
+    nz, nx = a.shape
+    img = Image.new('L', (nx, nz), 0)
+    dr = ImageDraw.Draw(img)
+    for e in els:
+        if e['type'] != 'way' or 'building' not in e.get('tags', {}) or 'geometry' not in e:
+            continue
+        pts = [to_xz(g['lat'], g['lon']) for g in e['geometry']]
+        dr.polygon([((x - xmin) / step, (z - zmin) / step) for x, z in pts], fill=255)
+    bm = ndimage.binary_dilation(np.array(img) > 0, iterations=dil)
+    m = np.where(bm, np.nan, a)
+    r = win // 2
+    w = sliding_window_view(np.pad(m, r, mode='edge'), (win, win))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        g = np.nanpercentile(w.reshape(nz, nx, -1), pct, axis=-1)
+    bad = np.isnan(g)
+    g[bad] = np.nanmean(g)
+    for _ in range(400):  # 빈 칸: 이웃 평균을 되풀이 (라플라스 메우기)
+        g[bad] = ndimage.uniform_filter(g, 3, mode='nearest')[bad]
+    g = ndimage.gaussian_filter(g, sigma, mode='nearest')
+    print(f'지형: 건물 {int(bm.sum())}칸을 빼고 맨땅 추정 (창 {win * step:.0f}m, 하위 {pct}%)', file=sys.stderr)
+    return g.tolist()
+
+
 # ---------------------------------------------------------------- geometry
 def area(ring):
     a = 0.0
@@ -238,7 +276,8 @@ def main():
             lon = LON0 + x / KX
             row.append(elev(lat, lon))
         grid.append(row)
-    for _ in range(3):  # 3x3 상자 평균 세 번 ~ 가우시안
+    dtm = bare_earth(grid, els, xmin, zmin, step)
+    for _ in range(0 if dtm else 3):  # (numpy, scipy 가 없으면) 3x3 상자 평균 세 번 ~ 가우시안
         g2 = []
         for j in range(nz):
             r = []
@@ -252,6 +291,7 @@ def main():
                 r.append(s / c)
             g2.append(r)
         grid = g2
+    grid = dtm or grid
     base = min(min(r) for r in grid)
 
     def h_at(x, z):

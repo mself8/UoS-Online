@@ -119,12 +119,15 @@ vendor/three/         three.js r187 (MIT)
 - 어디에 무엇을 심을지: `src/landscape.js`의 `plan`. 길마다 한 수종의 가로수, 잔디밭, 공원, 숲 순서로 심습니다. 상징물 위치는 `LANDMARKS`.
 - 길 재료와 색: `src/paths.js`의 `buildPaths` (보도 색, 경계석 높이, 차선, 횡단보도, 계단 `stairs`), 바닥 무늬는 `paverPattern`.
 - 출입구 모양: `src/entrances.js`의 `LOOKS`에 건물 이름별로 `type`(box 상자 캐노피, slab 얇은 판, curved 휜 캐노피, frame 문틀, gable 박공 현관, portico 기둥 현관, none 문만), 색, 폭, 내민 길이, 기둥, 문 앞 단 높이, 이름판 글자 색을 적습니다. 사진이 없는 건물은 기둥 없는 얇은 판 캐노피입니다. 출입구 자리가 틀리면 `building_overrides.json`의 `entrances`로 옮깁니다.
+- 정문 큰길: 정문에서 캠퍼스 안으로 이어지는 큰길은 `src/world.js`의 `smoothMainRoad`가 길을 따라 고르게 편 높이로 땅을 다집니다 (`MAIN_ROAD`: 길 폭, 이음 폭, 펴는 정도).
 - 바닥이 깨져 보이지 않게: 길, 보도, 광장, 차선, 코트 바닥은 `Builder.drape`로 지형 삼각형마다 잘라 지형과 나란히 깔고, 겉모습이 다른 면은 `paths.js`의 `LIFT` 높이를 몇 mm씩 달리합니다. 새 바닥 면을 더하면 `python3 tools/check_ground.py`로 겹침(같은 높이로 나란히 겹친 넓이)과 땅 비침을 확인합니다. 기준을 넘으면 푸시가 멈춥니다(`git config core.hooksPath .githooks` 한 번). 일부러 땅에 묻는 면은 `mesh.userData.noGroundCheck = true`.
 - 주차장, 코트: OSM의 `amenity=parking`(지하, 주차 건물은 빼고), `service=parking_aisle`, `leisure=pitch`의 `sport=tennis/basketball`을 씁니다.
 
 ### 캠퍼스 자료 다시 만들기
 
-OSM에 건물이나 이름이 새로 올라가면 다시 받아서 만들 수 있습니다. (Python 3, Pillow 필요)
+OSM에 건물이나 이름이 새로 올라가면 다시 받아서 만들 수 있습니다. (Python 3, Pillow, numpy, scipy 필요)
+
+지형은 위성 고도(Terrarium z15, 30m)를 씁니다. 이 자료에는 건물과 나무 높이가 섞여 있어, `bare_earth`가 건물 자리(+15m)를 빼고 둘레 65m 창의 낮은 쪽(하위 10%) 값을 맨땅으로 잡은 뒤 폅니다. 국토지리정보원 수치표고모델(DEM 5m)처럼 더 정확한 맨땅 자료가 있으면 그걸로 바꾸는 게 가장 좋습니다.
 
 ```sh
 python3 tools/build_campus.py --refresh

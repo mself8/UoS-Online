@@ -311,7 +311,8 @@ export function buildEntrances(ents, terrain, opts) {
     };
     const corners = under(-LW / 2, LW / 2, 0.1, LD);
     // 건물 1층 바닥(e.floor)에 맞추되, 땅보다는 위에
-    const top = e.floor !== undefined ? Math.max(Math.max(...corners) + 0.06, e.floor) : Math.max(...corners) + Math.max(0.06, rise), bottom = Math.min(...corners) - 0.4;
+    // 0.09: 보도, 차도(지형 위 4~8cm)보다 확실히 위 (같은 높이면 겹쳐 깜빡인다)
+    const top = e.floor !== undefined ? Math.max(Math.max(...corners) + 0.09, e.floor) : Math.max(...corners) + Math.max(0.09, rise), bottom = Math.min(...corners) - 0.4;
     stone.push(boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD));
     surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0: 0, v1: LD, y: top });
     // 앞 계단 (단 폭 그대로)
@@ -319,7 +320,7 @@ export function buildEntrances(ents, terrain, opts) {
     const n = Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
     const SWd = Math.min(LW, L.steps ?? LW);
     for (let k = 1, last = top; k <= n; k++) {
-      const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.012);
+      const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.09); // 길(지형 위 4~8cm)보다 위
       if (yk > last - 0.04) continue; // 땅이 솟아 앞 단과 붙으면 뺀다
       last = yk;
       stone.push(boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread));

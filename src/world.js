@@ -391,6 +391,71 @@ function gradeSites(data, terrain, waters) {
     terrain.grade(b.pts, b.ground, Math.min(8, Math.max(4, b.span)), 1.5);
   }
 }
+// 정문에서 캠퍼스 안으로 이어지는 큰길: 실제로는 턱이나 기울어짐 없이 걷기 좋은 길이다 (사용자).
+// 위성 고도(30m)와 건물 터 다지기로 울퉁불퉁해진 땅을, 길을 따라 크게 편 높이(가우시안 sigma m)로 고르고
+// 길 폭(halfW m) 안은 가로로 수평, 바깥 blend m 안에서 원래 땅으로 잇는다. 건물 자리는 건드리지 않는다.
+export const MAIN_ROAD = { gate: [-387, -40.5], halfW: 12, blend: 10, sigma: 30 };
+function mainRoadLine(data) {
+  const G = MAIN_ROAD.gate, dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const len = (r) => r.pts.reduce((a, p, i) => (i ? a + dist(p, r.pts[i - 1]) : 0), 0);
+  const cand = data.roads.filter((r) => r.t === 'pedestrian' && !r.area && r.pts.length > 1 && Math.min(dist(r.pts[0], G), dist(r.pts[r.pts.length - 1], G)) < 45);
+  if (!cand.length) return null;
+  const axis = cand.sort((a, b) => len(b) - len(a))[0];
+  if (len(axis) < 300) return null;
+  const pts = dist(axis.pts[0], G) < dist(axis.pts[axis.pts.length - 1], G) ? axis.pts : axis.pts.slice().reverse();
+  // 정문 → 원형 화단 둘레 → 큰길
+  return [[G[0] - 14, G[1] - 1], G, [-371.2, -36.1], [-363.6, -30.5], ...pts];
+}
+function smoothMainRoad(data, terrain) {
+  const line = mainRoadLine(data);
+  if (!line) return null;
+  const { halfW, blend, sigma } = MAIN_ROAD, ds = 2;
+  // 길을 따라 2m 마다: 위치, 방향, 가로 ±10m 땅 높이의 가운데 값
+  const S = [];
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i], L = Math.hypot(bx - ax, bz - az);
+    if (L < 1e-3) continue;
+    const tx = (bx - ax) / L, tz = (bz - az) / L;
+    for (let t = S.length ? ds : 0; t <= L; t += ds) S.push({ x: ax + tx * t, z: az + tz * t, s: S.length ? S[S.length - 1].s + ds : 0, tx, tz });
+  }
+  for (const p of S) {
+    const hs = [];
+    for (let o = -10; o <= 10; o += 2.5) hs.push(terrain.heightAt(p.x - p.tz * o, p.z + p.tx * o));
+    hs.sort((a, b) => a - b); p.h = hs[Math.floor(hs.length / 2)];
+  }
+  const R = Math.ceil(sigma * 2.5 / ds);
+  for (let k = 0; k < S.length; k++) {
+    let a = 0, w = 0;
+    for (let m = Math.max(0, k - R); m <= Math.min(S.length - 1, k + R); m++) { const g = Math.exp(-0.5 * ((m - k) * ds / sigma) ** 2); a += S[m].h * g; w += g; }
+    S[k].y = a / w;
+  }
+  // 건물 (길 가까운 것만): 안이나 3m 안은 그대로, 8m 까지 조금씩
+  const near = data.buildings.filter((b) => b.pts.length >= 3 && b.pts.some(([x, z]) => S.some((p) => Math.abs(p.x - x) < 60 && Math.abs(p.z - z) < 60)));
+  const keepB = (x, z) => {
+    let d = Infinity;
+    for (const b of near) { if (pointInPoly(x, z, b.pts)) return 0; d = Math.min(d, closestOnPoly(x, z, b.pts).d); }
+    return Math.min(1, Math.max(0, (d - 3) / 5));
+  };
+  const { nx, nz, step, x0, z0 } = terrain, h = terrain.h, reach = halfW + blend;
+  let n = 0;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * step, z = z0 + j * step;
+    let best = null;
+    for (let k = 0; k < S.length - 1; k++) {
+      const p = S[k];
+      if (Math.abs(p.x - x) > reach + 3 || Math.abs(p.z - z) > reach + 3) continue;
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (!best || d < best.d) best = { d, k };
+    }
+    if (!best || best.d > reach) continue;
+    const e = Math.max(0, best.d - halfW) / blend, sm = 1 - e * e * (3 - 2 * e), w = sm * keepB(x, z);
+    if (w <= 0) continue;
+    const kk = j * nx + i;
+    h[kk] = h[kk] * (1 - w) + S[best.k].y * w; n++;
+  }
+  return { line, S, n };
+}
+
 // 지형을 다 다진 뒤: 건물 바닥의 가장 낮은 곳, 높은 곳
 function siteHeights(data, terrain) {
   for (const b of data.buildings) {
@@ -659,6 +724,7 @@ export async function buildWorld(data, opts, progress) {
   planCourts(data, terrain); // 테니스장 단 높이는 다지기 전 땅으로
   gradeSites(data, terrain, waters);
   for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
+  const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
   planBridges(data, terrain, waters);
@@ -776,7 +842,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     scene.add(outer);
   }
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked });
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list });
   paths.group.name = '길'; scene.add(paths.group);
   const K = buildCourts(data, terrain, opts);
   K.group.name = '코트'; scene.add(K.group);
