@@ -9,6 +9,7 @@ import { Population } from './population.js';
 import { Game, hasSave } from './game.js';
 import { COLLEGES, CATS, PEOPLE } from './content.js';
 import { MapMode } from './mapmode.js';
+import { openChangelog, changelogBadge } from './changelog.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -211,6 +212,8 @@ async function boot() {
   }
   $('btn-new').onclick = () => { $('title-main').classList.add('hidden'); $('title-new').classList.remove('hidden'); $('in-name').focus(); };
   $('btn-back').onclick = () => { $('title-new').classList.add('hidden'); $('title-main').classList.remove('hidden'); };
+  $('btn-changelog').onclick = () => openChangelog();
+  changelogBadge($('btn-changelog'));
   $('btn-credits').onclick = () => { $('title-main').classList.add('hidden'); $('title-credits').classList.remove('hidden'); };
   $('btn-credits-back').onclick = () => { $('title-credits').classList.add('hidden'); $('title-main').classList.remove('hidden'); };
   let mode = 'title';

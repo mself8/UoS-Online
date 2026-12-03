@@ -86,6 +86,7 @@ src/entrances.js      건물 출입구 자리 찾기, 건물별 출입구 모양
 src/courts.js         테니스장, 농구장 (코트, 선, 네트, 울타리, 골대)
 src/tennis.js         캠퍼스 테니스장에서 랠리하는 학생들 (단식, 복식, 서브, 라켓과 공)
 src/rest.js           쉼터: 자주터 동쪽 벽돌길 등나무 퍼걸러(벤치, 탁자), 학생회관 앞 공터 둥근 분수와 벤치
+src/changelog.js      📝 업데이트 내역 창 (타이틀 화면, ⚙️ 메뉴): 커밋마다 바뀐 것, 마지막으로 본 뒤 새 내역 수
 src/banners.js        현수막 게시대(대강당 옆 광장, 정문 안, 학생회관·도서관·본부·자연과학관 앞)와 광장 현수막 줄, 지어낸 학교 행사 현수막
 src/music.js          음악관 (석재, 금속판 덩어리, 들어간 로비, 흰 핀 유리 상자, V 자 지붕, 앞 잔디 계단)
 src/stadium.js        대운동장 (바닥 다지기, 잔디와 레인, 스탠드, 골대, 그물 울타리)
@@ -111,10 +112,13 @@ src/traffic.js        차도를 달리는 차 (캠퍼스 서비스 도로와 큰
 src/game.js           게임 규칙: 상호작용, 퀘스트, 할 일, 도장, 지도, 저장
 src/content.js        게임 내용: 장소, 퀘스트, 퀴즈, 대사, 가게  ← 내용 고칠 땐 여기
 data/campus.json      tools/build_campus.py 가 만든 캠퍼스 자료
+data/changelog.json   업데이트 내역 (tools/changelog.py 가 git 기록으로 만든다)
 data/building_overrides.json  건물 이름, 층수, 외관, 지붕, 덩어리 나누기, 지도에 없는 건물 추가  ← 건물 고칠 땐 여기
 tools/build_campus.py OSM, 고도 자료를 받아 campus.json 만들기
 tools/check_ground.py 바닥 겹침 검사 돌리기 (헤드리스 크롬, 푸시 전과 GitHub Actions 에서 매번)
 .githooks/pre-push    푸시 전 바닥 겹침 검사 (git config core.hooksPath .githooks 로 켠다)
+.githooks/post-commit 커밋마다 업데이트 내역을 다시 만들어 그 커밋에 함께 넣는다
+tools/changelog.py    git 기록(제목, 본문, '(사용자: ...)' 의견)으로 data/changelog.json 만들기
 vendor/three/         three.js r187 (MIT)
 ```
 

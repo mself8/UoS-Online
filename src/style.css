@@ -317,3 +317,17 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
   #mm-info .tiny { display: none; }
   .mm-here span { font-size: 11px; padding: 2px 7px; }
 }
+
+/* 업데이트 내역 (changelog.js): 타이틀 화면(.screen z 50) 위에도 뜬다 */
+#changelog { z-index: 60; }
+.cl-intro { margin: -4px 0 6px; }
+.cl-day { margin: 16px 2px 6px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.cl-item { padding: 10px 12px; margin-bottom: 8px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid var(--line); text-align: left; }
+.cl-item b { display: block; font-size: 15px; line-height: 1.45; }
+.cl-time { float: right; margin-left: 10px; font-size: 12px; color: var(--muted); }
+.cl-q { margin-top: 4px; font-size: 13px; color: var(--warm); }
+.cl-item details { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.cl-item summary { cursor: pointer; user-select: none; }
+.cl-item ul { margin: 6px 0 2px; padding-left: 18px; line-height: 1.5; }
+.cl-more { width: 100%; margin-top: 6px; }
+.cl-badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; vertical-align: middle; }

@@ -6,6 +6,7 @@ import { makeBike } from './player.js';
 import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
 import { Catalog, clash, gridHTML, attNeed, gradeOf, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
 import { Router, RouteLine, WALK_SPEED } from './route.js';
+import { openChangelog } from './changelog.js';
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
@@ -302,7 +303,7 @@ export class Game {
   update(dt) {
     if (!this.running) return;
     const s = this.s, p = this.player;
-    const paused = this.modalOpen || this.mapOpen;
+    const paused = this.modalOpen || this.mapOpen || this.overlayOpen; // overlayOpen: 업데이트 내역 (changelog.js)
     this.input.enabled = !paused;
     if (!paused) {
       this.advance(dt * 1.0); // 현실 1초 = 게임 1분
@@ -1142,6 +1143,7 @@ export class Game {
     const gfx = new URLSearchParams(location.search).get('gfx');
     this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p>`, [
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
+      { label: '📝 업데이트 내역', sub: '캠퍼스가 바뀐 기록', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
       { label: `계절: ${SETTING_LABEL(seasonSetting())}`, sub: '바꾸기', keep: true, onClick: () => this.openSeason() },
       { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
       { label: '처음부터 다시 하기', sub: '저장이 지워져요', keep: true, onClick: () => {
