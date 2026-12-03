@@ -698,7 +698,7 @@ export async function buildWorld(data, opts, progress) {
   await tick();
   const B = buildBuildings(data, terrain, opts);
   scene.add(B.group);
-  scene.add(buildMusic(MP, terrain, opts));
+  const MU = buildMusic(MP, terrain, opts); scene.add(MU);
   const grid = new Grid(24);
   for (const c of B.colliders) grid.add(c, c);
   for (const w of waters) {
@@ -831,7 +831,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: L.update, setNight: (win) => { L.setNight(win); E.setNight(win); }, groundAt, entrances: EP.list,
+    update: L.update, setNight: (win) => { L.setNight(win); E.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); }, groundAt, entrances: EP.list,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);

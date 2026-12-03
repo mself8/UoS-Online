@@ -50,6 +50,8 @@ function tex(c, rs = true, rt = true) {
 }
 // 밝은 회색 석재 + 흩어진 네모 창 (12m x 9.6m 한 장, 1m = 32점, 아래 0.6m 는 민 돌)
 const STONE_W = 12, STONE_H = 9.6;
+const STONE_WINS = [[0.9, 1.7, 0.8, 0.8], [2.6, 2.4, 1.9, 1.3], [5.6, 1.5, 0.7, 0.7], [7.4, 3.3, 0.9, 0.9], [9.6, 1.9, 0.7, 0.7], [11.0, 3.9, 0.6, 0.6],
+  [1.5, 5.4, 0.7, 0.7], [3.6, 6.1, 0.7, 0.7], [5.3, 4.6, 2.2, 1.5], [8.9, 6.3, 0.8, 0.8], [0.4, 8.0, 0.6, 0.6], [6.7, 7.9, 0.7, 0.7], [10.3, 5.6, 0.9, 0.9]];
 function stoneTexture() {
   const K = 32, [c, g] = canvas(STONE_W * K, STONE_H * K);
   let s = 11; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -59,8 +61,7 @@ function stoneTexture() {
     g.fillStyle = 'rgba(120,124,128,0.55)'; g.fillRect(x * K, (STONE_H - y - 0.6) * K, 1.2 * K, 1); g.fillRect(x * K, (STONE_H - y - 0.6) * K, 1, 0.6 * K);
   }
   // [x, y(바닥에서), w, h] m — 사진처럼 크고 작은 창을 고르지 않게
-  const wins = [[0.9, 1.7, 0.8, 0.8], [2.6, 2.4, 1.9, 1.3], [5.6, 1.5, 0.7, 0.7], [7.4, 3.3, 0.9, 0.9], [9.6, 1.9, 0.7, 0.7], [11.0, 3.9, 0.6, 0.6],
-    [1.5, 5.4, 0.7, 0.7], [3.6, 6.1, 0.7, 0.7], [5.3, 4.6, 2.2, 1.5], [8.9, 6.3, 0.8, 0.8], [0.4, 8.0, 0.6, 0.6], [6.7, 7.9, 0.7, 0.7], [10.3, 5.6, 0.9, 0.9]];
+  const wins = STONE_WINS;
   for (const [x, y, w, h] of wins) {
     const X = x * K, Y = (STONE_H - y - h) * K;
     g.fillStyle = '#5a5e62'; g.fillRect(X - 3, Y - 3, w * K + 6, h * K + 6);
@@ -109,6 +110,50 @@ function lobbyTexture() {
   for (const y of [1.5, 3.0, 4.5, 6.0, 7.5]) g.fillRect(0, c.height - y * K - 2, c.width, 4);
   g.fillStyle = '#1a1c1f'; g.fillRect(0, c.height - 3.0 * K, c.width, 3.0 * K - 1.5 * K); // 아래 검은 살창 (사진 로비 아래)
   g.fillStyle = '#3a3e42'; for (let x = 0; x < c.width; x += 4) g.fillRect(x, c.height - 3.0 * K, 1, 1.5 * K);
+  return tex(c, true, false);
+}
+// 밤 무늬들: 검은 바탕에 불 켜진 곳만 (emissiveMap)
+const rng = (seed) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
+// 석재 덩어리 창: 낮 무늬와 같은 자리, 몇 개는 불이 꺼짐
+function stoneNightTexture() {
+  const K = 16, [c, g] = canvas(STONE_W * K, STONE_H * K), r = rng(21);
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  for (const [x, y, w, h] of STONE_WINS) {
+    if (r() < 0.3) continue;
+    const l = 0.6 + r() * 0.4, X = x * K, Y = (STONE_H - y - h) * K;
+    const gr = g.createLinearGradient(0, Y, 0, Y + h * K);
+    gr.addColorStop(0, `rgba(255,226,176,${l})`); gr.addColorStop(1, `rgba(200,160,110,${l * 0.8})`);
+    g.fillStyle = gr; g.fillRect(X, Y, w * K, h * K);
+  }
+  return tex(c, true, false);
+}
+// 위 유리 상자 안 불빛: 8칸(12m) 한 장, 칸과 층마다 밝기가 다르고 몇 칸은 꺼짐. 천장 쪽이 밝다
+const GN = 8;
+function glassNightTexture(H) {
+  const K = 24, PW = 1.5 * K, [c, g] = canvas(PW * GN, Math.round(H * K)), r = rng(7);
+  const h = c.height, mid = h / 2;
+  g.fillStyle = '#060504'; g.fillRect(0, 0, c.width, h);
+  for (let i = 0; i < GN; i++) for (const [y0, y1] of [[0, mid], [mid, h]]) {
+    if (r() < 0.2) continue;
+    const l = 0.55 + r() * 0.45, gr = g.createLinearGradient(0, y0, 0, y1);
+    gr.addColorStop(0, `rgba(255,236,200,${l})`); gr.addColorStop(0.25, `rgba(250,220,170,${l * 0.85})`); gr.addColorStop(1, `rgba(190,150,100,${l * 0.55})`);
+    g.fillStyle = gr; g.fillRect(i * PW, y0, PW, y1 - y0);
+  }
+  g.fillStyle = '#0a0a0a';
+  for (let i = 0; i < GN; i++) g.fillRect(i * PW, 0, 3, h); // 멀리언
+  g.fillRect(0, mid - 5, c.width, 10); // 층 슬래브
+  g.fillRect(0, mid + 1.0 * K, c.width, 2); g.fillRect(0, h - 1.0 * K, c.width, 2); // 난간대
+  return tex(c, true, false);
+}
+// 로비 안 불빛 (낮 무늬와 같은 격자, 아래 살창은 틈으로만)
+function lobbyNightTexture() {
+  const K = 32, [c, g] = canvas(1.6 * K, 9 * K);
+  const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#d9b98a'); gr.addColorStop(1, '#f2dcb4');
+  g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#000'; g.fillRect(0, 0, 3, c.height);
+  for (const y of [1.5, 3.0, 4.5, 6.0, 7.5]) g.fillRect(0, c.height - y * K - 2, c.width, 4);
+  g.fillStyle = '#000'; g.fillRect(0, c.height - 3.0 * K, c.width, 1.5 * K);
+  g.fillStyle = '#7a6448'; for (let x = 2; x < c.width; x += 4) g.fillRect(x, c.height - 3.0 * K, 1, 1.5 * K);
   return tex(c, true, false);
 }
 function signTexture() {
@@ -241,14 +286,27 @@ export function buildMusic(plan, terrain, opts) {
   flat('metal', grow(0), rb - 0.001, true);
 
   const M = {
-    stone: new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.85 }),
+    stone: new THREE.MeshStandardMaterial({ map: stoneTexture(), emissiveMap: stoneNightTexture(), emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.85 }),
     dark: new THREE.MeshStandardMaterial({ map: darkTexture(), roughness: 0.5, metalness: 0 }),
-    lobby: new THREE.MeshStandardMaterial({ map: lobbyTexture(), roughness: 0.25, metalness: 0.1 }),
+    lobby: new THREE.MeshStandardMaterial({ map: lobbyTexture(), emissiveMap: lobbyNightTexture(), emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.25, metalness: 0.1 }),
     glass: (() => { const t = glassTexture(gH); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.2, metalness: 0 }); })(), // 하늘이 비친 밝은 유리
     metal: new THREE.MeshStandardMaterial({ color: '#66686c', roughness: 0.55, metalness: 0, side: THREE.DoubleSide }),
     soffit: new THREE.MeshStandardMaterial({ color: '#5a5c60', roughness: 0.7 }),
     fin: new THREE.MeshStandardMaterial({ color: '#eef0f0', roughness: 0.5 }),
     roof: new THREE.MeshStandardMaterial({ color: '#6a6c70', roughness: 0.55, metalness: 0, side: THREE.DoubleSide }),
+  };
+  // 밤: 유리 상자는 하늘빛 대신 안쪽 불빛 (낮 emissive 를 밤 무늬로 바꿔 섞는다), 석재 창과 로비도 켜짐
+  const night = { value: 0 }, nightMap = { value: glassNightTexture(gH) };
+  M.glass.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = night; sh.uniforms.uNightMap = nightMap;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform sampler2D uNightMap;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, texture2D(uNightMap, vec2(vEmissiveMapUv.x / ${GN}.0, vEmissiveMapUv.y)).rgb * 1.15, uNight);`);
+  };
+  group.userData.setNight = (win) => {
+    night.value = win;
+    M.stone.emissiveIntensity = win * 1.0;
+    M.lobby.emissiveIntensity = win * 0.85;
   };
   for (const [k, list] of Object.entries(lists)) {
     if (!list.length) continue;
@@ -406,15 +464,22 @@ export function buildMusicLawn(lawn, terrain, opts) {
   mk(stone, stoneMat);
   if (stairG.length) { const m = new THREE.Mesh(mergeGeometries(stairG, false), stoneMat); m.castShadow = m.receiveShadow = opts.shadows; group.add(m); }
   // 흰 공 조명: 단마다 턱 가까이 두세 개 (계단 자리 비움)
-  const ballG = new THREE.SphereGeometry(0.32, 16, 10), ballM = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.4, emissive: '#fffbe8', emissiveIntensity: 0.12 });
-  let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const ballG = new THREE.SphereGeometry(0.32, 16, 10), ballM = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.4, emissive: '#fff4d6', emissiveIntensity: 0.12 });
+  const rnd = rng(9), balls = [];
   for (const t of treads) {
     for (let a = T.a0 + 0.03 + rnd() * 0.05; a < T.a1 - 0.02; a += 0.09 + rnd() * 0.08) {
       if (Math.abs(a - T.stair) < 0.04) continue;
       const r = t.r1 - T.cap - 0.6 - rnd() * 0.8, [x, z] = at(r, a), y = t.yIn + (t.yOut - t.yIn) * ((r - t.r0) / T.depth);
-      const m = new THREE.Mesh(ballG, ballM); m.position.set(x, y + 0.26, z); m.castShadow = opts.shadows; group.add(m);
+      balls.push([x, y + 0.26, z]);
       colliders.push({ x, z, r: 0.32, h: 0.6 });
     }
   }
-  return { group, surfaces, colliders };
+  if (balls.length) {
+    const im = new THREE.InstancedMesh(ballG, ballM, balls.length), m4 = new THREE.Matrix4();
+    balls.forEach(([x, y, z], i) => im.setMatrixAt(i, m4.makeTranslation(x, y, z)));
+    im.castShadow = opts.shadows; im.computeBoundingSphere(); group.add(im);
+  }
+  // 밤: 공이 땅 조명처럼 켜진다
+  const setNight = (win) => { ballM.emissiveIntensity = 0.12 + win * 1.6; };
+  return { group, surfaces, colliders, setNight };
 }
