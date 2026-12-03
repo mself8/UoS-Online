@@ -42,7 +42,8 @@ export const ROAD_W = {
 // 상징물 위치 (항공사진과 사진으로 추정한 곳)
 export const LANDMARKS = {
   uosTower: { x: -503, z: -47, rot: -1.19 },       // 시립대학교탑: 서울시립대로가 전농로와 만나는 사거리 동쪽 모서리 (사용자: 학교에서 나가는 사거리 쪽. 항공사진의 흰 Λ 그림자). 앞면이 사거리를 본다
-  gateCircle: { x: -360, z: -45, r: 8.5 },          // 정문 안쪽 원형 화단
+  // 정문 안쪽 원형 화단: OSM 로터리 차도 고리(중심 -362.9, -40.1, 반지름 9.35m)에 맞춘 원. 반지름은 차도 안쪽 경계석까지 (9.35 - 2.3 - 0.18)
+  gateCircle: { x: -362.9, z: -40.1, r: 6.85 },
   alumniTower: { x: -185.8, z: -132.4 },             // 동문탑 (미래관과 대학본부 사이). 항공사진 흰 점은 (-188, -136) 이지만 그 자리를 지나는 OSM 차도를 막아 길 남쪽 가로 (사용자)
   // 노천극장 (하늘못 북쪽 돌 계단): Esri z19 항공사진에 원을 맞춘 값. 객석 4단, 2.5m 간격, 바깥 둘레를 서비스 도로가 돈다
   amphitheater: { x: 192, z: -108, r0: 23.5, r1: 31, dr: 2.5, a0: -2.6, a1: -0.5 },
@@ -561,7 +562,7 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
   // 정문 원형 화단 테두리
   {
     const c = L.gateCircle, y = terrain.heightAt(c.x, c.z);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(c.r, 0.18, 6, 48), granite);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(c.r - 0.25, 0.18, 6, 48), granite); // 차도 경계석 바로 안쪽
     ring.rotation.x = Math.PI / 2; ring.position.set(c.x, y + 0.12, c.z); ring.scale.z = 0.8;
     g.add(shadow(ring));
   }

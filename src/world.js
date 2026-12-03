@@ -730,6 +730,13 @@ const ROAD_FIX = [
   // 같은 둘레를 나란히 가던 보도 (옮긴 도로와 겹친다)
   { drop: [[231, -132], [188, -143]] },
 ];
+// OSM 에 없는 포장 광장 (화강석 판석). 길과 건물 바닥보다 아래에 깔리고, 나무와 잔디는 비킨다
+const PLAZA_ADD = [
+  // 전농관 서쪽 앞: 정문 로터리 동쪽에서 전농관 정면까지. 학교 캠퍼스맵 사진(정면 앞 판석 광장), Esri z19 항공사진의 밝은 포장 면 (사용자 2026-12)
+  { pts: [[-351.5, -33.5], [-349.5, -43.5], [-339, -49.5], [-320, -61], [-300, -64], [-288, -61.5], [-288, -26], [-296, -19], [-303, -12], [-318, -13.5], [-332, -16.5], [-347.5, -28.5]] },
+  // 대강당과 21세기관 사이: 북쪽 길에서 두 건물 사이를 지나 남쪽까지. 항공사진에 포장 바닥과 나무 그림자 (사용자 2026-12)
+  { pts: [[-38.3, -34.5], [-20, -33.5], [0, -31], [9, -29.5], [12.3, -21.2], [-0.7, -10.4], [-2.3, 17.2], [-1, 20], [-40.7, 20], [-40.6, 15.6], [-39.6, -1.4], [-39.3, -17], [-38.3, -28.4]] },
+];
 // 넓힌 지도(청량리역, 회기역)에서 처음 나오는 길 종류: 게임이 아는 종류로 맞추거나 뺀다
 const ROAD_ALIAS = { primary: 'secondary', primary_link: 'secondary_link', trunk: 'secondary', trunk_link: 'secondary_link', busway: 'service' };
 const ROAD_DROP = new Set(['platform', 'services', 'construction', 'proposed', 'raceway', 'bus_stop', 'corridor', 'elevator']);
@@ -748,6 +755,7 @@ function fixRoads(data) {
       p[0] = f.arc.x + dx / L * f.arc.r; p[1] = f.arc.z + dz / L * f.arc.r;
     }
   }
+  for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, pts: a.pts.map((p) => p.slice()) });
 }
 
 // 촘촘한 바닥 그림을 쓸 캠퍼스 둘레 사각형: 캠퍼스 경계에서 75m 여유, 5m 격자에 맞춰 지형 안으로
