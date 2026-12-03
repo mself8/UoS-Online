@@ -863,7 +863,7 @@ def main():
         b = {'id': bid, 'name': name, 'kind': kind, 'campus': campus,
              'h': round(h, 1), 'y0': round(min(ys), 2), 'y1': round(max(ys), 2),
              'c': c, 'area': round(abs(a)), 'pts': ring}
-        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural', 'canopy'):
+        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural', 'canopy', 'lift'):
             if o.get(k):
                 b[k] = o[k]
         return b
@@ -1023,6 +1023,17 @@ def main():
         b0 = buildings[hit[0]]
         spec = {**ovb.get(rg['name'], {}), **{k: v for k, v in rg.items() if k not in ('name', 'near', 'source')}}
         buildings[hit[0]] = make_building(b0['id'], b0['pts'], b0['name'], b0['kind'], b0['campus'], part=spec)
+
+    # 한 고리 건물을 손으로 그린 조각들로 나누기 (21세기관: 7층 동, 3층 동, 1층을 뚫은 통로 위 다리 조각). 조각은 같은 이름과 id
+    for sname, spec in ov.get('split', {}).items():
+        idx = [i for i, b in enumerate(buildings) if b['name'] == sname]
+        if len(idx) != 1:
+            print('  split: 건물이 하나가 아님', sname, len(idx))
+            continue
+        b0 = buildings.pop(idx[0])
+        for pc in spec['pieces']:
+            part = {**ovb.get(sname, {}), **{k: v for k, v in pc.items() if k not in ('pts', 'source')}}
+            buildings.append(make_building(b0['id'], [tuple(q) for q in pc['pts']], sname, b0['kind'], b0['campus'], part=part))
 
     nid = -200000
     for pname, spec in ov.get('parts', {}).items():

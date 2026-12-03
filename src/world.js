@@ -401,6 +401,12 @@ function gradeSites(data, terrain, waters) {
     b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
   }
+  // 1층을 뚫은 통로가 있는 건물(building_overrides split, lift 조각): 높이가 같은 조각은 가장 큰 조각의 1층 바닥에 맞춰 층이 이어지게
+  for (const b of list.filter((o) => o.lift)) {
+    const sib = list.filter((o) => o.id === b.id && o.h === b.h);
+    const big = sib.reduce((a, o) => (o.area > a.area ? o : a), sib[0]);
+    for (const o of sib) if (o !== big) { o.base = big.base; o.ground = big.ground; }
+  }
   // 작은 건물부터 다져 큰 건물이 나중에 이기게
   for (const b of list.filter((o) => o.grade).sort((a, c) => a.area - c.area)) {
     terrain.grade(b.pts, b.ground, Math.min(8, Math.max(4, b.span)), 1.5);
@@ -704,6 +710,15 @@ function buildBuildings(data, terrain, opts) {
     }
     if (n >= 2) bands.push([base + (n - 1) * fh, base + n * fh, ROWS.top[0], ROWS.top[1]]);
     if (paraH > 0) bands.push([top - paraH, top, ROWS.para[0], ROWS.para[1]]);
+    // 뜬 조각(b.lift 층을 비움): 그 높이 아래 띠는 버리고 걸친 띠는 자른다
+    const liftY = b.lift ? base + b.lift * fh : null;
+    if (liftY !== null) {
+      for (let k = bands.length - 1; k >= 0; k--) {
+        const bd = bands[k];
+        if (bd[1] <= liftY + 1e-3) bands.splice(k, 1);
+        else if (bd[0] < liftY) { bd[2] += (bd[3] - bd[2]) * (liftY - bd[0]) / (bd[1] - bd[0]); bd[0] = liftY; }
+      }
+    }
     // 창 없는 면 (b.blank, 사진): 1층 위 보통 층과 꼭대기 층 자리를 민벽 띠(난간 띠의 벽 부분, 0.9m 마다)로
     let plain = null;
     if (b.blank) {
@@ -750,6 +765,14 @@ function buildBuildings(data, terrain, opts) {
       for (let i = 0; i < pts.length; i++) roofTri([pts[i][0], top, pts[i][1]], [pts[(i + 1) % pts.length][0], top, pts[(i + 1) % pts.length][1]], apex);
     } else flatRoof(pts, () => top);
 
+    if (liftY !== null) { // 통로 천장 (아래를 보는 면), 충돌체 없음: 밑으로 걸어 지나간다
+      rc.set('#d9d7d1');
+      try {
+        const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
+        for (const t of tris) for (const i of t) { roof.pos.push(pts[i][0], liftY, pts[i][1]); roof.nor.push(0, -1, 0); roof.col.push(rc.r, rc.g, rc.b); }
+      } catch (e) { /* 꼬인 다각형 */ }
+      continue;
+    }
     const bounds = polyBounds(pts);
     colliders.push({ pts, ...bounds, top: top + rise * 0.8, name: b.name, campus: b.campus, id: b.id });
     if (b.name && b.campus && b.area > 120) labels.push({ name: b.name, x: b.c[0], y: top + rise + 3, z: b.c[1], kind: 'bld', area: b.area });
