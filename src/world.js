@@ -13,6 +13,7 @@ import { buildCars } from './cars.js';
 import { planRails, buildRails } from './rail.js';
 import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js';
 import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './sunken.js';
+import { planTerraces, buildTerraces } from './terraces.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -796,6 +797,7 @@ export async function buildWorld(data, opts, progress) {
   const RP = planRails(data, terrain); // 선로 둘레 땅 고르기 (지형 메시 전에)
   const MLP = planMusicLawn(MP, terrain); // 음악관 앞 잔디 계단 자리 (단 밑 땅 낮추기)
   const SKP = planSunken(data, terrain); // 시대융합관 앞 선큰 광장, 잔디 단 (앞마당 기울이기, 옛 길 빼기)
+  const TRP = planTerraces(data, terrain); // 수치지형도 광장 계단 (아래쪽 땅 낮추기)
   progress(0.35, '지형을 다지는 중…');
   await tick();
 
@@ -935,9 +937,12 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const SK = buildSunken(SKP, terrain, { ...opts, grassU: SEASON_U.uGrass, snowU: SEASON_U.uSnow });
   SK.group.name = '선큰광장'; scene.add(SK.group);
   for (const c of SK.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 광장 계단 (전농관 광장 남쪽 끝 등)
+  const TR = buildTerraces(TRP, opts);
+  TR.group.name = '광장계단'; scene.add(TR.group);
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
@@ -946,7 +951,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut: [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(GP ? GP.keep : [])] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut: [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(GP ? GP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : [])] });
   L.group.name = '조경'; scene.add(L.group);
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
   for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...SK.props, ...GT.colliders]) {
