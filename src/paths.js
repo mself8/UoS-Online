@@ -610,7 +610,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       const free = (p) => !(brick && areaR.on(p[0], p[1])); // 판석 광장 위에는 둥근 이음을 두지 않는다
       for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (walkC.other(p[0], p[1], id) && !carC.any(p[0], p[1]) && free(p)) disc(ground, p[0], p[1], w / 2, lift, col, pat);
       for (const p of sharpVerts(r.pts)) if (free(p)) disc(ground, p[0], p[1], w / 2, lift, col, pat);
-    } else if (r.t === 'steps') {
+    } else if (r.t === 'steps' && !r.hidden) { // hidden: 다른 모듈이 지은 계단 (levels.js), 걷는 길 그물에만
       stairs(r.pts, w * 0.95);
     }
   }

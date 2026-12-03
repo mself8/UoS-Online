@@ -16,6 +16,7 @@ import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js
 import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './sunken.js';
 import { planTerraces, buildTerraces } from './terraces.js';
 import { gradeHqPlaza, buildHqPlaza, planHqJunction } from './hqplaza.js';
+import { prepLevels, gradeLevels, buildLevels } from './levels.js';
 import { planFountain, buildFountain } from './fountain.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planLots } from './lots.js';
@@ -83,8 +84,10 @@ export class Terrain {
     t.h.forEach((row, j) => row.forEach((v, i) => { this.h[j * t.nx + i] = v / 10; }));
     this.w = (t.nx - 1) * t.step;
     this.d = (t.nz - 1) * t.step;
+    this.flats = []; // 옹벽으로 올린 평평한 마당 {pts, y, minx..}: 격자(5m)보다 가는 가장자리 안은 마당 높이 (levels.js)
   }
   heightAt(x, z) {
+    for (const f of this.flats) if (x >= f.minx && x <= f.maxx && z >= f.minz && z <= f.maxz && pointInPoly(x, z, f.pts)) return f.y;
     let fx = (x - this.x0) / this.step, fz = (z - this.z0) / this.step;
     fx = Math.min(Math.max(fx, 0), this.nx - 1.0001);
     fz = Math.min(Math.max(fz, 0), this.nz - 1.0001);
@@ -287,7 +290,7 @@ function paintGround(data, rect, size) {
     const w = roadW(r) || 2, campus = inCampus(r.pts);
     if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') stroke(r.pts, campus ? '#d3d0c8' : r.t === 'pedestrian' ? '#b0aba1' : '#a9a59c', w - 0.2, 'slab');
     else if (r.t === 'path' || r.t === 'track') stroke(r.pts, campus ? '#c0a77f' : '#8d7759', w);
-    else if (r.t === 'steps') stroke(r.pts, '#c4c0b6', w - 0.2, 'slab');
+    else if (r.t === 'steps' && !r.hidden) stroke(r.pts, '#c4c0b6', w - 0.2, 'slab');
   }
   // 차도
   for (const r of roads) if (isCar(r.t)) stroke(r.pts, '#47494c', (roadW(r) || 4) - 0.3, 'asphalt');
@@ -397,8 +400,8 @@ function gradeSites(data, terrain, waters) {
     if (!hs.length) continue;
     const med = hs[Math.floor(hs.length / 2)];
     b.ground = med;                                   // 둘레 땅 (다진 높이)
-    b.base = med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥
-    b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !nearWater(b);
+    b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
+    b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
   }
   // 1층을 뚫은 통로가 있는 건물(building_overrides split, lift 조각): 높이가 같은 조각은 가장 큰 조각의 1층 바닥에 맞춰 층이 이어지게
@@ -1025,6 +1028,7 @@ export async function buildWorld(data, opts, progress) {
   }
   // 건물 터와 대운동장: 바닥을 평평하게 다진다
   planCourts(data, terrain); // 테니스장 단 높이는 다지기 전 땅으로
+  prepLevels(data); // 높은 마당 위 건물의 1층 바닥 (levels.js)
   gradeSites(data, terrain, waters);
   for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
@@ -1032,6 +1036,7 @@ export async function buildWorld(data, opts, progress) {
   gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면
+  const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
@@ -1170,7 +1175,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   }
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const lawnKeep = [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : [])]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
+  const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : [])]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep)]; // 나무, 관목을 두지 않는 자리
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: GAR.holes });
   paths.group.name = '길'; scene.add(paths.group);
@@ -1206,6 +1211,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const HQ = buildHqPlaza(HQP, terrain, opts);
   HQ.group.name = '대학본부계단'; scene.add(HQ.group);
   for (const c of HQ.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 옹벽 마당과 계단 (levels.js)
+  const LV = buildLevels(LVP, terrain, opts);
+  LV.group.name = '마당과계단'; scene.add(LV.group);
+  for (const c of LV.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 배봉관 앞 분수대 (물길, 수반, 떨어지는 물, 양옆 계단)
   const FT = buildFountain(FTP, terrain, opts);
   FT.group.name = '배봉관분수대'; scene.add(FT.group);
@@ -1219,7 +1228,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of EM.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
