@@ -1,24 +1,27 @@
 // 대운동장 (2024년 3월 새단장 뒤 모습).
-// 근거: 항공사진 실측, 서울시립대신문 2024.03.04 '개강 맞아 새단장한 대운동장' (트랙을 UOS Blue, UOS Gray 로 전면 교체,
+// 근거: 수치지형도 스탠드 윤곽, V-World 위성사진, 서울시립대신문 2024.03.04 '개강 맞아 새단장한 대운동장' (트랙을 UOS Blue, UOS Gray 로 전면 교체,
 // 가장자리에 영문 학교 이름, 100m 레인 반대편에 50m 레인 추가, 산책로 보도블록), 2023.11 아디다스 농구장 보수 드론 사진.
-// 배치 (잔디 가운데 기준 u 동쪽, v 남쪽, 미터): 인조잔디 58 x 92, 서쪽 100m 레인 6개 + 산책로, 동쪽 50m 레인 5개,
-// 북쪽 끝에 농구장 두 면(골대 뒤 그물 울타리 너머), 서쪽, 북쪽, 동쪽 계단식 스탠드.
+// 배치 (잔디 가운데 기준 u 동쪽, v 남쪽, 미터): 수치지형도 1:5000 스탠드 윤곽(3.9° 돌아간 직사각형)과 V-World 위성사진 z19 로 맞춘다.
+//   인조잔디 63 x 94.5 (모서리 둥글게), 둘레 회색 띠 1.5m, 그 밖을 도는 레인 4개(남북 끝은 휘어 돈다),
+//   서쪽 곧은 100m 레인 5개는 북쪽 스탠드까지, 동쪽 50m 레인 5개, 북쪽 레인 너머 농구장 두 면,
+//   서쪽, 북쪽, 동쪽 계단식 스탠드. 동쪽 스탠드 뒤(맨 윗단 뒤 걷는 길 끝)는 과학기술관 쪽 길로 떨어지는 옹벽 5m.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
-const A = (3.6 * Math.PI) / 180;
-const F = { cx: -244.3, cz: -248.8, ux: Math.cos(A), uz: -Math.sin(A), vx: Math.sin(A), vz: Math.cos(A) };
+const A = (3.9 * Math.PI) / 180;
+const F = { cx: -248.6, cz: -249.0, ux: Math.cos(A), uz: -Math.sin(A), vx: Math.sin(A), vz: Math.cos(A) };
 const W = (u, v) => [F.cx + F.ux * u + F.vx * v, F.cz + F.uz * u + F.vz * v];
-const TURF = { u0: -29, u1: 29, v0: -46, v1: 46 };
-const FLOOR = { u0: -42.8, u1: 38.8, v0: -74.6, v1: 48 };
-const COURT = { u0: -30.4, u1: 33.5, v0: -71.8, v1: -50.2 };
-const WEST = { border: [-30.5, -29], lanes: [-37.8, -30.5], n: 6, walk: [-42.8, -37.8] };
-const EAST = { border: [29, 30.5], lanes: [30.5, 36.6], n: 5 };
-// 스탠드: 앞(경기장 쪽) 가장자리, 뒤로 오르는 방향, 단 수
+const TURF = { u0: -31.5, u1: 31.5, v0: -47.3, v1: 47.2, r: 7 };
+const FLOOR = { u0: -40.7, u1: 40.3, v0: -73.5, v1: 53.6 };
+const COURT = { u0: -31.8, u1: 39.6, v0: -71.8, v1: -53.6 };
+const LANE = 1.2, RING = { b: 1.5, n: 4 };  // 잔디 둘레 회색 띠, 둘레를 도는 레인
+const WEST = { border: [-33, -31.5], lanes: [-39, -33], n: 5, walk: [-40.7, -39] };
+const EAST = { border: [31.5, 33], lanes: [33, 39], n: 5 };
+// 스탠드: 앞(경기장 쪽) 가장자리, 뒤로 오르는 방향, 단 수, 단 높이(없으면 뒤 땅에 맞춤), 맨 윗단 뒤 걷는 길 폭
 const STANDS = [
-  { u0: -50.4, u1: -42.8, v0: -74.6, v1: 44, up: [-1, 0], n: 9 },  // 서쪽
-  { u0: -50.4, u1: 46, v0: -81.6, v1: -74.6, up: [0, -1], n: 8 },  // 북쪽
-  { u0: 38.8, u1: 46, v0: -74.6, v1: 44, up: [1, 0], n: 8 },      // 동쪽
+  { u0: -45.9, u1: -40.7, v0: -73.5, v1: 42, up: [-1, 0], n: 8 },  // 서쪽
+  { u0: -45.9, u1: 45.1, v0: -78.3, v1: -73.5, up: [0, -1], n: 8 },  // 북쪽
+  { u0: 40.3, u1: 47.2, v0: -73.5, v1: 40.8, up: [1, 0], n: 7, rise: 0.55, walk: 2.3 },  // 동쪽 (뒤는 옹벽)
 ];
 const BLUE = '#3f6cbf', GRAY = '#a3a6a9';
 
@@ -53,11 +56,11 @@ export function planStadium(data, terrain) {
     return hi;
   });
   terrain.grade(rect(FLOOR), level, 4);
-  // 농구장 OSM 윤곽은 서쪽 레인까지 덮어서, 항공사진에서 잰 자리로 바꾸고 새단장 색을 준다
+  // 농구장은 위성사진에서 잰 자리(OSM 윤곽과 1m 안)로 맞추고 새단장 색을 준다
   const court = data.areas.find((a) => a.t === 'leisure=pitch' && a.sport === 'basketball' && pointInPoly(...W(0, -61), a.pts));
   if (court) { court.pts = rect(COURT); court.palette = { surround: '#6f8fb4', east: '#2a9fdf', west: '#2d5cc4', stripe: 0.12 }; }
   // 나무, 시설이 스탠드 위에 서지 않게
-  const foot = rect({ u0: -51, u1: 46.5, v0: -82, v1: 48.5 });
+  const foot = rect({ u0: -47, u1: 47.4, v0: -79, v1: 54 });
   data.areas.push({ t: 'leisure=stadium', synthetic: true, pts: foot, c: W(0, 0) });
   return { level, backs, foot };
 }
@@ -70,17 +73,39 @@ function floorTexture() {
   const X = (u) => (u - FLOOR.u0) * S, Y = (v) => (v - FLOOR.v0) * S;
   const box = (u0, u1, v0, v1, col) => { g.fillStyle = col; g.fillRect(X(u0), Y(v0), (u1 - u0) * S, (v1 - v0) * S); };
   box(FLOOR.u0, FLOOR.u1, FLOOR.v0, FLOOR.v1, GRAY);
-  // 산책로 보도블록
+  // 둥근 네모 길 (잔디, 회색 띠, 둘레 레인은 모두 같은 가운데의 둥근 네모)
+  const rr = (d) => {
+    const u0 = TURF.u0 - d, u1 = TURF.u1 + d, v0 = TURF.v0 - d, v1 = TURF.v1 + d, r = (TURF.r + d) * S;
+    g.beginPath(); g.roundRect(X(u0), Y(v0), (u1 - u0) * S, (v1 - v0) * S, r);
+  };
+  const lineW = (w) => { g.strokeStyle = '#f4f4f4'; g.lineWidth = w * S; };
+  // 산책로 보도블록 (서쪽 스탠드 앞)
   box(WEST.walk[0], WEST.walk[1], FLOOR.v0, FLOOR.v1, '#c9c3b8');
   g.strokeStyle = 'rgba(120,110,100,.35)'; g.lineWidth = 1;
   for (let v = FLOOR.v0; v < FLOOR.v1; v += 0.6) { g.beginPath(); g.moveTo(X(WEST.walk[0]), Y(v)); g.lineTo(X(WEST.walk[1]), Y(v)); g.stroke(); }
   // 농구장 둘레
-  box(COURT.u0 - 0.2, COURT.u1 + 3, COURT.v0 - 1.4, COURT.v1, '#6f8fb4');
-  // 인조잔디: 5m 마다 결이 다른 띠
+  box(COURT.u0 - 0.2, COURT.u1 + 0.5, COURT.v0 - 1.4, COURT.v1, '#6f8fb4');
+  // 레인 (UOS Blue): 잔디 둘레를 도는 4개, 서쪽 곧은 5개(북쪽 스탠드까지), 동쪽 곧은 5개
+  const ring0 = RING.b, ring1 = RING.b + RING.n * LANE;
+  g.fillStyle = BLUE; rr(ring1); g.fill();
+  box(WEST.lanes[0], WEST.lanes[1], COURT.v0, FLOOR.v1 - 0.2, BLUE);
+  box(EAST.lanes[0], EAST.lanes[1], TURF.v0 - ring0, TURF.v1 + ring0, BLUE);
+  lineW(0.05);
+  for (let k = 0; k <= RING.n; k++) { rr(ring0 + k * LANE); g.stroke(); }
+  const straight = (u0, u1, n, v0, v1) => {
+    for (let k = 0; k <= n; k++) { const u = u0 + (u1 - u0) * k / n; g.beginPath(); g.moveTo(X(u), Y(v0)); g.lineTo(X(u), Y(v1)); g.stroke(); }
+  };
+  straight(WEST.lanes[0], WEST.lanes[1], WEST.n, COURT.v0, FLOOR.v1 - 0.2);
+  straight(EAST.lanes[0], EAST.lanes[1], EAST.n, TURF.v0 - ring0, TURF.v1 + ring0);
+  // 잔디 둘레 회색 띠 (UOS Gray)
+  g.fillStyle = GRAY; rr(ring0); g.fill();
+  // 인조잔디: 5m 마다 결이 다른 띠, 모서리는 둥글게
+  g.save(); rr(0); g.clip();
   for (let v = TURF.v0, k = 0; v < TURF.v1; v += 5, k++) box(TURF.u0, TURF.u1, v, Math.min(TURF.v1, v + 5), k % 2 ? '#4f8b3d' : '#58964a');
-  // 축구장 선
+  g.restore();
+  // 축구장 선 (터치라인은 잔디 끝에서 1.6m, 골라인은 3.7m 안 — 위성사진)
   g.strokeStyle = '#f2f2ec'; g.lineWidth = 0.12 * S;
-  const m = 0.8, L = { u0: TURF.u0 + m, u1: TURF.u1 - m, v0: TURF.v0 + m, v1: TURF.v1 - m };
+  const L = { u0: TURF.u0 + 1.6, u1: TURF.u1 - 1.6, v0: TURF.v0 + 3.7, v1: TURF.v1 - 3.7 };
   const sr = (u0, v0, u1, v1) => g.strokeRect(X(u0), Y(v0), (u1 - u0) * S, (v1 - v0) * S);
   sr(L.u0, L.v0, L.u1, L.v1);
   g.beginPath(); g.moveTo(X(L.u0), Y(0)); g.lineTo(X(L.u1), Y(0)); g.stroke();
@@ -94,12 +119,9 @@ function floorTexture() {
     const a = Math.acos(5.5 / 9.15);
     g.beginPath(); g.arc(X(0), Y(e - s * 11), 9.15 * S, s < 0 ? Math.PI / 2 - a : -Math.PI / 2 - a, s < 0 ? Math.PI / 2 + a : -Math.PI / 2 + a); g.stroke();
   }
-  // 레인 (UOS Blue), 흰 선, 출발선과 결승선, 레인 번호
-  const lanes = (u0, u1, n, v0, v1, start, finish, rev) => {
-    box(u0, u1, v0, v1, BLUE);
-    g.strokeStyle = '#f4f4f4'; g.lineWidth = 0.05 * S;
-    for (let k = 0; k <= n; k++) { const u = u0 + (u1 - u0) * k / n; g.beginPath(); g.moveTo(X(u), Y(v0)); g.lineTo(X(u), Y(v1)); g.stroke(); }
-    g.lineWidth = 0.08 * S;
+  // 곧은 레인의 출발선과 결승선, 레인 번호
+  const marks = (u0, u1, n, start, finish, rev) => {
+    lineW(0.08);
     for (const v of [start, finish]) { g.beginPath(); g.moveTo(X(u0), Y(v)); g.lineTo(X(u1), Y(v)); g.stroke(); }
     g.fillStyle = '#f4f4f4'; g.font = `bold ${0.7 * S}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let k = 0; k < n; k++) {
@@ -107,8 +129,8 @@ function floorTexture() {
       g.save(); g.translate(X(u), Y(start - 1)); g.rotate(Math.PI); g.fillText(String(rev ? k + 1 : n - k), 0, 0); g.restore();
     }
   };
-  lanes(WEST.lanes[0], WEST.lanes[1], WEST.n, FLOOR.v0 + 0.5, TURF.v1, COURT.v0 + 3, COURT.v0 + 103, false);
-  lanes(EAST.lanes[0], EAST.lanes[1], EAST.n, COURT.v1 + 1.5, TURF.v1, -18, 32, true);
+  marks(WEST.lanes[0], WEST.lanes[1], WEST.n, COURT.v0 + 3, COURT.v0 + 103, false);
+  marks(EAST.lanes[0], EAST.lanes[1], EAST.n, -18, 32, true);
   // 잔디 가장자리 회색 띠에 영문 학교 이름 (레인 쪽에서 읽힌다)
   g.fillStyle = 'rgba(248,248,246,.92)'; g.font = `bold ${0.95 * S}px "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
   const word = 'UNIVERSITY OF SEOUL', ww = g.measureText(word).width + 4 * S;
@@ -182,13 +204,13 @@ export function buildStadium(S, terrain, opts) {
   };
   const e = { x: F.cx, z: F.cz, tx: F.ux, tz: F.uz, nx: F.vx, nz: F.vz };
   STANDS.forEach((st, si) => {
-    const across = st.up[0] !== 0, D = across ? st.u1 - st.u0 : st.v1 - st.v0, t = D / st.n;
-    // 뒤 땅이 높으면 단을 높여 닿게 (0.35~0.6m)
-    const rise = Math.min(0.6, Math.max(0.42, (S.backs[si] + 0.3 - L) / st.n));
+    const across = st.up[0] !== 0, walk = st.walk || 0, D = (across ? st.u1 - st.u0 : st.v1 - st.v0) - walk, t = D / st.n;
+    // 뒤 땅이 높으면 단을 높여 닿게 (0.42~0.6m). 단 높이를 정한 스탠드(옹벽 높이에 맞춘 동쪽)는 그대로
+    const rise = st.rise ?? Math.min(0.6, Math.max(0.42, (S.backs[si] + 0.3 - L) / st.n));
     let prev = L;
     for (let k = 0; k < st.n; k++) {
       // 앞에서 k 번째 단의 범위
-      const a = k * t, b = (k + 1) * t;
+      const a = k * t, b = (k + 1) * t + (k === st.n - 1 ? walk : 0);  // 맨 윗단은 뒤 걷는 길까지
       const r = across
         ? (st.up[0] < 0 ? { u0: st.u1 - b, u1: st.u1 - a, v0: st.v0, v1: st.v1 } : { u0: st.u0 + a, u1: st.u0 + b, v0: st.v0, v1: st.v1 })
         : { u0: st.u0, u1: st.u1, v0: st.v1 - b, v1: st.v1 - a };
@@ -226,12 +248,14 @@ export function buildStadium(S, terrain, opts) {
     }
     for (let u = u0; u <= u1; u += 0.9) { const [x, z] = W(u, v); colliders.push({ x, z, r: 0.2, h: ph }); }
   };
-  fence(-48, WEST.lanes[1] + 0.5, EAST.lanes[1], 2.4, 7);
-  fence(47.6, WEST.lanes[1] + 0.5, EAST.lanes[1], 1.2, 5.5);
+  // 잔디 남북 끝 (둥근 모서리 사이 곧은 곳). 북쪽은 농구장 쪽으로 높게
+  const fu = TURF.u1 - TURF.r + 1.5;
+  fence(TURF.v0 - 0.3, -fu, fu, 2.4, 7);
+  fence(TURF.v1 - 0.4, -fu, fu, 1.2, 5.5);
   // 축구 골대 (7.32 x 2.44) 와 그물
   const goal = [], gnet = [];
   for (const s of [-1, 1]) {
-    const v = s * (TURF.v1 - 0.8), back = v + s * 1.6;
+    const v = s < 0 ? TURF.v0 + 3.7 : TURF.v1 - 3.7, back = v + s * 1.6;  // 골라인 위
     for (const u of [-3.66, 3.66]) {
       goal.push(boxUV(u - 0.06, u + 0.06, v - 0.06, v + 0.06, L, L + 2.44));
       const [x, z] = W(u, v); colliders.push({ x, z, r: 0.15, h: 2.44 });
