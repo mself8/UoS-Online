@@ -75,6 +75,8 @@ src/main.js           시작점: 렌더러, 빛과 하루 주기, 이름표, 타
 src/mapmode.js        캠퍼스 3D 지도 모드: 지도 카메라, 건물 고르기와 정보, 검색, 링크
 src/world.js          지형, 바닥 그림, 건물, 연못, 충돌 격자
 src/facades.js        건물 외관 그리기와 외관 목록(FACADES)  ← 외관 고칠 땐 여기
+src/wallart.js        사진에 맞춘 면별 낱개 창과 벽 그림 (building_overrides 의 blank, windows, mural)
+src/hawk.js           100주년기념관 가동 남쪽 면의 매 벽 그림 윤곽 (사진을 정면으로 펴서 딴 것)
 src/season.js         게임 날짜 → 계절, 눈 오는 날, 잔디 색, 해 높이, 계절 설정
 src/trees.js          수종별 나무 모양, 계절별 잎 그림, 관목
 src/landscape.js      나무 심을 자리, 가로등, 벤치, 안내판, 상징물(시립대학교탑, 동문탑, 노천극장)

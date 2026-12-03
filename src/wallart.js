@@ -1,10 +1,12 @@
 // 면마다 사진에 맞춘 창과 벽 그림 (building_overrides 의 blank, windows, mural).
 //   blank   'all' 또는 ['S', 'W', ...]: 그 방향 면은 1층 위를 창 없는 민벽으로 (world.js 가 민벽 띠로 그린다)
-//   windows [{ face, from, to, cols, floors, w, h }]: 민벽 위에 낱개 창. from/to 는 바깥에서 면을 볼 때 왼쪽 끝 0 ~ 오른쪽 끝 1,
-//           floors 는 층 번호(1층 = 0) 목록, w/h 는 창 크기(m)
-//   mural   [{ face, from, to, y0, y1, kind: 'eagle' | 'text', lines }]: 흰 그림 판. y0/y1 은 1층 바닥 위 높이(m)
-// 그림은 사진을 따라 코드로 그린 단순한 선 그림이다 (사진 파일은 쓰지 않는다).
+//   windows 바깥에서 면을 볼 때 왼쪽 끝 0 ~ 오른쪽 끝 1 로 자리를 잡는 낱개 창. 두 가지로 적는다
+//           { face, x0, x1, y0, y1 }: 창 하나, x 는 면 비율, y 는 1층 바닥 위 높이(m)
+//           { face, from, to, cols, floors, w, h }: from~to 를 cols 칸으로 나눠 floors(1층 = 0) 마다 w x h(m) 창
+//   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align }]: 흰 칠 그림. y0/y1 은 1층 바닥 위 높이(m)
+//           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
 import * as THREE from 'three';
+import { HAWK, HAWK_ASPECT } from './hawk.js';
 
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], NE: [0.7071, -0.7071], NW: [-0.7071, -0.7071], SE: [0.7071, 0.7071], SW: [-0.7071, 0.7071] };
 export function faceMatch(spec, nx, nz) {
@@ -27,36 +29,51 @@ function wallOf(pts, face) {
   return best;
 }
 
-function eagleCanvas() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+const PAINT = '#f1eee8';
+const KO_FONT = '"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
+
+// 매: 다각형 꼭짓점 사이 가운데를 지나는 2차 곡선으로 매끈하게 채운다
+function hawkCanvas() {
+  const W = 1024, H = Math.round(W / HAWK_ASPECT);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
-  g.strokeStyle = '#f4f2ee'; g.fillStyle = '#f4f2ee'; g.lineCap = 'round'; g.lineJoin = 'round';
-  // 위로 넓게 편 두 날개 (V 자): 깃털 선 여러 개가 어깨에서 위·바깥으로 휘어 끝이 갈라진다
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 7; k++) {
-      const t = k / 6;
-      g.lineWidth = 13 - k;
-      g.beginPath();
-      g.moveTo(256 + s * 26, 290 - k * 4);
-      g.bezierCurveTo(256 + s * (70 + t * 40), 250 - t * 30, 256 + s * (120 + t * 60), 150 - t * 40, 256 + s * (110 + t * 135), 20 + t * 150);
-      g.stroke();
-    }
+  g.fillStyle = PAINT;
+  g.beginPath();
+  for (const poly of HAWK.split('|')) {
+    const p = poly.split(' ').map((v) => { const [x, y] = v.split(','); return [x * W / 1000, y * H / 1000]; });
+    const n = p.length;
+    if (n < 3) continue;
+    const mid = (i) => { const a = p[i % n], b = p[(i + 1) % n]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+    g.moveTo(...mid(0));
+    for (let i = 1; i <= n; i++) { const q = p[i % n], m = mid(i); g.quadraticCurveTo(q[0], q[1], m[0], m[1]); }
+    g.closePath();
   }
-  // 몸통과 꼬리
-  g.lineWidth = 14;
-  g.beginPath(); g.moveTo(256, 300); g.lineTo(256, 420); g.stroke();
-  for (const s of [-1, 0, 1]) { g.beginPath(); g.moveTo(256, 410); g.lineTo(256 + s * 30, 480); g.stroke(); }
-  // 머리와 부리 (아래를 본다)
-  g.beginPath(); g.arc(256, 330, 30, 0, Math.PI * 2); g.lineWidth = 12; g.stroke();
-  g.beginPath(); g.moveTo(240, 352); g.quadraticCurveTo(256, 390, 272, 352); g.closePath(); g.fill();
+  g.fill('evenodd');
   return c;
 }
-function textCanvas(lines) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256 * lines.length;
+
+// 글자: 글자 높이를 줄 간격의 1/1.36 으로 (사진), 가장 긴 줄이 상자 너비를 꽉 채우게 가로로 맞춘다
+function textCanvas(lines, aspect, align = 'left') {
+  const W = 2048, H = Math.max(64, Math.round(W / aspect));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#f4f2ee'; g.textBaseline = 'middle';
-  g.font = '600 150px "Helvetica Neue", Arial, sans-serif';
-  lines.forEach((t, i) => g.fillText(t, 20, 128 + i * 256));
+  g.fillStyle = PAINT; g.textBaseline = 'alphabetic';
+  const cap = H / (1 + (lines.length - 1) * 1.36), pitch = cap * 1.36;
+  const font = (px) => `600 ${px}px "Helvetica Neue", Helvetica, Arial, ${KO_FONT}`;
+  g.font = font(100);
+  const ink = (t) => { const m = g.measureText(t); return { l: m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight, a: m.actualBoundingBoxAscent, d: m.actualBoundingBoxDescent }; };
+  const m0 = ink(lines[0]);
+  const px = 100 * cap / Math.max(1, m0.a + m0.d);
+  g.font = font(px);
+  const ms = lines.map(ink);
+  const sx = W / Math.max(...ms.map((m) => m.l + m.r));
+  g.save(); g.scale(sx, 1);
+  lines.forEach((t, i) => {
+    const m = ms[i], w = m.l + m.r;
+    const x = align === 'right' ? W / sx - w + m.l : align === 'center' ? (W / sx - w) / 2 + m.l : m.l;
+    g.fillText(t, x, i * pitch + m.a);
+  });
+  g.restore();
   return c;
 }
 
@@ -75,22 +92,26 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); m.receiveShadow = !!opts.shadows; return m;
   };
+  const win = (W, s0, s1, ya, yb) => {
+    group.add(plane(W, null, s0 - 0.08, s1 + 0.08, ya - 0.08, yb + 0.08, 0.02, frameM));
+    group.add(plane(W, null, s0, s1, ya, yb, 0.035, glassM));
+  };
   for (const w of b.windows || []) {
     const W = wallOf(pts, w.face);
     if (!W) continue;
+    if (w.y0 !== undefined) { win(W, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1); continue; }
     for (let k = 0; k < (w.cols || 1); k++) {
       const s = W.len * (w.from + (w.to - w.from) * (k + 0.5) / (w.cols || 1));
       for (const f of w.floors) {
         const ya = base + f * fh + (fh - w.h) * 0.55, yb = ya + w.h;
-        group.add(plane(W, null, s - w.w / 2 - 0.08, s + w.w / 2 + 0.08, ya - 0.08, yb + 0.08, 0.02, frameM));
-        group.add(plane(W, null, s - w.w / 2, s + w.w / 2, ya, yb, 0.035, glassM));
+        win(W, s - w.w / 2, s + w.w / 2, ya, yb);
       }
     }
   }
   for (const m of b.mural || []) {
     const W = wallOf(pts, m.face);
     if (!W) continue;
-    const cv = m.kind === 'eagle' ? eagleCanvas() : textCanvas(m.lines || ['']);
+    const cv = m.kind === 'text' ? textCanvas(m.lines || [''], W.len * (m.to - m.from) / (m.y1 - m.y0), m.align) : hawkCanvas();
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.8, depthWrite: false });
     group.add(plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04, mat));
