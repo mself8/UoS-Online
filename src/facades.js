@@ -177,6 +177,11 @@ export const FACADES = {
     piers: '#ebe8e1', pierW: 12, piersTop: true, parapet: '#d6c7ab', parapetMat: 'stucco', coping: '#3f9a76',
     roof: '#cfd1ce', tint: 0.02, bay: 6.4,
   },
+  // 학생회관 북서쪽 동 (캠퍼스맵 12번 사진 1): 적갈색 세로 판 외장, 회색 틀의 큰 창
+  boardRed: {
+    wall: '#a3624b', mat: 'panel', joint: '#7d4636', tileW: 7, tileH: 128, win: 'punched', winW: 0.6, winH: 0.56, split: 2,
+    glass: ['#3b4d55', '#b7c8ce'], frame: '#aab4b8', ground: 'same', parapet: '#93563f', roof: '#9a9c98', tint: 0.02, bay: 4.0,
+  },
   // 시대인재관 서쪽 끝 동: 베이지 회벽, 작은 낱개 창
   sidaeEnd: {
     wall: '#d8c9ae', mat: 'stucco', win: 'punched', winW: 0.3, winH: 0.46, split: 2,
