@@ -1,0 +1,168 @@
+// 배봉관 앞 분수대와 대로로 내려가는 계단 (사용자 2026-12: "배봉관 앞에는 분수대가 있고 거기서도 계단으로 내려와서 대로로 가도록 연결되어 있어").
+// 근거: 수치지형도 1:5000 (37705063)
+//   - 기타콘크리트구조물: 남북으로 긴 물길 (15.6..20.1, z -146.7..-132.3) 과 그 남쪽 끝 수반 (16.3..20.3, z -132.7..-127.5)
+//   - 계단 면 둘 (폭 4.5m): 물길 서쪽 (11.6..16.3, z -135.7..-132.6), 동쪽 (19.8..24.6, z -136.5..-132.3)
+//   - 도로 경계선: 물길과 계단을 둘러싼 폭 12m 남북 광장 (x 11..25, z -148..-127.5), 북쪽은 배봉관 앞 주차장 앞 동서 보도
+//   - 등고선 지형: z -140 31.9m → 대로 z -130 30.8m (1.1m 를 계단이 내려간다)
+//   V-World 위성사진 z19: 물길 안이 어둡고(물), 양옆과 북쪽은 붉은 벽돌 포장, 수반은 대로 북쪽 가에 붙는다.
+// 위 물길은 위 광장 높이, 수반은 대로 높이라 물길 남쪽 끝에서 수반으로 물이 떨어진다 (계단과 같은 1m 남짓).
+// 물줄기(작은 분수) 여섯은 물길 가운데 줄에 둔다 (위성사진으로는 보이지 않아 대략).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+
+const F = {
+  up: [[15.6, -146.5], [18.9, -146.7], [20.0, -132.6], [16.3, -132.3]],   // 위 물길 (북서, 북동, 남동, 남서)
+  basin: [[16.3, -132.3], [20.0, -132.6], [20.3, -127.8], [16.7, -127.5]], // 아래 수반
+  flights: [ // 계단: 위 끝 선(북쪽) 두 점, 아래 끝 선(남쪽) 두 점 (서 → 동)
+    { top: [[11.6, -135.5], [16.1, -135.7]], bot: [[11.8, -132.6], [16.3, -132.9]] },
+    { top: [[19.8, -136.1], [24.3, -136.5]], bot: [[20.1, -132.3], [24.6, -132.8]] },
+  ],
+  plaza: [[12.0, -127.8], [11.8, -132.6], [11.6, -135.5], [11.1, -146.8], [11.0, -148.3], [23.6, -149.0], [23.3, -148.1], [24.3, -136.5], [24.6, -132.8], [25.5, -127.8]],
+  landing: -140.6, // 계단 위 판 북쪽 끝 (그 북쪽은 원래 땅)
+  rim: 0.3, rimUp: 0.45, rimLo: 0.4, steps: 7,
+};
+
+// 지형 메시 전에: 계단 밑 격자 줄(z -135)을 대로 높이로 내리고, 벽돌 광장 면을 길 목록에 넣는다
+export function planFountain(data, terrain) {
+  const { nx, step, x0, z0, h } = terrain;
+  const at = (x, z) => h[Math.round((z - z0) / step) * nx + Math.round((x - x0) / step)];
+  const up = Math.max(at(15, -140), at(20, -140)), lo = (at(15, -130) + at(20, -130)) / 2;
+  if (!(up - lo > 0.5 && up - lo < 2)) return null; // 지형이 바뀌었으면 하지 않는다
+  for (const x of [10, 15, 20, 25]) { const k = Math.round((-135 - z0) / step) * nx + Math.round((x - x0) / step); h[k] = Math.min(h[k], lo - 0.05); }
+  data.roads.push({ t: 'pedestrian', area: true, paving: 'brick', fountain: true, pts: F.plaza.map((p) => p.slice()) });
+  const keep = [F.up, F.basin, ...F.flights.map((f) => [f.top[0], f.top[1], f.bot[1], f.bot[0]])].map((q) => q.map((p) => p.slice()));
+  return { up, lo, keep };
+}
+
+// 볼록 사각형 띠 상자: 바닥 네 점(xz)과 높이 y0..y1
+function prism(q, y0, y1) {
+  const P = [...q.map(([x, z]) => [x, y0, z]), ...q.map(([x, z]) => [x, y1, z])];
+  const pos = [], tri = (a, b, c) => pos.push(...P[a], ...P[b], ...P[c]);
+  // 윗면, 밑면, 옆면 (q 는 위에서 볼 때 시계/반시계 어느 쪽이든: 법선은 나중에 고친다)
+  tri(4, 6, 5); tri(4, 7, 6); tri(0, 1, 2); tri(0, 2, 3);
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(i, j, j + 4); tri(i, j + 4, i + 4); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  // 감김 방향: 윗면 첫 삼각형 법선이 아래를 보면 모두 뒤집는다
+  const a = new THREE.Vector3(...P[4]), b = new THREE.Vector3(...P[6]), c = new THREE.Vector3(...P[5]);
+  if (b.clone().sub(a).cross(c.clone().sub(a)).y < 0) { const p = g.attributes.position; for (let t = 0; t < p.count; t += 3) { for (const k of [0, 1, 2]) { const tmp = p.getComponent(t + 1, k); p.setComponent(t + 1, k, p.getComponent(t + 2, k)); p.setComponent(t + 2, k, tmp); } } }
+  g.computeVertexNormals();
+  return g;
+}
+const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+// 사각형 q 의 변 i→i+1 을 안쪽으로 d 만큼 들인 띠 (테두리 돌)
+function rimQuad(q, i, d) {
+  const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4], e = q[(i + 3) % 4];
+  const L = (p, r) => Math.hypot(r[0] - p[0], r[1] - p[1]);
+  return [a, b, lerp2(b, c, d / L(b, c)), lerp2(a, e, d / L(a, e))];
+}
+
+export function buildFountain(FP, terrain, opts = {}) {
+  const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
+  if (!FP) return { group, surfaces, colliders, props, update: () => {} };
+  const H = (x, z) => terrain.heightAt(x, z), { up, lo } = FP;
+  const stone = [], granite = [], floor = [], brick = [];
+  const bbox = (q) => ({ minx: Math.min(...q.map((p) => p[0])), maxx: Math.max(...q.map((p) => p[0])), minz: Math.min(...q.map((p) => p[1])), maxz: Math.max(...q.map((p) => p[1])) });
+  const lowUnder = (q) => { let m = Infinity; for (const p of q) m = Math.min(m, H(...p)); for (let i = 0; i < 4; i++) m = Math.min(m, H(...lerp2(q[i], q[(i + 1) % 4], 0.5))); return m; };
+  const hiUnder = (q) => { let m = -Infinity; for (let s = 0; s <= 4; s++) for (let t = 0; t <= 4; t++) m = Math.max(m, H(...lerp2(lerp2(q[0], q[1], s / 4), lerp2(q[3], q[2], s / 4), t / 4))); return m; };
+  // 계단: 위 판(북쪽 끝 ~ 계단 위 선) + 단 7개. 윗면은 걸을 수 있는 면 (볼록 사각형 면: e 틀 대신 pts 로 surfaceHeight 를 쓰는 대신 축 정렬 틀)
+  for (const f of F.flights) {
+    const [tA, tB] = f.top, [bA, bB] = f.bot;
+    const land = [[tA[0], F.landing], [tB[0], F.landing], tB, tA];
+    const g = { lo: lowUnder(land) }, top = Math.max(up, hiUnder(land) + 0.04) + 0.03;
+    stone.push(prism(land, g.lo - 0.4, top));
+    brick.push(prism(land, top - 0.01, top + 0.015)); // 위 판 윗면은 둘레 광장과 같은 붉은 벽돌 (위성사진: 계단만 밝은 돌)
+    addSurf(surfaces, land, top + 0.015);
+    for (let k = 0; k < F.steps; k++) {
+      const s0 = k / F.steps, s1 = (k + 1) / F.steps;
+      const q = [lerp2(tA, bA, s0), lerp2(tB, bB, s0), lerp2(tB, bB, s1), lerp2(tA, bA, s1)];
+      const y = Math.max(up - (up - lo) * (k + 1) / (F.steps + 1), hiUnder(q) + 0.04) + 0.03;
+      stone.push(prism(q, lowUnder(q) - 0.4, y));
+      addSurf(surfaces, q, y);
+    }
+  }
+  // 물길과 수반: 테두리 돌(30cm), 물 바닥(어두운 돌), 물
+  const pools = [{ q: F.up, rimTop: up + F.rimUp, base: Math.min(lo, lowUnder(F.up)) - 0.3 }, { q: F.basin, rimTop: lo + F.rimLo, base: lowUnder(F.basin) - 0.3 }];
+  const waters = [];
+  for (const P of pools) {
+    for (let i = 0; i < 4; i++) granite.push(prism(rimQuad(P.q, i, F.rim), P.base, P.rimTop));
+    floor.push(prism(P.q, P.base, P.rimTop - 0.45));
+    waters.push({ q: P.q, y: P.rimTop - 0.1 });
+    colliders.push({ pts: P.q.map((p) => p.slice()), ...bbox(P.q), top: P.rimTop + 0.6 });
+  }
+  const mk = (list, mat, name, shadow = true) => {
+    const m = new THREE.Mesh(mergeGeometries(list), mat);
+    m.castShadow = !!opts.shadows && shadow; m.receiveShadow = !!opts.shadows; m.name = name; m.userData.noGroundCheck = true;
+    group.add(m); return m;
+  };
+  mk(stone, new THREE.MeshStandardMaterial({ color: '#c3bfb5', roughness: 0.85 }), '계단');
+  mk(granite, new THREE.MeshStandardMaterial({ color: '#b4b0a8', roughness: 0.6 }), '테두리');
+  mk(floor, new THREE.MeshStandardMaterial({ color: '#3f4f55', roughness: 0.9 }), '물바닥', false);
+  {
+    const m = mk(brick, new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }), '위판벽돌', false);
+    // 윗면 uv: 월드 xz (벽돌 한 장 무늬 1.2m)
+    const p = m.geometry.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) / 1.2; uv[i * 2 + 1] = p.getZ(i) / 1.2; }
+    m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  const water = new THREE.MeshStandardMaterial({ color: '#5b8e98', roughness: 0.04, metalness: 0.35, transparent: true, opacity: 0.82 });
+  for (const w of waters) {
+    const shape = new THREE.Shape(w.q.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const g = new THREE.ShapeGeometry(shape); g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, water); m.position.y = w.y; m.receiveShadow = !!opts.shadows; m.name = '분수물'; m.userData.noGroundCheck = true;
+    group.add(m);
+  }
+  // 떨어지는 물: 위 물길 남쪽 끝에서 수반 물 위까지 흰 물막 (무늬가 아래로 흐른다)
+  const [c, g2] = (() => { const cv = document.createElement('canvas'); cv.width = 16; cv.height = 64; return [cv, cv.getContext('2d')]; })();
+  g2.fillStyle = 'rgba(235,245,250,0.55)'; g2.fillRect(0, 0, 16, 64);
+  for (let i = 0; i < 14; i++) { g2.fillStyle = `rgba(255,255,255,${0.3 + (i % 3) * 0.2})`; g2.fillRect((i * 5) % 16, (i * 23) % 64, 2, 18); }
+  const fallTex = new THREE.CanvasTexture(c); fallTex.wrapS = fallTex.wrapT = THREE.RepeatWrapping; fallTex.repeat.set(4, 1.2);
+  const fallMat = new THREE.MeshStandardMaterial({ map: fallTex, transparent: true, opacity: 0.85, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false });
+  {
+    const a = lerp2(F.up[3], F.up[2], 0.08), b = lerp2(F.up[3], F.up[2], 0.92), yT = up + F.rimUp - 0.12, yB = lo + F.rimLo - 0.1;
+    const nz = 0.06; // 테두리 바깥으로 조금
+    const pos = [a[0], yT, a[1] + nz, b[0], yT, b[1] + nz, b[0], yB, b[1] + nz + 0.18, a[0], yB, a[1] + nz + 0.18];
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    gg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2)); gg.setIndex([0, 1, 2, 0, 2, 3]); gg.computeVertexNormals();
+    const m = new THREE.Mesh(gg, fallMat); m.name = '떨어지는물'; m.userData.noGroundCheck = true; group.add(m);
+  }
+  // 물줄기: 물길 가운데 줄에 여섯
+  const jetMat = new THREE.MeshStandardMaterial({ color: '#eef6f8', transparent: true, opacity: 0.55, roughness: 0.2, depthWrite: false });
+  const jetGeo = new THREE.CylinderGeometry(0.035, 0.11, 1, 10, 1, true); jetGeo.translate(0, 0.5, 0);
+  const jets = [];
+  for (let i = 0; i < 6; i++) {
+    const t = 0.12 + 0.76 * i / 5, p = lerp2(lerp2(F.up[0], F.up[1], 0.5), lerp2(F.up[3], F.up[2], 0.5), t);
+    const m = new THREE.Mesh(jetGeo, jetMat); m.position.set(p[0], up + F.rimUp - 0.1, p[1]); m.name = '물줄기'; m.userData.noGroundCheck = true;
+    group.add(m); jets.push(m);
+  }
+  const update = (t) => {
+    fallTex.offset.y = (t * 1.6) % 1;
+    jets.forEach((m, i) => { m.scale.y = 0.75 + 0.3 * Math.sin(t * 1.7 + i * 1.1); });
+  };
+  return { group, surfaces, colliders, props, update };
+}
+
+// 걸을 수 있는 면: 사각형 q (위에서 본 볼록 사각형)를 감싸는 틀 — 계단 면은 거의 축 정렬이라 q 의 첫 변 방향 틀로 쓴다
+function addSurf(surfaces, q, y) {
+  const [a, b, , d] = q, L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, nx = -tz, nz = tx;
+  const loc = (p) => [(p[0] - a[0]) * tx + (p[1] - a[1]) * tz, (p[0] - a[0]) * nx + (p[1] - a[1]) * nz];
+  const us = q.map((p) => loc(p)[0]), vs = q.map((p) => loc(p)[1]);
+  surfaces.push({ e: { x: a[0], z: a[1], tx, tz, nx, nz }, u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs), y,
+    minx: Math.min(...q.map((p) => p[0])), maxx: Math.max(...q.map((p) => p[0])), minz: Math.min(...q.map((p) => p[1])), maxz: Math.max(...q.map((p) => p[1])) });
+  void d;
+}
+
+// 붉은 벽돌 헤링본 (길 그림 paths.js 벽돌 포장과 비슷한 색): 1.2m 한 장, 벽돌 20x10cm
+function brickTexture() {
+  const N = 240, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'); let s = 7; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  g.fillStyle = '#7d4c3f'; g.fillRect(0, 0, N, N);
+  const u = N / 12; // 10cm
+  for (let y = -2; y < 14; y++) for (let x = -2; x < 14; x += 2) {
+    const ox = (x + y) % 4 === 0;
+    const l = 0.9 + r() * 0.2, col = `rgb(${Math.round(173 * l)},${Math.round(111 * l)},${Math.round(92 * l)})`;
+    g.fillStyle = col;
+    if (ox) g.fillRect(x * u + 1, y * u + 1, 2 * u - 2, u - 2); else g.fillRect(x * u + 1, y * u + 1, u - 2, 2 * u - 2);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}

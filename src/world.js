@@ -16,6 +16,7 @@ import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js
 import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './sunken.js';
 import { planTerraces, buildTerraces } from './terraces.js';
 import { gradeHqPlaza, buildHqPlaza } from './hqplaza.js';
+import { planFountain, buildFountain } from './fountain.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt } from './wallart.js';
@@ -867,6 +868,9 @@ const PLAZA_ADD = [
   // 전농관 서쪽 앞: 정문 로터리 동쪽에서 전농관 정면까지. 학교 캠퍼스맵 사진(정면 앞 판석 광장), Esri z19 항공사진의 밝은 포장 면 (사용자 2026-12)
   // 북쪽 가장자리는 진입로 남쪽 경계석에서 2.4m 띠(가로수, 화단)를 두고 (사진 '100주년기념관.jpg': 길과 광장 사이 느티나무 화단)
   { pts: [[-351.5, -33.5], [-349.3, -39.3], [-342, -42.4], [-319.8, -53.9], [-314.9, -57.5], [-300, -64], [-288, -61.5], [-288, -26], [-296, -19], [-303, -12], [-318, -13.5], [-332, -16.5], [-347.5, -28.5]] },
+  // 배봉관 앞 분수대 남쪽 대로: 수치지형도 도로 경계(북쪽 z -126~-128, 남쪽 z -117~-118). OSM 대로 선(z -118, 폭 5m)은 남쪽으로 치우쳐
+  // 분수대 계단 밑에 잔디 띠가 남았다 (V-World 위성: 계단 밑에서 대로까지 밝은 포장)
+  { pts: [[-19.0, -117.1], [12.6, -118.2], [56, -117.8], [56, -127.0], [27.5, -126.4], [26.7, -126.6], [25.7, -127.4], [25.5, -127.8], [12.0, -127.8], [11.7, -127.2], [11.3, -126.7], [10.7, -126.3], [-18.4, -125.9]] },
   // 대강당과 21세기관 사이: 북쪽 길에서 두 건물 사이를 지나 남쪽까지. 항공사진에 포장 바닥과 나무 그림자 (사용자 2026-12)
   { pts: [[-38.3, -34.5], [-20, -33.5], [0, -31], [9, -29.5], [12.3, -21.2], [-0.7, -10.4], [-2.3, 17.2], [-1, 20], [-40.7, 20], [-40.6, 15.6], [-39.6, -1.4], [-39.3, -17], [-38.3, -28.4]] },
 ];
@@ -962,6 +966,7 @@ export async function buildWorld(data, opts, progress) {
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
   gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
+  const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
@@ -1097,7 +1102,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   }
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const lawnKeep = [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
+  const lawnKeep = [...(MLP ? [MLP.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : [])]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep)]; // 나무, 관목을 두지 않는 자리
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: GAR.holes });
   paths.group.name = '길'; scene.add(paths.group);
@@ -1133,13 +1138,17 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const HQ = buildHqPlaza(HQP, terrain, opts);
   HQ.group.name = '대학본부계단'; scene.add(HQ.group);
   for (const c of HQ.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 배봉관 앞 분수대 (물길, 수반, 떨어지는 물, 양옆 계단)
+  const FT = buildFountain(FTP, terrain, opts);
+  FT.group.name = '배봉관분수대'; scene.add(FT.group);
+  for (const c of FT.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 대운동장 밑 지하 주차장 경사로 (바닥, 옹벽, 지붕, 지하 입구)
   const GA = buildGarage(GAR, opts);
   GA.group.name = '지하주차장경사로'; scene.add(GA.group);
   for (const c of GA.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
@@ -1185,7 +1194,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, entrances: EP.list,
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { L.setNight(win); E.setNight(win); GT.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); }, groundAt, entrances: EP.list,
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
