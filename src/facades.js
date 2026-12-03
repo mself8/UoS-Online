@@ -128,10 +128,10 @@ export const FACADES = {
     glass: ['#2c4f5c', '#7fb0bb'], frame: '#53616b', surround: '#cfbf9c', piers: '#6f8ea6', pierW: 12,
     ground: 'glass', groundFrame: '#7d7568', parapet: '#d5c6a4', roof: '#5f6266', tint: 0.02,
   },
-  // 전농관(1974): 흰 콘크리트 격자 속 깊은 창, 갈색 판, 1층은 네모 기둥 열주
+  // 전농관(1974): 흰 콘크리트 격자 속 깊은 창, 1층은 네모 기둥 열주. 캠퍼스맵 1번 사진 2(2025-05): 파란 창틀, 밝은 유리, 창 밑 회베이지 돌 판
   whiteFrame: {
-    wall: '#e4dfd6', mat: 'concrete', win: 'grid', winW: 0.82, winH: 0.62, split: 3, gridPier: 14,
-    glass: ['#283544', '#5f7384'], frame: '#4d5258', spandrel: '#a48d76', ground: 'arcade',
+    wall: '#e6e3dc', mat: 'concrete', win: 'grid', winW: 0.82, winH: 0.62, split: 2, gridPier: 14,
+    glass: ['#4f6f8f', '#b4cadb'], frame: '#2d62a3', spandrel: '#bdb5a8', ground: 'arcade',
     parapet: '#ebe6de', roof: '#d9d6d0', tint: 0.02,
   },
   // 조형관: 노출 콘크리트, 깊은 창 상자 격자, 실외기
