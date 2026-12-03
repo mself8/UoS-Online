@@ -1069,8 +1069,12 @@ def main():
     for fx in ov.get('areas', []):
         for ar in areas:
             if ar['t'] == fx['t'] and ar.get('sport') == fx.get('sport') and math.hypot(ar['c'][0] - fx['near'][0], ar['c'][1] - fx['near'][1]) < 15:
-                ar['t'] = fx['set']
-                ar.pop('sport', None)
+                if fx.get('pts'):  # 모양 바꾸기 (수치지형도 경계로)
+                    ar['pts'] = [tuple(q) for q in fx['pts']]
+                    ar['c'] = centroid(ar['pts'])
+                if fx.get('set'):
+                    ar['t'] = fx['set']
+                    ar.pop('sport', None)
     # 지형: 정수(10cm 단위)로 저장
     hgrid = [[int(round((v - base) * 10)) for v in row] for row in grid]
     sidewalks = ngii_sidewalks(xmin, zmin, nx * step, nz * step)
