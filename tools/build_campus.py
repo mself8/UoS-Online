@@ -457,6 +457,12 @@ def main():
         x, z = to_xz(e['lat'], e['lon'])
         entrances.append([round(x, 1), round(z, 1), e.get('tags', {}).get('entrance', 'yes')])
 
+    # 면 고치기 (building_overrides.json 의 areas): 없어진 시설 등
+    for fx in ov.get('areas', []):
+        for ar in areas:
+            if ar['t'] == fx['t'] and ar.get('sport') == fx.get('sport') and math.hypot(ar['c'][0] - fx['near'][0], ar['c'][1] - fx['near'][1]) < 15:
+                ar['t'] = fx['set']
+                ar.pop('sport', None)
     # 지형: 정수(10cm 단위)로 저장
     hgrid = [[int(round((v - base) * 10)) for v in row] for row in grid]
 

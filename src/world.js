@@ -212,7 +212,7 @@ function paintGround(data, rect, size) {
   const order = {
     'landuse=forest': 1, 'natural=wood': 1, 'natural=scrub': 1, 'leisure=park': 2, 'leisure=garden': 3,
     'landuse=grass': 3, 'landuse=meadow': 3, 'landuse=flowerbed': 4, 'leisure=playground': 5,
-    'leisure=sports_centre': 5, 'area:paved': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
+    'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
   };
   const areas = data.areas.filter((a) => order[a.t]).sort((a, b) => order[a.t] - order[b.t]);
   for (const a of areas) {
@@ -234,6 +234,7 @@ function paintGround(data, rect, size) {
       case 'leisure=playground': fill(a.pts, '#c7a26b'); break;
       case 'leisure=sports_centre': fill(a.pts, '#b9b2a3', 'slab'); break;
       case 'area:paved': fill(a.pts, '#c3beb4', 'slab'); break; // 건물 앞 포장 마당 (sunken.js)
+      case 'area:dirt': fill(a.pts, '#a39275', 'none'); break; // 공터 흙바닥 (없어진 농구장 자리)
       case 'amenity=parking': fill(a.pts, '#55575a', 'asphalt'); break;
       case 'leisure=pitch': {
         const nm = a.name || '';

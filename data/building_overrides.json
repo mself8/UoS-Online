@@ -1,5 +1,6 @@
 {
   "_설명": "OpenStreetMap 자료에 없거나 틀린 건물 정보를 고치는 파일. 고친 뒤 python3 tools/build_campus.py 를 다시 돌리면 data/campus.json 에 반영된다. levels = 지상 층수, floor = 층 높이(m), height = 높이(m, levels 보다 우선), style = src/facades.js 의 외관 이름, facade = 그 외관에서 바꿀 항목, roof = flat | gable | pyramid | dome, roofColor = 지붕 색, pitch = 지붕 기울기. source 에 근거를 적는다.",
+  "_면": "areas = OSM 면 고치기: t(와 sport)가 같고 중심이 near 에서 15m 안인 면의 종류를 set 으로 바꾼다 (area:dirt = 공터 흙바닥).",
   "_출처": "층수는 서울시립대 캠퍼스맵 건물 안내의 층별 안내(https://www.uos.ac.kr/kor/html/auos/guide/map/map_viewNN.do, NN = 건물 번호). 외관은 같은 페이지의 사진과 위키미디어 공용 Category:University_of_Seoul 사진, 항공사진을 보고 정했다.",
 
   "rename": {
@@ -7,8 +8,12 @@
     "언무관": "시대인재관"
   },
 
+  "areas": [
+    { "t": "leisure=pitch", "sport": "basketball", "near": [-6.6, -84.5], "set": "area:dirt", "source": "학생회관 서쪽 농구장은 없어지고 공터 (사용자 확인 2026-12, Esri 항공사진에 코트 없이 흙과 나무)" }
+  ],
+
   "buildings": {
-    "전농관": { "levels": 3, "style": "whiteFrame", "source": "캠퍼스맵 1번: 1~3층, 1974년. 사진: 흰 콘크리트 격자, 네모 기둥 열주" },
+    "전농관": { "levels": 3, "style": "whiteFrame", "entrances": [[-287.6, -52.5]], "source": "캠퍼스맵 1번: 1~3층, 1974년. 사진: 흰 콘크리트 격자, 네모 기둥 열주. 출입구: 정문 쪽(서쪽) 벽, 북쪽 계단탑 옆 두 층 높이 기둥 밑 (위키미디어 공용 서울시립대학교 전농관.jpg, 사용자 확인)" },
     "시대융합관": { "levels": 5, "style": "finsWhite", "source": "캠퍼스맵 2번, 2023년 준공 기사: 지하2 지상5층. 사진: 흰 세로 루버 커튼월" },
     "건설공학관": { "levels": 5, "style": "tileBeige", "source": "캠퍼스맵 3번: 지하1~5층. 사진: 베이지 석재 타일" },
     "창공관": { "levels": 4, "style": "redbrickPunched", "entrances": [[96.0, -160.6]], "source": "캠퍼스맵 4번: 1~4층. 사진: 짙은 붉은 벽돌, 흰 창틀. 주출입구는 남쪽 가운데 들어간 자리(왼쪽 벽보다 5m 안, 오른쪽 날개 옆), 앞은 벽돌 광장" },
@@ -31,7 +36,7 @@
     "중앙도서관": { "levels": 5, "style": "tilePink", "source": "캠퍼스맵 21번: 5층 건물. 사진: 베이지 타일, 둥근 기둥" },
     "생활관": { "levels": 7, "style": "dorm", "source": "캠퍼스맵 22번: 지하1~지상7층. 사진: 벽돌에 둥근 창, 흰 화강석 아래층" },
     "미디어관": { "levels": 5, "style": "concreteGlass", "source": "캠퍼스맵 25번: 1~5층. 사진: 회색 콘크리트, 유리 커튼월" },
-    "대강당": { "levels": 2, "floor": 5.0, "style": "redbrick", "facade": { "ground": "glass", "groundFrame": "#4a4f55" }, "roof": "pyramid", "roofColor": "#9dbca3", "pitch": 0.28, "source": "캠퍼스맵 27번: 2층 건물. 사진: 붉은 벽돌, 흰 띠, 1층 유리. 항공사진: 옅은 초록 팔각 지붕" },
+    "대강당": { "levels": 2, "floor": 5.0, "style": "redbrick", "facade": { "ground": "glass", "groundFrame": "#4a4f55" }, "roof": "pyramid", "roofColor": "#9dbca3", "pitch": 0.28, "entrances": [[-0.9, 3.8]], "source": "캠퍼스맵 27번: 2층 건물. 사진: 붉은 벽돌, 흰 띠, 1층 유리. 항공사진: 옅은 초록 팔각 지붕. 출입구: 서쪽 곧은 벽 가운데 유리 로비와 넓은 벽돌 계단 (위키미디어 공용 대강당.jpg). 뒤쪽 동편 주차장 쪽에는 출입구 없음 (사용자 확인)" },
     "서울시립대학교박물관": { "levels": 1, "style": "oldbrick", "source": "캠퍼스맵 29번: 1층, 1937년. 사진: 벽돌 박공 건물" },
     "웰니스센터": { "levels": 2, "style": "curtain", "source": "캠퍼스맵 32번: 지하1~2층. 사진: 유리 커튼월, 옥상 정원" },
     "국제학사(신관)": { "levels": 6, "style": "dormPanel", "pitch": 0.2, "source": "2019년 개관 기사: 지하1 지상6층. 사진: 크림색, 적갈색 패널, 낮은 금속 지붕" },
