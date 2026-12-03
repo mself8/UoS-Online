@@ -90,6 +90,7 @@ async function boot() {
   const crowd = new Crowd(world, data, { population, count: low ? 100 : 300, low, gate: game.placeById.gate?.point });
   scene.add(people.group, cats.group, crowd.group);
   Object.assign(game, { people, cats, crowd, population });
+  world.traffic?.setPeds(() => crowd.leaders); // 달리는 차는 걷는 사람 앞에서 선다
 
   // ------------------------------------------------ 이름표
   const labelLayer = $('labels');

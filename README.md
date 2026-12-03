@@ -98,6 +98,7 @@ src/cars.js           주차 칸에 세운 차
 src/player.js         캐릭터 모양, 키보드/터치 조작, 3인칭 카메라
 src/population.js     가상의 캠퍼스 사람들(학부생, 대학원생, 교수·강사, 교직원, 교환학생): 신상, 이번 학기 시간표, 하루 일정, 소개 글
 src/npc.js            일정대로 건물 사이를 걷는 사람들, 고양이, 이름 있는 인물
+src/traffic.js        차도를 달리는 차 (캠퍼스 서비스 도로와 큰길, 오른쪽 차로, 앞차와 사람 앞에서 멈춤, 통제기 차단봉이 들림)
 src/game.js           게임 규칙: 상호작용, 퀘스트, 할 일, 도장, 지도, 저장
 src/content.js        게임 내용: 장소, 퀘스트, 퀴즈, 대사, 가게  ← 내용 고칠 땐 여기
 data/campus.json      tools/build_campus.py 가 만든 캠퍼스 자료

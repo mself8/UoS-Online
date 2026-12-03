@@ -19,7 +19,7 @@ function wheels(xs, r, z) {
   }
   return mergeGeometries(list);
 }
-const MODELS = {
+export const MODELS = {
   sedan: {
     body: mergeGeometries([
       side([[-2.35, 0.3], [2.35, 0.3], [2.4, 0.55], [2.3, 0.78], [0.9, 0.9], [-1.6, 0.92], [-2.3, 0.85], [-2.4, 0.55]], 1.8),
@@ -38,7 +38,7 @@ const MODELS = {
   },
 };
 const PAINT = [['#f1f1ef', 34], ['#c5c8cb', 14], ['#8e9296', 10], ['#1d1f22', 20], ['#3a3d42', 8], ['#24324a', 5], ['#7a2a2a', 3], ['#b8ae9a', 3], ['#4a5a48', 3]];
-const pickPaint = (t) => { let s = t * PAINT.reduce((a, [, w]) => a + w, 0); for (const [c, w] of PAINT) { s -= w; if (s <= 0) return c; } return PAINT[0][0]; };
+export const pickPaint = (t) => { let s = t * PAINT.reduce((a, [, w]) => a + w, 0); for (const [c, w] of PAINT) { s -= w; if (s <= 0) return c; } return PAINT[0][0]; };
 
 export function buildCars(stalls, terrain, opts) {
   const H = meshHeight(terrain);

@@ -122,9 +122,9 @@ export function buildGates(plan, terrain, opts) {
     group.add(g);
   }
   // 플레이어가 차단봉 가까이 오면 들어 올린다 (차가 지나가듯)
-  const update = (t, who) => {
+  const update = (t, who, cars = []) => {
     for (const A of arms) {
-      const open = who ? Math.hypot(who.x - A.cx, who.z - A.cz) < 5 : false;
+      const open = (who ? Math.hypot(who.x - A.cx, who.z - A.cz) < 5 : false) || cars.some((c) => Math.abs(c.x - A.cx) < 9 && Math.abs(c.z - A.cz) < 9 && Math.hypot(c.x - A.cx, c.z - A.cz) < 9); // 차가 다가오면 들린다
       const goal = open ? Math.PI * 0.47 : 0;
       A.a += (goal - A.a) * 0.08;
       A.arm.rotation.z = A.a;

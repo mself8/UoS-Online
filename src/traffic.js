@@ -1,0 +1,155 @@
+// 달리는 차 (사용자 2026-12: "차도에는 차가 다니도록"). 주차된 차(cars.js)와 같은 모양의 세단, SUV 가
+// 차도 그물(캠퍼스 서비스 도로, 큰길, 동네 길)을 따라 오른쪽 차로로 달린다.
+//   - 차도 선을 갈림길(두 길 이상이 만나는 점, 길 끝)에서 토막으로 나누고, 토막 끝에서 갈 수 있는 다음 토막을 고른다.
+//     되돌아가기는 막다른 길에서만. 일방통행(oneway)은 그 방향으로만.
+//   - 앞차, 사람(플레이어, 걷는 사람)이 차로 앞에 있으면 늦추고 멈춘다. 꺾이는 곳에서는 천천히.
+//   - 캠퍼스 안 20~30km/h, 큰길 40~50km/h. 높이는 world.groundAt (다리 판 포함) + 도로 두께.
+// 그리기는 모델(세단, SUV)마다 몸통, 유리, 바퀴 InstancedMesh 한 벌.
+import * as THREE from 'three';
+import { MODELS, pickPaint } from './cars.js';
+import { pointInPoly } from './world.js';
+
+const CAR_T = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
+const W_DEF = { secondary: 15, secondary_link: 8, tertiary: 10, residential: 6.5, unclassified: 6, service: 4.6, living_street: 5 };
+const LIFT = 0.075;
+
+function rng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+}
+
+// 차도 토막 그물
+function network(data) {
+  const roads = data.roads.filter((r) => !r.area && CAR_T[r.t] && r.pts.length > 1 && r.sv !== 'parking_aisle');
+  const key = (p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`;
+  const use = new Map();
+  for (const r of roads) r.pts.forEach((p, i) => { const k = key(p); use.set(k, (use.get(k) || 0) + (i === 0 || i === r.pts.length - 1 ? 2 : 1)); });
+  const nodes = new Map(), segs = [];
+  const node = (p) => { const k = key(p); if (!nodes.has(k)) nodes.set(k, { x: p[0], z: p[1], out: [] }); return nodes.get(k); };
+  for (const r of roads) {
+    const w = r.w || W_DEF[r.t] || 5, campus = pointInPoly(r.pts[Math.floor(r.pts.length / 2)][0], r.pts[Math.floor(r.pts.length / 2)][1], data.campus);
+    const big = r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary';
+    let start = 0;
+    for (let i = 1; i < r.pts.length; i++) {
+      if (i < r.pts.length - 1 && (use.get(key(r.pts[i])) || 0) < 2) continue;
+      const pts = r.pts.slice(start, i + 1);
+      const cum = [0];
+      for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+      const L = cum[cum.length - 1];
+      if (L > 0.5) {
+        const A = node(pts[0]), B = node(pts[pts.length - 1]);
+        const lanes = r.lanes || (big ? (w >= 12 ? 4 : 2) : r.oneway ? 1 : 2);
+        const s = { pts, cum, L, A, B, w, lanes, oneway: !!r.oneway, campus, big, vmax: big ? 11 + (w >= 12 ? 2.5 : 0) : campus ? 6.5 : 8 };
+        segs.push(s);
+        A.out.push({ s, dir: 1 });
+        if (!s.oneway) B.out.push({ s, dir: -1 });
+      }
+      start = i;
+    }
+  }
+  return { segs, nodes: [...nodes.values()] };
+}
+
+// 토막 위 d 거리 (dir 방향) 의 점, 진행 방향
+function at(s, dir, d) {
+  const D = dir > 0 ? d : s.L - d, { pts, cum } = s;
+  let k = 1;
+  while (k < pts.length - 1 && cum[k] < D) k++;
+  const a = pts[k - 1], b = pts[k], l = cum[k] - cum[k - 1] || 1e-6, t = Math.min(1, Math.max(0, (D - cum[k - 1]) / l));
+  let dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+  if (dir < 0) { dx = -dx; dz = -dz; }
+  return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, dx, dz };
+}
+
+export function buildTraffic(data, world, opts = {}) {
+  const group = new THREE.Group();
+  const N = network(data);
+  const r = rng(77);
+  const campusSegs = N.segs.filter((s) => s.campus && s.L > 8), townSegs = N.segs.filter((s) => !s.campus && s.L > 8);
+  const nCampus = Math.min(opts.low ? 10 : 22, campusSegs.length), nTown = Math.min(opts.low ? 18 : 45, townSegs.length);
+  // 큰길에 더 많이: 길이에 비례해 고른다
+  const pick = (list) => { let tot = 0; for (const s of list) tot += s.L * (s.big ? 3 : 1); let x = r() * tot; for (const s of list) { x -= s.L * (s.big ? 3 : 1); if (x <= 0) return s; } return list[list.length - 1]; };
+  const cars = [];
+  for (let i = 0; i < nCampus + nTown; i++) {
+    const s = pick(i < nCampus ? campusSegs : townSegs);
+    const dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1;
+    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: 0, kind: r() < 0.38 ? 'suv' : 'sedan', color: pickPaint(r()), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
+  }
+  // 그리기
+  const paint = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#1a2129', roughness: 0.1, metalness: 0.6 });
+  const tyre = new THREE.MeshStandardMaterial({ color: '#18191b', roughness: 0.9 });
+  const sets = {};
+  const col = new THREE.Color();
+  for (const kind of ['sedan', 'suv']) {
+    const list = cars.filter((c) => c.kind === kind);
+    if (!list.length) continue;
+    const M = MODELS[kind];
+    const meshes = [new THREE.InstancedMesh(M.body, paint, list.length), new THREE.InstancedMesh(M.glass, glass, list.length), new THREE.InstancedMesh(M.wheel, tyre, list.length)];
+    list.forEach((c, i) => { c.slot = i; meshes[0].setColorAt(i, col.set(c.color)); });
+    for (const m of meshes) { m.castShadow = !!opts.shadows; m.receiveShadow = false; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
+    sets[kind] = meshes;
+  }
+
+  // 차로 옆 거리: 오른쪽 차로 가운데 (왕복이면 차로 수의 오른쪽 절반, 일방이면 가운데)
+  const laneOff = (s, c) => (s.oneway ? (s.lanes > 1 ? (c.lane - (s.lanes - 1) / 2) * (s.w / s.lanes) : 0) : (s.w / 2) * (0.5 + (s.lanes >= 4 ? (c.lane % 2) * 0.5 - 0.25 : 0)));
+  const next = (c) => {
+    const end = c.dir > 0 ? c.s.B : c.s.A;
+    const here = at(c.s, c.dir, c.s.L);
+    let opts2 = end.out.filter((o) => o.s !== c.s);
+    if (!opts2.length) opts2 = end.out.filter((o) => o.s === c.s && o.dir === -c.dir); // 막다른 길: 돌아 나온다
+    if (!opts2.length) return false;
+    // 크게 꺾는 길보다 곧은 길을 조금 더 자주
+    const w = opts2.map((o) => { const p = at(o.s, o.dir, Math.min(2, o.s.L)); const dot = p.dx * here.dx + p.dz * here.dz; return 0.4 + Math.max(0, dot) * 1.2; });
+    let tot = w.reduce((a, b) => a + b, 0), x = r() * tot, k = 0;
+    for (; k < w.length - 1; k++) { x -= w[k]; if (x <= 0) break; }
+    const o = opts2[k];
+    const turn = at(o.s, o.dir, Math.min(2, o.s.L)), dot = turn.dx * here.dx + turn.dz * here.dz;
+    c.s = o.s; c.dir = o.dir; c.d = 0; c.vmax = o.s.vmax * (0.85 + r() * 0.25);
+    c.lane = o.s.lanes >= 4 ? Math.floor(r() * 2) : 0;
+    if (dot < 0.6) c.v = Math.min(c.v, 3.5); // 꺾는 곳에서는 천천히
+    if (dot < -0.5) c.wait = 1.5;
+    return true;
+  };
+
+  const o3 = new THREE.Object3D();
+  let peds = () => [];
+  const update = (dt, who) => {
+    dt = Math.min(dt, 0.1);
+    const P = peds();
+    for (const c of cars) {
+      if (c.wait > 0) { c.wait -= dt; c.v = 0; }
+      else {
+        // 앞을 본다: 같은 쪽으로 가는 차, 사람
+        const ahead = at(c.s, c.dir, Math.min(c.s.L, c.d)), fx = ahead.dx, fz = ahead.dz;
+        let gap = 99;
+        for (const o of cars) {
+          if (o === c) continue;
+          const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz;
+          if (f <= 0 || f > 14) continue;
+          const side = Math.abs(dx * fz - dz * fx);
+          if (side < 1.6 && o.fx * fx + o.fz * fz > -0.2) gap = Math.min(gap, f - 4.8); // 마주 오는 차는 빼고
+        }
+        const look = (px, pz) => { const dx = px - c.x, dz = pz - c.z, f = dx * fx + dz * fz; if (f > 0 && f < 9 && Math.abs(dx * fz - dz * fx) < 1.7) gap = Math.min(gap, f - 3.2); };
+        if (who) look(who.x, who.z);
+        for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
+        const want = Math.min(c.vmax, Math.max(0, gap) * 0.9);
+        c.v += Math.max(-6 * dt, Math.min(2.2 * dt, want - c.v));
+        c.d += c.v * dt;
+        for (let g = 0; c.d >= c.s.L && g < 3; g++) { const over = c.d - c.s.L; if (!next(c)) { c.d = c.s.L; c.v = 0; break; } c.d = over; }
+      }
+      const p = at(c.s, c.dir, Math.min(c.d, c.s.L)), off = laneOff(c.s, c);
+      const x = p.x - p.dz * off, z = p.z + p.dx * off; // 오른쪽 (진행 방향 기준)
+      const yf = world.groundAt(x + p.dx * 1.6, z + p.dz * 1.6), yb = world.groundAt(x - p.dx * 1.6, z - p.dz * 1.6);
+      const goalYaw = Math.atan2(-p.dz, p.dx);
+      let dy = goalYaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      c.yaw = c.x === 0 && c.z === 0 ? goalYaw : c.yaw + dy * Math.min(1, dt * 8);
+      c.x = x; c.z = z; c.y = (yf + yb) / 2 + LIFT; c.fx = p.dx; c.fz = p.dz;
+      o3.position.set(c.x, c.y, c.z); o3.rotation.set(0, c.yaw, Math.atan2(yf - yb, 3.2), 'YZX'); o3.updateMatrix();
+      for (const m of sets[c.kind]) m.setMatrixAt(c.slot, o3.matrix);
+    }
+    for (const k in sets) for (const m of sets[k]) m.instanceMatrix.needsUpdate = true;
+  };
+  update(0.016, null);
+  return { group, cars, update, setPeds: (f) => { peds = f; }, count: cars.length, segs: N.segs.length };
+}
