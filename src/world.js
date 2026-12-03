@@ -646,6 +646,43 @@ function buildBuildings(data, terrain, opts) {
 }
 
 // ------------------------------------------------------------ 하늘
+// 지형 바깥 둘레: 격자 끝에서 4km 바깥까지 낮게 이어지는 땅. 높이 떠서 보거나 저녁 하늘일 때
+// 세상 끝이 잘려 보이지 않게 한다 (안개 속으로 사라진다)
+function terrainSkirt(terrain) {
+  const { x0, z0, step, nx, nz, h } = terrain;
+  const ring = []; // 둘레 꼭짓점 (시계 방향), 바깥 방향
+  for (let i = 0; i < nx - 1; i++) ring.push([i, 0, 0, -1]);
+  for (let j = 0; j < nz - 1; j++) ring.push([nx - 1, j, 1, 0]);
+  for (let i = nx - 1; i > 0; i--) ring.push([i, nz - 1, 0, 1]);
+  for (let j = nz - 1; j > 0; j--) ring.push([0, j, -1, 0]);
+  for (const r of ring) { // 모서리는 대각선으로
+    if ((r[0] === 0 || r[0] === nx - 1) && (r[1] === 0 || r[1] === nz - 1)) { r[2] = r[0] ? 0.7071 : -0.7071; r[3] = r[1] ? 0.7071 : -0.7071; }
+  }
+  let avg = 0;
+  for (const [i, j] of ring) avg += h[j * nx + i];
+  avg /= ring.length;
+  const D = [0, 60, 400, 4000], pos = [], idx = [], n = ring.length;
+  for (const [i, j, ox, oz] of ring) {
+    const y = h[j * nx + i], x = x0 + i * step, z = z0 + j * step;
+    for (let k = 0; k < D.length; k++) {
+      const t = k === 0 ? 0 : k === 1 ? 0.15 : k === 2 ? 0.7 : 1;
+      pos.push(x + ox * D[k], (k === 0 ? y : y + (avg - 6 - y) * t), z + oz * D[k]);
+    }
+  }
+  const L = D.length;
+  for (let a = 0; a < n; a++) {
+    const b = (a + 1) % n;
+    for (let k = 0; k < L - 1; k++) idx.push(a * L + k, a * L + k + 1, b * L + k, b * L + k, a * L + k + 1, b * L + k + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#7f8471', roughness: 1, side: THREE.DoubleSide }));
+  m.userData.terrain = true; m.name = '바깥 땅';
+  return m;
+}
+
 export function makeSky() {
   const geo = new THREE.SphereGeometry(1800, 32, 16);
   const mat = new THREE.ShaderMaterial({
@@ -841,6 +878,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     outer.receiveShadow = opts.shadows; outer.userData.terrain = true;
     scene.add(outer);
   }
+  scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list });
   paths.group.name = '길'; scene.add(paths.group);

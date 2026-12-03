@@ -37,6 +37,7 @@
     <div id="title-main">
       <button id="btn-continue" class="btn primary hidden">이어하기</button>
       <button id="btn-new" class="btn">새로 입학하기</button>
+      <button id="btn-map" class="btn">🗺️ 캠퍼스 3D 지도</button>
       <button id="btn-credits" class="btn link">만든 사람들</button>
       <p id="save-info" class="muted small"></p>
     </div>
@@ -101,6 +102,34 @@
     <button data-open="bag" title="가방 (I)">🎒</button>
     <button data-open="system" title="메뉴">⚙️</button>
   </div>
+</div>
+
+<!-- 캠퍼스 3D 지도 (게임과 따로) -->
+<div id="mapmode" class="hidden">
+  <div id="mm-top" class="panel">
+    <button id="mm-exit" class="mm-b" title="처음 화면으로">←</button>
+    <b class="mm-title">캠퍼스 3D 지도</b>
+    <input id="mm-search" type="search" placeholder="🔍 건물, 장소 검색 (초성도 돼요)" autocomplete="off" enterkeyhint="go">
+  </div>
+  <div id="mm-results" class="panel hidden"></div>
+  <div id="mm-tools">
+    <button id="mm-compass" title="북쪽을 위로 (N)"><i>N</i></button>
+    <button id="mm-top-view" title="위에서 보기 (T)">⬇︎</button>
+    <button id="mm-home" title="캠퍼스 전체">🏫</button>
+    <button id="mm-in" title="가까이">＋</button>
+    <button id="mm-out" title="멀리">－</button>
+    <button id="mm-share" title="지금 보는 자리 링크 복사">🔗</button>
+  </div>
+  <div id="mm-info" class="panel hidden"></div>
+  <div id="mm-bottom" class="panel">
+    <label class="mm-time">🕑<input id="mm-hour" type="range" min="0" max="24" step="0.25"><b id="mm-hour-t">13:00</b></label>
+    <button id="mm-now" class="mm-chip">지금</button>
+    <select id="mm-season" title="계절"></select>
+    <label class="mm-chk"><input id="mm-labels" type="checkbox" checked>이름표</label>
+    <label class="mm-chk"><input id="mm-people" type="checkbox" checked>사람</label>
+  </div>
+  <div id="mm-hint" class="small"><span class="mouse">끌기 옮기기 · 오른쪽 끌기 돌리기, 기울이기 · 휠 확대 · 건물 누르면 정보 · 두 번 누르면 그곳으로</span><span class="finger">한 손가락 옮기기 · 두 손가락 확대, 돌리기 · 함께 위아래로 밀면 기울이기 · 건물 누르면 정보</span></div>
+  <div id="mm-toast" class="pill hidden"></div>
 </div>
 
 <!-- 모바일 조작 -->

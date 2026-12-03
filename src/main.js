@@ -6,6 +6,7 @@ import { Input, Player, FollowCam } from './player.js';
 import { Crowd, Cats, People } from './npc.js';
 import { Game, hasSave } from './game.js';
 import { COLLEGES, CATS, PEOPLE } from './content.js';
+import { MapMode } from './mapmode.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -51,6 +52,8 @@ async function boot() {
   scene.fog = new THREE.Fog('#cfe3f5', low ? 180 : 260, low ? 650 : 1100);
 
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 4000);
+  // 가까운 면: 높이 떠서 볼 때는 멀리 둬야 바닥의 얇은 층(길, 선)이 깊이 정밀도가 모자라 깨지지 않는다
+  const setNear = (n) => { if (Math.abs(camera.near - n) > n * 0.1) { camera.near = n; camera.updateProjectionMatrix(); } };
   const hemi = new THREE.HemisphereLight('#cfe6ff', '#6b5d48', 1.1);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff4dd', 2.4);
@@ -104,13 +107,14 @@ async function boot() {
     addLabel(`${P.icon} ${P.name}`, 'shop', () => [P.point[0], world.terrain.heightAt(P.point[0], P.point[1]) + 3, P.point[1]], 50);
   }
   const v = new THREE.Vector3();
-  const updateLabels = () => {
-    const cp = camera.position, W = innerWidth, H = innerHeight;
+  // 3D 지도에서는 바라보는 점을 기준으로, 멀리서 볼수록 넓게 보이고 인물, 고양이 이름은 뺀다
+  const updateLabels = (map) => {
+    const cp = map ? map.focus : camera.position, W = innerWidth, H = innerHeight, sc = map ? map.labelScale : 1;
     const q = game.s ? game.s.quest : -1;
     for (const L of labels) {
       const [x, y, z] = L.getPos();
-      const d = Math.hypot(x - cp.x, z - cp.z);
-      let show = d < L.maxD;
+      const d = Math.hypot(x - cp.x, z - cp.z), maxD = L.maxD * (L.kind === 'bld' || L.kind === 'area' ? sc : Math.min(sc, 1.4));
+      let show = d < maxD && !(map && (map.hideLabels || L.kind === 'npc' || L.kind === 'cat'));
       if (show) {
         v.set(x, y, z).project(camera);
         show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
@@ -119,7 +123,7 @@ async function boot() {
       if (!show) continue;
       const sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H;
       L.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
-      L.el.style.opacity = Math.min(1, (L.maxD - d) / (L.maxD * 0.35)).toFixed(2);
+      L.el.style.opacity = Math.min(1, (maxD - d) / (maxD * 0.35)).toFixed(2);
     }
     if (q !== updateLabels.q) {
       updateLabels.q = q;
@@ -151,7 +155,10 @@ async function boot() {
     world.setSeason(st.season, { snow: st.cover, falling: fallingOf(st.season, st.snowing) });
     crowd.setSeason(st.season);
   };
-  const lighting = (hour, focus) => {
+  // reach: 그림자를 그릴 반지름 (3D 지도에서 멀리 볼 때 넓힌다)
+  const lighting = (hour, focus, reach = 70) => {
+    if (sc.right !== reach) { sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.far = 260 + reach * 2; sc.updateProjectionMatrix(); }
+    const sd = 80 + reach;
     let i = 0;
     while (i < KEYS.length - 2 && KEYS[i + 1][0] <= hour) i++;
     const a = KEYS[i], b = KEYS[i + 1], t = (hour - a[0]) / (b[0] - a[0]);
@@ -171,7 +178,7 @@ async function boot() {
     sky.material.uniforms.sunColor.value.copy(tmp[2]);
     sun.color.copy(tmp[2]);
     sun.intensity = sunI;
-    sun.position.set(focus.x + sunDir.x * 150, focus.y + sunDir.y * 150, focus.z + sunDir.z * 150);
+    sun.position.set(focus.x + sunDir.x * sd, focus.y + sunDir.y * sd, focus.z + sunDir.z * sd);
     sun.target.position.set(focus.x, focus.y, focus.z);
     hemi.intensity = amb;
     hemi.color.copy(tmp[0]).lerp(C('#ffffff'), 0.55);
@@ -206,6 +213,21 @@ async function boot() {
     game.start();
   };
   $('btn-continue').onclick = () => { if (game.load()) begin(); };
+  // 캠퍼스 3D 지도: 게임과 따로 둘러보기 (?mode=map 이나 #map=… 링크로 바로 열린다)
+  const mapMode = new MapMode({ world, data, camera, canvas, places: game.places });
+  const enterMap = () => {
+    $('title').classList.add('hidden');
+    mode = 'map';
+    player.obj.visible = false; people.group.visible = false;
+    mapMode.enter();
+  };
+  mapMode.onExit = () => {
+    mode = 'title';
+    player.obj.visible = true; people.group.visible = true; crowd.group.visible = true;
+    scene.fog.near = 500; scene.fog.far = 2200;
+    $('title').classList.remove('hidden');
+  };
+  $('btn-map').onclick = enterMap;
   $('title-new').onsubmit = (e) => {
     e.preventDefault();
     const name = $('in-name').value.trim().slice(0, 10) || '새내기';
@@ -221,7 +243,8 @@ async function boot() {
   scene.fog.near = 500; scene.fog.far = 2200;
   progress(1, '준비 완료');
   $('loading').classList.add('hidden');
-  $('title').classList.remove('hidden');
+  if (params.get('mode') === 'map' || /^#map=/.test(location.hash)) enterMap();
+  else $('title').classList.remove('hidden');
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -230,7 +253,7 @@ async function boot() {
   });
 
   // 디버그와 테스트용 손잡이
-  window.__uos = { game, world, player, camera, scene, renderer, data,
+  window.__uos = { game, world, player, camera, scene, renderer, data, mapMode,
     checkGround: async (o) => (await import('./groundcheck.js')).checkGround(world, o) }; // 바닥 겹침 검사 (tools/check_ground.py)
 
   let last = performance.now();
@@ -243,17 +266,30 @@ async function boot() {
     if (mode === 'title') {
       // 타이틀 화면은 자동일 때 벚꽃 철로 보여 준다
       applySeason(seasonSetting() === 'auto' || !game.s ? { season: 'blossom', snowing: false, cover: 0 } : seasonState(game.day));
-    } else applySeason(seasonState(game.day));
+    } else if (mode === 'map') applySeason(mapMode.seasonState());
+    else applySeason(seasonState(game.day));
     world.update?.(now / 1000, camera.position);
     if (mode === 'title') {
       titleT += dt * 0.04;
       camera.position.set(orbitCenter.x + Math.cos(titleT) * 420, 190, orbitCenter.z + Math.sin(titleT) * 420);
       camera.lookAt(orbitCenter);
+      setNear(5);
       lighting(16.5, orbitCenter);
       crowd.update(dt, camera, TITLE_CLOCK);
       cats.update(dt, { x: 1e9, z: 1e9 });
       input.endFrame();
+    } else if (mode === 'map') {
+      mapMode.frame(dt);
+      const d = mapMode.cur.d;
+      setNear(Math.min(12, Math.max(0.3, d * 0.012)));
+      scene.fog.near = d * 0.8 + 300; scene.fog.far = d * 2 + 1600;
+      lighting(mapMode.hour, mapMode.focus, mapMode.shadowReach);
+      crowd.group.visible = mapMode.showPeople;
+      if (mapMode.showPeople) crowd.update(dt, camera, { hour: mapMode.hour, wd: 1, t: -1e6 });
+      cats.update(dt, { x: 1e9, z: 1e9 });
+      input.endFrame();
     } else {
+      setNear(0.3);
       player.update(dt, input, cam.yaw, game.s.energy);
       cam.update(dt, input, player.pos);
       crowd.update(dt, camera, { hour: game.hour, wd: game.weekday, t: game.s.t });
@@ -264,7 +300,7 @@ async function boot() {
       input.endFrame();
     }
     sky.position.copy(camera.position);
-    updateLabels();
+    updateLabels(mode === 'map' ? mapMode : null);
     renderer.render(scene, camera);
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 1) { window.__uos.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
