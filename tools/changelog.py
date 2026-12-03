@@ -18,7 +18,7 @@ ASK = re.compile(r'\s*\((?:사용자|사용자 요청)\s*[:：]\s*(.+)\)\s*$')
 
 
 def main():
-    fmt = '%cI%x1f%s%x1f%b%x1e'
+    fmt = '%cI%x1f%B%x1e'  # 제목은 첫 줄 (빈 줄 없이 이어 쓴 본문이 제목에 붙지 않게)
     try:
         raw = subprocess.run(['git', '-C', ROOT, 'log', '--no-merges', f'-n{LIMIT}', f'--format={fmt}'],
                              capture_output=True, text=True, check=True).stdout
@@ -30,7 +30,8 @@ def main():
         rec = rec.strip('\n')
         if not rec.strip():
             continue
-        date, subj, body = (rec.split('\x1f') + ['', ''])[:3]
+        date, raw = (rec.split('\x1f') + [''])[:2]
+        subj, _, body = raw.strip('\n').partition('\n')
         subj = EMAIL.sub('', subj).strip()
         it = {'d': date[:16], 's': subj}
         m = ASK.search(subj)
