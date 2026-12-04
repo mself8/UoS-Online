@@ -23,7 +23,7 @@ import { planFountain, buildFountain, gradeBaebong, gradeBaebongEast } from './f
 import { planRest, buildRest } from './rest.js';
 import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
-import { planLots, gradeLots } from './lots.js';
+import { planLots, gradeLots, raiseLots } from './lots.js';
 import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
@@ -1540,6 +1540,7 @@ export async function buildWorld(data, opts, progress) {
   for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
+  raiseLots(terrain); // 주차장 면 밖에 걸친 칸 뒤끝 격자점 (lots.js raise)
   gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면

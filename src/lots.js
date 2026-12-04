@@ -36,6 +36,9 @@ export const LOTS = [
     // 건물 터 다지기(1층 바닥 19.1)가 동쪽 벽 앞 격자점(x -130)까지 올려 서쪽 줄 차가 1.3 ~ 1.7m 비탈에 섰다.
     // 항공사진: 차는 벽 바로 앞 주차장 높이에 머리를 대고 선다 (동쪽 벽 옆문은 1.5m 계단 …172 로 오른다). 그 격자점을 통로 쪽 땅 높이로
     lower: [[-130, -100, -125, -95], [-125, -100, -125, -95], [-130, -95, -125, -95], [-130, -90, -125, -90], [-130, -85, -125, -85], [-130, -80, -125, -80], [-130, -75, -125, -75], [-130, -70, -125, -70], [-130, -65, -125, -65]],
+    // 동쪽 줄 북쪽 반: 칸 뒤끝(x -96) 너머 격자점 x -95 가 15.6 ~ 15.8 이라 칸이 동쪽으로 0.7m 기울었다. 항공사진에서 줄 동쪽은 나무 띠이고
+    // 땅이 떨어지는 곳은 그 너머 수치지형도 옹벽(…776, 높이 1m, x -91.5)과 등고선 30 (x -88) → 그 격자점을 주차장 높이로
+    raise: [-100, -95, -90, -85, -80].map((z) => [-95, z, -100, z, 99]),
   },
   {
     // 자연과학관 동쪽 (큰길 남쪽): 서쪽 줄, 가운데 두 줄, 동쪽 줄. OSM 면은 남쪽 나무숲까지 5m 더 내려가 있었다 (수치지형도 도로경계 v 18.5)
@@ -180,9 +183,12 @@ export function gradeLots(terrain, data) {
     for (const p of P) { const y = f(p.x, p.z); if (Math.abs(y - p.y) <= PLANE.maxMove) h[p.i] = y; }
     done++;
   }
-  // 면 밖 칸 뒤끝 격자점을 고른 면 높이 쪽으로 올린다 (raise: [격자 x, z, 기준 x, z, 넘지 않을 높이])
-  for (const L of LOTS) for (const [x, z, rx, rz, cap] of L.raise || []) h[k(x, z)] = Math.max(h[k(x, z)], Math.min(h[k(rx, rz)], cap));
   return done;
+}
+// 차도 고르기(통로 가로 기울기 없애기) 뒤에: 면 밖 칸 뒤끝 격자점을 통로 쪽 땅 높이로 올린다 (raise: [격자 x, z, 기준 x, z, 넘지 않을 높이])
+export function raiseLots(terrain) {
+  const { nx, step, x0, z0, h } = terrain, k = (x, z) => Math.round((z - z0) / step) * nx + Math.round((x - x0) / step);
+  for (const L of LOTS) for (const [x, z, rx, rz, cap] of L.raise || []) h[k(x, z)] = Math.max(h[k(x, z)], Math.min(h[k(rx, rz)], cap));
 }
 
 export function planLots(data) {
