@@ -259,6 +259,7 @@ function ivyCanvases(wm, hm, seed, hole, flat) {
 // holeOf(W, s0, y0) → (s, y) => 창 자리인가 (s, y 는 덩굴 판 왼쪽 아래에서 m)
 // 처마 (b.eave [{ from: [x, z], to: [x, z], d, h?, y?, color? }]): 윤곽을 따라 from 에서 to 까지(둘레가 짧은 쪽) 지붕 끝에서 d m 내민 얇은 판.
 // from, to 는 윤곽 위 가장 가까운 점으로 (벽 가운데서 끊을 수 있다). y 를 주면 지붕 끝 대신 1층 바닥 위 y m 에 (벽 중간 차양, 창 밑 선반)
+// tilt: 판 대신 벽에 붙은 밑 끝(h 아래)에서 바깥 위 끝(d 밖)으로 기운 띠 (학생회관 지붕 끝 금속 띠)
 // pts 는 반시계로 맞춘 윤곽(바깥 법선 = (dz, -dx)), top 은 난간 위 높이, base 는 1층 바닥 높이
 export function buildEave(b, pts, top, opts = {}, base = 0) {
   const group = new THREE.Group(), n = pts.length;
@@ -302,10 +303,11 @@ export function buildEave(b, pts, top, opts = {}, base = 0) {
     for (let k = 0; k + 1 < inner.length; k++) {
       const ia = inner[k], ib = inner[k + 1], oa = outer[k], ob = outer[k + 1];
       tri(T(ia, yt), T(ib, yt), T(ob, yt)); tri(T(ia, yt), T(ob, yt), T(oa, yt)); // 윗면
+      if (e.tilt) { tri(T(oa, yt), T(ob, yt), T(ib, yb)); tri(T(oa, yt), T(ib, yb), T(ia, yb)); continue; } // 기운 띠: 벽 밑 끝에서 바깥 위 끝으로
       tri(T(ia, yb), T(ob, yb), T(ib, yb)); tri(T(ia, yb), T(oa, yb), T(ob, yb)); // 밑면
       tri(T(oa, yt), T(ob, yt), T(ob, yb)); tri(T(oa, yt), T(ob, yb), T(oa, yb)); // 바깥 끝
     }
-    for (const k of [0, inner.length - 1]) { const ia = inner[k], oa = outer[k]; tri(T(ia, yt), T(oa, yt), T(oa, yb)); tri(T(ia, yt), T(oa, yb), T(ia, yb)); }
+    for (const k of [0, inner.length - 1]) { const ia = inner[k], oa = outer[k]; if (e.tilt) tri(T(ia, yt), T(oa, yt), T(ia, yb)); else { tri(T(ia, yt), T(oa, yt), T(oa, yb)); tri(T(ia, yt), T(oa, yb), T(ia, yb)); } }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
     // 밑면은 그늘이라 낮에는 땅에서 되비친 빛만큼 조금 밝힌다 (밤에는 끔)
