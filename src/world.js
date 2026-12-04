@@ -677,7 +677,7 @@ function siteHeights(data, terrain) {
 
 // 담쟁이가 비워 둘 창 자리 (facades.js paintFloor 의 창 배치를 그대로 따른다). 벽 W(wallOf), 판 왼쪽 아래 (s0, y0) 기준
 const GLASSY = new Set(['glass', 'curtain', 'fins', 'shop', 'pilotis', 'arcade', 'grid']);
-function ivyHoles(S, pts, bay, uOff, base, fh, n) {
+function ivyHoles(S, pts, bay, uOff, base, fh, n, F3) { // F3: frame3d 가 있으면 유리 면이라도 내민 기둥·층 띠 앞에는 잎
   const kindOf = (f) => (f === 0 && S.ground && S.ground !== 'same' ? S.ground : f === n - 1 && S.top && S.top !== 'same' ? S.top : S.win);
   const winH = S.winH ?? 0.5, v1 = 1 - (1 - winH) * 0.42, v0 = v1 - winH;
   const cells = (w) => { // 칸(bay) 안 창 [시작, 끝] 비율
@@ -696,8 +696,12 @@ function ivyHoles(S, pts, bay, uOff, base, fh, n) {
       if (f < 0 || f >= n) return false;
       const w = kindOf(f);
       if (w === 'none' || w === 'solid' || w === 'blank') return false;
-      if (GLASSY.has(w)) return true;
       const tv = yy / fh - f;
+      if (F3 && (w === 'grid' || w === 'arcade')) { // 기둥은 둘레 길이 bay 배수 자리 (frame3d 와 같게)
+        const q = (start + W.len - (s0 + s)) / bay, fq = q - Math.floor(q), pf = ((F3.pw ?? 0.5) / 2 + 0.12) / bay, sl = ((F3.slab ?? 0.3) / 2 + 0.08) / fh;
+        return !(fq < pf || fq > 1 - pf || tv < sl || tv > 1 - sl);
+      }
+      if (GLASSY.has(w)) return true;
       if (tv < v0 - mv || tv > v1 + mv) return false;
       const q = (start + W.len - (s0 + s)) / bay + uOff, fr = q - Math.floor(q);
       return cells(w).some(([a, c]) => fr > a - mh && fr < c + mh);
@@ -850,7 +854,7 @@ function buildBuildings(data, terrain, opts) {
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
     if (b.eave) arts.push(buildEave(b, pts, top, opts, base));
     if (b.louvers) arts.push(buildLouvers(b, pts, base, fh, n, top - paraH, opts));
-    if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n), top - paraH));
+    if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n, b.frame3d), top - paraH));
 
     let perim = 0;
     const f3 = [], grB = [], grT = []; // frame3d 와 그 칸 창의 쇠살, 창 밑 타일 판 (frame3d.grille)
@@ -871,7 +875,7 @@ function buildBuildings(data, terrain, opts) {
       const seg = [x0, z0, x1, z1];
       for (const [ya, yb, va, vb] of (plainG && faceMatch(blankG, nx, nz, seg) ? plainG : plain && faceMatch(b.blank, nx, nz, seg) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
       // frame3d: 벽 앞으로 내민 기둥(외관 그림의 칸 경계 = 둘레 길이 bay 배수 자리)과 층 띠, 맨 위 난간 띠 (전농관 흰 콘크리트 격자)
-      if (b.frame3d && faceMatch(b.frame3d.faces || 'all', nx, nz, seg) && len > 1) {
+      if (b.frame3d && faceMatch(b.frame3d.faces || 'all', nx, nz, seg) && !faceMatch(b.frame3d.except, nx, nz, seg) && len > 1) { // except: 격자 없는 면
         const F3 = b.frame3d, d = F3.d ?? 0.45, pw = F3.pw ?? 0.5, sh = F3.slab ?? 0.3, tx = (x1 - x0) / len, tz = (z1 - z0) / len, start = perim - len;
         const at = (s, off) => [x0 + tx * s + nx * off, z0 + tz * s + nz * off];
         // at: 기둥 자리를 벽 길이 비율로 직접 (바깥에서 볼 때 왼쪽 0 → 오른쪽 1; 둘레는 시계 반대라 벽 끝 x1 쪽이 왼쪽), pierY [아래, 위] 1층 바닥 위 m

@@ -14,7 +14,7 @@
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
 //   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m, 'top' 이면 벽 위 끝)까지 덩굴이 자라 오르고
 //           창 자리는 비운다(world.js 가 외관 창 배치로 구멍 함수를 준다). top: 'flat' 이면 윗선이 고르다(가운데만 높지 않게)
-//           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. holes: false 면 창 자리도 덮는다
+//           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. holes: false 면 창 자리도 덮는다. out: 벽에서 띄울 거리(m, frame3d 기둥 앞)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { HAWK, HAWK_ASPECT } from './hawk.js';
@@ -502,7 +502,7 @@ export function buildIvy(b, pts, base, opts, holeOf, top) {
     const y0 = base + (v.y0 ?? Math.min(b.y0, base) - base - 0.3), y1 = v.y1 === 'top' ? top - 0.15 : base + v.y1; // 'top': 처마(벽 위 끝)까지
     const hole = holeOf && v.holes !== false ? holeOf(W, s0, y0) : () => false; // holes: false = 창이 없는 면(외관 그림과 달리 사진에서 민벽)
     const { leaf, stem } = ivyCanvases(s1 - s0, y1 - y0, (Math.abs(b.id) * 31 + k * 977) >>> 0, hole, v.top === 'flat');
-    for (const [cv, off, isLeaf] of [[stem, 0.05, false], [leaf, 0.08, true]]) {
+    for (const [cv, off, isLeaf] of [[stem, 0.05 + (v.out ?? 0), false], [leaf, 0.08 + (v.out ?? 0), true]]) { // out: 앞으로 내민 기둥(frame3d) 앞에
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
       const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: false, alphaTest: 0.5, roughness: 0.92, side: THREE.DoubleSide });
       if (isLeaf) { IVY_MATS.push(mat); lookIvy(mat); }
