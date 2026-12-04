@@ -403,7 +403,8 @@ export function buildGableTrim(b, ring, H, opts = {}) {
 //   rail { pts: [[x, z] ...], h, color }: 지붕 끝 쇠 난간 (기둥 1.5m 마다, 위 손잡이와 가운데 살)
 //   box { pts, h, color, matte, solid }: 옥상 기계실 같은 상자 (볼록 아니어도 된다). matte: 금속 느낌 없이, solid: 부딪힌다 (옥상 벤치, 화단)
 //       ground: true 면 땅 위 (꼭짓점 아래 가장 낮은 땅에서 h), louver: i 면 i 번째 변 바깥 면에 가로 살 (실외기 상자, louverColor)
-//   pipe { at: [x, z], r, color }: 땅에서 지붕 끝까지 벽에 붙은 선홈통
+//   pipe { at: [x, z], r, color, above }: 땅에서 지붕 끝까지 벽에 붙은 선홈통. above m 면 지붕 위로 그만큼 더 솟고 둥근 갓 (배기관)
+//   mast { at: [x, z], h, r, color }: 지붕 위 가는 안테나 기둥, 2/3 높이에서 세 줄로 지붕에 붙든다
 // kind column: 뜬 조각 밑 둥근 기둥 (at, r, 위 끝 = 그 조각의 뜬 높이 ctx.liftY 또는 base + h), 충돌체 있음
 export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
   const group = new THREE.Group(); group.name = '옥상 소품';
@@ -467,8 +468,20 @@ export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
       const g = new THREE.CylinderGeometry(r, r, yb - ya, 20); g.translate(x, (ya + yb) / 2, z); put(p.color || '#e9e8e3', g); matte.add(p.color || '#e9e8e3');
       colliders.push({ pts: [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]], minx: x - r, maxx: x + r, minz: z - r, maxz: z + r, top: yb, name: b.name });
     } else if (p.kind === 'pipe') {
-      const [x, z] = p.at, r = p.r ?? 0.07, ya = y0 - 0.2, yb = top - 0.15;
-      const g = new THREE.CylinderGeometry(r, r, yb - ya, 8); g.translate(x, (ya + yb) / 2, z); put(p.color || '#cbbfa6', g);
+      const [x, z] = p.at, r = p.r ?? 0.07, ya = y0 - 0.2, yb = top + (p.above ?? -0.15);
+      const g = new THREE.CylinderGeometry(r, r, yb - ya, p.above ? 14 : 8); g.translate(x, (ya + yb) / 2, z); put(p.color || '#cbbfa6', g);
+      if (p.above) { const c = new THREE.SphereGeometry(r * 1.35, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); c.translate(x, yb, z); put(p.color || '#cbbfa6', c); matte.add(p.color || '#cbbfa6'); } // 칠한 관
+    } else if (p.kind === 'mast') {
+      const [x, z] = p.at, h = p.h ?? 5, r = p.r ?? 0.07, c = p.color || '#b8bcbf';
+      const g = new THREE.CylinderGeometry(r * 0.6, r, h, 8); g.translate(x, top + h / 2, z); put(c, g);
+      const yk = top + h * 0.68, R = p.stay ?? 1.8;
+      for (let k = 0; k < 3; k++) { // 지붕에 붙든 줄: 가는 원기둥을 기둥 위에서 지붕 점으로
+        const a = k * 2.094 + 0.5, ax = x + Math.cos(a) * R, az = z + Math.sin(a) * R;
+        const A = new THREE.Vector3(x, yk, z), B = new THREE.Vector3(ax, top + 0.05, az), L = A.distanceTo(B);
+        const w = new THREE.CylinderGeometry(0.008, 0.008, L, 4);
+        w.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()));
+        w.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); put(c, w);
+      }
     }
   }
   for (const [c, list] of Object.entries(byColor)) {
