@@ -4,7 +4,7 @@
 // 차선(노란 중앙선, 흰 차선)과 횡단보도는 아스팔트 위에 한 겹 더 얹는다.
 import * as THREE from 'three';
 import { roadW } from './landscape.js';
-import { laneMarks } from './lanes.js';
+import { laneMarks, stopSpans } from './lanes.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -801,13 +801,23 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const X = segX(cr.pts[i - 1], cr.pts[i], wk.pts[j - 1], wk.pts[j]);
         if (!X) continue;
         const P = X.p;
-        if (done.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 8)) continue;
+        // 이미 그은 횡단보도 8m 안이면 건너뛴다. 오가는 차도를 따로 그린 큰길의 짝(lanes.js)은 저마다 긋는다 (한쪽 차도에만 횡단보도가 생기지 않게)
+        if (done.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 8 && !(cr.pair && q.pair === cr.pair && q.road !== cr))) continue;
         if (lotR.on(P[0], P[1]) || filR.on(P[0], P[1]) || throughOther(cr, P)) continue;
-        done.push(P); crossings++;
+        done.push(Object.assign([P[0], P[1]], { pair: cr.pair, road: cr })); crossings++;
         const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
         const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
         const half = cr.t === 'secondary' ? 2.0 : 1.5; // 줄 길이의 절반
         zebra.push({ x: P[0], z: P[1], dx, dz, half, w });
+        // 정지선: 큰길 횡단보도 앞 2m, 다가오는 쪽 차로를 가로지르는 굵은 흰 실선 (폭 0.45m). 교차로 안(다른 차도 위)이면 두지 않는다
+        for (const sp of stopSpans(cr)) {
+          const s0 = -sp.dir * (half + 2.0), s1 = -sp.dir * (half + 2.45);
+          const at = (s, t) => [P[0] + dx * s + nx * t, P[1] + dz * s + nz * t];
+          let covered = 0; // 선 위 다섯 점 가운데 셋 넘게 다른 차도 위면 교차로 안
+          for (let q = 0; q < 5; q++) if (carC.other(...at((s0 + s1) / 2, sp.o0 + (sp.o1 - sp.o0) * (q + 0.5) / 5), idOf.get(cr))) covered++;
+          if (covered >= 3) continue;
+          lines.drape([at(s0, sp.o0), at(s1, sp.o0), at(s1, sp.o1), at(s0, sp.o1)], LIFT.line, C.paint, NONE);
+        }
         for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
           const cx = P[0] + nx * k, cz = P[1] + nz * k;
           for (const [s0, s1] of [[-half, 0], [0, half]]) {

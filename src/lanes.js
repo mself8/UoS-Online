@@ -175,3 +175,11 @@ export function laneMarks(r) {
   }
   return out;
 }
+
+// 정지선 자리: 횡단보도 앞에서 그 방향 차로를 가로지르는 옆 거리 구간 (dir +1: 선 방향으로 다가오는 차, -1: 반대로 다가오는 차)
+export function stopSpans(r) {
+  if (!r.lw) return [];
+  if (r.med) return [{ dir: 1, o0: -r.med + MED, o1: r.med - 0.45 }];
+  if (r.oneway) return [{ dir: 1, o0: -r.w / 2 + 0.45, o1: r.w / 2 - 0.45 }];
+  return [{ dir: 1, o0: 0.3, o1: r.w / 2 - 0.45 }, { dir: -1, o0: -(r.w / 2 - 0.45), o1: -0.3 }];
+}
