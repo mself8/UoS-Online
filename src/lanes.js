@@ -150,7 +150,9 @@ export function planLanes(data) {
     const f = info.get(r);
     r.pair = pid.get(r) || 0;
     if (f && NAME_LANES[r.name]) {
-      // 항공사진으로 잰 차로 폭이 있는 길: 짝 선 간격(OSM)과 상관없이 차로 수 × 폭. 차도 자리는 4) 에서 옮긴다
+      // 항공사진으로 잰 차로 폭이 있는 길: 짝 선 간격(OSM)과 상관없이 차로 수 × 폭. 차도 자리는 4) 에서 옮긴다.
+      // OSM 이 더 적게 적은 조각은 항공사진을 믿는다 (왕산로 청량리역 앞 (-606,-440) lanes=2: 항공사진 단면은 연석 사이 24m, 그 차도만 9.6m)
+      n = Math.max(n, NAME_LANES[r.name].one);
       const lw = NAME_LANES[r.name].lw, med = (n * lw + 2 * MED) / 2;
       Object.assign(r, { lanes: n, lw, med: +med.toFixed(2) });
       if (!r.w) r.w = +(2 * med + 0.4).toFixed(2);
@@ -215,8 +217,8 @@ function placePairs(info, pid) {
       const mr = r.med, mo = best.o.med || mr;
       return s * mr / (mr + mo) + mr; // 오른쪽 법선 방향으로 옮길 거리
     });
-    // 짝이 없는 곳은 0, 길을 따라 ±3점(12m) 고르게
-    const raw = D.map((d) => d ?? 0), sm = raw.map((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(raw.length - 1, i + 3); j++) { t += raw[j]; n++; } return t / n; });
+    // 짝이 없는 곳은 0, 길을 따라 ±3점(12m) 고르게. 끝 가까이는 창을 줄여 끝점은 제 값 그대로 (합류점에서 왕복 조각 차로와 맞게)
+    const raw = D.map((d) => d ?? 0), sm = raw.map((_, i) => { const h = Math.min(3, i, raw.length - 1 - i); let t = 0; for (let j = i - h; j <= i + h; j++) t += raw[j]; return t / (2 * h + 1); });
     r.pts = P.map((p, i) => [+(p[0] + N[i][0] * sm[i]).toFixed(2), +(p[1] + N[i][1] * sm[i]).toFixed(2)]);
     r.keys = K;
   }
