@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import { KINDS, carMeshes, pickKind, pickPaint, setCarLamps } from './cars.js';
 import { pointInPoly } from './world.js';
-import { laneOffset, pickLane } from './lanes.js';
+import { laneOffset, pickLane, lanesPerDir } from './lanes.js';
+import { cityBusMesh, CITY_BUS } from './buses.js';
 
 const CAR_T = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
 const W_DEF = { secondary: 15, secondary_link: 8, tertiary: 10, residential: 6.5, unclassified: 6, service: 4.6, living_street: 5 };
@@ -92,6 +93,12 @@ export function buildTraffic(data, world, opts = {}) {
     const kind = pickKind(r(), i < nCampus ? 'park' : 'town');
     cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: s.road.lw ? pickLane(s.road, r(), null) : 0, kind, color: pickPaint(r(), kind), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
   }
+  // 시내버스: 가운데 버스전용차로(lanes.js r.bus)가 있는 토막에서 출발해, 갈림길에서는 버스 차로가 이어지는 길을 고른다
+  const busSegs = N.segs.filter((s) => s.road.bus && s.L > 8);
+  for (let i = 0; i < Math.min(opts.low ? 3 : 7, busSegs.length ? 99 : 0); i++) {
+    const s = busSegs[Math.floor(r() * busSegs.length)], dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1;
+    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * 0.85, lane: 0, kind: 'bus', bus: true, hl: CITY_BUS.L / 2, wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: false });
+  }
   // 그리기
   const sets = {};
   const col = new THREE.Color();
@@ -103,20 +110,21 @@ export function buildTraffic(data, world, opts = {}) {
     for (const m of meshes) { m.castShadow = !!opts.shadows && !m.userData.lamps; m.receiveShadow = false; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
     sets[kind] = meshes;
   }
+  { const list = cars.filter((c) => c.bus); if (list.length) { const m = cityBusMesh(list.length, opts); list.forEach((c, i) => { c.slot = i; }); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); sets.bus = [m]; } }
 
   // 차로 옆 거리: 오른쪽 차로 가운데 (왕복이면 차로 수의 오른쪽 절반, 일방이면 가운데)
   // 큰길은 차선 그림과 같은 차로 가운데 (lanes.js)
   const laneOff = (s, c) => s.road.lw ? laneOffset(s.road, c.lane) : (s.oneway ? (s.lanes > 1 ? (c.lane - (s.lanes - 1) / 2) * (s.w / s.lanes) : 0) : (s.w / 2) * (0.5 + (s.lanes >= 4 ? (c.lane % 2) * 0.5 - 0.25 : 0)));
   // 토막 끝에서 갈 다음 토막 (미리 골라 두어 그 토막의 신호도 내다본다). null: 갈 데가 없다 (지도 끝)
-  const choose = (c) => chooseFrom(c.s, c.dir);
-  const chooseFrom = (cs, cdir) => {
+  const choose = (c) => chooseFrom(c.s, c.dir, c.bus);
+  const chooseFrom = (cs, cdir, bus) => {
     const end = cdir > 0 ? cs.B : cs.A;
     const here = at(cs, cdir, cs.L);
     let opts2 = end.out.filter((o) => o.s !== cs);
     if (!opts2.length) opts2 = end.out.filter((o) => o.s === cs && o.dir === -cdir); // 막다른 길: 돌아 나온다
     if (!opts2.length) return null;
     // 크게 꺾는 길보다 곧은 길을 조금 더 자주
-    const w = opts2.map((o) => { const p = at(o.s, o.dir, Math.min(2, o.s.L)); const dot = p.dx * here.dx + p.dz * here.dz; return 0.4 + Math.max(0, dot) * 1.2; });
+    const w = opts2.map((o) => { const p = at(o.s, o.dir, Math.min(2, o.s.L)); const dot = p.dx * here.dx + p.dz * here.dz; return (0.4 + Math.max(0, dot) * 1.2) * (bus && o.s.road.bus ? 30 : 1); });
     let tot = w.reduce((a, b) => a + b, 0), x = r() * tot, k = 0;
     for (; k < w.length - 1; k++) { x -= w[k]; if (x <= 0) break; }
     return opts2[k];
@@ -127,15 +135,16 @@ export function buildTraffic(data, world, opts = {}) {
     c.nxt = o && c.nxt2 !== undefined ? c.nxt2 : undefined; c.nxt2 = undefined;
     if (c.go && !(o && (o.s.stops || []).includes(c.go))) c.go = null;
     if (!o) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
-      const s = pick(c.campus ? campusSegs : townSegs);
+      const s = c.bus ? busSegs[Math.floor(r() * busSegs.length)] : pick(c.campus ? campusSegs : townSegs);
       c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
-      c.lane = s.road.lw ? pickLane(s.road, r(), null) : 0; c.go = null;
+      c.lane = c.bus ? 0 : s.road.lw ? pickLane(s.road, r(), null) : 0; c.go = null;
       return true;
     }
     const turn = at(o.s, o.dir, Math.min(2, o.s.L)), dot = turn.dx * here.dx + turn.dz * here.dz;
     c.s = o.s; c.dir = o.dir; c.d = 0; c.vmax = o.s.vmax * (0.85 + r() * 0.25);
     // 차로: 큰길은 앞 토막 차로를 이어 가고 가끔 바꾼다 (차로 수가 줄면 바깥쪽부터 합친다)
-    if (o.s.road.lw) c.lane = pickLane(o.s.road, r(), c.lane, r() < 0.2); // 버스 차로(망우로, 왕산로 가장 안쪽)는 비운다
+    if (c.bus) c.lane = o.s.road.bus ? 0 : o.s.road.lw ? lanesPerDir(o.s.road) - 1 : 0; // 버스: 버스 차로, 없으면 가장 바깥 차로
+    else if (o.s.road.lw) c.lane = pickLane(o.s.road, r(), c.lane, r() < 0.2); // 버스 차로(망우로, 왕산로 가장 안쪽)는 비운다
     else c.lane = o.s.lanes >= 4 ? Math.floor(r() * 2) : 0;
     if (dot < 0.6) c.v = Math.min(c.v, 3.5); // 꺾는 곳에서는 천천히
     if (dot < -0.5) c.wait = 1.5;
@@ -156,11 +165,11 @@ export function buildTraffic(data, world, opts = {}) {
         for (const o of cars) {
           if (o === c || o.hidden !== c.hidden) continue;
           const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz;
-          if (f <= 0 || f > 14) continue;
+          if (f <= 0 || f > 9.2 + (c.hl || 2.4) + (o.hl || 2.4)) continue;
           const side = Math.abs(dx * fz - dz * fx);
-          if (side < 1.6 && o.fx * fx + o.fz * fz > -0.2) gap = Math.min(gap, f - 4.8); // 마주 오는 차는 빼고
+          if (side < 1.6 && o.fx * fx + o.fz * fz > -0.2) gap = Math.min(gap, f - (c.hl || 2.4) - (o.hl || 2.4)); // 마주 오는 차는 빼고 (버스는 길다)
         }
-        const look = (px, pz) => { const dx = px - c.x, dz = pz - c.z, f = dx * fx + dz * fz; if (f > 0 && f < 9 && Math.abs(dx * fz - dz * fx) < 1.7) gap = Math.min(gap, f - 3.2); };
+        const look = (px, pz) => { const dx = px - c.x, dz = pz - c.z, f = dx * fx + dz * fz; const hl = c.hl || 2.4; if (f > 0 && f < 6.6 + hl && Math.abs(dx * fz - dz * fx) < 1.7) gap = Math.min(gap, f - hl - 0.8); };
         if (who && !c.hidden) look(who.x, who.z);
         if (!c.hidden) for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
         let want = Math.min(c.vmax, Math.max(0, gap) * 0.9);
@@ -168,11 +177,11 @@ export function buildTraffic(data, world, opts = {}) {
         // 토막 끝이 45m 안이면 다음 토막을 미리 골라 그 토막의 정지선도 본다 (토막 들머리 바로 뒤 정지선에 못 서고 지나가지 않게)
         if (c.nxt === undefined && c.s.L - c.d < 45) c.nxt = choose(c);
         // 다음 토막이 짧으면(교차로 안 이음 토막) 그다음 토막도 미리 골라 그 정지선까지 본다
-        if (c.nxt && c.nxt2 === undefined && c.s.L - c.d + c.nxt.s.L < 45) c.nxt2 = chooseFrom(c.nxt.s, c.nxt.dir);
+        if (c.nxt && c.nxt2 === undefined && c.s.L - c.d + c.nxt.s.L < 45) c.nxt2 = chooseFrom(c.nxt.s, c.nxt.dir, c.bus);
         const stopAt = (seg, dir, base) => {
           for (const st of seg.stops || []) {
             if (st.dir !== dir || st.exit || !st.S.sig || st.S.sig.car === 0) continue;
-            const ahead = base + (dir > 0 ? st.D : seg.L - st.D) - 2.6; // 차 앞머리가 선 앞에
+            const ahead = base + (dir > 0 ? st.D : seg.L - st.D) - (c.hl || 2.4) - 0.2; // 차 앞머리가 선 앞에
             if (c.go === st) { if (ahead < -1.5) c.go = null; continue; } // 노랑에 지나가기로 한 차는 빨강으로 바뀌어도 그대로 지나간다
             if (ahead < -1.5 || ahead > 45) continue;
             if (st.S.sig.car === 1 && ahead < c.v * c.v / 8 + 0.5 && !c.held) { c.go = st; continue; } // 노랑: 편히(4m/s²) 못 설 만큼 가까우면 지나간다
@@ -203,5 +212,5 @@ export function buildTraffic(data, world, opts = {}) {
   };
   update(0.016, null);
   const setNight = (win) => setCarLamps(Object.values(sets).flat(), win); // 밤에 전조등, 후미등
-  return { group, cars, update, setNight, setPeds: (f) => { peds = f; }, count: cars.length, segs: N.segs.length };
+  return { group, cars, update, setNight, setPeds: (f) => { peds = f; }, count: cars.length, segs: N.segs.length, net: N };
 }

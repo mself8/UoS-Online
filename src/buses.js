@@ -28,13 +28,13 @@ function wheel(list, R, w, x, y, z) {
   list.push(g);
 }
 
-// 앞이 +z 인 버스 한 대 (바닥 y = 0)
-function busGeometry(S) {
+// 앞이 +z 인 버스 한 대 (바닥 y = 0). pal: 몸통, 지붕, 치마, 줄무늬 색 (없으면 차고지의 흰 버스)
+function busGeometry(S, pal = {}) {
   const { L, W, H, R } = S, h = L / 2, hw = W / 2, clr = R * 0.7, out = [];
-  const WHITE = '#f1f1ec', GLASS = '#46535e', STRIPE = '#5f7385', DARK = '#2a2c2f';
+  const WHITE = pal.body || '#f1f1ec', GLASS = '#46535e', STRIPE = pal.stripe || '#5f7385', DARK = '#2a2c2f';
   box(out, W, H - clr - 0.1, L - 0.1, 0, clr + (H - clr - 0.1) / 2, 0, WHITE); // 몸통
-  box(out, W - 0.16, 0.1, L - 0.4, 0, H - 0.05, 0, '#e4e4de'); // 지붕 덮개
-  box(out, W + 0.02, 0.5, L - 0.3, 0, clr + 0.25, 0, '#d9d9d3'); // 아래 치마
+  box(out, W - 0.16, 0.1, L - 0.4, 0, H - 0.05, 0, pal.roof || '#e4e4de'); // 지붕 덮개
+  box(out, W + 0.02, 0.5, L - 0.3, 0, clr + 0.25, 0, pal.skirt || '#d9d9d3'); // 아래 치마
   const winLo = H * 0.42, winHi = H - 0.32;
   for (const s of [-1, 1]) {
     box(out, 0.02, winHi - winLo, L - 2.1, s * (hw + 0.005), (winLo + winHi) / 2, -0.55, GLASS); // 옆 창 띠
@@ -58,6 +58,17 @@ function busGeometry(S) {
   box(out, 0.52, 0.15, 0.02, 0, 0.62, h + 0.03, '#f4f4f0');
   for (const az of S.axles) for (const s of [-1, 1]) wheel(out, R, 0.32, s * (hw - 0.2), R, az);
   return mergeGeometries(out);
+}
+
+// 시내 간선버스 (파랑): 달리는 차(traffic.js)가 가운데 버스전용차로로 몬다. 앞이 +x (차 모델과 같게).
+// 근거: 항공사진 망우로 (-240,-596)·왕산로 (-977,32) 가운데 차로의 파란 버스 (지붕 앞쪽 파랑, 뒤쪽 흰 냉방기). 색은 눈으로 고름
+export const CITY_BUS = { L: 11.0, W: 2.49, H: 3.2, R: 0.5, axles: [3.3, -2.5] };
+export function cityBusMesh(count, opts = {}) {
+  const g = busGeometry(CITY_BUS, { body: '#2f6cc9', roof: '#3a76d2', skirt: '#e9ecef', stripe: '#f2f4f6' });
+  g.rotateY(Math.PI / 2);
+  const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }), count);
+  m.castShadow = !!opts.shadows; m.name = '시내버스';
+  return m;
 }
 
 export function buildDepotBuses(terrain, opts = {}) {
