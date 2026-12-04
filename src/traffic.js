@@ -47,6 +47,7 @@ function network(data) {
         const lanes = r.lanes || (big ? (w >= 12 ? 4 : 2) : r.oneway ? 1 : 2);
         const s = { road: r, pts, cum, L, A, B, w, lanes, oneway: !!r.oneway, campus, big, under: !!r.under, vmax: big ? 11 + (w >= 12 ? 2.5 : 0) : campus ? 6.5 : 8 };
         segs.push(s);
+        A.deg = (A.deg || 0) + 1; B.deg = (B.deg || 0) + 1; A.half = Math.max(A.half || 0, w / 2); B.half = Math.max(B.half || 0, w / 2);
         A.out.push({ s, dir: 1 });
         if (!s.oneway) B.out.push({ s, dir: -1 });
       }
@@ -123,6 +124,7 @@ export function buildTraffic(data, world, opts = {}) {
     let opts2 = end.out.filter((o) => o.s !== cs);
     if (!opts2.length) opts2 = end.out.filter((o) => o.s === cs && o.dir === -cdir); // 막다른 길: 돌아 나온다
     if (!opts2.length) return null;
+    if (bus) { const bigs = opts2.filter((o) => o.s.big || o.s.road.lw); if (bigs.length) opts2 = bigs; } // 버스는 큰길로만 (골목, 주차장 길 말고)
     // 크게 꺾는 길보다 곧은 길을 조금 더 자주
     const w = opts2.map((o) => { const p = at(o.s, o.dir, Math.min(2, o.s.L)); const dot = p.dx * here.dx + p.dz * here.dz; return (0.4 + Math.max(0, dot) * 1.2) * (bus && o.s.road.bus ? 30 : 1); });
     let tot = w.reduce((a, b) => a + b, 0), x = r() * tot, k = 0;
@@ -133,11 +135,11 @@ export function buildTraffic(data, world, opts = {}) {
     const here = at(c.s, c.dir, c.s.L);
     const o = c.nxt !== undefined ? c.nxt : choose(c);
     c.nxt = o && c.nxt2 !== undefined ? c.nxt2 : undefined; c.nxt2 = undefined;
-    if (c.go && !(o && (o.s.stops || []).includes(c.go))) c.go = null;
+    if (c.go && !(o && (o.s.stops || []).includes(c.go)) && !(c.nxt && (c.nxt.s.stops || []).includes(c.go))) c.go = null; // 노랑에 지나가기로 한 선이 짧은 토막 너머여도 잊지 않는다
     if (!o) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
       const s = c.bus ? busSegs[Math.floor(r() * busSegs.length)] : pick(c.campus ? campusSegs : townSegs);
       c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
-      c.lane = c.bus ? 0 : s.road.lw ? pickLane(s.road, r(), null) : 0; c.go = null;
+      c.lane = c.bus ? 0 : s.road.lw ? pickLane(s.road, r(), null) : 0; c.go = null; releaseAll(c);
       return true;
     }
     const turn = at(o.s, o.dir, Math.min(2, o.s.L)), dot = turn.dx * here.dx + turn.dz * here.dz;
@@ -151,6 +153,26 @@ export function buildTraffic(data, world, opts = {}) {
     return true;
   };
 
+  // 갈림점 차례 (사용자 2026-12-05 교통 체계): 세 갈래 넘는 갈림점마다 지금 지나는 차 목록. 엇갈리는 움직임(다른 길에서 들어와
+  // 꺾거나 가로지르는 차)은 먼저 든 차가 빠져나갈 때까지 갈림점 앞에서 기다린다. 같은 토막에서 함께 드는 차, 같은 길을 곧게
+  // 지나는 차(마주 오는 쪽 포함)는 함께 지난다. 꺾는 차는 3초 안에 닿을 곧은 차를 먼저 보낸다 (좌회전은 마주 오는 직진 뒤에)
+  const sameRoad = (a, b) => a === b || (!!a.name && a.name === b.name);
+  const move = (s, dir, nx) => {
+    const e = at(s, dir, s.L), g = at(nx.s, nx.dir, Math.min(2, nx.s.L)), straight = sameRoad(s.road, nx.s.road) || e.dx * g.dx + e.dz * g.dz > 0.85;
+    return { inS: s, inDir: dir, outS: nx.s, lane: 0, straight, side: straight ? 0 : Math.sign(e.dx * g.dz - e.dz * g.dx) }; // side +1 오른쪽, -1 왼쪽
+  };
+  // 같은 토막에서 드는 차: 같은 곳으로 가거나 차로가 다르면 함께 (같은 차로에서 앞차가 꺾으면 뒤차는 앞차가 빠질 때까지)
+  // (차로 번호는 안쪽이 0: 오른쪽으로 꺾는 차가 더 바깥 차로에 있을 때만 함께)
+  const compat = (a, b) => (a.inS === b.inS && a.inDir === b.inDir && (a.outS === b.outS || (!!a.inS.road.lw && (a.side - b.side) * (a.lane - b.lane) > 0))) || (a.straight && b.straight && (sameRoad(a.inS.road, b.inS.road) || a.inS === b.outS || a.outS === b.inS));
+  // 기다리는 자리: 갈림점에 닿는 다른 길(곧게 이어지는 길 빼고)의 가장자리에서 1m 떨어지게. 비스듬히 만나는 길일수록 멀리 (12m 까지)
+  const standoff = (s, dir, nd) => {
+    const k = dir > 0 ? 'so1' : 'so0'; if (s[k] !== undefined) return s[k];
+    const e = at(s, dir, s.L); let so = 0.8;
+    for (const o of nd.out) { if (o.s === s) continue; const g = at(o.s, o.dir, Math.min(2, o.s.L)), sn = Math.abs(e.dx * g.dz - e.dz * g.dx); if (sn < 0.26) continue; so = Math.max(so, Math.min(12, (o.s.w / 2 + 1) / sn)); }
+    return (s[k] = so);
+  };
+  const releaseAll = (c) => { if (c.claims) for (const k of c.claims) k.nd.users.delete(c); c.claims = []; };
+  const claimed = (c, nd) => c.claims && c.claims.some((k) => k.nd === nd);
   const o3 = new THREE.Object3D();
   let peds = () => [];
   const update = (dt, who) => {
@@ -193,6 +215,26 @@ export function buildTraffic(data, world, opts = {}) {
         stopAt(c.s, c.dir, -c.d);
         if (c.nxt) stopAt(c.nxt.s, c.nxt.dir, c.s.L - c.d);
         if (c.nxt && c.nxt2) stopAt(c.nxt2.s, c.nxt2.dir, c.s.L - c.d + c.nxt.s.L);
+        // 갈림점 차례: 지나간 갈림점은 차 뒤끝이 1.5m 벗어나면 놓고, 다가가는 갈림점은 설 수 있는 거리 안에서 맡는다
+        {
+          const hl = c.hl || 2.4, rem = c.s.L - c.d, nd = c.dir > 0 ? c.s.B : c.s.A;
+          c.claims ||= [];
+          for (let k = c.claims.length - 1; k >= 0; k--) { const K = c.claims[k];
+            const gone = K.seg !== c.s && (c.d > hl + 1.5 || K.seg2 !== c.s), back = K.seg === c.s && rem > 0.5 && want < 0.3;
+            if (gone || back || c.hidden) { K.nd.users.delete(c); c.claims.splice(k, 1); } }
+          if (!c.hidden && (nd.deg || 0) >= 3 && c.nxt && !claimed(c, nd) && rem < Math.max(6, c.v * c.v / 8 + hl + standoff(c.s, c.dir, nd) + 3) && want > 0.3) {
+            const mv = move(c.s, c.dir, c.nxt); mv.lane = c.lane; nd.users ||= new Set();
+            let ok = true;
+            for (const o of nd.users) if (!compat(mv, o.mvAt.get(nd))) { ok = false; break; }
+            if (ok && !mv.straight) for (const o of cars) {
+              if (o === c || !o.nxt || o.v < 2 || claimed(o, nd) || (o.dir > 0 ? o.s.B : o.s.A) !== nd || (o.s.L - o.d) / o.v > 3) continue;
+              const om = move(o.s, o.dir, o.nxt); om.lane = o.lane; if (om.straight && !compat(mv, om)) { ok = false; break; }
+            }
+            c.waitAt = ok ? null : { nd, mv };
+            if (ok) { nd.users.add(c); (c.mvAt ||= new Map()).set(nd, mv); c.claims.push({ nd, seg: c.s, seg2: c.nxt.s }); }
+            else { const room = rem - hl - Math.min(standoff(c.s, c.dir, nd), Math.max(0.8, c.s.L / 2 - hl)); want = room < 0.3 ? 0 : Math.min(want, Math.sqrt(8 * room)); }
+          }
+        }
         c.v += Math.max(-6 * dt, Math.min(2.2 * dt, want - c.v));
         c.d += c.v * dt;
         for (let g = 0; c.d >= c.s.L && g < 3; g++) { const over = c.d - c.s.L; if (!next(c)) { c.d = c.s.L; c.v = 0; break; } c.d = over; }
