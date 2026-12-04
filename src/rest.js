@@ -4,6 +4,9 @@
 //    밑에는 양쪽 기둥 사이마다 안쪽을 보는 벤치, 네모 자리에는 탁자와 양옆 걸상.
 // 2) 학생회관 앞 공터 (없어진 농구장 자리, building_overrides.json area:dirt) 가운데 둥근 분수: 화강석 수반, 가운데 받침 접시와 물줄기,
 //    가장자리에서 가운데로 휘는 물줄기 여덟, 둘레 판석 바닥과 분수를 보는 벤치 여섯. (분수 자리는 사진이 없어 공터 가운데로 대략)
+// 3) 대강당과 21세기관 사이 광장 가운데 남북 줄 화단: 수치지형도 37705063 기타콘크리트구조물(G003) 둥근 화단 다섯(…438~442, 지름 3.2~3.4m)과
+//    그 사이 폭 0.6m 띠 화단(…443~448, 북쪽 끝 띠는 공터 북쪽 가까지 20m), 동쪽 큰 둥근 화단(…466, 지름 5.6m). 항공사진: 둥근 화단마다
+//    큰 나무 한 그루(겨울 사진에 잎 없는 가지), 띠는 짙은 줄(낮은 생울타리). 화강석 둘레석 위로 흙, 띠는 회양목 줄
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
@@ -11,6 +14,13 @@ const PERGOLA_NEAR = [-29.4, -83.5];
 // 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
 const TABLES = [[-92.9, -1], [-88.9, -1], [-84.6, -1], [-93.6, 1], [-88.7, 1], [-85.8, 1], [-81.8, 1], [-76.2, 1]];
 const FOUNTAIN = { x: -5.0, z: -82.3, r: 2.4, plaza: 6.3 }; // 공터(둘레 화단 틀 안 네모) 가운데
+const ROW = {
+  rings: [[-12.6, -18.5, 1.58], [-13.44, -8.7, 1.68], [-14.01, 1.16, 1.63], [-14.89, 9.8, 1.66], [-15.23, 19.0, 1.72], [-5.41, -27.66, 2.8]], // x, z, 반지름
+  strips: [[[-12.5, -20.6], [-11.2, -40.6], [-11.7, -40.6], [-13.1, -20.6]], [[-13.3, -16.6], [-13.7, -10.6], [-13.1, -10.6], [-12.8, -16.5]],
+    [[-14.0, -7.1], [-14.4, -0.8], [-13.8, -0.8], [-13.4, -7.0]], [[-14.7, 3.0], [-15.0, 8.0], [-14.4, 8.0], [-14.1, 3.0]],
+    [[-15.3, 11.9], [-15.6, 16.6], [-15.0, 16.6], [-14.7, 11.9]], [[-15.9, 20.8], [-16.5, 30.3], [-15.9, 30.3], [-15.3, 20.9]]],
+  wall: 0.45, rim: 0.22, soil: 0.3, hedge: 0.5, // 둥근 화단 둘레석 높이, 두께, 흙 높이, 띠 화단 생울타리 높이(둘레석 위)
+};
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * Math.PI * 2) * r, z + Math.sin((k / n) * Math.PI * 2) * r]);
@@ -23,7 +33,11 @@ export function planRest(data) {
     b.pergola = true;
     keep.push(b.pts.map((p) => p.slice()));
   }
-  return { keep };
+  // 광장 화단: 둘레 안은 비워 두고, 둥근 화단마다 느티나무 한 그루 (landscape.js 가 길 면 검사 없이 심는다)
+  for (const [x, z, r] of ROW.rings) keep.push(circle(x, z, r + 0.2, 16));
+  for (const P of ROW.strips) keep.push(P.map((p) => p.slice()));
+  const trees = ROW.rings.map(([x, z, r]) => ({ sp: 'zelkova', x, z, s: r > 2 ? 1.15 : 1.0 }));
+  return { keep, trees };
 }
 
 const colored = (g, hex) => {
@@ -200,6 +214,31 @@ export function buildRest(data, terrain, opts = {}) {
       jet.scale.y = 0.85 + 0.25 * Math.sin(t * 1.9);
       arcs.forEach((m, i) => { m.visible = Math.sin(t * 0.7 + i * 0.4) > -0.85; }); // 가끔 하나씩 쉰다
     };
+  }
+  // 3) 광장 가운데 화단 줄
+  {
+    const stone = '#c3beb4', soilC = '#5b4a3a', box2 = '#3f5f34';
+    const { wall: WH, rim: RT, soil: SH, hedge: HH } = ROW;
+    for (const [x, z, R] of ROW.rings) {
+      const gy = Math.min(...circle(x, z, R, 12).map((p) => H(...p)), H(x, z));
+      const ring = new THREE.LatheGeometry([[R - RT, -0.35], [R, -0.35], [R, WH], [R - RT, WH], [R - RT, SH]].map(([r, y]) => new THREE.Vector2(r, y)), 32);
+      parts.push(colored(ring, stone).translate(x, gy, z));
+      parts.push(colored(new THREE.CircleGeometry(R - RT, 24).rotateX(-Math.PI / 2), soilC).translate(x, gy + SH, z));
+      colliders.push({ pts: circle(x, z, R, 16), minx: x - R, maxx: x + R, minz: z - R, maxz: z + R, top: gy + WH, name: '광장 화단' });
+    }
+    for (const P of ROW.strips) {
+      // 긴 가운데 선과 폭 (네 모서리: 0-1 한쪽 긴 변, 3-2 다른 쪽)
+      const a = [(P[0][0] + P[3][0]) / 2, (P[0][1] + P[3][1]) / 2], b = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.hypot(P[0][0] - P[3][0], P[0][1] - P[3][1]), rot = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.round(L / 2)), sl = L / n;
+      for (let k = 0; k < n; k++) { // 2m 토막마다 땅을 따라
+        const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, gy = Math.min(H(x, z), H(x + 0.4, z), H(x - 0.4, z));
+        parts.push(colored(box(w, 0.35 + 0.35, sl + 0.02, 0, 0, 0), stone).applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, gy, z)));
+        parts.push(colored(box(w - 0.12, HH, sl - 0.1, 0, 0.35 + HH / 2, 0), box2).applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, gy, z)));
+      }
+      const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]), gy = Math.min(H(...a), H(...b));
+      colliders.push({ pts: P.map((p) => p.slice()), minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: gy + 0.35 + HH, name: '광장 띠 화단' });
+    }
   }
   if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설');
   return { group, props, colliders, update };

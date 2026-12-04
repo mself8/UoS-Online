@@ -192,6 +192,8 @@ function plan(data, terrain, isBlocked, opts) {
   // 2-1) 하늘못 물가: 섬 철쭉, 물가 철쭉 무더기, 수양버들, 메타세쿼이아 (다른 나무보다 먼저 자리를 잡는다)
   const pond = (opts.waters || []).find((w) => w.name === POND);
   if (pond) { const PP = planPond(pond, { mask, isBlocked, sp, nearLandmark }); trees.push(...PP.trees); shrubs.push(...PP.shrubs); }
+  // 2-2) 광장 화단 안 나무 (rest.js): 포장 광장 위라 길 면 검사 없이 그 자리에
+  for (const t of opts.fixedTrees || []) { trees.push({ ...t }); sp.add(t.x, t.z, SPECIES_R[t.sp] * 0.55); }
 
   const maxTrees = opts.low ? 1900 : 4800;
   const pick = (table) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
