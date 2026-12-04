@@ -103,7 +103,7 @@ export function planSunken(data, terrain) {
   data.roads = data.roads.filter((rd) => !(SMALL.has(rd.t) && crosses(rd.pts)));
   const removed = before - data.roads.length;
   // 앞마당 남쪽 가장자리를 따라 동쪽 길로 잇는다 (뺀 대각선 길 대신)
-  data.roads.push({ t: 'footway', pts: [W(WK, L.south + 1.6), W(62.3, L.south + 1.6)] }); // 서쪽 길과 동쪽 길(u≈62)을 앞마당으로 잇는다
+  data.roads.push({ t: 'footway', pts: [W(WK, L.south + 1.6), W(37, L.south + 1.6), W(39.5, L.south + 2.6), W(62.3, L.south + 2.6)] }); // 서쪽 길과 동쪽 길(u≈62)을 앞마당으로 잇는다 (잔디 단 앞은 교표 조형물 받침 남쪽으로, emblem.js)
   // 바닥 그림: 광장 서쪽 길, 남쪽 앞마당 포장
   const poly = (u0, u1, v0, v1) => [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
   const paved = [poly(WK - 1, L.pit[0], 0, L.south + 0.5), poly(WK - 3, L.lawn[1] + 4, L.south, L.south + 7), poly(-4, 61, L.face, L.pitV)];
