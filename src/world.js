@@ -35,6 +35,22 @@ import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoof
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
 
 // ------------------------------------------------------------ 작은 도구
+// 작은 모자이크 타일 (4 x 4 장, 줄눈과 장마다 조금 다른 갈색): 전농관 옆면 창 밑 판
+const TILE_TEX = new Map();
+function tileTexture(hex) {
+  if (TILE_TEX.has(hex)) return TILE_TEX.get(hex);
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), base = new THREE.Color(hex);
+  g.fillStyle = '#cbbfae'; g.fillRect(0, 0, 64, 64);
+  let s = 7;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    s = (s * 16807) % 2147483647; const k = 0.85 + (s % 1000) / 1000 * 0.3;
+    g.fillStyle = '#' + base.clone().multiplyScalar(k).getHexString(); g.fillRect(i * 16 + 1, j * 16 + 1, 14, 14);
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  TILE_TEX.set(hex, t); return t;
+}
+
 export function rng(seed) {
   let s = (seed >>> 0) || 1;
   return () => {
@@ -836,7 +852,7 @@ function buildBuildings(data, terrain, opts) {
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n), top - paraH));
 
     let perim = 0;
-    const f3 = [];
+    const f3 = [], grB = [], grT = []; // frame3d 와 그 칸 창의 쇠살, 창 밑 타일 판 (frame3d.grille)
     for (let i = 0; i < ring.length; i++) {
       const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x1 - x0, z1 - z0);
@@ -866,6 +882,24 @@ function buildBuildings(data, terrain, opts) {
         for (const [ya, yb] of F3.bands || []) ys.push([base + ya, base + yb]);
         if (F3.top !== false) ys.push([top - Math.max(paraH, F3.topH ?? 0.9), top]);
         for (const [ya, yb] of ys) f3.push({ c: at(len / 2, d / 2), w: len + 2 * d * 0, d, y0: ya, y1: yb, tx, tz });
+        // grille { faces, from, pitch }: 그 면 칸마다 창 앞 세로 쇠살(방범창)과 창 밑 갈색 타일 판. 자리는 외관 그림(win 'grid')의
+        // 칸 안 창과 같게: 칸 가운데 폭 0.73 bay, 층 바닥 위 0.375~0.86 fh 가 유리, 0.115~0.36 fh 가 창 밑 판 (전농관 동쪽 면, 캠퍼스맵 1번 사진 1)
+        const G = F3.grille;
+        if (G && faceMatch(G.faces || 'all', nx, nz, seg)) {
+          const P = (sv, y, off) => [x0 + tx * sv + nx * off, y, z0 + tz * sv + nz * off], ang = -Math.atan2(tz, tx);
+          for (let k = Math.floor(start / bay); k * bay - start < len; k++) {
+            const sc = (k + 0.5) * bay - start, cl = (v) => Math.max(pw / 2, Math.min(len - pw / 2, v)); // 벽 끝 칸은 끝 기둥까지 자른다
+            if (cl(sc + 0.365 * bay) - cl(sc - 0.365 * bay) < 0.4) continue;
+            for (let j = G.from ?? 1; j < n; j++) {
+              const fb = base + j * fh, t0 = cl(sc - 0.445 * bay), t1 = cl(sc + 0.445 * bay), ya = fb + 0.115 * fh, yb = fb + 0.36 * fh;
+              const q = [P(t0, ya, 0.03), P(t1, ya, 0.03), P(t1, yb, 0.03), P(t0, yb, 0.03)];
+              grT.push({ q, uv: [[t0, ya], [t1, ya], [t1, yb], [t0, yb]] });
+              const g0 = cl(sc - 0.365 * bay), g1 = cl(sc + 0.365 * bay), ga = fb + 0.375 * fh, gb = fb + 0.86 * fh;
+              for (let sv = g0 + 0.05; sv < g1 - 0.02; sv += G.pitch ?? 0.12) { const bx = new THREE.BoxGeometry(0.028, gb - ga, 0.028); bx.rotateY(ang); bx.translate(...P(sv, (ga + gb) / 2, 0.12)); grB.push(bx); }
+              for (const y of [ga + 0.03, ga + (gb - ga) * 0.62, gb - 0.03]) { const bx = new THREE.BoxGeometry(g1 - g0, 0.04, 0.04); bx.rotateY(ang); bx.translate(...P((g0 + g1) / 2, y, 0.12)); grB.push(bx); }
+            }
+          }
+        }
       }
       if (gable) { // 박공 벽 (지붕 아래 삼각형 부분)
         const h0 = H(x0, z0), h1 = H(x1, z1);
@@ -874,6 +908,15 @@ function buildBuildings(data, terrain, opts) {
     }
 
     if (f3.length) arts.push(buildFrame3d(f3, b.frame3d.color || S.wall, opts));
+    if (grB.length) {
+      const gm = new THREE.Mesh(mergeGeometries(grB), new THREE.MeshStandardMaterial({ color: b.frame3d.grille.color || '#5d4a3a', roughness: 0.6, metalness: 0.4 }));
+      gm.castShadow = !!opts.shadows; gm.name = '방범창'; arts.push(gm);
+      const pos = [], uv = [];
+      for (const { q, uv: u } of grT) for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...q[i]); uv.push(u[i][0] / 0.4, u[i][1] / 0.4); }
+      const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tg.computeVertexNormals();
+      const tm = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ map: tileTexture(b.frame3d.grille.tile || '#9b7654'), roughness: 0.75, side: THREE.DoubleSide }));
+      tm.receiveShadow = !!opts.shadows; tm.name = '창 밑 타일'; arts.push(tm);
+    }
     // 유리 건물(온실): 흰 쇠 틀. 벽마다 3m 쯤 간격 기둥과 위 띠, 평지붕은 긴 벽과 나란한 살 (항공사진의 밝은 틀 줄)
     if (style === 'glass') {
       const yb = Math.min(base, b.y0) - 0.1;
