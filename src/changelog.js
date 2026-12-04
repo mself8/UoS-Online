@@ -1,4 +1,5 @@
 // 업데이트 내역: 푸시한 커밋마다 무엇이 바뀌었는지 (data/changelog.json, tools/changelog.py 가 git 기록으로 만든다).
+// 내역마다 바뀐 자리 게임 화면(data/shots/)을 제목 밑에 보여 준다 (사용자: 사람들이 바로 이해할 수 있게).
 // 타이틀 화면 '📝 업데이트 내역' 버튼과 게임 안 ⚙️ 메뉴에서 연다. 마지막으로 본 뒤 새 내역 수를 버튼에 표시한다.
 const SEEN_KEY = 'uos-changelog-seen';
 const PAGE = 40;
@@ -54,6 +55,9 @@ function render(list, n) {
     if (d !== day) { day = d; html += `<div class="cl-day">${esc(dayLabel(it.d))}</div>`; }
     html += `<div class="cl-item"><span class="cl-time">${esc(it.d.slice(11, 16))}</span><b>${esc(it.s)}</b>`;
     if (it.q) html += `<div class="cl-q">💬 반영한 의견: ${esc(it.q)}</div>`;
+    for (const [f, c] of it.i || []) { // 바뀐 자리 게임 화면 (누르면 크게)
+      html += `<a class="cl-shot" href="./${esc(f)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="./${esc(f)}" alt="${esc(c || it.s)}">${c ? `<span>${esc(c)}</span>` : ''}</a>`;
+    }
     if (it.b?.length) html += `<details><summary>자세히</summary><ul>${bullets(it.b).map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>`;
     html += '</div>';
   }
