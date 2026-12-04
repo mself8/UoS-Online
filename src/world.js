@@ -18,7 +18,7 @@ import { planSunken, sunkenHeights, sunkenHoleUniforms, buildSunken } from './su
 import { planTerraces, buildTerraces } from './terraces.js';
 import { gradeHqPlaza, buildHqPlaza, planHqJunction } from './hqplaza.js';
 import { prepLevels, gradeLevels, buildLevels } from './levels.js';
-import { planFountain, buildFountain } from './fountain.js';
+import { planFountain, buildFountain, gradeBaebong, gradeBaebongEast } from './fountain.js';
 import { planRest, buildRest } from './rest.js';
 import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
@@ -1179,6 +1179,10 @@ const ROAD_FIX = [
   // 가운데 선을 대로 쪽 (15.2, -113.3) 에서 계단 위 (13.6, -66.2, levels.js reroute) 까지 곧게, 만나는 두 길 끝도 그 선 위로
   // 대로 쪽 끝: 수치지형도에 계단이 없고 항공사진은 평평한 회색 콘크리트 (OSM 계단은 아래 두 계단 자리를 잘못 둔 것) → 걷는 길로.
   // 계단은 수치지형도 C039 …161 (폭 5.5m, z -103.7..-100.7) 과 …160 (폭 6.6m, z -99.3..-97.4), 사이 층계참. 대로 높이에서 벽돌 마당으로 내려간다
+  // 배봉관 현관에서 분수대 광장 서쪽 계단까지 (사용자 2026-12-04: "배봉관 입구에서 나와서 오는 길이 반듯하지 않고 기울어져"):
+  // OSM 선이 x 15.5 → 13.1 → 14.4 로 꺾여 잔디 위를 비스듬히 가로질렀다. 현관(x 15) 에서 서쪽 계단(…162, x 11.6..16.3) 까지 곧게
+  { ends: [[14.96, -166.71], [17.19, -117.77]], pts: [[14.96, -166.71], [14.74, -157.65], [14.49, -147.6], [14.0, -127.44], [17.19, -117.77]] },
+  { seg: [[-25.36, -146.41], [21.29, -148.59]], pts: [[-25.36, -146.41], [14.49, -147.6], [21.29, -148.59]] },
   { ends: [[13.8, -113.3], [13.8, -117.8]], pts: [[15.2, -113.3], [15.35, -117.8]], t: 'footway' },
   { ends: [[13.8, -113.3], [8.9, -32.4]], pts: [[15.15, -97.4], [14.63, -96.5], [14.11, -81.0], [11.1, -61.3], [9.3, -37.5], [8.9, -32.4]], w: 4.5 },
   { add: { t: 'footway', pts: [[15.2, -113.3], [14.75, -103.7]], w: 4.5 } },
@@ -1523,7 +1527,9 @@ export async function buildWorld(data, opts, progress) {
   // 건물 터와 대운동장: 바닥을 평평하게 다진다
   planCourts(data, terrain); // 테니스장 단 높이는 다지기 전 땅으로
   prepLevels(data); // 높은 마당 위 건물의 1층 바닥 (levels.js)
+  const BG = gradeBaebong(terrain); // 배봉관 마당을 분수대 물길 높이 한 단으로 (fountain.js)
   gradeSites(data, terrain, waters);
+  gradeBaebongEast(terrain, BG);
   for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기

@@ -17,10 +17,38 @@ const F = {
     { top: [[11.6, -135.5], [16.1, -135.7]], bot: [[11.8, -132.6], [16.3, -132.9]] },
     { top: [[19.8, -136.1], [24.3, -136.5]], bot: [[20.1, -132.3], [24.6, -132.8]] },
   ],
-  plaza: [[12.0, -127.8], [11.8, -132.6], [11.6, -135.5], [11.1, -146.8], [11.0, -148.3], [23.6, -149.0], [23.3, -148.1], [24.3, -136.5], [24.6, -132.8], [25.5, -127.8]],
+  // 광장 북쪽 끝은 배봉관 앞 주차장 통로까지 (항공사진: 벽돌 바닥이 z -157 까지, 양옆은 주차 칸. 예전 끝 z -148 과 통로 사이는 잔디 조각과 비스듬한 보도였다)
+  plaza: [[12.0, -127.8], [11.8, -132.6], [11.6, -135.5], [11.1, -146.8], [10.5, -157.2], [23.4, -157.6], [23.5, -148.5], [24.3, -136.5], [24.6, -132.8], [25.5, -127.8]],
   landing: -140.6, // 계단 위 판 북쪽 끝 (그 북쪽은 원래 땅)
   rim: 0.3, rimUp: 0.45, rimLo: 0.4, steps: 7,
 };
+
+// 배봉관 마당 (건물 터 다지기 전에): 배봉관과 앞 주차장, 분수대 위 광장 북쪽을 물길 높이 + 0.1~0.4m 의 한 단으로.
+// 등고선(5m 간격: 35m 는 배봉관 북쪽 z -218, 30m 는 대로 남쪽 z -95) 사이를 고르게 메운 땅이라 배봉관 앞이 물길보다 2m 높고
+// 현관에서 분수대까지 10% 비탈이었다. 실제는 계단식: 배봉관 바로 북쪽에 2m 석축·옹벽(수치지형도 F004 …807, …965), 분수대
+// 북쪽 끝에서 찍은 캠퍼스맵 6번 사진 2 는 현관 앞 사람 머리가 가까운 사람과 같은 눈높이 (앞마당이 물길 쪽보다 0.5m 안쪽으로 높다).
+const BB = { x0: -10, x1: 55, z0: -200, z1: -150, front: -165, lift: 0.4, base: 0.1 };
+export function gradeBaebong(terrain) {
+  const { nx, step, x0, z0, h } = terrain;
+  const k = (x, z) => Math.round((z - z0) / step) * nx + Math.round((x - x0) / step);
+  const up = Math.max(h[k(15, -140)], h[k(20, -140)]);
+  if (!(h[k(15, -175)] - up > 1 && h[k(15, -175)] - up < 3.5)) return null; // 지형이 바뀌었으면 하지 않는다
+  const goal = (z) => up + BB.base + (BB.lift - BB.base) * Math.min(1, Math.max(0, (BB.z1 - z) / (BB.z1 - BB.front)));
+  const set = [];
+  for (let z = BB.z0 - step; z <= BB.z1; z += step) for (let x = BB.x0 - step; x <= BB.x1 + step; x += step) {
+    const edge = z < BB.z0 || x < BB.x0 || x > BB.x1, g = goal(Math.max(z, BB.z0)), i = k(x, z);
+    set.push([i, Math.min(h[i], edge ? (h[i] + g) / 2 : g)]); // 테두리 한 줄은 반쯤 (비탈), 높이기만 하지는 않는다
+  }
+  for (const [i, y] of set) h[i] = y;
+  return { up, goal };
+}
+// 건물 터 다진 뒤: 창공관(1층이 0.75m 단 위, 남서쪽 1.5m 옹벽 …850) 서쪽 벽 앞 주차 줄(칸 끝 x 60)이 창공관 터 높이로 끌려 올라가
+// 칸이 1.5m 기울었다 → x 60 격자 줄은 마당 높이로 (벽까지 남은 4.6m 띠가 비탈)
+export function gradeBaebongEast(terrain, BG) {
+  if (!BG) return;
+  const { nx, step, x0, z0, h } = terrain;
+  for (let z = -185; z <= -155; z += step) { const i = Math.round((z - z0) / step) * nx + Math.round((60 - x0) / step); h[i] = Math.min(h[i], BG.goal(z) + 0.05); }
+}
 
 // 지형 메시 전에: 계단 밑 격자 줄(z -135)을 대로 높이로 내리고, 벽돌 광장 면을 길 목록에 넣는다
 export function planFountain(data, terrain) {
@@ -31,6 +59,7 @@ export function planFountain(data, terrain) {
   for (const x of [10, 15, 20, 25]) { const k = Math.round((-135 - z0) / step) * nx + Math.round((x - x0) / step); h[k] = Math.min(h[k], lo - 0.05); }
   data.roads.push({ t: 'pedestrian', area: true, paving: 'brick', fountain: true, pts: F.plaza.map((p) => p.slice()) });
   const keep = [F.up, F.basin, ...F.flights.map((f) => [f.top[0], f.top[1], f.bot[1], f.bot[0]])].map((q) => q.map((p) => p.slice()));
+  keep.push([[10.5, -157.2], [23.4, -157.6], [23.5, -148.5], [11.0, -148.3]]); // 광장 북쪽 끝 (항공사진에 나무 없이 벽돌만): 가로수를 두지 않는다
   return { up, lo, keep };
 }
 
