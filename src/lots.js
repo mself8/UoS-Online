@@ -75,6 +75,10 @@ export const LOTS = [
     rows: [],
   },
   {
+    // 건설공학관 남쪽 OSM 주차장: 2020년 이 자리에 건설공학관 별관(5층)이 섰다 (건축물대장, 항공사진). 면을 뺀다
+    name: '건설공학관 남쪽 (별관 자리)', near: [-150.6, -21.3], drop: true,
+  },
+  {
     // 시대인재관 남쪽: 긴 몸통 벽 앞 한 줄 (벽 쪽으로 머리). OSM 에 주차장 면이 없어 잔디와 나무였다 (add: 면을 새로 둔다).
     // 항공사진: 계단탑 앞 장애인 칸(빗금 x 99.5 ~ 100.9, 칸 ~ 103.3), 그 동쪽 칸 7개 (x 103.3 ~ 120.3), 앞머리 z -191.2 ~ -192.1.
     // 캠퍼스맵 13번 사진 3(2026): 벽 밑 좁은 화단에 키 작은 나무, 그 앞에 차가 벽을 보고 선다. 면 앞은 순환로 가장자리에 0.3m 걸쳐 칸과 길 사이에 경계석이 서지 않는다
@@ -93,6 +97,7 @@ export function planLots(data) {
     let lot = data.areas.find((a) => a.t === 'amenity=parking' && pip(...L.near, a.pts));
     if (!lot && L.add) data.areas.push(lot = { t: 'amenity=parking', name: null, c: L.near.slice(), campus: true, pts: [] });
     if (!lot) continue; // OSM 이 바뀌면 손대지 않는다
+    if (L.drop) { data.areas.splice(data.areas.indexOf(lot), 1); continue; } // 없어진 주차장
     if (L.pts) lot.pts = L.pts.map((p) => p.slice());
     lot.rows = L.rows;
     if (L.marks) lot.marks = L.marks;
