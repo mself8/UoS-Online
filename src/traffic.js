@@ -68,6 +68,17 @@ function at(s, dir, d) {
 export function buildTraffic(data, world, opts = {}) {
   const group = new THREE.Group();
   const N = network(data);
+  // 신호등 정지선 (signals.js): 그 길의 토막 위 거리 D 에 둔다 (dir: 선 방향으로 가는 차 +1, 반대 -1)
+  for (const S of world.signals || []) for (const st of S.stops) for (const s of N.segs) {
+    if (s.road !== S.road) continue;
+    let best = null;
+    for (let k = 1; k < s.pts.length; k++) {
+      const [ax, az] = s.pts[k - 1], [bx, bz] = s.pts[k], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const t = Math.max(0, Math.min(1, ((st.sx - ax) * ex + (st.sz - az) * ez) / LL)), d = Math.hypot(st.sx - ax - ex * t, st.sz - az - ez * t);
+      if (!best || d < best.d) best = { d, D: s.cum[k - 1] + t * Math.sqrt(LL) };
+    }
+    if (best && best.d < 1.5 && best.D > 0.5 && best.D < s.L - 0.5) (s.stops ||= []).push({ D: best.D, dir: st.dir, S });
+  }
   const r = rng(77);
   const campusSegs = N.segs.filter((s) => s.campus && s.L > 8 && !s.under), townSegs = N.segs.filter((s) => !s.campus && s.L > 8 && !s.under);
   const nCampus = Math.min(opts.low ? 10 : 22, campusSegs.length), nTown = Math.min(opts.low ? 18 : 45, townSegs.length);
@@ -95,21 +106,28 @@ export function buildTraffic(data, world, opts = {}) {
   // 차로 옆 거리: 오른쪽 차로 가운데 (왕복이면 차로 수의 오른쪽 절반, 일방이면 가운데)
   // 큰길은 차선 그림과 같은 차로 가운데 (lanes.js)
   const laneOff = (s, c) => s.road.lw ? laneOffset(s.road, c.lane) : (s.oneway ? (s.lanes > 1 ? (c.lane - (s.lanes - 1) / 2) * (s.w / s.lanes) : 0) : (s.w / 2) * (0.5 + (s.lanes >= 4 ? (c.lane % 2) * 0.5 - 0.25 : 0)));
-  const next = (c) => {
+  // 토막 끝에서 갈 다음 토막 (미리 골라 두어 그 토막의 신호도 내다본다). null: 갈 데가 없다 (지도 끝)
+  const choose = (c) => {
     const end = c.dir > 0 ? c.s.B : c.s.A;
     const here = at(c.s, c.dir, c.s.L);
     let opts2 = end.out.filter((o) => o.s !== c.s);
     if (!opts2.length) opts2 = end.out.filter((o) => o.s === c.s && o.dir === -c.dir); // 막다른 길: 돌아 나온다
-    if (!opts2.length) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
-      const s = pick(c.campus ? campusSegs : townSegs);
-      c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
-      return true;
-    }
+    if (!opts2.length) return null;
     // 크게 꺾는 길보다 곧은 길을 조금 더 자주
     const w = opts2.map((o) => { const p = at(o.s, o.dir, Math.min(2, o.s.L)); const dot = p.dx * here.dx + p.dz * here.dz; return 0.4 + Math.max(0, dot) * 1.2; });
     let tot = w.reduce((a, b) => a + b, 0), x = r() * tot, k = 0;
     for (; k < w.length - 1; k++) { x -= w[k]; if (x <= 0) break; }
-    const o = opts2[k];
+    return opts2[k];
+  };
+  const next = (c) => {
+    const here = at(c.s, c.dir, c.s.L);
+    const o = c.nxt !== undefined ? c.nxt : choose(c);
+    c.nxt = undefined;
+    if (!o) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
+      const s = pick(c.campus ? campusSegs : townSegs);
+      c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
+      return true;
+    }
     const turn = at(o.s, o.dir, Math.min(2, o.s.L)), dot = turn.dx * here.dx + turn.dz * here.dz;
     c.s = o.s; c.dir = o.dir; c.d = 0; c.vmax = o.s.vmax * (0.85 + r() * 0.25);
     // 차로: 큰길은 앞 토막 차로를 이어 가고 가끔 바꾼다 (차로 수가 줄면 바깥쪽부터 합친다)
@@ -141,7 +159,22 @@ export function buildTraffic(data, world, opts = {}) {
         const look = (px, pz) => { const dx = px - c.x, dz = pz - c.z, f = dx * fx + dz * fz; if (f > 0 && f < 9 && Math.abs(dx * fz - dz * fx) < 1.7) gap = Math.min(gap, f - 3.2); };
         if (who && !c.hidden) look(who.x, who.z);
         if (!c.hidden) for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
-        const want = Math.min(c.vmax, Math.max(0, gap) * 0.9);
+        let want = Math.min(c.vmax, Math.max(0, gap) * 0.9);
+        // 신호: 빨강이면 정지선 앞에 선다. 노랑은 멈출 수 있을 만큼(8m 넘게) 떨어져 있을 때만.
+        // 토막 끝이 45m 안이면 다음 토막을 미리 골라 그 토막의 정지선도 본다 (토막 들머리 바로 뒤 정지선에 못 서고 지나가지 않게)
+        if (c.nxt === undefined && c.s.L - c.d < 45) c.nxt = choose(c);
+        const stopAt = (seg, dir, base) => {
+          for (const st of seg.stops || []) {
+            if (st.dir !== dir || !st.S.sig || st.S.sig.car === 0) continue;
+            const ahead = base + (dir > 0 ? st.D : seg.L - st.D) - 2.6; // 차 앞머리가 선 앞에
+            if (ahead < -1.5 || ahead > 45 || (st.S.sig.car === 1 && ahead < 8 && !c.held)) continue;
+            want = ahead < 0.3 ? 0 : Math.min(want, Math.sqrt(2 * 4 * ahead));
+            if (want === 0) c.held = true;
+          }
+        };
+        c.held = c.v < 0.5 && c.held; // 선 앞에 서 있던 차는 노랑으로 바뀌어도 그대로
+        stopAt(c.s, c.dir, -c.d);
+        if (c.nxt) stopAt(c.nxt.s, c.nxt.dir, c.s.L - c.d);
         c.v += Math.max(-6 * dt, Math.min(2.2 * dt, want - c.v));
         c.d += c.v * dt;
         for (let g = 0; c.d >= c.s.L && g < 3; g++) { const over = c.d - c.s.L; if (!next(c)) { c.d = c.s.L; c.v = 0; break; } c.d = over; }

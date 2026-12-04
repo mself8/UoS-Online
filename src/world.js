@@ -25,6 +25,7 @@ import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planLots, gradeLots, raiseLots } from './lots.js';
 import { planLanes } from './lanes.js';
+import { buildSignals } from './signals.js';
 import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
@@ -1768,8 +1769,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
     return y;
   };
+  // 큰길 횡단보도 신호등 (signals.js): 달리는 차가 빨간불에 정지선 앞에서 선다
+  const SIG = buildSignals(paths.signals || [], groundAt, opts);
+  SIG.group.name = '신호등'; scene.add(SIG.group);
   // 달리는 차 (차도 그물, 오른쪽 차로)
-  const TF = buildTraffic(data, { groundAt, visibleAt: garageVisible(GAR) }, opts);
+  const TF = buildTraffic(data, { groundAt, visibleAt: garageVisible(GAR), signals: paths.signals || [] }, opts);
   TF.group.name = '달리는 차'; scene.add(TF.group);
   progress(0.75, '나무를 심는 중…');
   await tick();
@@ -1786,7 +1790,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     return d + (L.roadMask.on(x, z, 0, true) ? 0.08 : 0.05);
   };
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...BN.props]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...BN.props, ...SIG.colliders]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
@@ -1817,7 +1821,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { setWallArtNight(win); L.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; SIG.update(t); TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, setNight: (win) => { setWallArtNight(win); L.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
