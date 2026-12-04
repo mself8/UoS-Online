@@ -17,6 +17,10 @@ const BIG = new Set(['secondary', 'secondary_link', 'tertiary', 'tertiary_link']
 const EDGE = 0.5;   // 가장자리 흰 실선 바깥 여유
 const MED = 0.3;    // 짝 경계에서 첫 차로까지 (노란 실선 자리)
 
+// 지도 자료에 차로 수가 없는 큰길: 항공사진 단면에서 잰 값 (one: 한쪽 차도, two: 왕복, lw: 차로 폭)
+// 왕산로: V-World 항공사진을 길 방향으로 돌린 단면 (-819, -119), (-580, -480) 둘 다 연석 사이 24m 쯤, 점선 간격 3m 안팎,
+// 가운데 쪽 차로에 버스 (가운데 버스전용차로) → 왕복 8차로
+const NAME_LANES = { 왕산로: { one: 4, two: 8, lw: 2.85 } };
 const isLink = (r) => /_link$/.test(r.osmT || r.t);
 const isPrimary = (r) => /^(primary|trunk)$/.test(r.osmT || '');
 
@@ -96,6 +100,8 @@ export function planLanes(data) {
     if (info.has(r) && n >= 6) n = Math.round(n / 2); // 한쪽 차도에 왕복 차로 수를 적은 OSM (망우로 lanes=6, oneway=yes)
     if (n) return n;
     if (isLink(r)) return 1;
+    const N = NAME_LANES[r.name];
+    if (N) return r.oneway ? N.one : N.two;
     if (r.oneway) return isPrimary(r) ? 3 : 2;
     return r.t === 'tertiary' ? 2 : 4;
   };
@@ -126,7 +132,7 @@ export function planLanes(data) {
       if (!r.w) r.w = +(2 * med + 0.4).toFixed(2); // 0.2m 씩 짝 쪽으로 겹쳐 틈이 나지 않게
     } else {
       if (!r.oneway && n % 2) n++; // 왕복 홀수 차로는 짝수로 (OSM lanes=3 은 대개 가운데 좌회전 칸)
-      const lw = r.t === 'tertiary' || isLink(r) ? 3.0 : 3.25;
+      const lw = NAME_LANES[r.name]?.lw ?? (r.t === 'tertiary' || isLink(r) ? 3.0 : 3.25);
       r.lanes = n;
       if (!r.w) r.w = +(n * lw + 2 * EDGE).toFixed(2);
       r.lw = +((r.w - 2 * EDGE) / n).toFixed(2);
