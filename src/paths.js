@@ -856,7 +856,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
           let d = Infinity;
           for (const o of mates) for (let i = 1; i < o.pts.length; i++) {
             const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
-            if (Math.abs(ex * p.dx + ez * p.dz) < 0.9 * Math.sqrt(LL)) continue; // 나란히 달리는 토막만
+            if (ex * p.dx + ez * p.dz > -0.9 * Math.sqrt(LL)) continue; // 마주 달리는 토막만 (같은 쪽으로 이어지는 조각은 이음매에서 거리 0 이라 노란 선이 꺾였다)
             const t = Math.max(0, Math.min(1, ((p.x - ax) * ex + (p.z - az) * ez) / LL));
             d = Math.min(d, Math.hypot(p.x - ax - ex * t, p.z - az - ez * t));
           }

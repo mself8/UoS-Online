@@ -26,8 +26,9 @@ function network(data) {
   const roads = [...data.roads.filter((r) => !r.area && !r.noCars && CAR_T[r.t] && r.pts.length > 1 && (r.sv !== 'parking_aisle' || r.ramp)),
     ...(data.tunnels || []).filter((r) => CAR_T[r.t] && r.pts.length > 1).map((r) => ({ ...r, under: true }))];
   const key = (p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`;
+  const kp = (r, i) => (r.keys && r.keys[i]) || r.pts[i]; // 옮긴 짝 차도(lanes.js placePairs)는 옛 자리로 잇는다
   const use = new Map();
-  for (const r of roads) r.pts.forEach((p, i) => { const k = key(p); use.set(k, (use.get(k) || 0) + (i === 0 || i === r.pts.length - 1 ? 2 : 1)); });
+  for (const r of roads) r.pts.forEach((p, i) => { const k = key(kp(r, i)); use.set(k, (use.get(k) || 0) + (i === 0 || i === r.pts.length - 1 ? 2 : 1)); });
   const nodes = new Map(), segs = [];
   const node = (p) => { const k = key(p); if (!nodes.has(k)) nodes.set(k, { x: p[0], z: p[1], out: [] }); return nodes.get(k); };
   for (const r of roads) {
@@ -35,13 +36,13 @@ function network(data) {
     const big = r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary';
     let start = 0;
     for (let i = 1; i < r.pts.length; i++) {
-      if (i < r.pts.length - 1 && (use.get(key(r.pts[i])) || 0) < 2) continue;
+      if (i < r.pts.length - 1 && (use.get(key(kp(r, i))) || 0) < 2) continue;
       const pts = r.pts.slice(start, i + 1);
       const cum = [0];
       for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
       const L = cum[cum.length - 1];
       if (L > 0.5) {
-        const A = node(pts[0]), B = node(pts[pts.length - 1]);
+        const A = node(kp(r, start)), B = node(kp(r, i));
         const lanes = r.lanes || (big ? (w >= 12 ? 4 : 2) : r.oneway ? 1 : 2);
         const s = { road: r, pts, cum, L, A, B, w, lanes, oneway: !!r.oneway, campus, big, under: !!r.under, vmax: big ? 11 + (w >= 12 ? 2.5 : 0) : campus ? 6.5 : 8 };
         segs.push(s);

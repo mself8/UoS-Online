@@ -20,10 +20,13 @@ const MED = 0.3;    // 짝 경계에서 첫 차로까지 (노란 실선 자리)
 // 지도 자료에 차로 수가 없는 큰길: 항공사진 단면에서 잰 값 (one: 한쪽 차도, two: 왕복, lw: 차로 폭)
 // 왕산로: V-World 항공사진을 길 방향으로 돌린 단면 (-819, -119), (-580, -480) 둘 다 연석 사이 24m 쯤, 점선 간격 3m 안팎,
 // 가운데 쪽 차로에 버스 (가운데 버스전용차로) → 왕복 8차로
-const NAME_LANES = { 왕산로: { one: 4, two: 8, lw: 2.85 } };
+// 망우로: 항공사진 단면 (-240, -596 부근, 틀 -204.54,-608.71,-19.4) 연석 사이 22m, 왕복 6차로 → 차로 3.4m.
+//   OSM 짝 선 간격은 13m 로 실제(가운데에서 차도 가운데까지 5.4m 씩)보다 넓다
+const NAME_LANES = { 왕산로: { one: 4, two: 8, lw: 2.85 }, 망우로: { one: 3, two: 6, lw: 3.4 } };
 // 중앙버스전용차로: 망우로 (2005 개통, 2010 경춘로까지 연장), 왕산로 청량리역~흥인지문 (2011 개통, 망우로와 이어짐).
 // 항공사진 (망우로 -240,-596 부근): 가운데 차로에 파란 버스 두 대, 가운데 정류장으로 건너는 횡단보도.
 // 방향마다 가장 안쪽 차로가 버스 차로: 일반 차로와 사이에 파란 겹선 (중앙버스전용차로 청색 복선), 승용차는 들어가지 않는다
+// (갈림 조각 r.fork 는 짝 쪽으로 모여드는 꼬리가 길어 짝 판정을 25% 로 느슨하게)
 const BUS_LANE = new Set(['망우로', '왕산로']);
 const isLink = (r) => /_link$/.test(r.osmT || r.t);
 const isPrimary = (r) => /^(primary|trunk)$/.test(r.osmT || '');
@@ -52,7 +55,25 @@ function nearest(p, pts) {
 }
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 
+// 0) 같은 이름 일방 큰길의 끝점이 다른 조각의 가운데 꼭짓점에 붙은 곳(OSM 에서 짝 차도가 갈라지는 자리)에서 그 조각을 나눈다.
+//    망우로 (-108,-650): 북쪽 차도는 여기서 갈라지는데 남쪽은 41m 서쪽 (-149,-629) 까지 왕복 한 조각이라, 그 41m 가 왕복 폭으로 북쪽 차도와 겹쳤다
+function splitAtForks(data) {
+  const big = (r) => BIG.has(r.t) && !r.area && r.pts.length > 1 && r.name && !isLink(r);
+  const ends = data.roads.filter((o) => big(o) && o.oneway).flatMap((o) => [o.pts[0], o.pts.at(-1)].map((p) => ({ p, name: o.name, o })));
+  const out = [];
+  for (const r of data.roads) {
+    if (!big(r)) { out.push(r); continue; }
+    const cut = [];
+    for (let i = 1; i < r.pts.length - 1; i++) if (ends.some((e) => e.o !== r && e.name === r.name && Math.hypot(e.p[0] - r.pts[i][0], e.p[1] - r.pts[i][1]) < 0.5)) cut.push(i);
+    if (!cut.length) { out.push(r); continue; }
+    let a = 0;
+    for (const i of [...cut, r.pts.length - 1]) { out.push({ ...r, fork: true, pts: r.pts.slice(a, i + 1).map((p) => p.slice()) }); a = i; }
+  }
+  data.roads = out;
+}
+
 export function planLanes(data) {
+  splitAtForks(data);
   const roads = data.roads.filter((r) => BIG.has(r.t) && !r.area && r.pts.length > 1);
   const box = (r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...zs) - 30, Math.max(...zs) + 30]; };
   const B = new Map(roads.map((r) => [r, box(r)]));
@@ -82,7 +103,7 @@ export function planLanes(data) {
     }
     let top = null;
     for (const [o, v] of vote) if (!top || v.n > top.v.n) top = { o, v };
-    if (top && top.v.n >= Math.max(2, S.length * 0.4)) info.set(r, { o: top.o, left: top.v.left, sep: median(top.v.d) });
+    if (top && top.v.n >= Math.max(2, S.length * (r.fork ? 0.25 : 0.4))) info.set(r, { o: top.o, left: top.v.left, sep: median(top.v.d) });
     else if (top && r.oneway && top.v.n >= 1) info.set(r, { o: top.o, left: top.v.left, sep: median(top.v.d), weak: 1 }); // 교차로 안 짧은 토막
   }
   // 2) 방향: 짝이 왼쪽에 오게 (oneway 가 적힌 길은 적힌 방향을 믿는다). 한쪽만 짝으로 본 것은 버린다 (교차로 안 짧은 일방 토막은 둔다)
@@ -128,7 +149,12 @@ export function planLanes(data) {
     let n = base.get(r);
     const f = info.get(r);
     r.pair = pid.get(r) || 0;
-    if (f) {
+    if (f && NAME_LANES[r.name]) {
+      // 항공사진으로 잰 차로 폭이 있는 길: 짝 선 간격(OSM)과 상관없이 차로 수 × 폭. 차도 자리는 4) 에서 옮긴다
+      const lw = NAME_LANES[r.name].lw, med = (n * lw + 2 * MED) / 2;
+      Object.assign(r, { lanes: n, lw, med: +med.toFixed(2) });
+      if (!r.w) r.w = +(2 * med + 0.4).toFixed(2);
+    } else if (f) {
       const np = base.get(f.o), med = f.sep * n / (n + np);
       let lw = (2 * med - 2 * MED) / n;
       while (lw > 3.6 && (2 * med - 2 * MED) / (n + 1) >= 2.9) { n++; lw = (2 * med - 2 * MED) / n; }
@@ -143,7 +169,57 @@ export function planLanes(data) {
     }
     r.bus = BUS_LANE.has(r.name) && isPrimary(r) && (r.med || !r.oneway) && lanesPerDir(r) >= 2;
   }
+  placePairs(info, pid);
   return { pairs, conflicts };
+}
+
+// 4) 짝 차도 자리: 두 차도 사이 가운데 선에서 med 만큼 오른쪽에 차도 가운데 선이 오도록 점을 옮긴다 (4m 마다 점을 더해).
+//   OSM 은 두 차도를 실제보다 넓게 긋거나(망우로 13m, 실제 11m) 한 점으로 모아(망우로 -292,-575) 아스팔트와 차선이 겹쳐 엉켰다.
+//   짝 선이 모이는 끝점도 옮긴다 (그러면 이어지는 왕복 조각의 제 방향 차로와 차로 자리가 맞는다).
+//   r.keys: 점마다 옛 자리 (더한 점은 null). 달리는 차 길 그물(traffic.js)은 이 옛 자리로 길을 잇는다 (옆길이 붙은 점이 옮겨도 끊기지 않게)
+function placePairs(info, pid) {
+  const members = [...info.keys()], orig = new Map(members.map((r) => [r, r.pts.map((p) => p.slice())]));
+  for (const r of members) {
+    const mates = members.filter((o) => o !== r && pid.get(o) === pid.get(r));
+    const src = orig.get(r), P = [], K = [];
+    for (let i = 0; i < src.length; i++) {
+      if (i > 0) {
+        const [ax, az] = src[i - 1], [bx, bz] = src[i], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 4);
+        for (let k = 1; k < m; k++) { P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]); K.push(null); }
+      }
+      P.push(src[i].slice()); K.push(src[i].slice());
+    }
+    const N = P.map((p, i) => {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L, (b[0] - a[0]) / L, (b[1] - a[1]) / L]; // 오른쪽 법선, 진행 방향
+    });
+    const D = P.map((p, i) => {
+      const [nx, nz, tx, tz] = N[i];
+      let best = null;
+      for (const o of mates) {
+        const op = orig.get(o);
+        for (let j = 1; j < op.length; j++) {
+          const [ax, az] = op[j - 1], [bx, bz] = op[j], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez;
+          if (LL < 1e-6) continue;
+          const sl = Math.sqrt(LL);
+          if ((ex * tx + ez * tz) / sl > -0.8) continue; // 마주 달리는 짝 토막만
+          const t = Math.max(0, Math.min(1, ((p[0] - ax) * ex + (p[1] - az) * ez) / LL));
+          const qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(qx - p[0], qz - p[1]);
+          if (d > 1 && Math.abs((qx - p[0]) * ex + (qz - p[1]) * ez) / sl > 0.3 * d) continue; // 짝 선에 거의 직각인 발만 (짝 끝 너머는 빼고)
+          if (!best || d < best.d) best = { d, qx, qz, o };
+        }
+      }
+      if (!best || best.d > 30) return null;
+      const s = (best.qx - p[0]) * nx + (best.qz - p[1]) * nz; // 짝은 왼쪽 (음수)
+      if (s > 0.5) return null;
+      const mr = r.med, mo = best.o.med || mr;
+      return s * mr / (mr + mo) + mr; // 오른쪽 법선 방향으로 옮길 거리
+    });
+    // 짝이 없는 곳은 0, 길을 따라 ±3점(12m) 고르게
+    const raw = D.map((d) => d ?? 0), sm = raw.map((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(raw.length - 1, i + 3); j++) { t += raw[j]; n++; } return t / n; });
+    r.pts = P.map((p, i) => [+(p[0] + N[i][0] * sm[i]).toFixed(2), +(p[1] + N[i][1] * sm[i]).toFixed(2)]);
+    r.keys = K;
+  }
 }
 
 // 승용차가 고를 차로 (버스 차로는 뺀다). rnd: 0..1, prev: 앞 토막 차로 (없으면 null), change: 차로를 바꿀지
