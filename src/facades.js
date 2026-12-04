@@ -96,6 +96,11 @@ export const FACADES = {
     glass: ['#22282e', '#525d68'], frame: '#2f3337', ground: 'glass', groundFrame: '#3e4246',
     parapet: '#c0c2c2', roof: '#6d8a5c', tint: 0.01, bay: 3.0,
   },
+  // 100주년 기념관 나동 동쪽 끝: 중간 회색 석재 판 상자 (창은 building_overrides 의 windows 로)
+  greyStone: {
+    wall: '#9a9996', mat: 'stone', joint: '#8a8986', tileW: 44, tileH: 30, win: 'none', ground: 'same',
+    glass: ['#4f5d60', '#aebdb8'], frame: '#2b2e30', parapet: '#9a9996', parapetMat: 'stone', roof: '#8d8f90', tint: 0.01, bay: 3.4,
+  },
   // 옛 단층 벽돌 건물 (경농관 1937, 박물관): 짙은 벽돌, 좁고 긴 창, 회색 금속(티타늄 아연) 박공지붕
   oldbrick: {
     wall: '#6e4234', mat: 'brick', joint: '#9a8a7c', win: 'punched', winW: 0.3, winH: 0.62, split: 1,
