@@ -347,8 +347,13 @@ export function buildMusic(plan, terrain, opts) {
 // 지형(2.5m 격자)으로는 3m 폭 단을 못 만들어서, 단마다 평평한 잔디 판(걸을 수 있는 면)을 깔고 그 밑 땅을 낮춘다.
 const T = { C: [192.5, -64.0], rIn: 25.3, rOut: 43.2, n: 6, a0: 9.0 * Math.PI / 180, a1: 91.0 * Math.PI / 180, stair: 50.6 * Math.PI / 180, stairW: 2.4, cap: 0.35, blend: 10, edge: 4 };
 
-// 단 자리와 높이. 지형을 고친다 (지형 메시 전에, 건물 터 다지기 뒤에)
-export function planMusicLawn(plan, terrain) {
+// 하늘못 물가 돌계단: 수치지형도 옹벽(F004, 못 쪽 노란 선)과 도로 경계(A001), 항공사진의 회색 부채꼴(희미한 동심 줄)이 잔디 계단과
+// 같은 가운데 둘레에 반지름 6.5(못 가 옹벽) ~ 14.3m, 방위 9 ~ 96°. 둘레길(약 20.3m)에서 못(16.9m) 가까이까지 앉음 단 여섯으로 내려간다
+// 둘레길(반지름 14.3 ~ 16.6, 항공사진 밝은 회색 포장 띠)은 돌계단과 한 몸으로 판을 깐다 (단 밑 땅을 낮춘 자리가 길 밑까지 온다)
+const PS = { rIn: 6.5, rOut: 14.3, ring: 16.6, n: 6, a0: 9 * Math.PI / 180, a1: 96 * Math.PI / 180, pad: 2.7, edge: 2.5, cap: 0.4 };
+
+// 단 자리와 높이. 지형을 고친다 (지형 메시 전에, 건물 터 다지기 뒤에). level: 하늘못 수면 높이
+export function planMusicLawn(plan, terrain, level = null) {
   if (!plan) return null;
   const C = T.C, dir = (a) => [Math.cos(a), Math.sin(a)];
   const at = (r, a) => [C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r];
@@ -381,6 +386,33 @@ export function planMusicLawn(plan, terrain) {
     const s = e * e * (3 - 2 * e);
     h[k] = v * (1 - s) + orig * s;
   }
+  // 하늘못 물가 돌계단: 위는 둘레길(바깥 0.5m 땅 가운데 가장 높은 곳), 아래 단은 수면 0.45m 위. 단 밑과 양옆 pad 까지 땅을 판보다 낮춘다
+  let pond = null;
+  if (level !== null) {
+    let Ytop = -Infinity;
+    for (let k = 0; k <= 8; k++) for (const rr of [PS.rOut + 0.5, PS.ring]) { const [x, z] = at(rr, PS.a0 + (PS.a1 - PS.a0) * k / 8); Ytop = Math.max(Ytop, terrain.heightAt(x, z)); }
+    const Ybot = level + 0.45, riser = (Ytop - Ybot) / PS.n, pdep = (PS.rOut - PS.rIn) / PS.n;
+    const ptreads = [];
+    for (let k = 0; k < PS.n; k++) ptreads.push({ k, r0: PS.rIn + k * pdep, r1: PS.rIn + (k + 1) * pdep, y: Ybot + k * riser });
+    const pY = (r) => ptreads[Math.max(0, Math.min(PS.n - 1, Math.floor((r - PS.rIn) / pdep)))].y;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = x0 + i * step, z = z0 + j * step, dx = x - C[0], dz = z - C[1], r = Math.hypot(dx, dz);
+      if (r < PS.rIn - 0.2 || r > PS.rOut + 0.4) continue; // 이보다 바깥 격자점이 높아도 보간은 갓돌(rOut - cap) 밖에서 끝난다
+      const a = Math.atan2(dz, dx), pa = PS.pad / r, m = PS.edge / r;
+      if (a < PS.a0 - pa - m || a > PS.a1 + pa + m) continue;
+      // 격자 보간이 2.6m 안 판 위로 솟지 않게. 양 끝 바깥(돌벽 너머)은 한 단만 물려 덜 낮춘다 (못 쪽 땅은 원래 단보다 낮다)
+      // 갓돌 바로 안팎 격자점(r > rOut - cap - 0.6)은 맨 위 단 바로 밑까지만: 둘레 포장 띠 바깥 땅이 덜 꺼진다
+      const inside = a >= PS.a0 - 2.6 / r && a <= PS.a1 + 2.6 / r, k = j * nx + i, orig = h[k];
+      const v = Math.min(orig, r > PS.rOut - PS.cap - 0.6 ? Ytop - riser - 0.06 : inside ? pY(r - 2.6) - 0.12 : pY(r - 1.3) - 0.05);
+      const e = a < PS.a0 - pa ? (PS.a0 - pa - a) / m : a > PS.a1 + pa ? (a - PS.a1 - pa) / m : 0, sm = e * e * (3 - 2 * e);
+      h[k] = v * (1 - sm) + orig * sm;
+    }
+    const pkeep = [];
+    const w0 = PS.a0 - (PS.pad + 0.5) / PS.rOut, w1 = PS.a1 + (PS.pad + 0.5) / PS.rOut;
+    for (let a = w0; a <= w1 + 1e-6; a += (w1 - w0) / 16) pkeep.push(at(PS.ring + 0.3, a));
+    for (let a = w1; a >= w0 - 1e-6; a -= (w1 - w0) / 16) pkeep.push(at(PS.rIn - 1.3, a));
+    pond = { Ytop, Ybot, riser, dep: pdep, treads: ptreads, level, keep: pkeep };
+  }
   // 나무, 시설을 두지 않을 자리 (단 둘레)
   const keep = [];
   for (let a = T.a0 - 0.05; a <= T.a1 + 0.05001; a += 0.05) keep.push(at(T.rIn - 2, a));
@@ -389,7 +421,7 @@ export function planMusicLawn(plan, terrain) {
   const noTree = [];
   for (let a = 3; a <= 80.001; a += 7) noTree.push(at(T.rOut + 1, a * Math.PI / 180));
   noTree.push(plan.W(plan.L + 2, -0.5), plan.W(-2, -0.5));
-  return { C, dir, at, Yb, Yt, riser, dep, treads, keep, noTree };
+  return { C, dir, at, Yb, Yt, riser, dep, treads, keep, noTree, pond };
 }
 
 function grassTexture() {
@@ -494,6 +526,48 @@ export function buildMusicLawn(lawn, terrain, opts) {
     const im = new THREE.InstancedMesh(ballG, ballM, balls.length), m4 = new THREE.Matrix4();
     balls.forEach(([x, y, z], i) => im.setMatrixAt(i, m4.makeTranslation(x, y, z)));
     im.castShadow = opts.shadows; im.computeBoundingSphere(); group.add(im);
+  }
+  // 하늘못 물가 돌계단: 밝은 화강석 단(앞 끝 0.4m 윗돌), 못 쪽 옹벽, 둘레길 쪽 갓돌, 양 끝 낮은 돌벽
+  if (lawn.pond) {
+    const Pd = lawn.pond, ps = { p: [], i: [] }, pf = { p: [], i: [] }, pr = { p: [], i: [] };
+    const m0 = Math.ceil((PS.a1 - PS.a0) * PS.rOut / 1.5);
+    const pang = [...Array(m0 + 1)].map((_, k) => PS.a0 + (PS.a1 - PS.a0) * k / m0);
+    for (let s2 = 0; s2 + 1 < pang.length; s2++) {
+      const a0 = pang[s2], a1 = pang[s2 + 1];
+      for (const t of Pd.treads) {
+        quad(ps, P3(t.r0 + PS.cap, a0, t.y), P3(t.r0 + PS.cap, a1, t.y), P3(t.r1, a1, t.y), P3(t.r1, a0, t.y)); // 단 판
+        quad(pf, P3(t.r0, a0, t.y + 0.03), P3(t.r0, a1, t.y + 0.03), P3(t.r0 + PS.cap, a1, t.y + 0.03), P3(t.r0 + PS.cap, a0, t.y + 0.03)); // 윗돌
+        const yb = t.k === 0 ? Pd.level - 0.4 : Pd.treads[t.k - 1].y;
+        quad(pf, P3(t.r0, a0, t.y + 0.03), P3(t.r0, a1, t.y + 0.03), P3(t.r0, a1, yb), P3(t.r0, a0, yb)); // 앞면 (맨 아래는 못 쪽 옹벽)
+        rect(t.r0, t.k === PS.n - 1 ? t.r1 - PS.cap : t.r1, a0, a1, t.y);
+      }
+      // 둘레길 쪽 갓돌 앞면과 둘레 포장 띠 (갓돌부터 바깥 둘레까지 한 판), 바깥 끝은 땅까지 내린다
+      const yt = Pd.Ytop + 0.04, last = Pd.treads[PS.n - 1];
+      quad(pf, P3(PS.rOut - PS.cap, a0, yt), P3(PS.rOut - PS.cap, a1, yt), P3(PS.rOut - PS.cap, a1, last.y), P3(PS.rOut - PS.cap, a0, last.y));
+      quad(pf, P3(PS.rOut - PS.cap, a0, yt), P3(PS.rOut - PS.cap, a1, yt), P3(PS.rOut, a1, yt), P3(PS.rOut, a0, yt));
+      quad(pr, P3(PS.rOut, a0, yt), P3(PS.rOut, a1, yt), P3(PS.ring, a1, yt), P3(PS.ring, a0, yt));
+      const gl = (r, a) => { const [x, z] = at(r, a); return Math.min(yt - 0.05, terrain.heightAt(x, z) - 0.1); };
+      quad(pf, P3(PS.ring, a0, yt), P3(PS.ring, a1, yt), P3(PS.ring, a1, gl(PS.ring, a1)), P3(PS.ring, a0, gl(PS.ring, a0)));
+      rect(PS.rOut - PS.cap, PS.ring, a0, a1, yt);
+    }
+    // 양 끝 돌벽 (두께 0.35m): 윗면은 맨 아래 단 0.45m 위에서 둘레 포장 높이까지 비스듬히, 안쪽은 단까지, 바깥은 땅 밑까지
+    const wTop = (r) => Pd.Ybot + 0.45 + (Pd.Ytop + 0.04 - Pd.Ybot - 0.45) * Math.min(1, (r - PS.rIn) / (PS.rOut - PS.rIn));
+    for (const [a, sg] of [[PS.a0, -1], [PS.a1, 1]]) {
+      const lo = (r, aa) => { const [x, z] = at(r, aa); return Math.min(Pd.Ybot - 0.1, terrain.heightAt(x, z) - 0.25); };
+      const rs = [PS.rIn, ...Pd.treads.map((t) => t.r1).slice(0, -1), PS.rOut, PS.ring];
+      for (let q = 0; q + 1 < rs.length; q++) {
+        const r0 = rs[q], r1 = rs[q + 1], da = sg * 0.35 / r0, db = sg * 0.35 / r1;
+        const t = Pd.treads[Math.min(PS.n - 1, q)], floor = q >= PS.n ? Pd.Ytop : t.y - 0.05;
+        quad(pf, P3(r0, a, wTop(r0)), P3(r1, a, wTop(r1)), P3(r1, a, floor), P3(r0, a, floor)); // 안쪽 면
+        quad(pf, P3(r0, a + da, wTop(r0)), P3(r1, a + db, wTop(r1)), P3(r1, a + db, lo(r1, a + db)), P3(r0, a + da, lo(r0, a + da))); // 바깥 면
+        quad(pf, P3(r0, a, wTop(r0)), P3(r1, a, wTop(r1)), P3(r1, a + db, wTop(r1)), P3(r0, a + da, wTop(r0))); // 윗면
+      }
+      const da = sg * 0.35 / PS.rIn;
+      quad(pf, P3(PS.rIn, a, wTop(PS.rIn)), P3(PS.rIn, a + da, wTop(PS.rIn)), P3(PS.rIn, a + da, Pd.level - 0.4), P3(PS.rIn, a, Pd.level - 0.4)); // 못 쪽 끝
+    }
+    mk(ps, new THREE.MeshStandardMaterial({ color: '#bdbbb4', roughness: 0.9, side: THREE.DoubleSide }));
+    mk(pf, new THREE.MeshStandardMaterial({ color: '#a9a69f', roughness: 0.85, side: THREE.DoubleSide }));
+    mk(pr, new THREE.MeshStandardMaterial({ color: '#c8c2b6', roughness: 0.9, side: THREE.DoubleSide }));
   }
   // 밤: 공이 땅 조명처럼 켜진다
   const setNight = (win) => { ballM.emissiveIntensity = 0.12 + win * 1.6; };
