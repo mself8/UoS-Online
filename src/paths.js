@@ -878,7 +878,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const stalls = [], SW = 2.5, SD = 5.0;
   // 이미 그은 칸과 겹치는지: 칸 네모끼리 (분리축). 가운데 거리만 보면 통로 칸과 가장자리 칸처럼 방향이 다른 두 줄이 포개진다
   const taken = new Map(), key = (i, j) => `${i},${j}`;
-  const box = (cx, cz, ux, uz, nx, nz) => { const a = SW / 2 - 0.1, b = SD / 2 - 0.1; return [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => [cx + ux * p + nx * q, cz + uz * p + nz * q]); };
+  const box = (cx, cz, ux, uz, nx, nz, sw = SW) => { const a = sw / 2 - 0.1, b = SD / 2 - 0.1; return [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => [cx + ux * p + nx * q, cz + uz * p + nz * q]); };
   const apart = (A, B) => {
     for (const P of [A, B]) for (let i = 0; i < 4; i++) {
       const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % 4], ax = z0 - z1, az = x1 - x0;
@@ -895,12 +895,12 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     return false;
   };
   const lotOf = (x, z) => lots.find((a) => pointInPoly(x, z, a.pts));
-  // 칸 하나: 통로 쪽 가장자리 가운데 (ox, oz), 통로 방향 (ux, uz), 안쪽 방향 (nx, nz)
-  const tryStall = (ox, oz, ux, uz, nx, nz, selfId, lot) => {
+  // 칸 하나: 통로 쪽 가장자리 가운데 (ox, oz), 통로 방향 (ux, uz), 안쪽 방향 (nx, nz), 폭 sw (lots.js 줄은 항공사진 칸 폭, 2.3m 인 곳도 있다)
+  const tryStall = (ox, oz, ux, uz, nx, nz, selfId, lot, sw = SW) => {
     const P = (a, b) => [ox + ux * a + nx * b, oz + uz * a + nz * b];
-    const cx = ox + nx * SD / 2, cz = oz + nz * SD / 2, Bx = box(cx, cz, ux, uz, nx, nz);
+    const cx = ox + nx * SD / 2, cz = oz + nz * SD / 2, Bx = box(cx, cz, ux, uz, nx, nz, sw);
     if (near(Bx, cx, cz)) return false;
-    for (const [a, b] of [[-SW / 2 + 0.2, 0.3], [SW / 2 - 0.2, 0.3], [-SW / 2 + 0.2, SD - 0.3], [SW / 2 - 0.2, SD - 0.3], [0, SD / 2]]) {
+    for (const [a, b] of [[-sw / 2 + 0.2, 0.3], [sw / 2 - 0.2, 0.3], [-sw / 2 + 0.2, SD - 0.3], [sw / 2 - 0.2, SD - 0.3], [0, SD / 2]]) {
       const [x, z] = P(a, b);
       if (lot ? !pointInPoly(x, z, lot.pts) : !lotR.on(x, z)) return false;
       if (isBlocked && isBlocked(x, z, 0.3)) return false;
@@ -917,16 +917,17 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
           .map(([a, b]) => P(a, b)), LIFT.line, C.paint, NONE);
       }
     };
-    lineQ(-SW / 2, 0.2, -SW / 2, SD, 0.12); lineQ(SW / 2, 0.2, SW / 2, SD, 0.12); lineQ(-SW / 2, SD - 0.06, SW / 2, SD - 0.06, 0.12);
+    lineQ(-sw / 2, 0.2, -sw / 2, SD, 0.12); lineQ(sw / 2, 0.2, sw / 2, SD, 0.12); lineQ(-sw / 2, SD - 0.06, sw / 2, SD - 0.06, 0.12);
     stalls.push({ x: cx, z: cz, ax: ux, az: uz, nx, nz });
     const k = key(Math.floor(cx / 6), Math.floor(cz / 6)); if (!taken.has(k)) taken.set(k, []); taken.get(k).push(Bx);
     return true;
   };
   // 칸 줄을 정해 둔 주차장 (garage.js, lots.js): 그 줄대로만 긋는다
   for (const lot of lots) for (const R of lot.rows || []) {
+    const w = R.w || SW;
     for (let k = 0; k < R.count; k++) {
-      const t = SW * (k + 0.5);
-      tryStall(R.o[0] + R.u[0] * t, R.o[1] + R.u[1] * t, R.u[0], R.u[1], R.n[0], R.n[1], 0, lot);
+      const t = w * (k + 0.5);
+      tryStall(R.o[0] + R.u[0] * t, R.o[1] + R.u[1] * t, R.u[0], R.u[1], R.n[0], R.n[1], 0, lot, w);
     }
   }
   // 장애인 칸 (lots.js marks): 빗금 통로와 칸을 파랗게 칠하고 흰 테두리, 흰 빗금, 칸 가운데 흰 휠체어 그림. 차는 세우지 않는다.

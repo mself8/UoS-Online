@@ -1806,6 +1806,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
       SEASON_U.uSnow.value = snow;
     },
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
+    stalls: [...paths.stalls, ...STREET_PARK], // 주차 칸 (바닥 검사, 시험용)
     // 바닥 겹침 검사 (groundcheck.js): 그린 지형 높이와 지형을 그리지 않는 자리
     groundHeights, holeAt: ((ramp) => (x, z) => { if (ramp(x, z) || LVP.holes.some((h) => { const dx = x - h.o[0], dz = z - h.o[1], u = dx * h.t[0] + dz * h.t[1], v = -dx * h.t[1] + dz * h.t[0]; return u > h.r[0] && u < h.r[1] && v > h.r[2] && v < h.r[3]; })) return true; if (!SKP) return false; const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; })(garageHoleAt(GAR)),
   };
