@@ -100,6 +100,20 @@ export function planLanes(data) {
     return r.t === 'tertiary' ? 2 : 4;
   };
   const base = new Map(roads.map((r) => [r, lanesOf(r)]));
+  // 차로 수가 적히지 않은 왕복 조각은 끝이 맞닿은 같은 이름 왕복 조각의 수를 물려받는다 (망우로: lanes=6 조각 사이 태그 없는 조각이 4차로로 좁아졌다)
+  {
+    const key = (p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`, ends = new Map();
+    for (const r of roads) for (const p of [r.pts[0], r.pts.at(-1)]) { const k = key(p); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(r); }
+    const known = new Set(roads.filter((r) => r.lanes || r.oneway));
+    for (let pass = 0; pass < 6; pass++) {
+      for (const r of roads) {
+        if (known.has(r) || !r.name || isLink(r)) continue;
+        // 이웃이 짝 차도(한쪽)면 그 수의 두 배 (항공사진: 망우로 태그 없는 조각도 폭 22m 왕복 6차로)
+        const nb = [r.pts[0], r.pts.at(-1)].flatMap((p) => ends.get(key(p)) || []).filter((o) => o !== r && o.name === r.name && known.has(o) && !isLink(o));
+        if (nb.length) { base.set(r, Math.max(...nb.map((o) => (o.oneway ? 2 : 1) * base.get(o)))); known.add(r); }
+      }
+    }
+  }
   for (const r of roads) {
     let n = base.get(r);
     const f = info.get(r);
