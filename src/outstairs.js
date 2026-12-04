@@ -15,6 +15,17 @@ export const OUT_STAIRS = [
     wall: 1, landing: 1.8,                              // 옆벽 쪽 (+1: 오르는 방향 오른쪽 = 동쪽), 위 층계참 깊이
     deck: [[-316.6, -93.2], [-312.9, -93.4], [-313.5, -114.0], [-317.7, -113.8]], // 남동 → 북동 → 북서 (서쪽은 건물)
   },
+  {
+    // 음악관 로비 (refs/music_front23.jpg 고해상도, 위키미디어 2026 사진): 금속판 덩어리 북쪽 벽을 따라 앞 길에서 로비 안쪽으로 곧게 오르는
+    // 넓은 계단, 북쪽 가에 계단 따라 비스듬한 짙은 회색 낮은 벽(난간 없음). 위 끝은 로비 북쪽 절반을 덮은 2층 테라스
+    // (1층 유리 현관의 지붕: 두꺼운 짙은 회색 앞판, 앞 가장자리에 유리 난간). 자리는 music.js 의 정면 틀 (s, d) 로 잰 값:
+    // 계단 s 18.45 ~ 21.35, d -1.6 ~ 5.8, 테라스 s 9.4 ~ 18.45, d -0.3 ~ 6, 유리 난간 s 11 ~ 18.45
+    name: '음악관 로비 바깥 계단', building: '음악관', rise: 3.6,
+    a: [244.26, -40.26], b: [251.26, -37.84], w: 2.9, wall: -1, landing: 1.2,
+    wallColor: '#55585c', wallH: 1.0, rail: false,
+    deck: [[251.92, -39.14], [245.97, -41.2], [248.93, -49.76], [254.88, -47.69]], // 뒤 남 → 앞 남 → 앞 북 → 뒤 북
+    deckRails: [[[245.97, -41.2], [248.41, -48.24]]], deckGlass: true, deckCols: false, deckColor: '#4f5256', deckTh: 0.9,
+  },
 ];
 
 const RISE = 0.165;
@@ -22,7 +33,9 @@ const RISE = 0.165;
 export function planOutStairs(data, terrain, roofTop) {
   const out = [];
   for (const S of OUT_STAIRS) {
-    const y1 = roofTop(S.building);
+    // rise: 위 끝 = 건물 1층 바닥 + rise (받침 지붕이 아니라 2층 테라스로 오르는 계단)
+    const bb = S.rise != null ? data.buildings.find((o) => o.name === S.building && o.campus) : null;
+    const y1 = S.rise != null ? (bb ? (bb.base ?? bb.y0) + S.rise : NaN) : roofTop(S.building);
     if (!Number.isFinite(y1)) continue;
     const [ax, az] = S.a, [bx, bz] = S.b, L = Math.hypot(bx - ax, bz - az);
     const d = [(bx - ax) / L, (bz - az) / L], n = [-d[1], d[0]]; // 오르는 방향, 오른쪽
@@ -44,6 +57,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
   const white = new THREE.MeshStandardMaterial({ color: '#e9e8e4', roughness: 0.7 });
   const conc = new THREE.MeshStandardMaterial({ color: '#bdbab3', roughness: 0.9 });
   const metal = new THREE.MeshStandardMaterial({ color: '#2b2d30', roughness: 0.5, metalness: 0.6 });
+  const glassRail = new THREE.MeshStandardMaterial({ color: '#b9cbd2', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.35, depthWrite: false });
   const wallC = (pts, top, name) => {
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
     colliders.push({ pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top, name });
@@ -52,7 +66,9 @@ export function buildOutStairs(plans, terrain, opts = {}) {
   for (const T of plans || []) {
     const { S, L, d, n, y0, y1, steps, P } = T, w = S.w, hw = w / 2, rise = (y1 - y0) / steps;
     const run = (L - S.landing) / (steps - 1);
-    const pos = { stone: [], white: [], conc: [], metal: [] };
+    const pos = { stone: [], white: [], conc: [], metal: [], deck: [] };
+    const wallM = S.wallColor ? new THREE.MeshStandardMaterial({ color: S.wallColor, roughness: 0.75 }) : white, wh = S.wallH ?? 0.15;
+    const deckM = S.deckColor ? new THREE.MeshStandardMaterial({ color: S.deckColor, roughness: 0.75 }) : conc;
     const tri = (arr, a, b, c) => arr.push(...a, ...b, ...c);
     const quad = (arr, a, b, c, e) => { tri(arr, a, b, c); tri(arr, a, c, e); };
     const V = (s, v, y) => { const [x, z] = P(s, v); return [x, y, z]; };
@@ -79,21 +95,21 @@ export function buildOutStairs(plans, terrain, opts = {}) {
     const W = 0.25, segs = Math.ceil(sEnd / 0.5);
     for (let i = 0; i < segs; i++) {
       const s0 = sEnd * i / segs, s1 = sEnd * (i + 1) / segs;
-      const t0 = y0 + (s0 / sEnd) * (y1 - y0 - rise) + rise + 0.15, t1 = y0 + (s1 / sEnd) * (y1 - y0 - rise) + rise + 0.15;
+      const t0 = y0 + (s0 / sEnd) * (y1 - y0 - rise) + rise + wh, t1 = y0 + (s1 / sEnd) * (y1 - y0 - rise) + rise + wh;
       for (const side of [-1, 1]) {
         const v = ws + side * W / 2;
         quad(pos.white, V(s0, v, yb), V(s1, v, yb), V(s1, v, t1), V(s0, v, t0));
       }
       quad(pos.white, V(s0, ws - W / 2, t0), V(s1, ws - W / 2, t1), V(s1, ws + W / 2, t1), V(s0, ws + W / 2, t0));
     }
-    quad(pos.white, V(0, ws - W / 2, yb), V(0, ws - W / 2, y0 + rise + 0.15), V(0, ws + W / 2, y0 + rise + 0.15), V(0, ws + W / 2, yb));
-    // 난간: 옆벽 위 기둥과 손잡이
+    quad(pos.white, V(0, ws - W / 2, yb), V(0, ws - W / 2, y0 + rise + wh), V(0, ws + W / 2, y0 + rise + wh), V(0, ws + W / 2, yb));
+    // 난간: 옆벽 위 기둥과 손잡이 (rail: false 면 낮은 벽만)
     const railH = 0.95;
-    for (let s = 0.3; s < sEnd; s += 1.6) {
+    if (S.rail !== false) for (let s = 0.3; s < sEnd; s += 1.6) {
       const t = y0 + (s / sEnd) * (y1 - y0 - rise) + rise + 0.15;
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, railH, 0.05), metal); post.position.set(...V(s, ws, t + railH / 2)); group.add(post);
     }
-    {
+    if (S.rail !== false) {
       const A = V(0, ws, y0 + rise + 0.15 + railH), B = V(sEnd, ws, y1 + 0.15 + railH);
       const len = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 6), metal);
@@ -104,13 +120,20 @@ export function buildOutStairs(plans, terrain, opts = {}) {
     wallC(thin(P(0, ws), P(sEnd, ws), 0.3), y1 + 1.1, S.name);
     // 데크: 위 끝 높이 판(두께 0.35), 바깥 두 변에 검은 난간(살), 동쪽 가장자리 밑 기둥
     if (S.deck) {
-      const D = S.deck, top = y1 + 0.02, th = 0.35;
+      const D = S.deck, top = y1 + 0.02, th = S.deckTh ?? 0.35;
       quad(pos.conc, [D[0][0], top, D[0][1]], [D[1][0], top, D[1][1]], [D[2][0], top, D[2][1]], [D[3][0], top, D[3][1]]); // 윗면 (위를 본다)
       quad(pos.conc, [D[0][0], top - th, D[0][1]], [D[3][0], top - th, D[3][1]], [D[2][0], top - th, D[2][1]], [D[1][0], top - th, D[1][1]]);
-      for (const [i, j] of [[0, 1], [1, 2]]) {
-        const A = D[i], B = D[j];
-        quad(pos.conc, [A[0], top - th, A[1]], [B[0], top - th, B[1]], [B[0], top, B[1]], [A[0], top, A[1]]);
+      for (const [i, j] of [[0, 1], [1, 2]]) { const A = D[i], B = D[j]; quad(S.deckColor ? pos.deck : pos.conc, [A[0], top - th, A[1]], [B[0], top - th, B[1]], [B[0], top, B[1]], [A[0], top, A[1]]); }
+      // 난간: deckRails [[A, B] …] (없으면 바깥 두 변). deckGlass 면 유리 판과 위 손잡이, 아니면 검은 살
+      for (const [A, B] of S.deckRails || [[D[0], D[1]], [D[1], D[2]]]) {
         const len = Math.hypot(B[0] - A[0], B[1] - A[1]), ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
+        if (S.deckGlass) {
+          const gp = new THREE.Mesh(new THREE.BoxGeometry(len, 1.0, 0.03), glassRail); gp.position.set((A[0] + B[0]) / 2, top + 0.55, (A[1] + B[1]) / 2); gp.rotation.y = -ang; group.add(gp);
+          const hr = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.07), metal); hr.position.set((A[0] + B[0]) / 2, top + 1.07, (A[1] + B[1]) / 2); hr.rotation.y = -ang; group.add(hr);
+          for (let t = 0; t <= len + 1e-6; t += len / Math.max(1, Math.round(len / 1.5))) { const po = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.07, 0.05), metal); po.position.set(A[0] + (B[0] - A[0]) * t / len, top + 0.535, A[1] + (B[1] - A[1]) * t / len); group.add(po); }
+          wallC(thin(A, B, 0.3), top + 1.1, S.name);
+          continue;
+        }
         const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.06), metal);
         rail.position.set((A[0] + B[0]) / 2, top + 1.05, (A[1] + B[1]) / 2); rail.rotation.y = -ang; group.add(rail);
         const nb = Math.max(2, Math.round(len / 0.12));
@@ -120,9 +143,9 @@ export function buildOutStairs(plans, terrain, opts = {}) {
         group.add(bars);
         wallC(thin(A, B, 0.3), top + 1.1, S.name);
       }
-      // 기둥 (동쪽 가장자리 안쪽 0.4m, 5m 마다)
+      // 기둥 (동쪽 가장자리 안쪽 0.4m, 5m 마다). deckCols: false 면 없음 (음악관 테라스는 1층 유리 현관 위)
       const A = D[1], B = D[2], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
-      for (let s = 1; s < len; s += 5) {
+      if (S.deckCols !== false) for (let s = 1; s < len; s += 5) {
         const t = s / len, x = A[0] + (B[0] - A[0]) * t - 0.4, z = A[1] + (B[1] - A[1]) * t, g = terrain.heightAt(x, z);
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, top - th - g + 0.2, 10), conc);
         col.position.set(x, (top - th + g - 0.2) / 2, z); group.add(shadow(col));
@@ -133,7 +156,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       const xs = D.map((p) => p[0]), zs = D.map((p) => p[1]);
       surfaces.push({ e: { x: D[0][0], z: D[0][1], tx: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tx, tz: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tz, nx: ux / ul, nz: uz / ul }, u0: 0, u1: wid, v0: 0, v1: ul, y: top, minx: Math.min(...xs) - 0.5, maxx: Math.max(...xs) + 0.5, minz: Math.min(...zs) - 0.5, maxz: Math.max(...zs) + 0.5 });
     }
-    for (const [k, mat] of [['stone', stone], ['white', white], ['conc', conc]]) {
+    for (const [k, mat] of [['stone', stone], ['white', wallM], ['conc', conc], ['deck', deckM]]) {
       if (!pos[k].length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos[k], 3));

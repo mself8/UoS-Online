@@ -12,6 +12,9 @@ export const MUSIC = '음악관';
 const N0 = [252.29, -58.54], S0 = [241.36, -26.99]; // 수치지형도 윤곽의 정면 두 꼭짓점 (z 는 남쪽이 +: N0 가 북쪽 끝)
 // 정면 비율 (캠퍼스맵 9번 정면 사진, 정면 33.4m = 307점): 석재 곧은 부분 7.5m, 오목한 곡면이 13.6m 에서 로비로, 금속판은 21.4m 부터
 const CURVE_START = 7.5, STONE_END = 13.6, DARK_START = 21.4, RECESS = 6, LOBBY_BACK = 14;
+// 로비 1층 (refs/music_front23.jpg 고해상도): 북쪽 절반(s 9.4 ~ 18.2)은 정면 선 가까이(d 0.3)까지 나온 유리 현관이고 그 지붕이 2층 테라스
+// (1층 바닥 + 3.6m, 앞판 0.9m, outstairs.js 가 계단과 함께 짓는다). 남쪽(s 18.2 ~ 21.4)은 앞 길에서 테라스로 오르는 바깥 계단 자리
+const VEST_S0 = 9.4, VEST_END = 18.2, VEST_D = 0.3, VEST_H = 2.7;
 // 높이: 아래 덩어리 9m, 띠 1.2m. 지붕판 윗면은 북쪽 끝 17.6m, s = VALLEY(19m)에서 17.3m 로 가장 낮고 남쪽 끝 20.2m (같은 사진, 위키미디어 2026-05 사진도
 // 남쪽으로 갈수록 유리 상자가 높다). 지붕판 두께 1.2m, 유리는 지붕판 밑까지. 유리 가운데 층 슬래브는 유리 밑에서 3m
 const LOW = 9.0, BAND = 1.2, ROOF_N = 17.6, ROOF_V = 17.3, ROOF_S = 20.2, VALLEY = 19, ROOF_T = 1.2, SLAB = 3.0, OVER = 1.2;
@@ -37,11 +40,11 @@ export function prepMusic(data) {
   const isS = ([x, z]) => Math.hypot(x - S0[0], z - S0[1]) < 3;
   if (!isS(ring[1])) ring = [ring[0], ...ring.slice(1).reverse()];
   if (!isS(ring[1])) return null;
-  const front = [[0, 0], ...curve, [DARK_START, RECESS], [DARK_START, 0]].map(([s, d]) => W(s, d));
+  const front = [[0, 0], [CURVE_START, 0], [VEST_S0, VEST_D], [VEST_END, VEST_D], [VEST_END, RECESS], [DARK_START, RECESS], [DARK_START, 0]].map(([s, d]) => W(s, d));
   const plan = { b, outline: b.pts, u, iv, L, D, W, local, curve };
   b.pts = [...front, ...ring.slice(1)];
   b.custom = 'music';
-  b.entrances = [W((STONE_END + DARK_START) / 2, RECESS)];
+  b.entrances = [W(15.2, VEST_D)]; // 유리 현관 앞면 문
   return plan;
 }
 
@@ -121,6 +124,15 @@ function lobbyHiTexture() {
   const K = 32, [c, g] = canvas(1.6 * K, 9 * K), Y = (h) => c.height - h * K;
   const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#506676'); gr.addColorStop(1, '#1f2a33');
   g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+  // 아래 4.4m: 안쪽 회색 위 검은 마름모 살창 (0.32m 칸, 무늬 폭 1.6m 에 다섯 칸이라 이음매가 맞는다)
+  g.fillStyle = '#5d6062'; g.fillRect(0, Y(4.4), c.width, 4.4 * K);
+  g.save(); g.beginPath(); g.rect(0, Y(4.4), c.width, 4.4 * K); g.clip();
+  g.strokeStyle = '#141516'; g.lineWidth = 2;
+  for (let x = -6 * K; x < c.width + 6 * K; x += 0.32 * K) {
+    g.beginPath(); g.moveTo(x, Y(0)); g.lineTo(x + 4.4 * K, Y(4.4)); g.stroke();
+    g.beginPath(); g.moveTo(x, Y(0)); g.lineTo(x - 4.4 * K, Y(4.4)); g.stroke();
+  }
+  g.restore();
   const lg = g.createLinearGradient(0, Y(7.6), 0, Y(4.4)); lg.addColorStop(0, '#9fb4bf'); lg.addColorStop(1, '#c6d2d7');
   g.fillStyle = lg; g.fillRect(0, Y(7.6), c.width, 3.2 * K);
   g.fillStyle = '#3c4a54'; g.fillRect(0, Y(8.6), c.width, 1.0 * K); // 맨 위 어두운 줄
@@ -253,9 +265,11 @@ export function buildMusic(plan, terrain, opts) {
   W2('south', [plan.L, 1.5], [plan.L, D], darkMid, bottom, top, 1.6, B, 9);
   W2('dark', [STONE_END, D], [plan.L, D], darkMid, bottom, top, 4, B, 4);
   W2('dark', [DARK_START, 0], [DARK_START, RECESS], darkMid, bottom, top, 4, B, 4);
-  // 로비 유리 (들어간 면)
-  W2('lobby', [STONE_END, RECESS], [17.0, RECESS], [20, 10], bottom, top, 1.6, B, 9);
-  W2('lobbyHi', [17.0, RECESS], [DARK_START, RECESS], [20, 10], bottom, top, 1.6, B, 9, 3.4);
+  // 로비 유리 (들어간 면): 테라스 위 2층 높이까지 검은 마름모 살창, 그 위 밝은 유리 띠와 맨 위 어두운 줄이 로비 폭 전체에 (고해상도 사진)
+  W2('lobbyHi', [STONE_END, RECESS], [DARK_START, RECESS], [20, 10], bottom, top, 1.6, B, 9);
+  // 1층 유리 현관: 앞면(d 0.3)과 계단 쪽 옆면. 무늬는 로비 유리의 가운데 줄(살창 없는 격자)을 쓴다
+  W2('lobby', [VEST_S0, VEST_D], [VEST_END, VEST_D], [15, 3], bottom, B + VEST_H, 1.6, B - 3.1, 9);
+  W2('lobby', [VEST_END, VEST_D], [VEST_END, RECESS], [15, 3], bottom, B + VEST_H, 1.6, B - 3.1, 9);
   // 북쪽 면 계단실 유리 띠 (북서쪽 길 사진)
   W2('lobby', [0, D * 0.42], [0, D * 0.42 + 3.2], stoneMid, B, top - 0.4, 1.6, B, 9, 0, 0.03);
   // 로비 쪽 금속판 면의 가로 창 두 줄
