@@ -411,7 +411,7 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // 지형 위로 띄우는 높이(m). 모든 면을 지형 삼각형마다 잘라 지형과 나란히 까니(drape) 몇 mm 차이로도 위아래가 확실하다.
 // 겉모습(색, 무늬)이 다른 면은 겹칠 때 깨져 보이지 않게 모두 높이를 달리한다 (tools/check_ground.py 가 검사한다).
 // 면: 주차장 < 건물 둘레 < 광장 / 보도: 테두리 < 회색 보도 < 벽돌 보도 < 판석 길 / 차도 / 선: 흰 선 < 노란 선
-const LIFT = { fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094, lineB: 0.1 };
+const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094, lineB: 0.1 };
 // 주차 칸 줄용: 거의 곧은 꼭짓점(꺾임 12° 미만, 줄에서 0.8m 안)을 빼서 칸이 마디마다 새로 시작해 어긋나지 않게
 function straighten(P, closed, deg = 12, tol = 0.8) {
   let Q = P.map((p) => p.slice()), changed = true;
@@ -440,7 +440,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   for (const b of [base, ground, road, lines]) b.holes = HB;
   const UP = new THREE.Vector3(0, 1, 0);
   const C = {
-    brick: lin('#ad6f5c'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
+    brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
     asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
@@ -581,7 +581,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   };
   for (const r of data.roads) {
     if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
-    if (r.paving === 'brick') base.polygon(r.pts, LIFT.plazaBrick, C.brick, BRICK);
+    if (r.overRoad) base.polygon(r.pts, LIFT.over, C.block, SLAB); // 차도·통로 위에 깐 블록 포장 (배봉관 현관 앞)
+    else if (r.paving === 'brick') base.polygon(r.pts, LIFT.plazaBrick, C.brick, BRICK);
     else if (r.sidewalk) base.polygon(r.pts, LIFT.side, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB, 2.5, lotHoles());
     else base.polygon(r.pts, LIFT.plaza, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
