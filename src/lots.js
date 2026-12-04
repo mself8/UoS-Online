@@ -33,6 +33,9 @@ export const LOTS = [
     name: '건설공학관 동쪽', near: [-114, -82],
     rows: [row(A16, 8.0, 6.4, 'v', '-u', 10), row(A16, 15.0, 6.0, 'v', '+u', 17), row(A16, 25.0, 6.0, 'v', '-u', 17), row(A16, 31.0, -12.5, 'v', '+u', 24)],
     moves: [{ from: [-121.3, -98.1], to: A16.F(11.5, 4.0) }, { from: [-125.6, -51.5], to: A16.F(11.5, 50.9) }],
+    // 건물 터 다지기(1층 바닥 19.1)가 동쪽 벽 앞 격자점(x -130)까지 올려 서쪽 줄 차가 1.3 ~ 1.7m 비탈에 섰다.
+    // 항공사진: 차는 벽 바로 앞 주차장 높이에 머리를 대고 선다 (동쪽 벽 옆문은 1.5m 계단 …172 로 오른다). 그 격자점을 통로 쪽 땅 높이로
+    lower: [[-130, -100, -125, -95], [-125, -100, -125, -95], [-130, -95, -125, -95], [-130, -90, -125, -90], [-130, -85, -125, -85], [-130, -80, -125, -80], [-130, -75, -125, -75], [-130, -70, -125, -70], [-130, -65, -125, -65]],
   },
   {
     // 자연과학관 동쪽 (큰길 남쪽): 서쪽 줄, 가운데 두 줄, 동쪽 줄. OSM 면은 남쪽 나무숲까지 5m 더 내려가 있었다 (수치지형도 도로경계 v 18.5)
@@ -125,6 +128,15 @@ export const LOTS = [
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
+
+// 건물 터 다지기 뒤에: 주차장 가 격자점을 그 안쪽 땅 높이로 내린다 (lower: [격자 x, z, 기준 x, z], 높을 때만)
+export function gradeLots(terrain) {
+  const { nx, step, x0, z0, h } = terrain, k = (x, z) => Math.round((z - z0) / step) * nx + Math.round((x - x0) / step);
+  for (const L of LOTS) {
+    const ref = (L.lower || []).map(([x, z, rx, rz]) => [k(x, z), h[k(rx, rz)]]); // 기준을 먼저 읽고 쓴다
+    for (const [i, y] of ref) h[i] = Math.min(h[i], y);
+  }
+}
 
 export function planLots(data) {
   for (const L of LOTS) {

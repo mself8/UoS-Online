@@ -23,7 +23,7 @@ import { planFountain, buildFountain, gradeBaebong, gradeBaebongEast } from './f
 import { planRest, buildRest } from './rest.js';
 import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
-import { planLots } from './lots.js';
+import { planLots, gradeLots } from './lots.js';
 import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
@@ -1536,6 +1536,7 @@ export async function buildWorld(data, opts, progress) {
   const BG = gradeBaebong(terrain); // 배봉관 마당을 분수대 물길 높이 한 단으로 (fountain.js)
   gradeSites(data, terrain, waters);
   gradeBaebongEast(terrain, BG);
+  gradeLots(terrain); // 건물 터 다지기가 올린 주차장 가 격자점 (lots.js lower)
   for (const a of data.areas) if (a.level !== undefined) terrain.clampBelow(a.pts, a.level - 0.15);
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
