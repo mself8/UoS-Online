@@ -373,14 +373,20 @@ function gableShape(pts, top, opt = {}) {
   const dm = shedSide > 0 ? d1 : shedSide < 0 ? d0 : (d0 + d1) / 2, half = Math.max(0.5, shedSide ? d1 - d0 : (d1 - d0) / 2);
   const rise = Math.min(half * (opt.pitch ?? 0.5), opt.maxRise ?? 7);
   const D = (x, z) => x * qx + z * qz - dm;
-  const H = (x, z) => top + rise * (1 - Math.min(1, Math.abs(D(x, z)) / half));
-  // 용마루를 지나는 변에 점을 끼워 넣는다
+  // opt.vault: 둥근 볼트(원호) 지붕. 용마루와 나란한 선 vault 개로 잘라 띠마다 평면으로 (원호를 꺾은선으로)
+  const VN = opt.vault || 0, R = (half * half + rise * rise) / (2 * rise);
+  const H = VN ? (x, z) => top + Math.max(0, Math.sqrt(Math.max(0, R * R - D(x, z) ** 2)) - (R - rise))
+    : (x, z) => top + rise * (1 - Math.min(1, Math.abs(D(x, z)) / half));
+  const cuts = VN ? Array.from({ length: VN - 1 }, (_, k) => -half + (2 * half * (k + 1)) / VN) : [0];
+  // 용마루(볼트면 자르는 선들)를 지나는 변에 점을 끼워 넣는다
   const ring = [];
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i], q = pts[(i + 1) % pts.length];
     ring.push(p);
-    const da = D(p[0], p[1]), db = D(q[0], q[1]);
-    if (da * db < 0) { const t = da / (da - db); ring.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    const da = D(p[0], p[1]), db = D(q[0], q[1]), add = [];
+    for (const c of cuts) if ((da - c) * (db - c) < 0) add.push((da - c) / (da - db));
+    add.sort((a, b) => a - b);
+    for (const t of add) ring.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
   }
   // 용마루 양쪽으로 다각형을 자른다 (Sutherland-Hodgman, 반평면 하나)
   const clip = (sign) => {
@@ -393,6 +399,26 @@ function gableShape(pts, top, opt = {}) {
     }
     return out;
   };
+  if (VN) { // 띠: 자르는 선 사이마다 (D - c) 반평면 두 번
+    const clipAt = (poly, c, sign) => {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length];
+        const dp = (D(p[0], p[1]) - c) * sign, dq = (D(q[0], q[1]) - c) * sign;
+        if (dp <= 1e-6) out.push(p);
+        if ((dp < -1e-6 && dq > 1e-6) || (dp > 1e-6 && dq < -1e-6)) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+      }
+      return out;
+    };
+    const edges = [-Infinity, ...cuts, Infinity], strips = [];
+    for (let k = 0; k + 1 < edges.length; k++) {
+      let poly = ring;
+      if (edges[k + 1] < Infinity) poly = clipAt(poly, edges[k + 1], 1);
+      if (edges[k] > -Infinity && poly.length >= 3) poly = clipAt(poly, edges[k], -1);
+      strips.push(poly);
+    }
+    return { ring, H, rise, halves: strips };
+  }
   return { ring, H, rise, halves: shedSide ? [clip(shedSide)] : [clip(1), clip(-1)] };
 }
 
@@ -741,9 +767,9 @@ function buildBuildings(data, terrain, opts) {
 
     // 지붕 모양
     let ring = pts, H = () => top, rise = 0, gable = null;
-    if (roofType === 'gable' || roofType === 'shed') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다
+    if (roofType === 'gable' || roofType === 'shed' || roofType === 'vault') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다. vault: 둥근 볼트
       const sd = roofType === 'shed' ? ({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })[b.shed || 'N'] : null;
-      gable = gableShape(pts, top, { pitch: b.pitch ?? 0.55, shed: sd }); ring = gable.ring; H = gable.H; rise = gable.rise;
+      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, vault: roofType === 'vault' ? 12 : 0 }); ring = gable.ring; H = gable.H; rise = gable.rise;
     }
     const paraH = roofType === 'flat' && style !== 'glass' ? Math.min(0.9, (top - base) * 0.12) : 0;
     // 층 나누기: 기단(1층 바닥 아래, 창 없음), 1층, 보통 층(4개씩 반복), 꼭대기 층, 난간
