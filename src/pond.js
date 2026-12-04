@@ -90,7 +90,7 @@ export function planPond(water, ctx) {
 }
 
 // 울퉁불퉁한 돌 (같은 방향 정점은 같은 높낮이)
-function rockGeo(seed) {
+export function rockGeo(seed) {
   const g = new THREE.IcosahedronGeometry(0.5, 1), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);

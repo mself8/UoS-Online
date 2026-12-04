@@ -27,6 +27,7 @@ import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
 import { buildParasols } from './parasols.js';
+import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, setIvySeason, setWallArtNight } from './wallart.js';
 
@@ -1486,7 +1487,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
-  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep)]; // 나무, 관목을 두지 않는 자리
+  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data)]; // 나무, 관목을 두지 않는 자리
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles] });
   paths.group.name = '길'; scene.add(paths.group);
   const K = buildCourts(data, terrain, opts);
@@ -1549,6 +1550,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const PS = buildParasols(terrain, opts); // 중앙도서관 남서쪽 정원 파란 파라솔
   scene.add(PS.group);
   for (const c of PS.colliders) { B.colliders.push(c); grid.add(c, c); }
+  const RB = buildRockBanks(data, terrain, opts); // 자동화온실 앞 길가 돌 비탈
+  scene.add(RB.group);
+  for (const c of RB.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
   for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces]) surf.add(sf, sf);
