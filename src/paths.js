@@ -452,7 +452,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const walkC = new Cover(terrain), carC = new Cover(terrain), areaR = new Raster(terrain), lotR = new Raster(terrain);
   for (const r of roads) {
     if (car[r.t]) carC.line(r.pts, widthOf(r) / 2, idOf.get(r));
-    else if (walkT(r)) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r));
+    else if (walkT(r) && !r.underBand) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r)); // underBand: 판석 띠(대로)가 덮은 OSM 선
   }
   for (const r of data.roads) if (r.area && r.pts.length > 3) areaR.poly(r.pts);
   // 차도 옆 4.5m 띠: 이 안을 따라가는 인도는 흰 보도블록, 잔디 사이나 건물 가까이 난 길은 붉은 벽돌 (사용자 2026-12)
@@ -581,6 +581,29 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
   // 주차장 바닥
   for (const a of lots) base.polygon(a.pts, LIFT.lot, C.lot, ASPH);
+  // 판석 띠 가장자리 경계석 (r.curb: 캠퍼스 대로, 사용자 2026-12 "좌우 연석도 없고"): 띠 안쪽으로 폭 0.2m, 높이 0.1m.
+  // 바깥 0.9m 에 다른 길, 광장, 차도, 주차장이 붙은 곳(갈래 입구)은 비운다
+  for (const r of data.roads) {
+    if (!r.area || !r.curb) continue;
+    const P = r.pts, cw = 0.2, top = LIFT.plaza + 0.1;
+    for (let i = 0; i < P.length; i++) {
+      const A = P[i], B = P[(i + 1) % P.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (L < 0.3) continue;
+      const tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L;
+      let nx = tz, nz = -tx; // 띠 안쪽
+      if (!pointInPoly((A[0] + B[0]) / 2 + nx * 0.5, (A[1] + B[1]) / 2 + nz * 0.5, P)) { nx = -nx; nz = -nz; }
+      const n = Math.max(1, Math.round(L));
+      for (let k = 0; k < n; k++) {
+        const s0 = L * k / n, s1 = L * (k + 1) / n, sm = (s0 + s1) / 2, ox = A[0] + tx * sm - nx * 0.9, oz = A[1] + tz * sm - nz * 0.9;
+        if (walkC.any(ox, oz) || carC.any(ox, oz) || areaR.on(ox, oz) || lotR.on(ox, oz)) continue;
+        const o0 = [A[0] + tx * s0, A[1] + tz * s0], o1 = [A[0] + tx * s1, A[1] + tz * s1];
+        const i0 = [o0[0] + nx * cw, o0[1] + nz * cw], i1 = [o1[0] + nx * cw, o1[1] + nz * cw];
+        base.drape([o0, o1, i1, i0], top, C.curb, NONE);
+        base.wall(o0, o1, H(...o0) - 0.05, H(...o0) + top, H(...o1) - 0.05, H(...o1) + top, C.curb);
+        base.wall(i0, i1, H(...i0) + LIFT.plaza - 0.02, H(...i0) + top, H(...i1) + LIFT.plaza - 0.02, H(...i1) + top, C.curb);
+      }
+    }
+  }
 
   // 1) 보도: 테두리는 다른 길, 차도, 광장 위에서 끊고, 다른 보도와 만나는 끝은 둥글게 메운다
   const K = { car: 1, white: 2, brick: 3, slab: 4, apron: 5, lot: 6, walk: 7, island: 8 }, walkKind = new Map(); // 틈 메우기(6)가 쓰는 바닥 종류
@@ -1038,7 +1061,7 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
   for (const r of roads) {
     if (car[r.t]) continue;
     if (r.t === 'steps') line(r.pts, widthOf(r) * 0.95 / 2, K.slab);
-    else if (walkT(r)) line(r.pts, widthOf(r) / 2 + (walkKind.get(r) === K.brick || walkKind.get(r) === K.white ? 0.15 : 0), walkKind.get(r) || K.walk);
+    else if (walkT(r) && !r.underBand) line(r.pts, widthOf(r) / 2 + (walkKind.get(r) === K.brick || walkKind.get(r) === K.white ? 0.15 : 0), walkKind.get(r) || K.walk);
   }
   for (const r of roads) if (car[r.t]) line(r.pts, widthOf(r) / 2 + (hasCurb(r) ? curbW : 0), K.car);
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (!T[j * NX + i] && fillets.on(cx(i), cz(j))) T[j * NX + i] = K.car;
