@@ -2,7 +2,7 @@
 // 아래 두 층: 왼쪽(북) 밝은 회색 석재 덩어리 (로비 쪽으로 오목하게 휘고, 크기가 제각각인 네모 창),
 //            오른쪽(남) 짙은 회색 금속판 덩어리 (사선 줄눈, 흰 '음악관' 글자), 가운데 깊이 들어간 두 층 높이 유리 로비.
 // 위 두 층: 아래 덩어리 위에 통째로 얹힌 유리 상자. 앞에 흰 세로 핀이 줄지어 서고, 짙은 금속 지붕판이 내밀며
-//           지붕선은 가운데가 낮은 V 자.
+//           지붕선은 북쪽 끝에서 조금 내려가다 가운데 남쪽에서 꺾여 남쪽 끝까지 높게 오르는 V 자.
 // 좌표: 서쪽 벽(정면)의 북쪽 끝 N0 에서 남쪽으로 s, 건물 안쪽(동쪽)으로 d. 윤곽은 수치지형도 건물(약 33.4 x 40m, building_overrides split).
 //   OSM 윤곽(34 x 22.7m)은 정면이 14m 동쪽, 6~12m 남쪽이었다 (항공사진 지붕 가장자리와 서쪽 주차 길은 수치지형도와 1m 안).
 import * as THREE from 'three';
@@ -10,8 +10,11 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 export const MUSIC = '음악관';
 const N0 = [252.29, -58.54], S0 = [241.36, -26.99]; // 수치지형도 윤곽의 정면 두 꼭짓점 (z 는 남쪽이 +: N0 가 북쪽 끝)
-const STONE_END = 17, DARK_START = 23.5, RECESS = 6, LOBBY_BACK = 14;
-const LOW = 9.0, BAND = 1.2, GLASS_TOP = 17.0, ROOF_HI = 19.0, ROOF_LO = 17.9, VALLEY = 17, OVER = 1.2;
+// 정면 비율 (캠퍼스맵 9번 정면 사진, 정면 33.4m = 307점): 석재 곧은 부분 7.5m, 오목한 곡면이 13.6m 에서 로비로, 금속판은 21.4m 부터
+const CURVE_START = 7.5, STONE_END = 13.6, DARK_START = 21.4, RECESS = 6, LOBBY_BACK = 14;
+// 높이: 아래 덩어리 9m, 띠 1.2m. 지붕판 윗면은 북쪽 끝 17.6m, s = VALLEY(19m)에서 17.3m 로 가장 낮고 남쪽 끝 20.2m (같은 사진, 위키미디어 2026-05 사진도
+// 남쪽으로 갈수록 유리 상자가 높다). 지붕판 두께 1.2m, 유리는 지붕판 밑까지. 유리 가운데 층 슬래브는 유리 밑에서 3m
+const LOW = 9.0, BAND = 1.2, ROOF_N = 17.6, ROOF_V = 17.3, ROOF_S = 20.2, VALLEY = 19, ROOF_T = 1.2, SLAB = 3.0, OVER = 1.2;
 
 // 건물 윤곽을 아래층 모양(로비만큼 파낸 것)으로 바꾸고, 정면 로비 앞에 문 자리를 준다. buildWorld 처음에 부른다.
 export function prepMusic(data) {
@@ -27,7 +30,7 @@ export function prepMusic(data) {
   const D = Math.max(...b.pts.map((p) => local(p)[1]));
   // 석재 덩어리 앞면: 곧게 가다가 로비 쪽으로 오목하게 휜다
   const curve = [];
-  for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI / 2; curve.push([9 + (STONE_END - 9) * Math.sin(a), RECESS * (1 - Math.cos(a))]); }
+  for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI / 2; curve.push([CURVE_START + (STONE_END - CURVE_START) * Math.sin(a), RECESS * (1 - Math.cos(a))]); }
   // 원래 윤곽을 N0 부터 돌려, 바로 다음 꼭짓점이 S0 가 되게 (반대 방향이면 뒤집는다). 정면 벽 자리에 파낸 모양을 끼운다
   const i0 = b.pts.findIndex(([x, z]) => Math.hypot(x - N0[0], z - N0[1]) < 3);
   let ring = [...b.pts.slice(i0), ...b.pts.slice(0, i0)];
@@ -91,15 +94,15 @@ function darkTexture() {
   for (let y = 0; y < N; y += 1.3 * K) { g.beginPath(); g.moveTo(0, y); g.lineTo(N, y - N * 0.18); g.stroke(); }
   return tex(c);
 }
-// 위층 유리 (1.5m 폭, 유리 높이 GLASS_TOP-LOW-BAND): 하늘이 비친 푸른 유리, 세로 멀리언, 가운데 층 가로대
+// 위층 유리 (1.5m 폭, 유리 높이 H = 가장 높은 남쪽 끝): 하늘이 비친 푸른 유리, 세로 멀리언, 밑에서 SLAB m 에 층 슬래브, 층마다 1m 난간대
 function glassTexture(H) {
-  const K = 40, [c, g] = canvas(1.5 * K, Math.round(H * K));
+  const K = 40, [c, g] = canvas(1.5 * K, Math.round(H * K)), f = 1 - SLAB / H, sy = c.height * f;
   const gr = g.createLinearGradient(0, 0, 0, c.height);
-  gr.addColorStop(0, '#a9c3d6'); gr.addColorStop(0.45, '#7b98ae'); gr.addColorStop(0.5, '#3d4d5a'); gr.addColorStop(0.55, '#86a1b5'); gr.addColorStop(1, '#55707f');
+  gr.addColorStop(0, '#a9c3d6'); gr.addColorStop(Math.max(0, f - 0.05), '#7b98ae'); gr.addColorStop(f, '#3d4d5a'); gr.addColorStop(Math.min(1, f + 0.05), '#86a1b5'); gr.addColorStop(1, '#55707f');
   g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = '#c9ced2'; g.fillRect(0, 0, 3, c.height);
-  g.fillStyle = '#c9ced2'; g.fillRect(0, c.height / 2 - 4, c.width, 7);
-  g.fillStyle = 'rgba(210,214,218,0.8)'; g.fillRect(0, c.height * 0.5 + 1.0 * K, c.width, 2); g.fillRect(0, c.height - 1.0 * K, c.width, 2);
+  g.fillStyle = '#c9ced2'; g.fillRect(0, sy - 4, c.width, 7);
+  g.fillStyle = 'rgba(210,214,218,0.8)'; g.fillRect(0, sy - 1.0 * K, c.width, 2); g.fillRect(0, c.height - 1.0 * K, c.width, 2);
   return tex(c, true, false);
 }
 // 로비 유리 (짙은 틀 격자, 속은 어둡게)
@@ -132,7 +135,7 @@ function stoneNightTexture() {
 const GN = 8;
 function glassNightTexture(H) {
   const K = 24, PW = 1.5 * K, [c, g] = canvas(PW * GN, Math.round(H * K)), r = rng(7);
-  const h = c.height, mid = h / 2;
+  const h = c.height, mid = h - SLAB * K;
   g.fillStyle = '#060504'; g.fillRect(0, 0, c.width, h);
   for (let i = 0; i < GN; i++) for (const [y0, y1] of [[0, mid], [mid, h]]) {
     if (r() < 0.62) continue;
@@ -143,7 +146,7 @@ function glassNightTexture(H) {
   g.fillStyle = '#0a0a0a';
   for (let i = 0; i < GN; i++) g.fillRect(i * PW, 0, 3, h); // 멀리언
   g.fillRect(0, mid - 5, c.width, 10); // 층 슬래브
-  g.fillRect(0, mid + 1.0 * K, c.width, 2); g.fillRect(0, h - 1.0 * K, c.width, 2); // 난간대
+  g.fillRect(0, mid - 1.0 * K, c.width, 2); g.fillRect(0, h - 1.0 * K, c.width, 2); // 난간대
   return tex(c, true, false);
 }
 // 로비 안 불빛 (낮 무늬와 같은 격자, 아래 살창은 틈으로만)
@@ -174,16 +177,17 @@ export function buildMusic(plan, terrain, opts) {
   for (const [x, z] of plan.outline) gmin = Math.min(gmin, terrain.heightAt(x, z));
   const bottom = Math.min(gmin, B) - 2;
   const lists = { stone: [], dark: [], lobby: [], glass: [], metal: [], fin: [], soffit: [] };
-  // 벽 한 장: (s,d) 두 점, y0~y1, 무늬 좌표는 미터 (u: 벽 따라 / uw, v: (y - v0) / vh)
+  // 벽 한 장: (s,d) 두 점, y0~y1, 무늬 좌표는 미터 (u: 벽 따라 / uw, v: (y - v0) / vh). y1 이 [a 쪽, c 쪽] 이면 윗변이 기운다
   const wall = (key, a, c, y0, y1, uw, v0, vh, uStart = 0, out = 0) => {
     const [ax, az] = W(...a), [cx, cz] = W(...c), L = Math.hypot(cx - ax, cz - az);
     if (L < 1e-3) return;
+    const [ya, yc] = Array.isArray(y1) ? y1 : [y1, y1];
     const g = new THREE.BufferGeometry();
     let nx = (cz - az) / L, nz = -(cx - ax) / L; // 이 방향이 바깥이 되게 점 순서를 맞춘다
     const ox = nx * out, oz = nz * out;
-    const pos = [ax + ox, y0, az + oz, cx + ox, y0, cz + oz, cx + ox, y1, cz + oz, ax + ox, y1, az + oz];
+    const pos = [ax + ox, y0, az + oz, cx + ox, y0, cz + oz, cx + ox, yc, cz + oz, ax + ox, ya, az + oz];
     const u0 = uStart / uw, u1 = (uStart + L) / uw;
-    const uv = [u0, (y0 - v0) / vh, u1, (y0 - v0) / vh, u1, (y1 - v0) / vh, u0, (y1 - v0) / vh];
+    const uv = [u0, (y0 - v0) / vh, u1, (y0 - v0) / vh, u1, (yc - v0) / vh, u0, (ya - v0) / vh];
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex([0, 2, 1, 0, 3, 2]);
@@ -200,7 +204,10 @@ export function buildMusic(plan, terrain, opts) {
     const nx = cz - az, nz = -(cx - ax), px = (ax + cx) / 2, pz = (az + cz) / 2;
     return (mx - px) * nx + (mz - pz) * nz > 0 ? [c, a] : [a, c];
   };
-  const W2 = (key, a, c, mid, y0, y1, uw, v0, vh, uStart = 0, out = 0) => { const [p, q] = outward(a, c, mid); wall(key, p, q, y0, y1, uw, v0, vh, uStart, out); };
+  const W2 = (key, a, c, mid, y0, y1, uw, v0, vh, uStart = 0, out = 0) => {
+    const [p, q] = outward(a, c, mid);
+    wall(key, p, q, y0, Array.isArray(y1) && p !== a ? [y1[1], y1[0]] : y1, uw, v0, vh, uStart, out);
+  };
   const top = B + LOW, sv0 = B - 0.6;
   // 석재 덩어리: 정면 곧은 부분 + 오목한 곡면 + 북쪽, 뒤
   const stoneMid = [6, 12];
@@ -226,13 +233,22 @@ export function buildMusic(plan, terrain, opts) {
   // 로비 쪽 금속판 면의 가로 창 두 줄
   for (const y of [B + 2.4, B + 5.6]) W2('lobby', [DARK_START, 1.0], [DARK_START, 5.0], darkMid, y, y + 0.9, 1.6, y - 1.5, 9, 0, 0.03);
 
-  // 위 유리 상자: 바닥 띠(짙은 금속), 유리, 흰 핀, 내민 지붕판 (V 자)
+  // 위 유리 상자: 바닥 띠(짙은 금속), 유리, 흰 핀, 내민 지붕판 (V 자). 지붕판 윗면 높이 hAt(s), 밑면(= 유리 위) rbAt(s)
   const box = [[0, 0], [plan.L, 0], [plan.L, D], [0, D]], mid = [plan.L / 2, D / 2];
-  const gH = GLASS_TOP - LOW - BAND;
+  const hAt = (s) => B + (s <= VALLEY ? ROOF_N + (ROOF_V - ROOF_N) * s / VALLEY : ROOF_V + (ROOF_S - ROOF_V) * (s - VALLEY) / (plan.L - VALLEY));
+  const rbAt = (s) => hAt(s) - ROOF_T;
+  const gH = Math.max(rbAt(0), rbAt(plan.L)) - (top + BAND);
   for (let i = 0; i < 4; i++) {
     const a = box[i], c = box[(i + 1) % 4];
     W2('metal', a, c, mid, top, top + BAND, 4, top, 4, 0, 0.9);
-    W2('glass', a, c, mid, top + BAND, B + GLASS_TOP, 1.5, top + BAND, gH);
+    // 앞뒤 벽은 골(VALLEY)에서 나눠 윗변이 지붕을 따른다
+    const cuts = a[0] !== c[0] ? [a, [VALLEY, a[1]], c] : [a, c];
+    let u = 0;
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const p = cuts[k], q = cuts[k + 1];
+      W2('glass', p, q, mid, top + BAND, [rbAt(p[0]), rbAt(q[0])], 1.5, top + BAND, gH, u);
+      u += Math.hypot(q[0] - p[0], q[1] - p[1]);
+    }
   }
   // 바닥 띠 밑면과 위, 상자 밑면(로비 위 처마)
   const flat = (key, poly, y, down = false) => {
@@ -244,8 +260,7 @@ export function buildMusic(plan, terrain, opts) {
   const grow = (d) => [[-d, -d], [plan.L + d, -d], [plan.L + d, D + d], [-d, D + d]];
   flat('soffit', grow(0.9), top - 0.001, true);
   flat('metal', grow(0.9), top + BAND);
-  // 흰 핀: 상자 둘레 1.5m 마다, 유리에서 0.75m 앞
-  const finH = B + GLASS_TOP - (top + BAND);
+  // 흰 핀: 상자 둘레 1.5m 마다, 유리에서 0.75m 앞, 지붕판 밑까지
   for (let i = 0; i < 4; i++) {
     const a = box[i], c = box[(i + 1) % 4], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
     const ts = (c[0] - a[0]) / L, td = (c[1] - a[1]) / L;
@@ -253,14 +268,13 @@ export function buildMusic(plan, terrain, opts) {
     let ns = td, nd = -ts;
     if ((mid[0] - a[0]) * ns + (mid[1] - a[1]) * nd > 0) { ns = -ns; nd = -nd; }
     for (let t = 0.75; t < L - 0.3; t += 1.5) {
-      const [x, z] = W(a[0] + ts * t + ns * 0.75, a[1] + td * t + nd * 0.75);
+      const fs = a[0] + ts * t, [x, z] = W(fs + ns * 0.75, a[1] + td * t + nd * 0.75);
+      const finH = rbAt(Math.max(-OVER, Math.min(plan.L + OVER, fs + ns * 0.75))) - (top + BAND);
       const g = new THREE.BoxGeometry(0.22, finH, 0.22); g.translate(x, top + BAND + finH / 2, z);
       lists.fin.push(g);
     }
   }
-  // 지붕판: 1.2m 내밀고, 위는 가운데(s = VALLEY)가 낮은 V, 밑은 평평
-  const rb = B + GLASS_TOP, R = grow(OVER);
-  const hAt = (s) => B + ROOF_LO + (ROOF_HI - ROOF_LO) * Math.min(1, Math.abs(s - VALLEY) / (VALLEY + OVER));
+  // 지붕판: 1.2m 내밀고, 윗면과 밑면 모두 s = VALLEY 에서 꺾인 V (남쪽이 높다)
   {
     const pts = [], idx = [];
     const v = (s, d, y) => { const [x, z] = W(s, d); pts.push(x, y, z); return pts.length / 3 - 1; };
@@ -270,21 +284,19 @@ export function buildMusic(plan, terrain, opts) {
       // 윗면
       quad(v(sa, d0, hAt(sa)), v(sb, d0, hAt(sb)), v(sb, d1, hAt(sb)), v(sa, d1, hAt(sa)));
       // 앞뒤 옆면
-      quad(v(sa, d0, rb), v(sb, d0, rb), v(sb, d0, hAt(sb)), v(sa, d0, hAt(sa)));
-      quad(v(sb, d1, rb), v(sa, d1, rb), v(sa, d1, hAt(sa)), v(sb, d1, hAt(sb)));
-      // 밑면
-      quad(v(sa, d1, rb), v(sb, d1, rb), v(sb, d0, rb), v(sa, d0, rb));
+      quad(v(sa, d0, rbAt(sa)), v(sb, d0, rbAt(sb)), v(sb, d0, hAt(sb)), v(sa, d0, hAt(sa)));
+      quad(v(sb, d1, rbAt(sb)), v(sa, d1, rbAt(sa)), v(sa, d1, hAt(sa)), v(sb, d1, hAt(sb)));
+      // 밑면 (유리 상자 윗면도 덮는다)
+      quad(v(sa, d1, rbAt(sa)), v(sb, d1, rbAt(sb)), v(sb, d0, rbAt(sb)), v(sa, d0, rbAt(sa)));
     }
-    quad(v(s0, d1, rb), v(s0, d0, rb), v(s0, d0, hAt(s0)), v(s0, d1, hAt(s0)));
-    quad(v(s1, d0, rb), v(s1, d1, rb), v(s1, d1, hAt(s1)), v(s1, d0, hAt(s1)));
+    quad(v(s0, d1, rbAt(s0)), v(s0, d0, rbAt(s0)), v(s0, d0, hAt(s0)), v(s0, d1, hAt(s0)));
+    quad(v(s1, d0, rbAt(s1)), v(s1, d1, rbAt(s1)), v(s1, d1, hAt(s1)), v(s1, d0, hAt(s1)));
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((pts.length / 3) * 2).fill(0), 2));
     g.setIndex(idx); g.computeVertexNormals();
     lists.roof = [g];
   }
-  // 상자 윗면(지붕판 밑, 유리 위) 막기
-  flat('metal', grow(0), rb - 0.001, true);
 
   const M = {
     stone: new THREE.MeshStandardMaterial({ map: stoneTexture(), emissiveMap: stoneNightTexture(), emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.85 }),
