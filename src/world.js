@@ -833,6 +833,8 @@ function buildBuildings(data, terrain, opts) {
       const apex = [cx, top + rise, cz];
       for (let i = 0; i < pts.length; i++) roofTri([pts[i][0], top, pts[i][1]], [pts[(i + 1) % pts.length][0], top, pts[(i + 1) % pts.length][1]], apex);
     } else flatRoof(pts, () => top);
+    // roofPave: 평지붕 위에 칠한 바닥 [{ pts, color, lift }] (100주년기념관 받침 옥상의 돌 광장 위 붉은 테라스와 잔디, 옥상 정원)
+    if (roofType === 'flat') for (const pv of b.roofPave || []) { rc.set(pv.color); flatRoof(pv.pts, () => top + (pv.lift ?? 0.03)); }
 
     if (liftY !== null) { // 통로 천장 (아래를 보는 면), 충돌체 없음: 밑으로 걸어 지나간다
       rc.set('#d9d7d1');
