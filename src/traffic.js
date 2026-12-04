@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { KINDS, carMeshes, pickKind, pickPaint, setCarLamps } from './cars.js';
 import { pointInPoly } from './world.js';
-import { laneOffset, lanesPerDir } from './lanes.js';
+import { laneOffset, pickLane } from './lanes.js';
 
 const CAR_T = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
 const W_DEF = { secondary: 15, secondary_link: 8, tertiary: 10, residential: 6.5, unclassified: 6, service: 4.6, living_street: 5 };
@@ -89,7 +89,7 @@ export function buildTraffic(data, world, opts = {}) {
     const s = pick(i < nCampus ? campusSegs : townSegs);
     const dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1;
     const kind = pickKind(r(), i < nCampus ? 'park' : 'town');
-    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: s.road.lw ? Math.floor(r() * lanesPerDir(s.road)) : 0, kind, color: pickPaint(r(), kind), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
+    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: s.road.lw ? pickLane(s.road, r(), null) : 0, kind, color: pickPaint(r(), kind), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
   }
   // 그리기
   const sets = {};
@@ -127,12 +127,13 @@ export function buildTraffic(data, world, opts = {}) {
     if (!o) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
       const s = pick(c.campus ? campusSegs : townSegs);
       c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
+      c.lane = s.road.lw ? pickLane(s.road, r(), null) : 0; c.go = null;
       return true;
     }
     const turn = at(o.s, o.dir, Math.min(2, o.s.L)), dot = turn.dx * here.dx + turn.dz * here.dz;
     c.s = o.s; c.dir = o.dir; c.d = 0; c.vmax = o.s.vmax * (0.85 + r() * 0.25);
     // 차로: 큰길은 앞 토막 차로를 이어 가고 가끔 바꾼다 (차로 수가 줄면 바깥쪽부터 합친다)
-    if (o.s.road.lw) { const n = lanesPerDir(o.s.road); c.lane = r() < 0.2 ? Math.floor(r() * n) : Math.min(c.lane, n - 1); }
+    if (o.s.road.lw) c.lane = pickLane(o.s.road, r(), c.lane, r() < 0.2); // 버스 차로(망우로, 왕산로 가장 안쪽)는 비운다
     else c.lane = o.s.lanes >= 4 ? Math.floor(r() * 2) : 0;
     if (dot < 0.6) c.v = Math.min(c.v, 3.5); // 꺾는 곳에서는 천천히
     if (dot < -0.5) c.wait = 1.5;

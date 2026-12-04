@@ -21,6 +21,10 @@ const MED = 0.3;    // 짝 경계에서 첫 차로까지 (노란 실선 자리)
 // 왕산로: V-World 항공사진을 길 방향으로 돌린 단면 (-819, -119), (-580, -480) 둘 다 연석 사이 24m 쯤, 점선 간격 3m 안팎,
 // 가운데 쪽 차로에 버스 (가운데 버스전용차로) → 왕복 8차로
 const NAME_LANES = { 왕산로: { one: 4, two: 8, lw: 2.85 } };
+// 중앙버스전용차로: 망우로 (2005 개통, 2010 경춘로까지 연장), 왕산로 청량리역~흥인지문 (2011 개통, 망우로와 이어짐).
+// 항공사진 (망우로 -240,-596 부근): 가운데 차로에 파란 버스 두 대, 가운데 정류장으로 건너는 횡단보도.
+// 방향마다 가장 안쪽 차로가 버스 차로: 일반 차로와 사이에 파란 겹선 (중앙버스전용차로 청색 복선), 승용차는 들어가지 않는다
+const BUS_LANE = new Set(['망우로', '왕산로']);
 const isLink = (r) => /_link$/.test(r.osmT || r.t);
 const isPrimary = (r) => /^(primary|trunk)$/.test(r.osmT || '');
 
@@ -137,8 +141,16 @@ export function planLanes(data) {
       if (!r.w) r.w = +(n * lw + 2 * EDGE).toFixed(2);
       r.lw = +((r.w - 2 * EDGE) / n).toFixed(2);
     }
+    r.bus = BUS_LANE.has(r.name) && isPrimary(r) && (r.med || !r.oneway) && lanesPerDir(r) >= 2;
   }
   return { pairs, conflicts };
+}
+
+// 승용차가 고를 차로 (버스 차로는 뺀다). rnd: 0..1, prev: 앞 토막 차로 (없으면 null), change: 차로를 바꿀지
+export function pickLane(r, rnd, prev, change) {
+  const n = lanesPerDir(r), lo = r.bus ? 1 : 0;
+  if (prev == null || change) return lo + Math.floor(rnd * (n - lo));
+  return Math.max(lo, Math.min(prev, n - 1));
 }
 
 // 차로 k (0 부터, 진행 방향 오른쪽으로 갈수록 큰 수) 가운데의 옆 거리 (+ 는 진행 방향 오른쪽). 왕복이면 제 방향 차로만 센다
@@ -159,7 +171,10 @@ export function laneMarks(r) {
     // 짝이 있는 한쪽 차도: 왼쪽 가(가운데)에 노란 실선, 오른쪽 가에 흰 실선, 사이에 흰 점선
     line(-r.med + 0.15, 'yellow'); out[out.length - 1].median = true; // 짝까지 거리에 따라 paths.js 가 점마다 옮긴다
     line(r.w / 2 - 0.2 - 0.38, 'white');
-    for (let k = 1; k < n; k++) line(-r.med + MED + k * r.lw, 'white', [3, 5]);
+    for (let k = 1; k < n; k++) {
+      if (k === 1 && r.bus) { const o = -r.med + MED + r.lw; line(o - 0.125, 'blue'); line(o + 0.125, 'blue'); }
+      else line(-r.med + MED + k * r.lw, 'white', [3, 5]);
+    }
   } else if (r.oneway) {
     // 짝 없는 한쪽 차도 (나들목, 연결로): 양쪽 흰 실선, 사이에 흰 점선
     line(-r.w / 2 + 0.38, 'white'); line(r.w / 2 - 0.38, 'white');
@@ -170,7 +185,10 @@ export function laneMarks(r) {
     const per = n / 2, lwS = (r.w / 2 - EDGE - 0.2) / per;
     for (const side of [-1, 1]) {
       line(side * (r.w / 2 - 0.38), 'white');
-      for (let k = 1; k < per; k++) line(side * (0.2 + k * lwS), 'white', [3, 5]);
+      for (let k = 1; k < per; k++) {
+        if (k === 1 && r.bus) { const o = side * (0.2 + lwS); line(o - 0.125, 'blue'); line(o + 0.125, 'blue'); }
+        else line(side * (0.2 + k * lwS), 'white', [3, 5]);
+      }
     }
   }
   return out;
