@@ -14,6 +14,8 @@ const PERGOLA_NEAR = [-29.4, -83.5];
 // 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
 const TABLES = [[-92.9, -1], [-88.9, -1], [-84.6, -1], [-93.6, 1], [-88.7, 1], [-85.8, 1], [-81.8, 1], [-76.2, 1]];
 const FOUNTAIN = { x: -5.0, z: -82.3, r: 2.4, plaza: 6.3 }; // 공터(둘레 화단 틀 안 네모) 가운데
+// 학생회관 앞 공터 안 나무: 항공사진(V-World)의 나무 갓 자리. 남쪽 절반과 동쪽에 빽빽하고 북쪽은 맨흙 (분수 판석 둘레 밖만)
+const DIRT_TREES = [[3.8, -86.0, 'pine'], [5.6, -80.0, 'zelkova'], [4.2, -74.3, 'pine'], [-0.8, -73.6, 'zelkova'], [-6.0, -73.2, 'pine'], [-11.0, -74.2, 'pine'], [1.5, -90.4, 'zelkova']];
 const ROW = {
   rings: [[-12.6, -18.5, 1.58], [-13.44, -8.7, 1.68], [-14.01, 1.16, 1.63], [-14.89, 9.8, 1.66], [-15.23, 19.0, 1.72], [-5.41, -27.66, 2.8]], // x, z, 반지름
   strips: [[[-12.5, -20.6], [-11.2, -40.6], [-11.7, -40.6], [-13.1, -20.6]], [[-13.3, -16.6], [-13.7, -10.6], [-13.1, -10.6], [-12.8, -16.5]],
@@ -37,6 +39,7 @@ export function planRest(data) {
   for (const [x, z, r] of ROW.rings) keep.push(circle(x, z, r + 0.2, 16));
   for (const P of ROW.strips) keep.push(P.map((p) => p.slice()));
   const trees = ROW.rings.map(([x, z, r]) => ({ sp: 'zelkova', x, z, s: r > 2 ? 1.15 : 1.0 }));
+  DIRT_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
   return { keep, trees };
 }
 
