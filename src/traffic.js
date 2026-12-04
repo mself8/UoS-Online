@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { KINDS, carMeshes, pickKind, pickPaint, setCarLamps } from './cars.js';
 import { pointInPoly } from './world.js';
+import { laneOffset, lanesPerDir } from './lanes.js';
 
 const CAR_T = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
 const W_DEF = { secondary: 15, secondary_link: 8, tertiary: 10, residential: 6.5, unclassified: 6, service: 4.6, living_street: 5 };
@@ -42,7 +43,7 @@ function network(data) {
       if (L > 0.5) {
         const A = node(pts[0]), B = node(pts[pts.length - 1]);
         const lanes = r.lanes || (big ? (w >= 12 ? 4 : 2) : r.oneway ? 1 : 2);
-        const s = { pts, cum, L, A, B, w, lanes, oneway: !!r.oneway, campus, big, under: !!r.under, vmax: big ? 11 + (w >= 12 ? 2.5 : 0) : campus ? 6.5 : 8 };
+        const s = { road: r, pts, cum, L, A, B, w, lanes, oneway: !!r.oneway, campus, big, under: !!r.under, vmax: big ? 11 + (w >= 12 ? 2.5 : 0) : campus ? 6.5 : 8 };
         segs.push(s);
         A.out.push({ s, dir: 1 });
         if (!s.oneway) B.out.push({ s, dir: -1 });
@@ -77,7 +78,7 @@ export function buildTraffic(data, world, opts = {}) {
     const s = pick(i < nCampus ? campusSegs : townSegs);
     const dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1;
     const kind = pickKind(r(), i < nCampus ? 'park' : 'town');
-    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: 0, kind, color: pickPaint(r(), kind), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
+    cars.push({ s, dir, d: r() * s.L, v: 0, vmax: s.vmax * (0.85 + r() * 0.25), lane: s.road.lw ? Math.floor(r() * lanesPerDir(s.road)) : 0, kind, color: pickPaint(r(), kind), wait: 0, x: 0, y: 0, z: 0, yaw: 0, fx: 1, fz: 0, campus: i < nCampus });
   }
   // 그리기
   const sets = {};
@@ -92,7 +93,8 @@ export function buildTraffic(data, world, opts = {}) {
   }
 
   // 차로 옆 거리: 오른쪽 차로 가운데 (왕복이면 차로 수의 오른쪽 절반, 일방이면 가운데)
-  const laneOff = (s, c) => (s.oneway ? (s.lanes > 1 ? (c.lane - (s.lanes - 1) / 2) * (s.w / s.lanes) : 0) : (s.w / 2) * (0.5 + (s.lanes >= 4 ? (c.lane % 2) * 0.5 - 0.25 : 0)));
+  // 큰길은 차선 그림과 같은 차로 가운데 (lanes.js)
+  const laneOff = (s, c) => s.road.lw ? laneOffset(s.road, c.lane) : (s.oneway ? (s.lanes > 1 ? (c.lane - (s.lanes - 1) / 2) * (s.w / s.lanes) : 0) : (s.w / 2) * (0.5 + (s.lanes >= 4 ? (c.lane % 2) * 0.5 - 0.25 : 0)));
   const next = (c) => {
     const end = c.dir > 0 ? c.s.B : c.s.A;
     const here = at(c.s, c.dir, c.s.L);
@@ -110,7 +112,9 @@ export function buildTraffic(data, world, opts = {}) {
     const o = opts2[k];
     const turn = at(o.s, o.dir, Math.min(2, o.s.L)), dot = turn.dx * here.dx + turn.dz * here.dz;
     c.s = o.s; c.dir = o.dir; c.d = 0; c.vmax = o.s.vmax * (0.85 + r() * 0.25);
-    c.lane = o.s.lanes >= 4 ? Math.floor(r() * 2) : 0;
+    // 차로: 큰길은 앞 토막 차로를 이어 가고 가끔 바꾼다 (차로 수가 줄면 바깥쪽부터 합친다)
+    if (o.s.road.lw) { const n = lanesPerDir(o.s.road); c.lane = r() < 0.2 ? Math.floor(r() * n) : Math.min(c.lane, n - 1); }
+    else c.lane = o.s.lanes >= 4 ? Math.floor(r() * 2) : 0;
     if (dot < 0.6) c.v = Math.min(c.v, 3.5); // 꺾는 곳에서는 천천히
     if (dot < -0.5) c.wait = 1.5;
     return true;

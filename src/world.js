@@ -24,6 +24,7 @@ import { planRest, buildRest } from './rest.js';
 import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planLots, gradeLots, raiseLots } from './lots.js';
+import { planLanes } from './lanes.js';
 import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
@@ -1512,6 +1513,7 @@ export async function buildWorld(data, opts, progress) {
   const terrain = new Terrain(data.terrain);
   const scene = new THREE.Group();
   fixRoads(data);
+  planLanes(data); // 큰길 차로: 오가는 차도를 따로 그린 짝, 차로 수와 폭, 우측통행 방향 (lanes.js)
   const GP = planGates(data); // 정문 진입로 (섬, 왕복 2차로) 와 차량 출입 통제기
   // 지하 차도 (OSM tunnel): 땅 위에 그리지 않고 달리는 차만 지나간다 (대운동장 밑 주차장 통로 등)
   data.tunnels = data.roads.filter((r) => r.tn && CAR_T.has(r.t));

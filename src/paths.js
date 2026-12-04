@@ -4,6 +4,7 @@
 // 차선(노란 중앙선, 흰 차선)과 횡단보도는 아스팔트 위에 한 겹 더 얹는다.
 import * as THREE from 'three';
 import { roadW } from './landscape.js';
+import { laneMarks } from './lanes.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -230,11 +231,13 @@ export class Builder {
     this.pos.push(x, y, z); this.nor.push(n.x, n.y, n.z); this.col.push(c.r, c.g, c.b); this.pat.push(p[0], p[1], p[2]);
   }
   // 띠: samples 를 따라 옆 방향 o0~o1 사이를 덮는다 (지형 굴곡은 drape 가 따른다)
+  // o0, o1: 옆 거리 (+ 는 진행 방향 오른쪽). 점마다 다르면 함수 (p) => 거리
   strip(S, o0, o1, lift, color, pat, keep) {
+    const f0 = typeof o0 === 'function' ? o0 : () => o0, f1 = typeof o1 === 'function' ? o1 : () => o1;
     for (let k = 0; k < S.length - 1; k++) {
       const a = S[k], b = S[k + 1];
       if (keep && !keep(a, b)) continue;
-      this.drape([[a, o0], [b, o0], [b, o1], [a, o1]].map(([p, t]) => [p.x + p.nx * t, p.z + p.nz * t]), lift, color, pat);
+      this.drape([[a, f0(a)], [b, f0(b)], [b, f1(b)], [a, f1(a)]].map(([p, t]) => [p.x + p.nx * t, p.z + p.nz * t]), lift, color, pat);
     }
   }
   // 지형에 붙여 까는 볼록 다각형 ([x, z] 들, 지형 위 lift m). 지형 삼각형 경계에서 잘라 조각마다 지형과 나란히 둔다.
@@ -443,6 +446,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
   const campusOf = new Map(roads.map((r) => [r, inCampus(r.pts)]));
   const idOf = new Map(roads.map((r, i) => [r, i + 1]));
+  // 오가는 차도를 따로 그린 큰길의 짝(lanes.js)은 한 길로 센다: 짝끼리 맞닿아 겹친 아스팔트에서 차선을 지우지 않게
+  { const first = new Map(); for (const r of roads) if (r.pair) { if (!first.has(r.pair)) first.set(r.pair, idOf.get(r)); idOf.set(r, first.get(r.pair)); } }
   const aisle = (r) => r.sv === 'parking_aisle';
   const widthOf = (r) => (aisle(r) ? AISLE_W : roadW(r) || (car[r.t] ? 5 : 2));
   const walkT = (r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps' || r.t === 'cycleway';
@@ -727,6 +732,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     for (const p of sharpVerts(r.pts)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     if (!hasCurb(r)) continue;
     for (const side of [-1, 1]) {
+      if (side < 0 && r.med) continue; // 짝이 있는 한쪽 차도의 왼쪽(가운데)은 짝 차도와 맞닿는 노란 겹선 자리 (lanes.js)
       const o0 = side * w / 2, o1 = side * (w / 2 + curbW);
       const keep = (a, b) => {
         const [mx, mz] = midOf(a, b, (o0 + o1) / 2);
@@ -823,16 +829,28 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (L < 6) continue;
     const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz) && !filR.on(mx, mz) && !onZebra(mx, mz); };
     const both = (f, g) => (a, b) => f(a, b) && g(a, b);
-    if (r.t === 'secondary' || r.t === 'tertiary') {
-      lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE, clear(-0.2));
-      lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE, clear(0.2));
-      for (const side of [-1, 1]) {
-        const eo = side * (w / 2 - 0.45);
-        lines.strip(S, Math.min(eo, eo + side * 0.15), Math.max(eo, eo + side * 0.15), LIFT.line, C.paint, NONE, clear(eo));
-        if (r.t === 'secondary') {
-          const lo = side * w / 4 + side * 0.4;
-          lines.strip(S, lo - 0.075, lo + 0.075, LIFT.line, C.paint, NONE, both(clear(lo), dashed(3, 5)));
-        }
+    if (r.lw && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary')) {
+      // 큰길: 차로 수와 우측통행에 맞춘 선 (lanes.js). 왕복은 가운데 노란 겹선, 오가는 차도를 따로 그린 짝은 저마다 왼쪽 가에 노란 실선
+      // 짝 사이 거리는 길을 따라 조금씩 달라서, 가운데 노란 실선은 점마다 짝까지 거리의 절반에 둔다 (두 선이 포개지거나 벌어지지 않게)
+      const mates = r.med ? roads.filter((o) => o !== r && o.pair === r.pair) : [];
+      if (mates.length) {
+        const raw = S.map((p) => {
+          let d = Infinity;
+          for (const o of mates) for (let i = 1; i < o.pts.length; i++) {
+            const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+            if (Math.abs(ex * p.dx + ez * p.dz) < 0.9 * Math.sqrt(LL)) continue; // 나란히 달리는 토막만
+            const t = Math.max(0, Math.min(1, ((p.x - ax) * ex + (p.z - az) * ez) / LL));
+            d = Math.min(d, Math.hypot(p.x - ax - ex * t, p.z - az - ez * t));
+          }
+          return Math.max(r.med - 1.5, 0.4, Math.min(r.med + 0.2, d / 2));
+        });
+        S.forEach((p, k) => { let t = 0, n = 0; for (let j = Math.max(0, k - 4); j <= Math.min(S.length - 1, k + 4); j++) { t += raw[j]; n++; } p.hm = t / n; }); // 길을 따라 고르게
+      }
+      const half = (p) => p.hm ?? r.med;
+      for (const m of laneMarks(r)) {
+        const keep = m.dash ? both(clear(m.o), dashed(...m.dash)) : clear(m.o);
+        const o0 = m.median ? (p) => -half(p) + 0.075 : m.o0, o1 = m.median ? (p) => -half(p) + 0.225 : m.o1;
+        lines.strip(S, o0, o1, m.color === 'yellow' ? LIFT.lineY : LIFT.line, m.color === 'yellow' ? C.yellow : C.paint, NONE, keep);
       }
     } else if (r.lanes === 2) {
       // 왕복 2차로 (정문 진입로, 100주년기념관 동쪽 길): 사진처럼 노란 겹선

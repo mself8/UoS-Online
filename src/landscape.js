@@ -179,7 +179,7 @@ function plan(data, terrain, isBlocked, opts) {
       const big = rd.t !== 'residential';
       let k = 0;
       for (const s of along(rd.pts, big ? 30 : 34)) {
-        const side = big ? (k++ % 2 ? 1 : -1) : 1;
+        const side = big ? (rd.med ? 1 : k++ % 2 ? 1 : -1) : 1; // 오가는 차도를 따로 그린 큰길(lanes.js med)은 바깥(오른쪽) 인도에만
         const x = s.x + s.nx * (w / 2 + 0.5) * side, z = s.z + s.nz * (w / 2 + 0.5) * side;
         if (!inWorld(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1) || !lampFree(x, z, big)) continue;
         lamps.push({ x, z, type: big ? 'tall' : 'alley', ax: -s.nx * side, az: -s.nz * side }); sp.add(x, z, 1); lampAdd(x, z, big);

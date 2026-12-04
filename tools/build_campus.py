@@ -30,6 +30,7 @@ CACHE = os.path.join(ROOT, 'tools', 'cache')
 OUT = os.path.join(ROOT, 'data', 'campus.json')
 OVERRIDES = os.path.join(ROOT, 'data', 'building_overrides.json')
 
+BIG_ROADS = ('trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link')
 LAT0, LON0 = 37.5831, 127.0595          # 캠퍼스 한가운데쯤
 S, W, N, E = 37.5790, 127.04647, 37.59033, 127.0650   # 서쪽은 청량리역, 북쪽은 회기역까지
 UNI_WAY = 1012785889                     # OSM: 서울시립대학교 캠퍼스 경계
@@ -939,9 +940,15 @@ def main():
                 rd = {'t': hw, 'name': t.get('name'), 'pts': pts, 'area': t.get('area') == 'yes'}
                 if t.get('service'):
                     rd['sv'] = t['service']  # parking_aisle, driveway …
-                # 일방통행: 캠퍼스 순환로(정문에서 전농관 남쪽으로 들어가 한 바퀴, 사용자 2026-12 확인), 정문 회전 교차로, 동네 골목.
-                # 큰길(secondary, primary)은 양쪽 차도를 따로 그린 선이라 차선 그림이 달라 아직 빼 둔다
-                if hw in ('service', 'residential', 'living_street', 'unclassified'):
+                # 일방통행: 캠퍼스 순환로(정문에서 전농관 남쪽으로 들어가 한 바퀴, 사용자 2026-12 확인), 정문 회전 교차로, 동네 골목,
+                # 그리고 큰길(primary, secondary …)에서 오가는 차도를 따로 그린 한쪽 (전농로, 서울시립대로 정문 앞, 망우로 일부).
+                # 큰길은 차로 수(lanes)도 둔다: 왕복이면 양쪽을 합친 수, 일방이면 그 차도의 수 (사용자 2026-12: "4차선인데 3차선, 중앙선이 두 개")
+                if hw in BIG_ROADS and t.get('lanes'):
+                    try:
+                        rd['lanes'] = max(1, min(8, int(float(t['lanes'].split(';')[0]))))
+                    except ValueError:
+                        pass
+                if hw in ('service', 'residential', 'living_street', 'unclassified') or hw in BIG_ROADS:
                     if t.get('oneway') in ('yes', 'true', '1') or t.get('junction') in ('roundabout', 'circular'):
                         rd['oneway'] = 1
                     elif t.get('oneway') == '-1':
