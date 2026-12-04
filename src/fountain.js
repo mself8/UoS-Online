@@ -163,6 +163,19 @@ export function buildFountain(FP, terrain, opts = {}) {
     const m = new THREE.Mesh(jetGeo, jetMat); m.position.set(p[0], up + F.rimUp - 0.1, p[1]); m.name = '물줄기'; m.userData.noGroundCheck = true;
     group.add(m); jets.push(m);
   }
+  // 배봉관 현관 앞 흰 돌 공 다섯 (차막이). 근거: 캠퍼스맵 6번 사진 2 — 분수대 쪽 벽돌 광장 북쪽 끝 가까이에 현관을 향해 한 줄,
+  // 네 개가 보이고 다섯째는 사진 왼쪽 사람 뒤. 지름은 곁의 사람 키와 견주어 약 0.55m. 줄 자리는 항공사진의 밝은 띠(건물 앞면과
+  // 나란히 x 12 ~ 22, z -153.8 ~ -154.5)이고, 사진 속 사람 크기로 잰 거리(현관까지가 공까지의 1.7배)와도 맞다
+  {
+    const R = 0.275, ballGeo = new THREE.SphereGeometry(R, 20, 14), ballMat = new THREE.MeshStandardMaterial({ color: '#ecebe5', roughness: 0.75 });
+    for (let i = 0; i < 5; i++) {
+      const x = 12.0 + i * 2.6, z = -153.9 - (x - 13.5) * 0.07, y = H(x, z) + R - 0.03;
+      const m = new THREE.Mesh(ballGeo, ballMat); m.position.set(x, y, z); m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows; m.name = '돌공차막이'; m.userData.noGroundCheck = true;
+      group.add(m);
+      const q = [[x - R, z - R], [x + R, z - R], [x + R, z + R], [x - R, z + R]];
+      colliders.push({ pts: q, minx: x - R, maxx: x + R, minz: z - R, maxz: z + R, top: y + R });
+    }
+  }
   const update = (t) => {
     fallTex.offset.y = (t * 1.6) % 1;
     jets.forEach((m, i) => { m.scale.y = 0.75 + 0.3 * Math.sin(t * 1.7 + i * 1.1); });
