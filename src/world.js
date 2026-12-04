@@ -26,7 +26,7 @@ import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
-import { faceMatch, buildWallArt, buildIvy, buildEave, setIvySeason, setWallArtNight } from './wallart.js';
+import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, setIvySeason, setWallArtNight } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -822,6 +822,7 @@ function buildBuildings(data, terrain, opts) {
     rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
     if (roofType === 'dome') domes.push({ pts, top, r });
     if (gable) for (const half of gable.halves) { if (half.length >= 3) flatRoof(half, H); }
+    if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
     else if (roofType === 'pyramid') {
       // 무게중심 꼭짓점으로 모이는 각뿔 지붕 (대강당)
       let cx = 0, cz = 0, A = 0;
