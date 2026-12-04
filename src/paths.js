@@ -849,13 +849,34 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
     };
     const onZ = (x, z) => zebra.some((c) => { const ex = x - c.x, ez = z - c.z; return Math.abs(ex * c.dx + ez * c.dz) < c.half + 4 && Math.abs(-ex * c.dz + ez * c.dx) < c.w / 2 + 1; });
+    // 27m 앞이 길 조각 밖이면 그 끝에 곧게 이어지는 같은 이름 조각으로 (예전에는 빠졌다)
+    const lenOf = (P) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; };
+    const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6;
+    const along = (r, sAt, flip, depth = 0) => {
+      const L = lenOf(r.pts);
+      if (sAt >= 0 && sAt <= L) { const p = pointAt(r.pts, sAt); return p && { p, r, flip }; }
+      if (depth > 3) return null;
+      const end = sAt < 0 ? r.pts[0] : r.pts[r.pts.length - 1], over = sAt < 0 ? -sAt : sAt - L;
+      const e = sAt < 0 ? pointAt(r.pts, 0) : pointAt(r.pts, Math.max(0, L - 0.01)); if (!e) return null;
+      for (const q of data.roads) {
+        if (q === r || q.area || !car[q.t] || q.pts.length < 2 || (r.name && q.name !== r.name)) continue;
+        const Lq = lenOf(q.pts);
+        // q 의 어느 끝이 맞닿고, 그 끝에서의 방향이 r 과 곧게 이어지는지 (r 의 앞쪽으로 갈 때 q 도 같은 쪽)
+        if (near(q.pts[q.pts.length - 1], end) && sAt < 0) { const g = pointAt(q.pts, Math.max(0, Lq - 0.01)); if (g && g.dx * e.dx + g.dz * e.dz > 0.8) return along(q, Lq - over, flip, depth + 1); }
+        if (near(q.pts[0], end) && sAt > L) { const g = pointAt(q.pts, 0); if (g && g.dx * e.dx + g.dz * e.dz > 0.8) return along(q, over, flip, depth + 1); }
+        if (near(q.pts[0], end) && sAt < 0) { const g = pointAt(q.pts, 0); if (g && g.dx * e.dx + g.dz * e.dz < -0.8) return along(q, over, !flip, depth + 1); }
+        if (near(q.pts[q.pts.length - 1], end) && sAt > L) { const g = pointAt(q.pts, Math.max(0, Lq - 0.01)); if (g && g.dx * e.dx + g.dz * e.dz < -0.8) return along(q, Lq - over, !flip, depth + 1); }
+      }
+      return null;
+    };
     for (const sg of signals) for (const sp of sg.stops) {
       if (sp.exit) continue;
-      const cr = sg.road, s0 = walkTo(cr.pts, sg.x, sg.z), p = pointAt(cr.pts, s0 - sp.dir * (sg.half + 27));
-      if (!p) continue;
+      const s0 = walkTo(sg.road.pts, sg.x, sg.z), hit = along(sg.road, s0 - sp.dir * (sg.half + 27), false);
+      if (!hit) continue;
+      const { p, r: cr } = hit, dirE = hit.flip ? -sp.dir : sp.dir;
       const n = cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2));
       for (let k = cr.bus ? 1 : 0; k < n; k++) {
-        const off = sp.dir * laneOffset(cr, k), x = p.x - p.dz * off, z = p.z + p.dx * off;
+        const off = dirE * laneOffset(cr, k), x = p.x - p.dz * off, z = p.z + p.dx * off;
         if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
         diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
       }
