@@ -18,16 +18,18 @@ const EDGE = 0.5;   // 가장자리 흰 실선 바깥 여유
 const MED = 0.3;    // 짝 경계에서 첫 차로까지 (노란 실선 자리)
 
 // 지도 자료에 차로 수가 없는 큰길: 항공사진 단면에서 잰 값 (one: 한쪽 차도, two: 왕복, lw: 차로 폭)
-// 왕산로: V-World 항공사진을 길 방향으로 돌린 단면 (-819, -119), (-580, -480) 둘 다 연석 사이 24m 쯤, 점선 간격 3m 안팎,
-// 가운데 쪽 차로에 버스 (가운데 버스전용차로) → 왕복 8차로
+// 왕산로: V-World 항공사진을 길 방향으로 돌린 넓은 단면 세 곳 (-819,-119) 22m, (-755,-209) 20.6m, (-977,32) 22.5m:
+// 모두 왕복 6차로 (횡단보도 예고 ◇ 가 한쪽 세 차로에 하나씩). 처음 잰 24m 는 좁게 자른 단면에서 인도를 넣어 잘못 읽은 값
 // 망우로: 항공사진 단면 (-240, -596 부근, 틀 -204.54,-608.71,-19.4) 연석 사이 22m, 왕복 6차로 → 차로 3.4m.
 //   OSM 짝 선 간격은 13m 로 실제(가운데에서 차도 가운데까지 5.4m 씩)보다 넓다
-const NAME_LANES = { 왕산로: { one: 4, two: 8, lw: 2.85 }, 망우로: { one: 3, two: 6, lw: 3.4 } };
+const NAME_LANES = { 왕산로: { one: 3, two: 6, lw: 3.4 }, 망우로: { one: 3, two: 6, lw: 3.4 } };
 // 중앙버스전용차로: 망우로 (2005 개통, 2010 경춘로까지 연장), 왕산로 청량리역~흥인지문 (2011 개통, 망우로와 이어짐).
 // 항공사진 (망우로 -240,-596 부근): 가운데 차로에 파란 버스 두 대, 가운데 정류장으로 건너는 횡단보도.
+// 왕산로는 청량리역 남서쪽(흥인지문 쪽, x < -880) 짝 차도 구간만: (-977,32) 가운데 차로에 파란 버스와 가운데 정류장 지붕.
+// 청량리역 앞 (-819,-119) 은 환승센터라 버스가 길가 차로에 서고, (-755,-209) 에도 가운데 버스차로가 없다.
 // 방향마다 가장 안쪽 차로가 버스 차로: 일반 차로와 사이에 파란 겹선 (중앙버스전용차로 청색 복선), 승용차는 들어가지 않는다
 // (갈림 조각 r.fork 는 짝 쪽으로 모여드는 꼬리가 길어 짝 판정을 25% 로 느슨하게)
-const BUS_LANE = new Set(['망우로', '왕산로']);
+const BUS_LANE = { 망우로: () => true, 왕산로: (r) => r.pts[Math.floor(r.pts.length / 2)][0] < -880 };
 const isLink = (r) => /_link$/.test(r.osmT || r.t);
 const isPrimary = (r) => /^(primary|trunk)$/.test(r.osmT || '');
 
@@ -169,7 +171,7 @@ export function planLanes(data) {
       if (!r.w) r.w = +(n * lw + 2 * EDGE).toFixed(2);
       r.lw = +((r.w - 2 * EDGE) / n).toFixed(2);
     }
-    r.bus = BUS_LANE.has(r.name) && isPrimary(r) && (r.med || !r.oneway) && lanesPerDir(r) >= 2;
+    r.bus = !!BUS_LANE[r.name]?.(r) && isPrimary(r) && (r.med || !r.oneway) && lanesPerDir(r) >= 2;
   }
   placePairs(info, pid);
   return { pairs, conflicts };
@@ -179,18 +181,23 @@ export function planLanes(data) {
 //   OSM 은 두 차도를 실제보다 넓게 긋거나(망우로 13m, 실제 11m) 한 점으로 모아(망우로 -292,-575) 아스팔트와 차선이 겹쳐 엉켰다.
 //   짝 선이 모이는 끝점도 옮긴다 (그러면 이어지는 왕복 조각의 제 방향 차로와 차로 자리가 맞는다).
 //   r.keys: 점마다 옛 자리 (더한 점은 null). 달리는 차 길 그물(traffic.js)은 이 옛 자리로 길을 잇는다 (옆길이 붙은 점이 옮겨도 끊기지 않게)
-function placePairs(info, pid) {
+// 두 번 돈다: 처음은 OSM 선에서, 다음은 옮긴 선에서 (모여드는 꼬리에서 두 차도가 비스듬해 처음엔 1m 쯤 벌어진다)
+function placePairs(info, pid) { placePass(info, pid, true); placePass(info, pid, false); }
+function placePass(info, pid, first) {
   const members = [...info.keys()], orig = new Map(members.map((r) => [r, r.pts.map((p) => p.slice())]));
   for (const r of members) {
     const mates = members.filter((o) => o !== r && pid.get(o) === pid.get(r));
-    const src = orig.get(r), P = [], K = [];
-    for (let i = 0; i < src.length; i++) {
-      if (i > 0) {
-        const [ax, az] = src[i - 1], [bx, bz] = src[i], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 4);
-        for (let k = 1; k < m; k++) { P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]); K.push(null); }
+    const src = orig.get(r);
+    let P = [], K = [];
+    if (first) {
+      for (let i = 0; i < src.length; i++) {
+        if (i > 0) {
+          const [ax, az] = src[i - 1], [bx, bz] = src[i], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 4);
+          for (let k = 1; k < m; k++) { P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]); K.push(null); }
+        }
+        P.push(src[i].slice()); K.push(src[i].slice());
       }
-      P.push(src[i].slice()); K.push(src[i].slice());
-    }
+    } else { P = src; K = r.keys; }
     const N = P.map((p, i) => {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L, (b[0] - a[0]) / L, (b[1] - a[1]) / L]; // 오른쪽 법선, 진행 방향
@@ -217,8 +224,17 @@ function placePairs(info, pid) {
       const mr = r.med, mo = best.o.med || mr;
       return s * mr / (mr + mo) + mr; // 오른쪽 법선 방향으로 옮길 거리
     });
-    // 짝이 없는 곳은 0, 길을 따라 ±3점(12m) 고르게. 끝 가까이는 창을 줄여 끝점은 제 값 그대로 (합류점에서 왕복 조각 차로와 맞게)
-    const raw = D.map((d) => d ?? 0), sm = raw.map((_, i) => { const h = Math.min(3, i, raw.length - 1 - i); let t = 0; for (let j = i - h; j <= i + h; j++) t += raw[j]; return t / (2 * h + 1); });
+    // 짝 발을 못 찾은 점: 양옆에 값이 있으면 그 사이를 곧게 잇고 (꺾이는 꼭짓점 둘레에서 0 이 끼어 두 차도가 1.6m 벌어졌다),
+    // 끝 쪽으로 짝이 없으면 20m 에 걸쳐 0 으로 줄인다. 그다음 이웃 점과 살짝 고르게 (±1점: 넓게 고르면 짝 선이 꺾이는 곳에서 두 차도가 1.6m 벌어졌다). 끝점은 제 값 그대로
+    const known = D.map((d, i) => (d == null ? -1 : i)).filter((i) => i >= 0);
+    const raw = D.map((d, i) => {
+      if (d != null) return d;
+      if (!known.length) return 0;
+      const a = known.filter((k) => k < i).at(-1), b = known.find((k) => k > i);
+      if (a != null && b != null) return D[a] + (D[b] - D[a]) * (i - a) / (b - a);
+      const k = a ?? b, gap = Math.abs(i - k) * 4;
+      return D[k] * Math.max(0, 1 - gap / 20);
+    }), sm = raw.map((_, i) => { const h = Math.min(1, i, raw.length - 1 - i); let t = 0; for (let j = i - h; j <= i + h; j++) t += raw[j]; return t / (2 * h + 1); });
     r.pts = P.map((p, i) => [+(p[0] + N[i][0] * sm[i]).toFixed(2), +(p[1] + N[i][1] * sm[i]).toFixed(2)]);
     r.keys = K;
   }

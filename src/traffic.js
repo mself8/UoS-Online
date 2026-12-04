@@ -108,11 +108,12 @@ export function buildTraffic(data, world, opts = {}) {
   // 큰길은 차선 그림과 같은 차로 가운데 (lanes.js)
   const laneOff = (s, c) => s.road.lw ? laneOffset(s.road, c.lane) : (s.oneway ? (s.lanes > 1 ? (c.lane - (s.lanes - 1) / 2) * (s.w / s.lanes) : 0) : (s.w / 2) * (0.5 + (s.lanes >= 4 ? (c.lane % 2) * 0.5 - 0.25 : 0)));
   // 토막 끝에서 갈 다음 토막 (미리 골라 두어 그 토막의 신호도 내다본다). null: 갈 데가 없다 (지도 끝)
-  const choose = (c) => {
-    const end = c.dir > 0 ? c.s.B : c.s.A;
-    const here = at(c.s, c.dir, c.s.L);
-    let opts2 = end.out.filter((o) => o.s !== c.s);
-    if (!opts2.length) opts2 = end.out.filter((o) => o.s === c.s && o.dir === -c.dir); // 막다른 길: 돌아 나온다
+  const choose = (c) => chooseFrom(c.s, c.dir);
+  const chooseFrom = (cs, cdir) => {
+    const end = cdir > 0 ? cs.B : cs.A;
+    const here = at(cs, cdir, cs.L);
+    let opts2 = end.out.filter((o) => o.s !== cs);
+    if (!opts2.length) opts2 = end.out.filter((o) => o.s === cs && o.dir === -cdir); // 막다른 길: 돌아 나온다
     if (!opts2.length) return null;
     // 크게 꺾는 길보다 곧은 길을 조금 더 자주
     const w = opts2.map((o) => { const p = at(o.s, o.dir, Math.min(2, o.s.L)); const dot = p.dx * here.dx + p.dz * here.dz; return 0.4 + Math.max(0, dot) * 1.2; });
@@ -123,7 +124,7 @@ export function buildTraffic(data, world, opts = {}) {
   const next = (c) => {
     const here = at(c.s, c.dir, c.s.L);
     const o = c.nxt !== undefined ? c.nxt : choose(c);
-    c.nxt = undefined;
+    c.nxt = o && c.nxt2 !== undefined ? c.nxt2 : undefined; c.nxt2 = undefined;
     if (c.go && !(o && (o.s.stops || []).includes(c.go))) c.go = null;
     if (!o) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
       const s = pick(c.campus ? campusSegs : townSegs);
@@ -166,6 +167,8 @@ export function buildTraffic(data, world, opts = {}) {
         // 신호: 빨강이면 정지선 앞에 선다. 노랑은 멈출 수 있을 만큼 떨어져 있을 때만.
         // 토막 끝이 45m 안이면 다음 토막을 미리 골라 그 토막의 정지선도 본다 (토막 들머리 바로 뒤 정지선에 못 서고 지나가지 않게)
         if (c.nxt === undefined && c.s.L - c.d < 45) c.nxt = choose(c);
+        // 다음 토막이 짧으면(교차로 안 이음 토막) 그다음 토막도 미리 골라 그 정지선까지 본다
+        if (c.nxt && c.nxt2 === undefined && c.s.L - c.d + c.nxt.s.L < 45) c.nxt2 = chooseFrom(c.nxt.s, c.nxt.dir);
         const stopAt = (seg, dir, base) => {
           for (const st of seg.stops || []) {
             if (st.dir !== dir || st.exit || !st.S.sig || st.S.sig.car === 0) continue;
@@ -180,6 +183,7 @@ export function buildTraffic(data, world, opts = {}) {
         c.held = c.v < 0.5 && c.held; // 선 앞에 서 있던 차는 노랑으로 바뀌어도 그대로
         stopAt(c.s, c.dir, -c.d);
         if (c.nxt) stopAt(c.nxt.s, c.nxt.dir, c.s.L - c.d);
+        if (c.nxt && c.nxt2) stopAt(c.nxt2.s, c.nxt2.dir, c.s.L - c.d + c.nxt.s.L);
         c.v += Math.max(-6 * dt, Math.min(2.2 * dt, want - c.v));
         c.d += c.v * dt;
         for (let g = 0; c.d >= c.s.L && g < 3; g++) { const over = c.d - c.s.L; if (!next(c)) { c.d = c.s.L; c.v = 0; break; } c.d = over; }
