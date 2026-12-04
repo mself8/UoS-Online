@@ -177,7 +177,7 @@ export function planEntrances(data, terrain, isBlocked) {
 }
 
 // 주출입구 앞마당과, 길에서 떨어진 출입구를 잇는 보도 (data.roads 에 더해 바닥 그림, 띠, 나무 자리에 함께 쓰인다)
-export function entranceWalks(ents, walk, isBlocked) {
+export function entranceWalks(ents, walk, isBlocked, onLot = () => false) {
   const roads = [];
   const rect = (e, u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => [e.x + e.tx * u + e.nx * v, e.z + e.tz * u + e.nz * v]);
   for (const e of ents) {
@@ -190,6 +190,8 @@ export function entranceWalks(ents, walk, isBlocked) {
       walk.poly(poly);
       F = [e.x + e.nx * (fd - 0.5), e.z + e.nz * (fd - 0.5)];
     } else F = [e.x + e.nx * depth, e.z + e.nz * depth];
+    // 작은 문이 주차장으로 바로 열리면(문 앞 3m 안에 주차장) 보도를 긋지 않는다 (건설공학관 동쪽 문: 계단을 내려가면 주차장. 주차장 통로를 가로질러 벽돌 보도가 났다)
+    if (!e.main && [0, 1.5, 3].some((k) => onLot(F[0] + e.nx * k, F[1] + e.nz * k))) continue;
     // 이미 길 위면 그만
     let near = false;
     for (let k = 0; k < 9 && !near; k++) near = walk.on(F[0] + e.nx * (k % 3 - 1) * 1.5 + e.tx * (Math.floor(k / 3) - 1) * 1.5, F[1] + e.nz * (k % 3 - 1) * 1.5 + e.tz * (Math.floor(k / 3) - 1) * 1.5);

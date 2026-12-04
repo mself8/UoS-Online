@@ -1607,7 +1607,8 @@ export async function buildWorld(data, opts, progress) {
   };
   // 출입구 자리: 앞마당과 이어지는 보도를 길 목록에 더해 바닥 그림, 띠, 나무 자리에 함께 쓴다
   const EP = planEntrances(data, terrain, isBlocked);
-  data.roads.push(...entranceWalks(EP.list, EP.walk, isBlocked));
+  const parkLots = data.areas.filter((a) => a.t === 'amenity=parking');
+  data.roads.push(...entranceWalks(EP.list, EP.walk, isBlocked, (x, z) => parkLots.some((a) => pointInPoly(x, z, a.pts))));
   progress(0.6, '길을 까는 중…');
   await tick();
 
