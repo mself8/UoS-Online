@@ -853,6 +853,7 @@ function buildBuildings(data, terrain, opts) {
 
     let perim = 0;
     const f3 = [], grB = [], grT = []; // frame3d 와 그 칸 창의 쇠살, 창 밑 타일 판 (frame3d.grille)
+    const gr2 = [], lin2 = []; // grilles: 외관 그림 창 앞 쇠창살과 창 위 인방
     for (let i = 0; i < ring.length; i++) {
       const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x1 - x0, z1 - z0);
@@ -901,6 +902,24 @@ function buildBuildings(data, terrain, opts) {
           }
         }
       }
+      // grilles { faces, floors, pitch, color, lintel }: frame3d 없는 건물의 외관 그림 창(win 'punched' | 'pair') 앞 쇠창살과 창 위 인방.
+      // 창 자리는 paintFloor 와 같게: 칸(둘레 bay 배수)을 per 쪽으로 나눈 가운데 폭 쪽 x winW (pair 는 x 1.6), 층 바닥 위 1 - 0.42(1 - winH) - winH ~ 1 - 0.42(1 - winH)
+      if (b.grilles && faceMatch(b.grilles.faces || 'all', nx, nz, seg) && (S.win === 'punched' || S.win === 'pair')) {
+        const GR = b.grilles, tx = (x1 - x0) / len, tz = (z1 - z0) / len, start = perim - len, ang = -Math.atan2(tz, tx);
+        const P = (sv, y, off) => [x0 + tx * sv + nx * off, y, z0 + tz * sv + nz * off];
+        const per = S.win === 'pair' ? 2 : 1, ww = (bay / per) * (S.winW ?? 0.5) * (per === 2 ? 1.6 : 1), wh = S.winH ?? 0.5;
+        const fa = 1 - 0.42 * (1 - wh) - wh, fb = 1 - 0.42 * (1 - wh);
+        for (let k = Math.floor(start / bay); k * bay - start < len; k++) for (let q = 0; q < per; q++) {
+          const sc = k * bay - start + (q + 0.5) * (bay / per), g0 = sc - ww / 2, g1 = sc + ww / 2;
+          if (g0 < 0.3 || g1 > len - 0.3) continue; // 벽 끝에 잘린 창은 두지 않는다
+          for (const j of GR.floors || [0]) {
+            const ga = base + (j + fa) * fh, gb = base + (j + fb) * fh;
+            for (let sv = g0 + 0.06; sv < g1 - 0.03; sv += GR.pitch ?? 0.11) { const bx = new THREE.BoxGeometry(0.026, gb - ga, 0.026); bx.rotateY(ang); bx.translate(...P(sv, (ga + gb) / 2, 0.07)); gr2.push(bx); }
+            for (const y of [ga + 0.04, ga + (gb - ga) * 0.36, gb - 0.04]) { const bx = new THREE.BoxGeometry(g1 - g0, 0.035, 0.035); bx.rotateY(ang); bx.translate(...P(sc, y, 0.07)); gr2.push(bx); }
+            if (GR.lintel) { const bx = new THREE.BoxGeometry(ww + 0.3, 0.22, 0.12); bx.rotateY(ang); bx.translate(...P(sc, gb + 0.13, 0.04)); lin2.push(bx); }
+          }
+        }
+      }
       if (gable) { // 박공 벽 (지붕 아래 삼각형 부분)
         const h0 = H(x0, z0), h1 = H(x1, z1);
         if (h0 > top + 0.05 || h1 > top + 0.05) quad(top, top, h0, h1, ROWS.para[0] + 0.004, ROWS.para[1] - 0.004);
@@ -916,6 +935,14 @@ function buildBuildings(data, terrain, opts) {
       const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tg.computeVertexNormals();
       const tm = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ map: tileTexture(b.frame3d.grille.tile || '#9b7654'), roughness: 0.75, side: THREE.DoubleSide }));
       tm.receiveShadow = !!opts.shadows; tm.name = '창 밑 타일'; arts.push(tm);
+    }
+    if (gr2.length) {
+      const gm = new THREE.Mesh(mergeGeometries(gr2), new THREE.MeshStandardMaterial({ color: b.grilles.color || '#2a2b2d', roughness: 0.55, metalness: 0.45 }));
+      gm.castShadow = !!opts.shadows; gm.name = '방범창'; arts.push(gm);
+    }
+    if (lin2.length) {
+      const lm = new THREE.Mesh(mergeGeometries(lin2), new THREE.MeshStandardMaterial({ color: b.grilles.lintel, roughness: 0.85 }));
+      lm.castShadow = lm.receiveShadow = !!opts.shadows; lm.name = '창 인방'; arts.push(lm);
     }
     // 유리 건물(온실): 흰 쇠 틀. 벽마다 3m 쯤 간격 기둥과 위 띠, 평지붕은 긴 벽과 나란한 살 (항공사진의 밝은 틀 줄)
     if (style === 'glass') {
@@ -952,7 +979,7 @@ function buildBuildings(data, terrain, opts) {
     if (roofType === 'dome') domes.push({ pts, top, r });
     if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
     if (b.roofProps) {
-      const rp = buildRoofProps(b, top, b.y0, opts, { liftY });
+      const rp = buildRoofProps(b, top, b.y0, opts, { liftY, groundAt: (x, z) => terrain.heightAt(x, z) });
       arts.push(rp); colliders.push(...rp.userData.colliders);
     }
     if (gable) for (const half of gable.halves) { if (half.length >= 3) flatRoof(half, H); }

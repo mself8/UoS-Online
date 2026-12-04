@@ -20,6 +20,9 @@ const A16 = frame([-132, -103], 4.3), A14 = frame([-106, 38], 1.5);
 const A4 = frame([70.2, -6.2], 24.9), A4N = frame([38, -34], 1.5);
 const A17 = frame([38, -208], -2.6), A17S = frame([-24, -170], -2.6);
 const A39 = frame([-184, -170], -1.7);
+const A13 = frame([103.3, -191.2], -3.5);
+// 장애인 칸: 통로 쪽 모서리 (u, v) 부터 +u 로 빗금 통로 hatch m, 그 옆 칸 w m. 차는 세우지 않는다 (paths.js 가 파랗게 칠한다)
+function disabled(fr, u, v, into, w, hatch) { const r = row(fr, u, v, 'u', into, 1); return { o: r.o, u: r.u, n: r.n, w, hatch }; }
 
 export const LOTS = [
   {
@@ -63,6 +66,15 @@ export const LOTS = [
     name: '대학본부 남서쪽', near: [-174, -162],
     rows: [row(A39, 0.4, 5.2, 'u', '-v', 7), row(A39, 5.4, 11.0, 'v', '-u', 2)],
   },
+  {
+    // 시대인재관 남쪽: 긴 몸통 벽 앞 한 줄 (벽 쪽으로 머리). OSM 에 주차장 면이 없어 잔디와 나무였다 (add: 면을 새로 둔다).
+    // 항공사진: 계단탑 앞 장애인 칸(빗금 x 99.5 ~ 100.9, 칸 ~ 103.3), 그 동쪽 칸 7개 (x 103.3 ~ 120.3), 앞머리 z -191.2 ~ -192.1.
+    // 캠퍼스맵 13번 사진 3(2026): 벽 밑 좁은 화단에 키 작은 나무, 그 앞에 차가 벽을 보고 선다. 면 앞은 순환로 가장자리에 0.3m 걸쳐 칸과 길 사이에 경계석이 서지 않는다
+    name: '시대인재관 남쪽', near: [110, -194], add: true,
+    pts: [A13.F(-3.9, -5.3), A13.F(17.9, -5.3), [121.6, -189.8], [104.2, -190.2], [101.3, -191.5], [99.4, -192.5]],
+    rows: [row(A13, 0, 0, 'u', '-v', 7)],
+    marks: [disabled(A13, -3.8, 0, '-v', 2.4, 1.4)],
+  },
 ];
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
@@ -70,10 +82,12 @@ const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
 
 export function planLots(data) {
   for (const L of LOTS) {
-    const lot = data.areas.find((a) => a.t === 'amenity=parking' && pip(...L.near, a.pts));
+    let lot = data.areas.find((a) => a.t === 'amenity=parking' && pip(...L.near, a.pts));
+    if (!lot && L.add) data.areas.push(lot = { t: 'amenity=parking', name: null, c: L.near.slice(), campus: true, pts: [] });
     if (!lot) continue; // OSM 이 바뀌면 손대지 않는다
     if (L.pts) lot.pts = L.pts.map((p) => p.slice());
     lot.rows = L.rows;
+    if (L.marks) lot.marks = L.marks;
     for (const r of data.roads) {
       if (r.area || r.pts.length < 2) continue;
       if (L.aisle && r.sv === 'parking_aisle') {

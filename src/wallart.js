@@ -351,6 +351,7 @@ export function buildGableTrim(b, ring, H, opts = {}) {
 //   chimney { at: [x, z], r, h, cap, color, capColor }: 지붕 위 금속 굴뚝 (넓은 원뿔 갓)
 //   rail { pts: [[x, z] ...], h, color }: 지붕 끝 쇠 난간 (기둥 1.5m 마다, 위 손잡이와 가운데 살)
 //   box { pts, h, color, matte, solid }: 옥상 기계실 같은 상자 (볼록 아니어도 된다). matte: 금속 느낌 없이, solid: 부딪힌다 (옥상 벤치, 화단)
+//       ground: true 면 땅 위 (꼭짓점 아래 가장 낮은 땅에서 h), louver: i 면 i 번째 변 바깥 면에 가로 살 (실외기 상자, louverColor)
 //   pipe { at: [x, z], r, color }: 땅에서 지붕 끝까지 벽에 붙은 선홈통
 // kind column: 뜬 조각 밑 둥근 기둥 (at, r, 위 끝 = 그 조각의 뜬 높이 ctx.liftY 또는 base + h), 충돌체 있음
 export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
@@ -373,10 +374,22 @@ export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
         for (let k = 0; k <= n; k++) { if (k === 0 && i > 0) continue; const g = new THREE.BoxGeometry(0.05, h, 0.05); g.translate(xa + (xb - xa) * k / n, top + h / 2, za + (zb - za) * k / n); put(c, g); }
       }
     } else if (p.kind === 'box') {
-      const h = p.h ?? 2.5, sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-      const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, top, 0); put(p.color || '#b7b4ad', g);
+      // ground: 지붕 대신 땅 위 (꼭짓점 가운데 가장 낮은 땅에서 h, 0.3m 묻는다). louver: 앞면(louver 번째 변 바깥) 가로 살
+      const gy = p.ground && ctx.groundAt ? Math.min(...p.pts.map(([x, z]) => ctx.groundAt(x, z))) : null;
+      const h = p.h ?? 2.5, base = gy == null ? top : gy - 0.3, hh = gy == null ? h : h + 0.3;
+      const sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: hh, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, base, 0); put(p.color || '#b7b4ad', g);
       if (p.matte) matte.add(p.color || '#b7b4ad');
-      if (p.solid) { const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]); colliders.push({ pts: p.pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: top + h, name: b.name }); }
+      if (p.louver != null) {
+        const a = p.pts[p.louver], q = p.pts[(p.louver + 1) % p.pts.length], L = Math.hypot(q[0] - a[0], q[1] - a[1]);
+        const cx = p.pts.reduce((s, v) => s + v[0], 0) / p.pts.length, cz = p.pts.reduce((s, v) => s + v[1], 0) / p.pts.length;
+        let nx = -(q[1] - a[1]) / L, nz = (q[0] - a[0]) / L; if ((a[0] - cx) * nx + (a[1] - cz) * nz < 0) { nx = -nx; nz = -nz; }
+        const ang = Math.atan2(q[1] - a[1], q[0] - a[0]), y1 = base + hh;
+        for (let y = base + 0.45; y < y1 - 0.08; y += 0.11) {
+          const s = new THREE.BoxGeometry(L - 0.12, 0.035, 0.05); s.rotateY(-ang); s.translate((a[0] + q[0]) / 2 + nx * 0.02, y, (a[1] + q[1]) / 2 + nz * 0.02); put(p.louverColor || '#2d3033', s);
+        }
+      }
+      if (p.solid) { const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]); colliders.push({ pts: p.pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: base + hh, name: b.name }); }
     } else if (p.kind === 'solar') {
       // 기둥 위로 띄운 태양광 틀: 다각형 pts 를 덮는 얇은 판(짙은 파랑), 그 위 밝은 틀 격자(x 방향 gx m, z 방향 gz m 마다), 기둥은 grid m 마다
       const h = p.h ?? 2.4, t = 0.12, fc = p.frame || '#d4d6d7', sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));

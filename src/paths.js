@@ -899,6 +899,44 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       tryStall(R.o[0] + R.u[0] * t, R.o[1] + R.u[1] * t, R.u[0], R.u[1], R.n[0], R.n[1], 0, lot);
     }
   }
+  // 장애인 칸 (lots.js marks): 빗금 통로와 칸을 파랗게 칠하고 흰 테두리, 흰 빗금, 칸 가운데 흰 휠체어 그림. 차는 세우지 않는다.
+  // 파란 칠은 흰 선보다 6mm 아래 (순환로 가장자리 실선이 지나가도 겹쳐 깨지지 않게)
+  const BLUE = lin('#2b62a6'), LB = LIFT.line - 0.006;
+  for (const lot of lots) for (const M of lot.marks || []) {
+    const W = M.hatch + M.w;
+    const P = ([a, b]) => [M.o[0] + M.u[0] * a + M.n[0] * b, M.o[1] + M.u[1] * a + M.n[1] * b];
+    const put = (Q, lift, c) => lines.drape(Q.map(P), lift, c, NONE);
+    const box = (a0, b0, a1, b1, lift, c) => put([[a0, b0], [a1, b0], [a1, b1], [a0, b1]], lift, c);
+    // 칸 안 (0.06 ~ W - 0.06, 0.2 ~ SD) 으로 자르기
+    const clipBox = (Q) => {
+      for (const [k, lim, sg] of [[0, 0.06, 1], [0, W - 0.06, -1], [1, 0.2, 1], [1, SD, -1]]) {
+        const out = [];
+        for (let i = 0; i < Q.length; i++) {
+          const a = Q[i], b = Q[(i + 1) % Q.length], fa = sg * (a[k] - lim), fb = sg * (b[k] - lim);
+          if (fa >= 0) out.push(a);
+          if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+        }
+        Q = out; if (Q.length < 3) return null;
+      }
+      return Q;
+    };
+    box(0.06, 0.2, W - 0.06, SD, LB, BLUE);
+    const T = 0.12;
+    box(0, 0.2, T, SD, LIFT.line, C.paint); box(W - T, 0.2, W, SD, LIFT.line, C.paint);
+    box(M.hatch - T / 2, 0.2, M.hatch + T / 2, SD, LIFT.line, C.paint); box(0, SD - T, W, SD, LIFT.line, C.paint);
+    for (let b = -M.hatch; b < SD; b += 0.55) { const Q = clipBox([[0, b], [M.hatch, b + M.hatch], [M.hatch, b + M.hatch + 0.16], [0, b + 0.16]]); if (Q) put(Q, LIFT.line, C.paint); }
+    // 휠체어: 바퀴 고리, 머리, 등과 앉은 자리, 다리 (칸 머리 쪽이 그림 위)
+    const ca = M.hatch + M.w / 2, cb = SD / 2 - 0.2;
+    for (let k = 0; k < 14; k++) {
+      const t0 = (k / 14) * Math.PI * 2, t1 = ((k + 1) / 14) * Math.PI * 2, ring = (r, t) => [ca + 0.08 + Math.cos(t) * r, cb + Math.sin(t) * r];
+      put([ring(0.38, t0), ring(0.38, t1), ring(0.5, t1), ring(0.5, t0)], LIFT.line, C.paint);
+      put([[ca - 0.22, cb + 1.12], [ca - 0.22 + Math.cos(t0) * 0.13, cb + 1.12 + Math.sin(t0) * 0.13], [ca - 0.22 + Math.cos(t1) * 0.13, cb + 1.12 + Math.sin(t1) * 0.13]], LIFT.line, C.paint);
+    }
+    box(ca - 0.3, cb + 0.1, ca - 0.15, cb + 0.85, LIFT.line, C.paint);
+    box(ca - 0.3, cb + 0.1, ca + 0.4, cb + 0.24, LIFT.line, C.paint);
+    box(ca + 0.3, cb - 0.55, ca + 0.44, cb + 0.24, LIFT.line, C.paint);
+    box(ca + 0.3, cb - 0.55, ca + 0.62, cb - 0.42, LIFT.line, C.paint);
+  }
   for (const r of roads) {
     if (lotOf(...r.pts[Math.floor(r.pts.length / 2)])?.rows) continue;
     if (!aisle(r) && !(r.t === 'service' && lotOf(...r.pts[Math.floor(r.pts.length / 2)]))) continue;
