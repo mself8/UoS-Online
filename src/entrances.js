@@ -43,7 +43,9 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // piers 기둥(brick, stone, tile, round, square 밝은 회색 네모), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
 // backWall 현관 지붕 밑 뒷벽 판 색(문 둘레), frosted 반투명 간유리 문
 // shift 현관 지붕과 기둥을 문에서 벽 따라 옮긴 거리(m, + 는 바깥에서 볼 때 오른쪽), mark 문 가운데 둥근 마크, vsign { u, text } 문 옆 세로 이름판
-// wallPlanters [{ u0, u1, d, h, kind: 'balls' | 'hedge', plaque }]: 벽에 붙인 벽돌 화단(u 는 문 가운데에서 벽 따라, d 바깥 깊이, h 땅 위 높이)
+// wallPlanters [{ u0, u1, d, h, kind: 'balls' | 'hedge', plaque, v0 }]: 벽에 붙인 벽돌 화단(u 는 문 가운데에서 벽 따라, d 바깥 깊이, h 땅 위 높이,
+//   v0 를 주면 벽에서 v0 떨어진 단·계단 위 화단: 높이는 그 자리 가장 높은 땅(단 포함 안 함) + h)
+// stepColor 단과 계단을 화강석 대신 이 색(벽돌)으로
 // door 주출입구 문 폭(m, 없으면 3.6: 좁은 벽에 문을 둘 때), soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
 // grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
 // benches 앞마당 양옆 벤치 수, court 앞마당 포장('brick' 붉은 벽돌, 없으면 화강석), courtW/courtD 앞마당을 더 넓게/깊게
@@ -74,7 +76,9 @@ export const LOOKS = {
   // 시대인재관 (캠퍼스맵 13번 2026년 사진): 서쪽 끝 동과 계단탑 사이 좁은 남쪽 벽에 1층 높이 짙은 회색 문틀, 흰 글자, 몇 단 계단
   '시대인재관': { type: 'frame', color: '#2f3236', height: 4.0, depth: 1.0, extra: 3.0, door: 2.4, text: '#f0f0f0', rise: 0.2 },
   '정보기술관': { type: 'slab', color: '#d0d3d6', depth: 2.0, extra: 2.0, thick: 0.25 },
-  '대강당': { type: 'none', rise: 0.6 },
+  // 대강당 (캠퍼스맵 27번 사진): 유리 로비 폭 그대로 넓은 붉은 벽돌 단과 계단 서너 단, 문 오른쪽 단 위와 계단 밑에 벽돌 화단 둘
+  '대강당': { type: 'none', rise: 0.6, landW: 18, landD: 2.6, stepColor: '#8e4a3c',
+    wallPlanters: [{ u0: 3.6, u1: 5.0, v0: 0.9, d: 1.3, h: 1.05, kind: 'balls' }, { u0: 4.0, u1: 6.2, v0: 2.9, d: 1.5, h: 0.5, kind: 'balls' }] },
   '미디어관': { type: 'none', rise: 0.15 },
   '전농관': { type: 'none', rise: 0.3 },
   '법학관': { type: 'none', rise: 0 },
@@ -315,6 +319,7 @@ export function buildEntrances(ents, terrain, opts) {
     if (g.attributes.uv) g.deleteAttribute('uv');
     return g;
   };
+  const shade = (hex, f) => '#' + new THREE.Color(hex).multiplyScalar(f).getHexString(); // 계단 단마다 조금 다른 벽돌색
   // 밑면만 다른 색 (캐노피 천장)
   const tint2 = (geo, hex, under) => {
     const g = tint(geo, hex);
@@ -364,7 +369,8 @@ export function buildEntrances(ents, terrain, opts) {
     // 0.09: 보도, 차도(지형 위 4~8cm)보다 확실히 위 (같은 높이면 겹쳐 깜빡인다)
     const top = L.grade ? H(...W2(e, 0, 0.2)) + 0.02 : e.floor !== undefined ? Math.max(Math.max(...corners) + 0.09, e.floor) : Math.max(...corners) + Math.max(0.09, rise), bottom = Math.min(...corners) - 0.4;
     if (!L.grade) {
-      stone.push(boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD));
+      const land = boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD);
+      if (L.stepColor) solid.push(tint(land, L.stepColor)); else stone.push(land);
       surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0: 0, v1: LD, y: top });
     }
     // 앞 계단 (단 폭 그대로)
@@ -375,7 +381,8 @@ export function buildEntrances(ents, terrain, opts) {
       const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.09); // 길(지형 위 4~8cm)보다 위
       if (yk > last - 0.04) continue; // 땅이 솟아 앞 단과 붙으면 뺀다
       last = yk;
-      stone.push(boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread));
+      const st = boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread);
+      if (L.stepColor) solid.push(tint(st, k % 2 ? L.stepColor : shade(L.stepColor, 0.92))); else stone.push(st);
       surfaces.push({ e, u0: -SWd / 2, u1: SWd / 2, v0, v1: v0 + tread, y: yk });
     }
     const SL = n * tread; // 계단 길이
@@ -438,15 +445,15 @@ export function buildEntrances(ents, terrain, opts) {
       const vg = new THREE.PlaneGeometry(0.34, 1.5); vg.translate(L.vsign.u, 2.05, 0.165); vsigns.push({ g: place(vg, e, top), text: L.vsign.text, sub: L.vsign.sub });
     }
     for (const P of L.wallPlanters || []) { // 벽에 붙인 벽돌 화단
-      const um = (P.u0 + P.u1) / 2, pw = P.u1 - P.u0, hs = under(P.u0, P.u1, 0.05, P.d);
-      const yb = Math.min(...hs) - 0.25, yt = Math.max(Math.max(...hs) + P.h, top + 0.05);
-      solid.push(tint(boxAt(e, um, 0.05 + P.d / 2, (yb + yt) / 2, pw, yt - yb, P.d), '#7a3d2f'));
+      const um = (P.u0 + P.u1) / 2, pw = P.u1 - P.u0, pv = (P.v0 ?? 0.05) + P.d / 2, hs = under(P.u0, P.u1, P.v0 ?? 0.05, (P.v0 ?? 0) + P.d);
+      const yb = Math.min(...hs) - 0.25, yt = P.v0 ? Math.max(...hs) + P.h : Math.max(Math.max(...hs) + P.h, top + 0.05); // v0: 벽에서 떨어진 단, 계단 위 화단
+      solid.push(tint(boxAt(e, um, pv, (yb + yt) / 2, pw, yt - yb, P.d), '#7a3d2f'));
       if (P.kind === 'balls') {
         const nb = Math.max(1, Math.round(pw / 1.25));
-        for (let k = 0; k < nb; k++) { const g = new THREE.SphereGeometry(0.5, 10, 8); g.scale(1, 0.9, 1); g.translate(P.u0 + pw * (k + 0.5) / nb, 0, 0.05 + P.d / 2); hedge.push(place(g, e, yt + 0.4)); }
-      } else hedge.push(boxAt(e, um, 0.05 + P.d / 2, yt + 0.3, pw - 0.2, 0.6, P.d - 0.2));
-      if (P.plaque) solid.push(tint(boxAt(e, um, P.d - 0.05, yt + 0.22, 0.75, 0.42, 0.12), '#2c2d2f'));
-      for (let k = 0; k <= Math.floor(pw / 0.9); k++) { const [cx, cz] = W2(e, P.u0 + 0.45 + Math.min(k * 0.9, pw - 0.9), 0.05 + P.d / 2); colliders.push({ x: cx, z: cz, r: Math.max(0.45, P.d / 2), h: yt - yb + 0.6 }); }
+        for (let k = 0; k < nb; k++) { const g = new THREE.SphereGeometry(0.5, 10, 8); g.scale(1, 0.9, 1); g.translate(P.u0 + pw * (k + 0.5) / nb, 0, pv); hedge.push(place(g, e, yt + 0.4)); }
+      } else hedge.push(boxAt(e, um, pv, yt + 0.3, pw - 0.2, 0.6, P.d - 0.2));
+      if (P.plaque) solid.push(tint(boxAt(e, um, pv + P.d / 2 - 0.1, yt + 0.22, 0.75, 0.42, 0.12), '#2c2d2f'));
+      for (let k = 0; k <= Math.floor(pw / 0.9); k++) { const [cx, cz] = W2(e, P.u0 + 0.45 + Math.min(k * 0.9, pw - 0.9), pv); colliders.push({ x: cx, z: cz, r: Math.max(0.45, P.d / 2), h: yt - yb + 0.6 }); }
     }
 
     // 캐노피, 문틀, 현관
