@@ -256,6 +256,57 @@ function ivyCanvases(wm, hm, seed, hole, flat) {
   return { leaf, stem };
 }
 
+// 태양광 그늘 루버 (b.louvers { faces, from, d, pitch, frame }): 면 앞 쇠 틀에 층마다 기울여 단 태양광판 두 줄 (100주년기념관 나동 남쪽 면,
+// 캠퍼스맵 37번 사진 3). 층마다 바닥 높이에 d m 내민 선반, 바깥 끝에 pitch m 마다 세로 기둥(1층 위 ~ 지붕 밑), 판은 아래 끝이 벽 쪽
+// (0.35m), 위 끝이 바깥(d - 0.1m)으로 기운다. from: 판을 달기 시작하는 층 (1층 = 0). pts 는 반시계 윤곽, base 1층 바닥, fh 층 높이, n 층 수
+let PV_TEX = null;
+function pvTexture() {
+  if (PV_TEX) return PV_TEX;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, '#9db1c0'); gr.addColorStop(1, '#5d7386'); // 사진: 하늘이 비친 밝은 청회색
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 64);
+  g.fillStyle = 'rgba(160,180,195,.35)'; for (let x = 8; x < 128; x += 8) g.fillRect(x, 0, 1, 64); for (let y = 8; y < 64; y += 8) g.fillRect(0, y, 128, 1);
+  g.fillStyle = '#9aa1a6'; g.fillRect(0, 0, 128, 3); g.fillRect(0, 61, 128, 3); g.fillRect(0, 0, 3, 64); g.fillRect(63, 0, 2, 64); g.fillRect(125, 0, 3, 64);
+  PV_TEX = new THREE.CanvasTexture(c); PV_TEX.colorSpace = THREE.SRGBColorSpace; PV_TEX.wrapS = THREE.RepeatWrapping; PV_TEX.anisotropy = 4;
+  return PV_TEX;
+}
+export function buildLouvers(b, pts, base, fh, n, top, opts = {}) {
+  const L = b.louvers, group = new THREE.Group(); group.name = '태양광 루버';
+  const d = L.d ?? 1.1, pitch = L.pitch ?? 2.7, frames = [], pos = [], uv = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 1) continue;
+    const nx = (z1 - z0) / len, nz = -(x1 - x0) / len, tx = (x1 - x0) / len, tz = (z1 - z0) / len;
+    if (!faceMatch(L.faces || 'all', nx, nz, [x0, z0, x1, z1])) continue;
+    const P = (s, y, o) => [x0 + tx * s + nx * o, y, z0 + tz * s + nz * o], ang = -Math.atan2(tz, tx);
+    const box = (s, y, o, w, h, dd) => { const g = new THREE.BoxGeometry(w, h, dd); g.rotateY(ang); g.translate(...P(s, y, o)); frames.push(g); };
+    for (let j = L.from ?? 1; j < n; j++) {
+      const yf = base + j * fh;
+      if (yf + fh > top + 0.2) break;
+      box(len / 2, yf, d / 2, len, 0.12, d);                       // 선반
+      box(len / 2, yf + 0.06, d - 0.05, len, 0.1, 0.08);           // 선반 바깥 끝 테
+      for (const [ya, yb] of [[yf + 0.3, yf + fh / 2 - 0.1], [yf + fh / 2 + 0.15, yf + fh - 0.3]]) {
+        const a0 = P(0.15, ya, 0.35), a1 = P(len - 0.15, ya, 0.35), b1 = P(len - 0.15, yb, d - 0.1), b0 = P(0.15, yb, d - 0.1);
+        for (const q of [a0, a1, b1, a0, b1, b0]) pos.push(...q);
+        const u1 = (len - 0.3) / 1.35;
+        uv.push(0, 0, u1, 0, u1, 1, 0, 0, u1, 1, 0, 1);
+      }
+    }
+    const y0 = base + fh * Math.max(1, L.from ?? 1), y1 = top - 0.2;
+    for (let s = 0.1; s <= len - 0.05; s += len / Math.max(1, Math.round(len / pitch))) box(Math.min(s, len - 0.06), (y0 + y1) / 2, d - 0.05, 0.1, y1 - y0, 0.1);
+  }
+  if (frames.length) {
+    const m = new THREE.Mesh(mergeGeometries(frames), new THREE.MeshStandardMaterial({ color: L.frame || '#5b6166', roughness: 0.5, metalness: 0.5 }));
+    m.castShadow = m.receiveShadow = !!opts.shadows; group.add(m);
+  }
+  if (pos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: pvTexture(), roughness: 0.35, metalness: 0.15, side: THREE.DoubleSide }));
+    m.castShadow = m.receiveShadow = !!opts.shadows; group.add(m);
+  }
+  return group;
+}
+
 // holeOf(W, s0, y0) → (s, y) => 창 자리인가 (s, y 는 덩굴 판 왼쪽 아래에서 m)
 // 처마 (b.eave [{ from: [x, z], to: [x, z], d, h?, y?, color? }]): 윤곽을 따라 from 에서 to 까지(둘레가 짧은 쪽) 지붕 끝에서 d m 내민 얇은 판.
 // from, to 는 윤곽 위 가장 가까운 점으로 (벽 가운데서 끊을 수 있다). y 를 주면 지붕 끝 대신 1층 바닥 위 y m 에 (벽 중간 차양, 창 밑 선반)
