@@ -195,9 +195,10 @@ function plan(data, terrain, isBlocked, opts) {
 
   const maxTrees = opts.low ? 1900 : 4800;
   const pick = (table) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
+  const noTree = opts.noTree || []; // 나무만 두지 않는 자리 (관목, 가로등은 선다)
   const addTree = (name, x, z, s, pad, radK = 0.55, side = true) => {
     const rad = SPECIES_R[name] * radK;
-    if (trees.length >= maxTrees || !freeSpot(x, z, pad, rad, side)) return false;
+    if (trees.length >= maxTrees || !freeSpot(x, z, pad, rad, side) || noTree.some((p) => pointInPoly(x, z, p))) return false;
     trees.push({ sp: name, x, z, s }); sp.add(x, z, rad); return true;
   };
   // 3) 캠퍼스 길가 가로수: 길마다 한 수종, 일정한 간격

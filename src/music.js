@@ -385,7 +385,11 @@ export function planMusicLawn(plan, terrain) {
   const keep = [];
   for (let a = T.a0 - 0.05; a <= T.a1 + 0.05001; a += 0.05) keep.push(at(T.rIn - 2, a));
   for (let a = T.a1 + 0.05; a >= T.a0 - 0.05; a -= 0.05) keep.push(at(T.rOut + 2, a));
-  return { C, dir, at, Yb, Yt, riser, dep, treads, keep };
+  // 단 위에서 음악관 정면까지 (서쪽 주차 길과 그 둘레): 위키미디어 2026-05 사진은 탁 트인 잔디와 길, 낮은 관목뿐이라 나무를 심지 않는다 (가로등은 선다)
+  const noTree = [];
+  for (let a = 3; a <= 80.001; a += 7) noTree.push(at(T.rOut + 1, a * Math.PI / 180));
+  noTree.push(plan.W(plan.L + 2, -0.5), plan.W(-2, -0.5));
+  return { C, dir, at, Yb, Yt, riser, dep, treads, keep, noTree };
 }
 
 function grassTexture() {
