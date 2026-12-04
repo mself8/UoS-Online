@@ -58,6 +58,7 @@ export const FACADES = {
   redbrickSci: {
     wall: '#9a4f3b', mat: 'brick', joint: '#c2ab98', win: 'punched', winW: 0.42, winH: 0.42, split: 2,
     glass: ['#2f4b4a', '#7aa39a'], frame: '#f0ede6', sill: '#e6e0d4', ground: 'glass', groundFrame: '#d8d2c4',
+    lintel: '#ece7dc', vents: 'rgba(48,30,24,.78)', // 캠퍼스맵 14번 사진: 창 위 흰 상인방, 창 사이 세로 벽돌 환기 구멍 줄
     parapet: '#e2dccf', roof: '#6f8a5c', tint: 0.03,
   },
   // 배봉관: 붉은 벽돌, 흰 창틀, 꼭대기 층은 아치 창
@@ -441,6 +442,12 @@ function paintFloor(g, ge, r, o, y0, kind) {
         }
         if (o.apron) { g.fillStyle = o.apron; g.fillRect(wx, wy + wh, w2, wh * (o.apronH ?? 0.3)); }
         if (o.sill) { g.fillStyle = o.sill; g.fillRect(wx - 4, wy + wh, w2 + 8, 5); }
+        // lintel: 창 위 돌 상인방 (창보다 조금 넓은 밝은 띠와 밑 그늘), vents: 칸 경계(창 사이)에 세로로 늘어선 작은 환기 구멍 두 줄
+        if (o.lintel && win !== 'arch') { g.fillStyle = o.lintel; g.fillRect(wx - 5, wy - 11, w2 + 10, 8); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(wx - 5, wy - 3, w2 + 10, 2); }
+        if (o.vents && k === 0) {
+          g.fillStyle = o.vents;
+          for (const vx of b === 0 ? [0, W] : [bx]) for (let yy = wy + 2; yy < wy + wh - 4; yy += 8) { g.fillRect(vx - 6, yy, 3, 5); g.fillRect(vx + 3, yy, 3, 5); }
+        }
         if (o.awning) { // 창 위 천 차양 (정면에서 본 비스듬한 천: 위 밝은 선, 아래 그늘, 흰 글자 줄)
           const ax = wx - 8, aw = w2 + 16, ah = Math.min(30, wh * 0.48), ay = wy - ah * 0.4;
           g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(wx, ay + ah, w2, 7);
