@@ -22,7 +22,7 @@ function rng(seed) {
 
 // 차도 토막 그물
 function network(data) {
-  const roads = [...data.roads.filter((r) => !r.area && CAR_T[r.t] && r.pts.length > 1 && (r.sv !== 'parking_aisle' || r.ramp)),
+  const roads = [...data.roads.filter((r) => !r.area && !r.noCars && CAR_T[r.t] && r.pts.length > 1 && (r.sv !== 'parking_aisle' || r.ramp)),
     ...(data.tunnels || []).filter((r) => CAR_T[r.t] && r.pts.length > 1).map((r) => ({ ...r, under: true }))];
   const key = (p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`;
   const use = new Map();
