@@ -818,6 +818,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     } else if (r.oneway) {
       // 일방통행 (캠퍼스 순환로, 정문 회전 교차로, 통제기 섬 양옆): 중앙선 없이 차로 가운데 흰 직진 화살표.
       // 항공사진: 전농관 남쪽 순환로에 노란 선이 없고 흰 화살표 표시가 보인다 (OSM oneway=yes, 사용자 2026-12 확인)
+      // 양쪽 가장자리 흰 실선 (캠퍼스맵 26번 사진 2: 온실 앞 순환로, 항공사진 전농관 남쪽)
+      if (campus) for (const side of [-1, 1]) {
+        const eo = side * (w / 2 - 0.4);
+        lines.strip(S, Math.min(eo, eo + side * 0.12), Math.max(eo, eo + side * 0.12), LIFT.line, C.paint, NONE, clear(eo));
+      }
       if (campus && L > 24) {
         const ok = clear(0);
         for (let s0 = 12; s0 + 4.5 < L - 6; s0 += 40) {
