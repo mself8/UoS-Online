@@ -131,6 +131,10 @@ export function buildTraffic(data, world, opts = {}) {
     for (; k < w.length - 1; k++) { x -= w[k]; if (x <= 0) break; }
     return opts2[k];
   };
+  // 다음 토막 차로 (갈림점 곡선을 그리려고 갈림점 앞에서 미리 정해 둔다)
+  const laneFor = (c, o) => c.bus ? (o.s.road.bus ? 0 : o.s.road.lw ? lanesPerDir(o.s.road) - 1 : 0) // 버스: 버스 차로, 없으면 가장 바깥 차로
+    : o.s.road.lw ? pickLane(o.s.road, r(), c.lane, r() < 0.2) // 버스 차로(망우로, 왕산로 가장 안쪽)는 비운다
+    : o.s.lanes >= 4 ? Math.floor(r() * 2) : 0;
   const next = (c) => {
     const here = at(c.s, c.dir, c.s.L);
     const o = c.nxt !== undefined ? c.nxt : choose(c);
@@ -139,15 +143,13 @@ export function buildTraffic(data, world, opts = {}) {
     if (!o) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
       const s = c.bus ? busSegs[Math.floor(r() * busSegs.length)] : pick(c.campus ? campusSegs : townSegs);
       c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
-      c.lane = c.bus ? 0 : s.road.lw ? pickLane(s.road, r(), null) : 0; c.go = null; releaseAll(c);
+      c.lane = c.bus ? 0 : s.road.lw ? pickLane(s.road, r(), null) : 0; c.go = null; c.curve = null; c.nxtFor = null; releaseAll(c);
       return true;
     }
     const turn = at(o.s, o.dir, Math.min(2, o.s.L)), dot = turn.dx * here.dx + turn.dz * here.dz;
     c.s = o.s; c.dir = o.dir; c.d = 0; c.vmax = o.s.vmax * (0.85 + r() * 0.25);
     // 차로: 큰길은 앞 토막 차로를 이어 가고 가끔 바꾼다 (차로 수가 줄면 바깥쪽부터 합친다)
-    if (c.bus) c.lane = o.s.road.bus ? 0 : o.s.road.lw ? lanesPerDir(o.s.road) - 1 : 0; // 버스: 버스 차로, 없으면 가장 바깥 차로
-    else if (o.s.road.lw) c.lane = pickLane(o.s.road, r(), c.lane, r() < 0.2); // 버스 차로(망우로, 왕산로 가장 안쪽)는 비운다
-    else c.lane = o.s.lanes >= 4 ? Math.floor(r() * 2) : 0;
+    c.lane = c.nxtFor === o && c.nxtLane !== undefined ? c.nxtLane : laneFor(c, o); c.nxtFor = null; c.nxtLane = undefined;
     if (dot < 0.6) c.v = Math.min(c.v, 3.5); // 꺾는 곳에서는 천천히
     if (dot < -0.5) c.wait = 1.5;
     return true;
@@ -239,13 +241,36 @@ export function buildTraffic(data, world, opts = {}) {
         c.d += c.v * dt;
         for (let g = 0; c.d >= c.s.L && g < 3; g++) { const over = c.d - c.s.L; if (!next(c)) { c.d = c.s.L; c.v = 0; break; } c.d = over; }
       }
-      const p = at(c.s, c.dir, Math.min(c.d, c.s.L)), off = laneOff(c.s, c);
-      const x = p.x - p.dz * off, z = p.z + p.dx * off; // 오른쪽 (진행 방향 기준)
-      const yf = world.groundAt(x + p.dx * 1.6, z + p.dz * 1.6), yb = world.groundAt(x - p.dx * 1.6, z - p.dz * 1.6);
-      const goalYaw = Math.atan2(-p.dz, p.dx);
+      const dd = Math.min(c.d, c.s.L), p = at(c.s, c.dir, dd), off = laneOff(c.s, c), rem = c.s.L - dd;
+      let x = p.x - p.dz * off, z = p.z + p.dx * off, hx = p.dx, hz = p.dz; // 오른쪽 (진행 방향 기준)
+      // 갈림점 곡선: 갈림점 앞뒤 (3m + 옆 거리) 를 두 차로 선이 만나는 점을 지나는 곡선으로 잇는다. 꺾을 때나 차로가 바뀔 때
+      // 옆으로 순간 이동하지 않고 돌아 나간다 (되돌아 나오는 막다른 길은 빼고)
+      if (!c.curve && c.nxt && !c.hidden && rem <= Math.min(3 + Math.abs(off), c.s.L / 2)) {
+        if (c.nxtFor !== c.nxt) { c.nxtLane = laneFor(c, c.nxt); c.nxtFor = c.nxt; }
+        const ns = c.nxt.s, e = at(c.s, c.dir, c.s.L), g0 = at(ns, c.nxt.dir, 0), off2 = laneOff(ns, { lane: c.nxtLane });
+        if (e.dx * g0.dx + e.dz * g0.dz > -0.5) {
+          const r2 = Math.min(3 + Math.abs(off2), ns.L / 2), g2 = at(ns, c.nxt.dir, r2);
+          const ax = e.x - e.dz * off, az = e.z + e.dx * off, bx = g0.x - g0.dz * off2, bz = g0.z + g0.dx * off2, cr = e.dx * g0.dz - e.dz * g0.dx;
+          let P1 = null;
+          if (Math.abs(cr) > 0.1) { const t = ((bx - ax) * g0.dz - (bz - az) * g0.dx) / cr; if (Math.abs(t) < 8) P1 = [ax + e.dx * t, az + e.dz * t]; }
+          c.curve = { s1: c.s, s2: ns, r1: rem, r2, P0: [x, z], P1: P1 || [(ax + bx) / 2, (az + bz) / 2], P2: [g2.x - g2.dz * off2, g2.z + g2.dx * off2] };
+        }
+      }
+      if (c.curve) {
+        const C = c.curve, t = c.s === C.s1 && rem <= C.r1 ? (C.r1 - rem) / (C.r1 + C.r2) : c.s === C.s2 && c.s !== C.s1 && dd <= C.r2 ? (C.r1 + dd) / (C.r1 + C.r2) : -1;
+        if (t < 0 || C.r1 + C.r2 < 0.1) c.curve = null;
+        else {
+          const u = 1 - t, [P0, P1, P2] = [C.P0, C.P1, C.P2];
+          x = u * u * P0[0] + 2 * u * t * P1[0] + t * t * P2[0]; z = u * u * P0[1] + 2 * u * t * P1[1] + t * t * P2[1];
+          const tx = u * (P1[0] - P0[0]) + t * (P2[0] - P1[0]), tz = u * (P1[1] - P0[1]) + t * (P2[1] - P1[1]), tl = Math.hypot(tx, tz);
+          if (tl > 1e-3) { hx = tx / tl; hz = tz / tl; }
+        }
+      }
+      const yf = world.groundAt(x + hx * 1.6, z + hz * 1.6), yb = world.groundAt(x - hx * 1.6, z - hz * 1.6);
+      const goalYaw = Math.atan2(-hz, hx);
       let dy = goalYaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       c.yaw = c.x === 0 && c.z === 0 ? goalYaw : c.yaw + dy * Math.min(1, dt * 8);
-      c.x = x; c.z = z; c.y = (yf + yb) / 2 + LIFT; c.fx = p.dx; c.fz = p.dz;
+      c.x = x; c.z = z; c.y = (yf + yb) / 2 + LIFT; c.fx = hx; c.fz = hz;
       c.hidden = c.s.under && !(world.visibleAt && world.visibleAt(x, z)); // 지하 통로 안
       o3.position.set(c.x, c.y, c.z); o3.rotation.set(0, c.yaw, Math.atan2(yf - yb, 3.2), 'YZX'); o3.scale.setScalar(c.hidden ? 0 : 1); o3.updateMatrix();
       for (const m of sets[c.kind]) m.setMatrixAt(c.slot, o3.matrix);
