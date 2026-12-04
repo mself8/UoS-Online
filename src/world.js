@@ -25,6 +25,7 @@ import { planLots } from './lots.js';
 import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
+import { buildParasols } from './parasols.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, setIvySeason, setWallArtNight } from './wallart.js';
 
@@ -843,10 +844,14 @@ function buildBuildings(data, terrain, opts) {
       if (b.frame3d && faceMatch(b.frame3d.faces || 'all', nx, nz, seg) && len > 1) {
         const F3 = b.frame3d, d = F3.d ?? 0.45, pw = F3.pw ?? 0.5, sh = F3.slab ?? 0.3, tx = (x1 - x0) / len, tz = (z1 - z0) / len, start = perim - len;
         const at = (s, off) => [x0 + tx * s + nx * off, z0 + tz * s + nz * off];
-        const ss = [pw / 2, len - pw / 2];
-        for (let k = Math.ceil(start / bay); k * bay - start < len; k++) { const sv = k * bay - start; if (sv > pw * 1.5 && sv < len - pw * 1.5) ss.push(sv); }
-        for (const sv of ss) f3.push({ c: at(sv, d / 2), w: pw, d, y0: b.y0 - 0.2, y1: top, tx, tz });
-        const ys = []; for (let k = 1; k < n; k++) ys.push([base + fh * k - sh / 2, base + fh * k + sh / 2]);
+        // at: 기둥 자리를 벽 길이 비율로 직접 (바깥에서 볼 때 왼쪽 0 → 오른쪽 1; 둘레는 시계 반대라 벽 끝 x1 쪽이 왼쪽), pierY [아래, 위] 1층 바닥 위 m
+        // slabs: false 면 층 띠 없음, bands [[아래, 위] …] 1층 바닥 위 m 에 띠 (기둥 위 보)
+        const ss = F3.at ? F3.at.map((f) => Math.min(len - pw / 2, Math.max(pw / 2, (1 - f) * len))) : [pw / 2, len - pw / 2];
+        if (!F3.at) for (let k = Math.ceil(start / bay); k * bay - start < len; k++) { const sv = k * bay - start; if (sv > pw * 1.5 && sv < len - pw * 1.5) ss.push(sv); }
+        const py0 = F3.pierY ? base + F3.pierY[0] : b.y0 - 0.2, py1 = F3.pierY ? base + F3.pierY[1] : top;
+        for (const sv of ss) f3.push({ c: at(sv, d / 2), w: pw, d, y0: py0, y1: py1, tx, tz });
+        const ys = []; if (F3.slabs !== false) for (let k = 1; k < n; k++) ys.push([base + fh * k - sh / 2, base + fh * k + sh / 2]);
+        for (const [ya, yb] of F3.bands || []) ys.push([base + ya, base + yb]);
         if (F3.top !== false) ys.push([top - Math.max(paraH, F3.topH ?? 0.9), top]);
         for (const [ya, yb] of ys) f3.push({ c: at(len / 2, d / 2), w: len + 2 * d * 0, d, y0: ya, y1: yb, tx, tz });
       }
@@ -1492,6 +1497,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const HT = buildHaetae(terrain, opts); // 박물관 현관 앞 돌 해태 한 쌍
   scene.add(HT.group);
   for (const c of HT.colliders) { B.colliders.push(c); grid.add(c, c); }
+  const PS = buildParasols(terrain, opts); // 중앙도서관 남서쪽 정원 파란 파라솔
+  scene.add(PS.group);
+  for (const c of PS.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
   for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces]) surf.add(sf, sf);
