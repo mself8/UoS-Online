@@ -866,9 +866,12 @@ function buildBuildings(data, terrain, opts) {
     // 지붕
     rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
     if (roofType === 'dome') domes.push({ pts, top, r });
-    if (gable) for (const half of gable.halves) { if (half.length >= 3) flatRoof(half, H); }
     if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
-    if (b.roofProps) arts.push(buildRoofProps(b, top, b.y0, opts));
+    if (b.roofProps) {
+      const rp = buildRoofProps(b, top, b.y0, opts, { liftY });
+      arts.push(rp); colliders.push(...rp.userData.colliders);
+    }
+    if (gable) for (const half of gable.halves) { if (half.length >= 3) flatRoof(half, H); }
     else if (roofType === 'pyramid') {
       // 무게중심 꼭짓점으로 모이는 각뿔 지붕 (대강당)
       let cx = 0, cz = 0, A = 0;

@@ -342,9 +342,11 @@ export function buildGableTrim(b, ring, H, opts = {}) {
 //   rail { pts: [[x, z] ...], h, color }: 지붕 끝 쇠 난간 (기둥 1.5m 마다, 위 손잡이와 가운데 살)
 //   box { pts, h, color }: 옥상 기계실 같은 상자 (볼록 아니어도 된다)
 //   pipe { at: [x, z], r, color }: 땅에서 지붕 끝까지 벽에 붙은 선홈통
-export function buildRoofProps(b, top, y0, opts = {}) {
+// kind column: 뜬 조각 밑 둥근 기둥 (at, r, 위 끝 = 그 조각의 뜬 높이 ctx.liftY 또는 base + h), 충돌체 있음
+export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
   const group = new THREE.Group(); group.name = '옥상 소품';
-  const byColor = {};
+  const byColor = {}, colliders = [];
+  const matte = new Set(); // 칠한 콘크리트 (기둥): 금속 느낌 없이
   const put = (c, g) => (byColor[c] ||= []).push(g.index ? g.toNonIndexed() : g);
   for (const p of b.roofProps) {
     if (p.kind === 'chimney') {
@@ -363,16 +365,21 @@ export function buildRoofProps(b, top, y0, opts = {}) {
     } else if (p.kind === 'box') {
       const h = p.h ?? 2.5, sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
       const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, top, 0); put(p.color || '#b7b4ad', g);
+    } else if (p.kind === 'column') {
+      const [x, z] = p.at, r = p.r ?? 0.35, ya = y0 - 0.2, yb = ctx.liftY ?? (b.base ?? y0) + (p.h ?? 3.6);
+      const g = new THREE.CylinderGeometry(r, r, yb - ya, 20); g.translate(x, (ya + yb) / 2, z); put(p.color || '#e9e8e3', g); matte.add(p.color || '#e9e8e3');
+      colliders.push({ pts: [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]], minx: x - r, maxx: x + r, minz: z - r, maxz: z + r, top: yb, name: b.name });
     } else if (p.kind === 'pipe') {
       const [x, z] = p.at, r = p.r ?? 0.07, ya = y0 - 0.2, yb = top - 0.15;
       const g = new THREE.CylinderGeometry(r, r, yb - ya, 8); g.translate(x, (ya + yb) / 2, z); put(p.color || '#cbbfa6', g);
     }
   }
   for (const [c, list] of Object.entries(byColor)) {
-    const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.35 }));
+    const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ color: c, roughness: matte.has(c) ? 0.8 : 0.55, metalness: matte.has(c) ? 0 : 0.35 }));
     m.castShadow = m.receiveShadow = !!opts.shadows;
     group.add(m);
   }
+  group.userData.colliders = colliders;
   return group;
 }
 
