@@ -34,7 +34,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
   boards    노출 콘크리트 거푸집 세로 무늬
   groundCap 1층 위 끝 난간 띠 색 (1층 위 테라스의 돌 난간)
-  topFloor  맨 위층만 바꿀 항목 { wall, mat, win, winW, winH, split, ledge(창 밑 내민 선반 색) }
+  topFloor  맨 위층만 바꿀 항목 { wall, mat, win, winW, winH, split, ledge(창 밑 내민 선반 색), awning(창 위 천 차양 색) }
   parapetMat 난간 재료   coping 난간 위 금속 덮개 색   piersTop 세로 날개(piers)를 난간까지
   ground2   1층 위 둘째 층도 1층 벽(groundWall, groundMat)으로. 값은 그 층의 창 모양 (예: 'round'). 보통 층은 3층씩 되풀이
   blinds    유리창 안 블라인드·커튼 확률 (없으면 0.3)
@@ -441,6 +441,14 @@ function paintFloor(g, ge, r, o, y0, kind) {
         }
         if (o.apron) { g.fillStyle = o.apron; g.fillRect(wx, wy + wh, w2, wh * (o.apronH ?? 0.3)); }
         if (o.sill) { g.fillStyle = o.sill; g.fillRect(wx - 4, wy + wh, w2 + 8, 5); }
+        if (o.awning) { // 창 위 천 차양 (정면에서 본 비스듬한 천: 위 밝은 선, 아래 그늘, 흰 글자 줄)
+          const ax = wx - 8, aw = w2 + 16, ah = Math.min(30, wh * 0.48), ay = wy - ah * 0.4;
+          g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(wx, ay + ah, w2, 7);
+          g.fillStyle = o.awning; g.fillRect(ax, ay, aw, ah);
+          g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(ax, ay, aw, 3);
+          g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(ax, ay + ah - 3, aw, 3);
+          g.fillStyle = 'rgba(240,240,240,.8)'; g.fillRect(ax + aw * 0.32, ay + ah * 0.45, aw * 0.36, 2);
+        }
         if (o.ac && kind !== 'ground' && r() < o.ac) acUnit(g, wx + w2 / 2 - 9 + (r() - 0.5) * 20, wy + wh + 7);
       }
     }
