@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 const PERGOLA_NEAR = [-29.4, -83.5];
 // 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
 const TABLES = [[-92.9, -1], [-88.9, -1], [-84.6, -1], [-93.6, 1], [-88.7, 1], [-85.8, 1], [-81.8, 1], [-76.2, 1]];
-const FOUNTAIN = { x: -6.6, z: -84.5, r: 2.4, plaza: 6.3 };
+const FOUNTAIN = { x: -5.0, z: -82.3, r: 2.4, plaza: 6.3 }; // 공터(둘레 화단 틀 안 네모) 가운데
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * Math.PI * 2) * r, z + Math.sin((k / n) * Math.PI * 2) * r]);
