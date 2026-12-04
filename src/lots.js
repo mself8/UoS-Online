@@ -26,6 +26,7 @@ const S24 = frame([-238.9, -584.65], 90), S24W = frame([-246, -581.6], 90); // �
 const S25 = frame([-242.6, -574.6], 0); // 그 남쪽 네모 마당 (u 동쪽, v 남쪽)
 const P15 = frame([-662, -552], -60); // 청량고 입구 길 동쪽 아스팔트 주차장: u 칸 줄 방향(북북동), v 남동쪽
 const Q16 = frame([-595.7, -520.3], -55.2), Q17 = frame([-567.9, -571.5], 33.2); // 왕산로 서쪽 콘크리트 주차장 둘
+const S19 = frame([-1052.9, -690.1], -25.4); // 서쪽 끝 버스 차고 옆 띠 주차장: u 띠 방향(동남동), v 남남서
 const E4 = frame([285, -742], -18.5); // 캠퍼스 밖 북동쪽 큰 주차장: 칸 줄 방향(u, 동북동), v 남남동
 const E9 = frame([369.0, -446.2], 64.4); // 캠퍼스 밖 동쪽 마당 주차장: 동쪽 가(u, 남남동) 0 ~ 59.3, v 0(동쪽 가) ~ 22(서쪽 가)
 // 장애인 칸: 통로 쪽 모서리 (u, v) 부터 + along 쪽으로 빗금 통로 hatch m, 그 옆 칸 w m. 차는 세우지 않는다 (paths.js 가 파랗게 칠한다)
@@ -205,6 +206,18 @@ export const LOTS = [
     rows: [{ ...row(Q17, 0.9, 5.6, 'u', '-v', 10, 2.55), fill: 0.8 }, { ...row(Q17, 5.6, 15, 'u', '+v', 8, 2.6), fill: 0.6 }],
   },
   {
+    // 서쪽 끝 흙 빈터 (x -971 ~ -940, z -295 ~ -254): OSM 은 주차장이지만 V-World z19 항공사진에는 칸도 차도 없는 맨흙 땅 (바퀴 자국만).
+    // 자동 칸 28개와 차를 지우고 흙 공터(area:dirt, 땅 그림에 흙빛)로 바꾼다. 안을 지나는 통로 선도 아스팔트로 깔지 않는다
+    name: '서쪽 흙 빈터', near: [-955, -280], dirt: true,
+  },
+  {
+    // 서쪽 끝 버스 차고 옆 띠 주차장 (x -1053 ~ -1011, z -709 ~ -685): 항공사진에 띠 북쪽 가에 수직으로 선 차 15대 (u 5.2 ~ 42.7).
+    // 자동 칸은 1.7m 남쪽에 밀려 있고 차 없는 서쪽 끝(나무 아래)에도 한 칸 있었다. 차가 OSM 면 북쪽 가보다 1m 밖까지 서서 가를 옮긴다
+    name: '버스 차고 옆 띠 주차장', near: [-1032, -697],
+    nudge: [{ from: [-1052.9, -690.1], to: S19.F(0, -1.2) }, { from: [-1013.7, -708.7], to: S19.F(43.4, -1.2) }],
+    rows: [{ ...row(S19, 5.2, 4.2, 'u', '-v', 15), fill: 1 }],
+  },
+  {
     // 회기역 남쪽 콘크리트 마당 (x -57 ~ -22, z -766 ~ -688): V-World z19 항공사진에 칸 선이 없고 대형 버스 둘, 짐칸 트럭 둘
     // (buses.js DEPOT_BUSES), 승용차 여섯(LOOSE_CARS)이 흩어져 선다. 자동 칸(71칸, 네 줄)을 긋지 않는다
     name: '회기역 남쪽 마당', near: [-40, -727], rows: [], pave: 'concrete',
@@ -277,6 +290,7 @@ export function planLots(data) {
     if (L.drop) { data.areas.splice(data.areas.indexOf(lot), 1); continue; } // 없어진 주차장
     if (L.pts) lot.pts = L.pts.map((p) => p.slice());
     for (const m of L.nudge || []) for (const p of lot.pts) if (near(p, m.from, 0.3)) { p[0] = m.to[0]; p[1] = m.to[1]; } // 면 꼭짓점 옮기기
+    if (L.dirt) { lot.t = 'area:dirt'; continue; } // 실제로는 맨흙 공터: 주차장이 아니라 흙바닥으로 칠한다 (칸, 차, 바닥 판 없음)
     lot.rows = L.rows;
     if (L.marks) lot.marks = L.marks;
     if (L.pave) lot.pave = L.pave; // 'concrete': 밝은 콘크리트 마당 (paths.js)

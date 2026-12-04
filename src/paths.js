@@ -465,6 +465,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const nearCar = new Raster(terrain, 1);
   for (const r of roads) if (car[r.t] && !aisle(r)) nearCar.line(r.pts, widthOf(r) / 2 + 4.5);
   const lots = data.areas.filter((a) => a.t === 'amenity=parking');
+  const dirtYards = data.areas.filter((a) => a.t === 'area:dirt'); // 흙 공터 (lots.js dirt: OSM 주차장이 실제로는 맨흙)
   for (const a of lots) lotR.poly(a.pts);
   // 띠 조각 가운데 (옆으로 o 만큼)
   const midOf = (a, b, o) => [(a.x + b.x) / 2 + (a.nx + b.nx) / 2 * o, (a.z + b.z) / 2 + (a.nz + b.nz) / 2 * o];
@@ -678,8 +679,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         }
       });
     }
+    // 콘크리트·흙 마당 안 갈림목(통로, service 길끼리)은 모서리 호 아스팔트를 깔지 않는다 (길 띠도 안 깐다)
+    const yardNode = (p, arms) => arms.every((a) => aisle(a.r) || a.r.t === 'service') && (lots.some((a) => a.pave === 'concrete' && pointInPoly(p[0], p[1], a.pts)) || dirtYards.some((a) => pointInPoly(p[0], p[1], a.pts)));
     for (const { p, arms } of nodes.values()) {
       if (arms.length < 3 || new Set(arms.map((a) => a.r)).size < 2) continue;
+      if (yardNode(p, arms)) continue;
       arms.sort((a, b) => a.ang - b.ang);
       for (let i = 0; i < arms.length; i++) {
         const A = arms[i], B = arms[(i + 1) % arms.length];
@@ -730,8 +734,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
     const col = C.asphalt; // 색이 다른 차도가 겹치면 얼룩이 진다
     // 콘크리트 마당 주차장(lots.js pave) 안 통로는 아스팔트 띠를 깔지 않는다 (마당 바닥이 그대로 보인다)
-    // 콘크리트 마당 안에서는 통로와 마당 안 service 길에 아스팔트 띠를 깔지 않는다 (항공사진: 마당 전체가 밝은 콘크리트, 길은 지나는 자리일 뿐)
-    const yard = (x, z) => (aisle(r) || r.t === 'service') && lots.some((a) => a.pave === 'concrete' && pointInPoly(x, z, a.pts));
+    // 콘크리트·흙 마당 안에서는 통로와 마당 안 service 길에 아스팔트 띠를 깔지 않는다 (항공사진: 마당 전체가 밝은 콘크리트나 흙, 길은 지나는 자리일 뿐)
+    const yard = (x, z) => (aisle(r) || r.t === 'service') && (lots.some((a) => a.pave === 'concrete' && pointInPoly(x, z, a.pts)) || dirtYards.some((a) => pointInPoly(x, z, a.pts)));
     road.strip(resample(r.pts, BODY), -w / 2, w / 2, LIFT.road, col, ASPH, (a, b) => !(yard(a.x, a.z) && yard(b.x, b.z)));
     for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (carC.other(p[0], p[1], id) && !yard(p[0], p[1])) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     for (const p of sharpVerts(r.pts)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);

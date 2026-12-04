@@ -325,11 +325,27 @@ function paintGround(data, rect, size) {
   const segD = (p, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], L = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / L)); return Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t); };
   const joined = (p, self) => cars.some((o) => o !== self && o.pts.some((q, i) => i > 0 && segD(p, o.pts[i - 1], q) < 1));
   g.lineCap = gm.lineCap = 'butt';
+  // 흙 공터(area:dirt) 안을 지나는 통로·service 길은 칠하지 않는다 (paths.js 의 3D 띠와 같이): 1m 마다 끊어 공터 밖 토막만
+  const dirt = data.areas.filter((a) => a.t === 'area:dirt');
+  const inDirt = (x, z) => dirt.some((a) => pointInPoly(x, z, a.pts));
+  const outRuns = (P) => {
+    const runs = []; let cur = [];
+    for (let i = 1; i < P.length; i++) {
+      const [ax, az] = P[i - 1], [bx, bz] = P[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+        const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+        if (inDirt(x, z)) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push([x, z]);
+      }
+    }
+    if (cur.length > 1) runs.push(cur);
+    return runs;
+  };
   for (const r of cars) {
     const w = (roadW(r) || 4) - 0.3;
-    stroke(r.pts, '#47494c', w, 'asphalt');
+    const cut = dirt.length && (r.sv === 'parking_aisle' || r.t === 'service');
+    for (const run of cut ? outRuns(r.pts) : [r.pts]) stroke(run, '#47494c', w, 'asphalt');
     for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) {
-      if (!joined(p, r)) continue;
+      if (!joined(p, r) || (cut && inDirt(p[0], p[1]))) continue;
       for (const [ctx, c] of [[g, '#47494c'], [gm, MAT.asphalt]]) { ctx.beginPath(); ctx.arc(X(p[0]), Z(p[1]), w * sx / 2, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); }
     }
   }
