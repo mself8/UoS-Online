@@ -8,6 +8,8 @@
 //   - 교차로: 서로 55m 안의 큰길 횡단보도를 한 무리로 묶는다. 차도 방향이 같은(45° 안) 횡단보도는 같은 때, 직각인 것은 엇갈려
 //     초록이 켜진다 (2현시: 한 축 초록 20초 + 노랑 3초 + 모두 빨강 1초, 그다음 다른 축). 보행 신호는 건너는 차도가 빨강일 때
 //     (곧 나란한 다른 축 차가 갈 때) 초록. 회전 연결로(_link) 횡단보도는 따로
+//   - 교차로에서 빠져나가는 쪽 차로(횡단보도가 교차로 뒤에 있는 방향)는 신호도 정지선도 없다: 교차로 안에서 서지 않게.
+//     꺾어 나가는 차는 횡단보도 위 사람만 보고 양보한다 (traffic.js look)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
@@ -16,6 +18,33 @@ const hash = (n) => { let h = (n * 2654435761) >>> 0; h ^= h >>> 15; return (h %
 
 const prep = (g) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; };
 function geo(list, g, x, y, z, ry = 0) { g = prep(g); if (ry) g.rotateY(ry); g.translate(x, y, z); list.push(g); }
+
+// 교차로 무리: 가까운 횡단보도를 따라가며 축(0, 1)을 매긴다 (휘는 길도 이웃끼리 견주어). 빠져나가는 쪽 정지 자리에 exit 표시
+export function groupSignals(list) {
+  const big = list.filter((S) => !/_link$/.test(S.road.t));
+  let comps = 0;
+  for (const S0 of big) {
+    if (S0.grp !== undefined) continue;
+    S0.grp = 0; S0.comp = comps; const Q = [S0], mem = [S0];
+    while (Q.length) {
+      const a = Q.shift();
+      for (const b of big) if (b.grp === undefined && Math.hypot(a.x - b.x, a.z - b.z) < NEAR) {
+        b.grp = Math.abs(a.dx * b.dx + a.dz * b.dz) >= 0.7 ? a.grp : 1 - a.grp; b.comp = comps; Q.push(b); mem.push(b);
+      }
+    }
+    const split = mem.some((m) => m.grp === 1), base = hash(comps + 101) * CYCLE;
+    for (const m of mem) { m.split = split; m.phase = split && m.grp ? base - (SPLIT + AMBER + 1) : base; }
+    // 빠져나가는 쪽: 가장 가까운 다른 축 횡단보도(45m 안)에서 멀어지는 방향
+    if (split) for (const m of mem) {
+      let o = null, od = 45;
+      for (const b of mem) if (b.grp !== m.grp) { const d = Math.hypot(b.x - m.x, b.z - m.z); if (d < od) { od = d; o = b; } }
+      if (o) for (const st of m.stops) if ((m.dx * (o.x - m.x) + m.dz * (o.z - m.z)) * st.dir < 0) st.exit = true;
+    }
+    comps++;
+  }
+  list.comps = comps;
+  return comps;
+}
 
 export function buildSignals(list, groundAt, opts = {}) {
   const group = new THREE.Group(), colliders = [], heads = [];
@@ -33,28 +62,14 @@ export function buildSignals(list, groundAt, opts = {}) {
     colliders.push({ x, z, r: 0.18, h });
     return y;
   };
-  // 교차로 무리: 가까운 횡단보도를 따라가며 축(0, 1)을 매긴다 (휘는 길도 이웃끼리 견주어)
-  const big = list.filter((S) => !/_link$/.test(S.road.t));
-  let comps = 0;
-  for (const S0 of big) {
-    if (S0.grp !== undefined) continue;
-    S0.grp = 0; S0.comp = comps; const Q = [S0], mem = [S0];
-    while (Q.length) {
-      const a = Q.shift();
-      for (const b of big) if (b.grp === undefined && Math.hypot(a.x - b.x, a.z - b.z) < NEAR) {
-        b.grp = Math.abs(a.dx * b.dx + a.dz * b.dz) >= 0.7 ? a.grp : 1 - a.grp; b.comp = comps; Q.push(b); mem.push(b);
-      }
-    }
-    const split = mem.some((m) => m.grp === 1), base = hash(comps + 101) * CYCLE;
-    for (const m of mem) { m.split = split; m.phase = split && m.grp ? base - (SPLIT + AMBER + 1) : base; }
-    comps++;
-  }
+  const comps = list.comps ?? groupSignals(list);
   for (const S of list) {
     const phase = S.phase ?? hash(S.key) * CYCLE;
     const at = (s, t) => [S.x + S.dx * s + S.nx * t, S.z + S.dz * s + S.nz * t];
     const sig = { phase, split: !!S.split, car: 0, ped: false, lamps: [] };
     // 차량 신호: 방향마다
     for (const st of S.stops) {
+      if (st.exit) continue;
       const right = st.dir > 0 ? st.o1 + 0.95 : st.o0 - 0.95; // 오른쪽 인도 (경계석 바깥)
       const sAlong = -st.dir * (S.half + 2.6);
       const [px, pz] = at(sAlong, right);

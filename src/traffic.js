@@ -77,7 +77,7 @@ export function buildTraffic(data, world, opts = {}) {
       const t = Math.max(0, Math.min(1, ((st.sx - ax) * ex + (st.sz - az) * ez) / LL)), d = Math.hypot(st.sx - ax - ex * t, st.sz - az - ez * t);
       if (!best || d < best.d) best = { d, D: s.cum[k - 1] + t * Math.sqrt(LL) };
     }
-    if (best && best.d < 1.5 && best.D > 0.5 && best.D < s.L - 0.5) (s.stops ||= []).push({ D: best.D, dir: st.dir, S });
+    if (best && best.d < 1.5 && best.D > 0.5 && best.D < s.L - 0.5) (s.stops ||= []).push({ D: best.D, dir: st.dir, exit: !!st.exit, S });
   }
   const r = rng(77);
   const campusSegs = N.segs.filter((s) => s.campus && s.L > 8 && !s.under), townSegs = N.segs.filter((s) => !s.campus && s.L > 8 && !s.under);
@@ -123,6 +123,7 @@ export function buildTraffic(data, world, opts = {}) {
     const here = at(c.s, c.dir, c.s.L);
     const o = c.nxt !== undefined ? c.nxt : choose(c);
     c.nxt = undefined;
+    if (c.go && !(o && (o.s.stops || []).includes(c.go))) c.go = null;
     if (!o) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
       const s = pick(c.campus ? campusSegs : townSegs);
       c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
@@ -160,14 +161,16 @@ export function buildTraffic(data, world, opts = {}) {
         if (who && !c.hidden) look(who.x, who.z);
         if (!c.hidden) for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
         let want = Math.min(c.vmax, Math.max(0, gap) * 0.9);
-        // 신호: 빨강이면 정지선 앞에 선다. 노랑은 멈출 수 있을 만큼(8m 넘게) 떨어져 있을 때만.
+        // 신호: 빨강이면 정지선 앞에 선다. 노랑은 멈출 수 있을 만큼 떨어져 있을 때만.
         // 토막 끝이 45m 안이면 다음 토막을 미리 골라 그 토막의 정지선도 본다 (토막 들머리 바로 뒤 정지선에 못 서고 지나가지 않게)
         if (c.nxt === undefined && c.s.L - c.d < 45) c.nxt = choose(c);
         const stopAt = (seg, dir, base) => {
           for (const st of seg.stops || []) {
-            if (st.dir !== dir || !st.S.sig || st.S.sig.car === 0) continue;
+            if (st.dir !== dir || st.exit || !st.S.sig || st.S.sig.car === 0) continue;
             const ahead = base + (dir > 0 ? st.D : seg.L - st.D) - 2.6; // 차 앞머리가 선 앞에
-            if (ahead < -1.5 || ahead > 45 || (st.S.sig.car === 1 && ahead < 8 && !c.held)) continue;
+            if (c.go === st) { if (ahead < -1.5) c.go = null; continue; } // 노랑에 지나가기로 한 차는 빨강으로 바뀌어도 그대로 지나간다
+            if (ahead < -1.5 || ahead > 45) continue;
+            if (st.S.sig.car === 1 && ahead < c.v * c.v / 8 + 0.5 && !c.held) { c.go = st; continue; } // 노랑: 편히(4m/s²) 못 설 만큼 가까우면 지나간다
             want = ahead < 0.3 ? 0 : Math.min(want, Math.sqrt(2 * 4 * ahead));
             if (want === 0) c.held = true;
           }

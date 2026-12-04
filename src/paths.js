@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { roadW } from './landscape.js';
 import { laneMarks, stopSpans } from './lanes.js';
+import { groupSignals } from './signals.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -812,14 +813,6 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         // 정지선: 큰길 횡단보도 앞 2m, 다가오는 쪽 차로를 가로지르는 굵은 흰 실선 (폭 0.45m). 교차로 안(다른 차도 위)이면 두지 않는다
         const sg = cr.lw ? { key: wi + 1, x: P[0], z: P[1], dx, dz, nx, nz, half, w, road: cr, med: !!cr.med, right: w / 2, left: -w / 2, stops: [] } : null;
         if (sg) { signals.push(sg); for (const sp of stopSpans(cr)) sg.stops.push({ ...sp, sx: P[0] - dx * sp.dir * (half + 2.2), sz: P[1] - dz * sp.dir * (half + 2.2) }); }
-        for (const sp of stopSpans(cr)) {
-          const s0 = -sp.dir * (half + 2.0), s1 = -sp.dir * (half + 2.45);
-          const at = (s, t) => [P[0] + dx * s + nx * t, P[1] + dz * s + nz * t];
-          let covered = 0; // 선 위 다섯 점 가운데 셋 넘게 다른 차도 위면 교차로 안
-          for (let q = 0; q < 5; q++) if (carC.other(...at((s0 + s1) / 2, sp.o0 + (sp.o1 - sp.o0) * (q + 0.5) / 5), idOf.get(cr))) covered++;
-          if (covered >= 3) continue;
-          lines.drape([at(s0, sp.o0), at(s1, sp.o0), at(s1, sp.o1), at(s0, sp.o1)], LIFT.line, C.paint, NONE);
-        }
         for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
           const cx = P[0] + nx * k, cz = P[1] + nz * k;
           for (const [s0, s1] of [[-half, 0], [0, half]]) {
@@ -828,6 +821,19 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         }
       }
     });
+  }
+
+  // 정지선: 교차로 무리를 매긴 뒤(signals.js), 교차로로 들어오는 쪽에만. 선 위 다섯 점 가운데 셋 넘게 다른 차도 위면 교차로 안이라 두지 않는다
+  groupSignals(signals);
+  for (const sg of signals) for (const sp of sg.stops) {
+    if (sp.exit) continue;
+    const { x: px, z: pz, dx, dz, nx, nz, half, road: cr } = sg;
+    const s0 = -sp.dir * (half + 2.0), s1 = -sp.dir * (half + 2.45);
+    const at = (s, t) => [px + dx * s + nx * t, pz + dz * s + nz * t];
+    let covered = 0;
+    for (let q = 0; q < 5; q++) if (carC.other(...at((s0 + s1) / 2, sp.o0 + (sp.o1 - sp.o0) * (q + 0.5) / 5), idOf.get(cr))) covered++;
+    if (covered >= 3) continue;
+    lines.drape([at(s0, sp.o0), at(s1, sp.o0), at(s1, sp.o1), at(s0, sp.o1)], LIFT.line, C.paint, NONE);
   }
 
   // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
