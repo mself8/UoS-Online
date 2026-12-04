@@ -18,6 +18,9 @@ const FOUNTAIN = { x: -5.0, z: -82.3, r: 2.4, plaza: 6.3 }; // 공터(둘레 화
 const DIRT_TREES = [[3.8, -86.0, 'pine'], [5.6, -80.0, 'zelkova'], [4.2, -74.3, 'pine'], [-0.8, -73.6, 'zelkova'], [-6.0, -73.2, 'pine'], [-11.0, -74.2, 'pine'], [1.5, -90.4, 'zelkova']];
 // 학생회관 서쪽 벽돌 마당 가운데 나무 줄 (항공사진 나무 갓, x 19~23)
 const YARD_TREES = [[22.5, -94.0, 'zelkova'], [19.2, -86.0, 'zelkova'], [21.2, -78.0, 'zelkova'], [22.4, -70.5, 'cherry'], [19.6, -67.4, 'zelkova']];
+// 21세기관 동쪽 동과 광장 사이 화단 섬 (수치지형도 도로경계 …7218, x -42.5..-30, z -31.6..-15.7): 항공사진은 섬 전체가 나무 수관.
+// 지금까지는 잔디에 나무 두세 그루뿐
+const ISLE_TREES = [[-38.6, -28.4, 'zelkova'], [-33.4, -28.2, 'zelkova'], [-36.2, -23.6, 'zelkova'], [-31.9, -23.2, 'cherry'], [-38.9, -18.9, 'zelkova'], [-33.3, -19.2, 'zelkova']];
 const ROW = {
   rings: [[-12.6, -18.5, 1.58], [-13.44, -8.7, 1.68], [-14.01, 1.16, 1.63], [-14.89, 9.8, 1.66], [-15.23, 19.0, 1.72], [-5.41, -27.66, 2.8]], // x, z, 반지름
   strips: [[[-12.5, -20.6], [-11.2, -40.6], [-11.7, -40.6], [-13.1, -20.6]], [[-13.3, -16.6], [-13.7, -10.6], [-13.1, -10.6], [-12.8, -16.5]],
@@ -43,6 +46,7 @@ export function planRest(data) {
   const trees = ROW.rings.map(([x, z, r]) => ({ sp: 'zelkova', x, z, s: r > 2 ? 1.15 : 1.0 }));
   DIRT_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
   YARD_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.95 + (i % 2) * 0.1 }));
+  ISLE_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
   return { keep, trees };
 }
 
