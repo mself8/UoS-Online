@@ -441,7 +441,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const UP = new THREE.Vector3(0, 1, 0);
   const C = {
     brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
@@ -587,7 +587,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     else base.polygon(r.pts, LIFT.plaza, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
   // 주차장 바닥
-  for (const a of lots) base.polygon(a.pts, LIFT.lot, C.lot, ASPH);
+  for (const a of lots) base.polygon(a.pts, LIFT.lot, a.pave === 'concrete' ? C.yard : C.lot, ASPH); // pave: 밝은 콘크리트 마당 (lots.js)
   // 판석 띠 가장자리 경계석 (r.curb: 캠퍼스 대로, 사용자 2026-12 "좌우 연석도 없고"): 띠 안쪽으로 폭 0.2m, 높이 0.1m.
   // 바깥 0.9m 에 다른 길, 광장, 차도, 주차장이 붙은 곳(갈래 입구)은 비운다
   for (const r of data.roads) {
@@ -729,8 +729,10 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (!car[r.t]) continue;
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
     const col = C.asphalt; // 색이 다른 차도가 겹치면 얼룩이 진다
-    road.strip(resample(r.pts, BODY), -w / 2, w / 2, LIFT.road, col, ASPH);
-    for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (carC.other(p[0], p[1], id)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
+    // 콘크리트 마당 주차장(lots.js pave) 안 통로는 아스팔트 띠를 깔지 않는다 (마당 바닥이 그대로 보인다)
+    const yard = (x, z) => aisle(r) && lots.some((a) => a.pave === 'concrete' && pointInPoly(x, z, a.pts));
+    road.strip(resample(r.pts, BODY), -w / 2, w / 2, LIFT.road, col, ASPH, (a, b) => !(yard(a.x, a.z) && yard(b.x, b.z)));
+    for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (carC.other(p[0], p[1], id) && !yard(p[0], p[1])) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     for (const p of sharpVerts(r.pts)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     if (!hasCurb(r)) continue;
     for (const side of [-1, 1]) {
@@ -979,7 +981,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   };
   const lotOf = (x, z) => lots.find((a) => pointInPoly(x, z, a.pts));
   // 칸 하나: 통로 쪽 가장자리 가운데 (ox, oz), 통로 방향 (ux, uz), 안쪽 방향 (nx, nz), 폭 sw (lots.js 줄은 항공사진 칸 폭, 2.3m 인 곳도 있다)
-  const tryStall = (ox, oz, ux, uz, nx, nz, selfId, lot, sw = SW) => {
+  const tryStall = (ox, oz, ux, uz, nx, nz, selfId, lot, sw = SW, fill) => {
     const P = (a, b) => [ox + ux * a + nx * b, oz + uz * a + nz * b];
     const cx = ox + nx * SD / 2, cz = oz + nz * SD / 2, Bx = box(cx, cz, ux, uz, nx, nz, sw);
     if (near(Bx, cx, cz)) return false;
@@ -1001,7 +1003,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
     };
     lineQ(-sw / 2, 0.2, -sw / 2, SD, 0.12); lineQ(sw / 2, 0.2, sw / 2, SD, 0.12); lineQ(-sw / 2, SD - 0.06, sw / 2, SD - 0.06, 0.12);
-    stalls.push({ x: cx, z: cz, ax: ux, az: uz, nx, nz });
+    stalls.push({ x: cx, z: cz, ax: ux, az: uz, nx, nz, ...(fill !== undefined ? { fill } : {}) });
     const k = key(Math.floor(cx / 6), Math.floor(cz / 6)); if (!taken.has(k)) taken.set(k, []); taken.get(k).push(Bx);
     return true;
   };
@@ -1010,7 +1012,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const w = R.w || SW;
     for (let k = 0; k < R.count; k++) {
       const t = w * (k + 0.5);
-      tryStall(R.o[0] + R.u[0] * t, R.o[1] + R.u[1] * t, R.u[0], R.u[1], R.n[0], R.n[1], 0, lot, w);
+      tryStall(R.o[0] + R.u[0] * t, R.o[1] + R.u[1] * t, R.u[0], R.u[1], R.n[0], R.n[1], 0, lot, w, R.fill); // R.fill: 그 줄에 차가 선 비율 (항공사진)
     }
   }
   // 장애인 칸 (lots.js marks): 빗금 통로와 칸을 파랗게 칠하고 흰 테두리, 흰 빗금, 칸 가운데 흰 휠체어 그림. 차는 세우지 않는다.

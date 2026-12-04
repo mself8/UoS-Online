@@ -262,7 +262,7 @@ export function buildCars(stalls, terrain, opts) {
   const fill = opts.low ? 0.5 : 0.72;
   const placed = Object.fromEntries(KINDS.map((k) => [k, []]));
   for (const s of stalls) {
-    if (hash(s.x, s.z) > fill) continue;
+    if (hash(s.x, s.z) > (s.fill ?? fill)) continue; // s.fill: 칸 줄마다 차가 선 비율 (lots.js, 항공사진)
     const kind = pickKind(hash(s.z, s.x));
     const flip = hash(s.x * 3.1, s.z) < 0.25 ? -1 : 1; // 대부분 뒤로 넣는다
     const dx = s.nx * flip, dz = s.nz * flip;

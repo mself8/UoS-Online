@@ -22,6 +22,7 @@ const A17 = frame([38, -208], -2.6), A17S = frame([-24, -170], -2.6);
 const A39 = frame([-184, -170], -1.7);
 const A13 = frame([103.3, -191.2], -3.5);
 const HG = frame([-124.1, -243.5], -5.6);
+const E9 = frame([369.0, -446.2], 64.4); // 캠퍼스 밖 동쪽 마당 주차장: 동쪽 가(u, 남남동) 0 ~ 59.3, v 0(동쪽 가) ~ 22(서쪽 가)
 // 장애인 칸: 통로 쪽 모서리 (u, v) 부터 + along 쪽으로 빗금 통로 hatch m, 그 옆 칸 w m. 차는 세우지 않는다 (paths.js 가 파랗게 칠한다)
 function disabled(fr, u, v, into, w, hatch, along = 'u') { const r = row(fr, u, v, along, into, 1); return { o: r.o, u: r.u, n: r.n, w, hatch }; }
 
@@ -136,6 +137,14 @@ export const LOTS = [
     nudge: [{ from: [-84.0, -256.0], to: [-82.0, -256.2] }],
     aisle: { ends: [[-135.1, -237.9], [-82.6, -242.1]], pts: [[-135.1, -237.9], HG.F(-6, 2.7), HG.F(41.5, 2.7)] },
   },
+  {
+    // 캠퍼스 밖 동쪽 마당 주차장 (x 349 ~ 395, z -446 ~ -383): V-World z19 항공사진은 밝은 콘크리트 마당. 차는 두 긴 가에 코를 대고 선다
+    // (동쪽 가 v 0 ~ 5: u 10, 21.5, 24, 56 에 차, u 18 ~ 27 에 흰 칸 선 / 서쪽 가 v 17 ~ 22: u 9.5 ~ 32 에 차 8대, u 43.5 ~ 59 흰 칸 선과 차).
+    // 가운데 12m 는 통로 (몇 대가 나란히 서 있음), 북쪽 끝 u 0 ~ 8 은 들어오는 자리. 자동 칸은 통로 선 양옆에 두 줄을 그어 가장자리가 비었다
+    name: '동쪽 마당 주차장', near: [371.9, -414.7], pave: 'concrete',
+    // 차 비율(fill): 항공사진 동쪽 줄 20칸에 4대, 서쪽 줄 15칸에 11대
+    rows: [{ ...row(E9, 8.5, 5, 'u', '-v', 20), fill: 0.2 }, { ...row(E9, 9.5, 17, 'u', '+v', 9), fill: 0.75 }, { ...row(E9, 43.5, 17, 'u', '+v', 6), fill: 0.75 }],
+  },
 ];
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
@@ -201,6 +210,7 @@ export function planLots(data) {
     for (const m of L.nudge || []) for (const p of lot.pts) if (near(p, m.from, 0.3)) { p[0] = m.to[0]; p[1] = m.to[1]; } // 면 꼭짓점 옮기기
     lot.rows = L.rows;
     if (L.marks) lot.marks = L.marks;
+    if (L.pave) lot.pave = L.pave; // 'concrete': 밝은 콘크리트 마당 (paths.js)
     for (const r of data.roads) {
       if (r.area || r.pts.length < 2) continue;
       if (L.aisle && r.sv === 'parking_aisle') {
