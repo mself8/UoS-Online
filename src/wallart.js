@@ -16,6 +16,7 @@
 //           창 자리는 비운다(world.js 가 외관 창 배치로 구멍 함수를 준다). top: 'flat' 이면 윗선이 고르다(가운데만 높지 않게)
 //           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. holes: false 면 창 자리도 덮는다
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { HAWK, HAWK_ASPECT } from './hawk.js';
 
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], NE: [0.7071, -0.7071], NW: [-0.7071, -0.7071], SE: [0.7071, 0.7071], SW: [-0.7071, 0.7071] };
@@ -334,6 +335,45 @@ export function buildGableTrim(b, ring, H, opts = {}) {
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: T.color || '#ecebe6', roughness: 0.7, side: THREE.DoubleSide }));
   m.castShadow = m.receiveShadow = !!opts.shadows; m.name = '박공 테두리';
   return m;
+}
+
+// 옥상과 벽 소품 (b.roofProps [{ kind, ... }]): top 은 지붕 높이, y0 는 둘레 가장 낮은 땅
+//   chimney { at: [x, z], r, h, cap, color, capColor }: 지붕 위 금속 굴뚝 (넓은 원뿔 갓)
+//   rail { pts: [[x, z] ...], h, color }: 지붕 끝 쇠 난간 (기둥 1.5m 마다, 위 손잡이와 가운데 살)
+//   box { pts, h, color }: 옥상 기계실 같은 상자 (볼록 아니어도 된다)
+//   pipe { at: [x, z], r, color }: 땅에서 지붕 끝까지 벽에 붙은 선홈통
+export function buildRoofProps(b, top, y0, opts = {}) {
+  const group = new THREE.Group(); group.name = '옥상 소품';
+  const byColor = {};
+  const put = (c, g) => (byColor[c] ||= []).push(g.index ? g.toNonIndexed() : g);
+  for (const p of b.roofProps) {
+    if (p.kind === 'chimney') {
+      const [x, z] = p.at, r = p.r ?? 0.4, h = p.h ?? 2.6, cr = p.cap ?? r * 2;
+      const g = new THREE.CylinderGeometry(r, r, h, 16); g.translate(x, top + h / 2, z); put(p.color || '#b9bbbd', g);
+      const c = new THREE.ConeGeometry(cr, cr * 0.5, 16); c.translate(x, top + h + 0.12 + cr * 0.25, z); put(p.capColor || '#55585c', c);
+      const d = new THREE.CylinderGeometry(r * 0.9, r * 0.9, 0.24, 12); d.translate(x, top + h + 0.12, z); put(p.capColor || '#55585c', d); // 갓 밑 틈 기둥
+    } else if (p.kind === 'rail') {
+      const h = p.h ?? 1.1, c = p.color || '#8d9194';
+      for (let i = 0; i + 1 < p.pts.length; i++) {
+        const [xa, za] = p.pts[i], [xb, zb] = p.pts[i + 1], L = Math.hypot(xb - xa, zb - za), ang = Math.atan2(zb - za, xb - xa);
+        for (const [yy, t] of [[h, 0.05], [h * 0.5, 0.03]]) { const g = new THREE.BoxGeometry(L + 0.05, t, t); g.rotateY(-ang); g.translate((xa + xb) / 2, top + yy, (za + zb) / 2); put(c, g); }
+        const n = Math.max(1, Math.round(L / 1.5));
+        for (let k = 0; k <= n; k++) { if (k === 0 && i > 0) continue; const g = new THREE.BoxGeometry(0.05, h, 0.05); g.translate(xa + (xb - xa) * k / n, top + h / 2, za + (zb - za) * k / n); put(c, g); }
+      }
+    } else if (p.kind === 'box') {
+      const h = p.h ?? 2.5, sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, top, 0); put(p.color || '#b7b4ad', g);
+    } else if (p.kind === 'pipe') {
+      const [x, z] = p.at, r = p.r ?? 0.07, ya = y0 - 0.2, yb = top - 0.15;
+      const g = new THREE.CylinderGeometry(r, r, yb - ya, 8); g.translate(x, (ya + yb) / 2, z); put(p.color || '#cbbfa6', g);
+    }
+  }
+  for (const [c, list] of Object.entries(byColor)) {
+    const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.35 }));
+    m.castShadow = m.receiveShadow = !!opts.shadows;
+    group.add(m);
+  }
+  return group;
 }
 
 export function buildIvy(b, pts, base, opts, holeOf, top) {
