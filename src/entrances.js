@@ -65,7 +65,7 @@ export const LOOKS = {
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true },
   // 박물관 (위키미디어 박물관 사진): 흰 박공 현관 안 뒷벽은 벽돌이 아니라 밝은 회색 판, 가운데 한 장짜리 반투명(간유리) 문 (폭 약 2.6m)
   '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'square', pierW: 0.55, rise: 0.35, backWall: '#dddcd6', frosted: true },
-  '학생회관': { type: 'frame', color: '#8a4535', height: 7.4, depth: 2.4, extra: 4.0, panel: '#ece9e2', text: '#6e2e26', rise: 0.45 }, // 캠퍼스맵 12번 사진 3: 2층 높이 벽돌 기둥 둘과 윗보, 어두운 천장, 몇 단 계단
+  '학생회관': { type: 'frame', color: '#8a4535', height: 7.4, depth: 4.4, extra: 9.4, soffit: '#3b3a38', panel: '#4a4440', text: '#d8b86a', rise: 0.45 }, // 캠퍼스맵 12번 사진 3, 사진 1(2025-05): 2층 높이 벽돌 기둥 둘과 윗보가 창 세 칸 넓이로 깊게, 어두운 천장, 문 위 짙은 띠에 금색 이름, 몇 단 계단
   '경농관': { type: 'none', rise: 0.45 }, // 캠퍼스맵 10번 사진: 북쪽 현관동 문 앞은 평지붕 차양(OSM 지붕 조각)과 계단뿐, 박공 포치를 따로 달지 않는다
   '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
   // 시대인재관 (캠퍼스맵 13번 2026년 사진): 서쪽 끝 동과 계단탑 사이 좁은 남쪽 벽에 1층 높이 짙은 회색 문틀, 흰 글자, 몇 단 계단
