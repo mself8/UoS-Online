@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 export const HAETAE = [
-  { name: '박물관 해태 (북쪽)', c: [-255.6, -9.9], dir: [-1, 0] },
-  { name: '박물관 해태 (남쪽)', c: [-255.6, -4.1], dir: [-1, 0] },
+  { name: '박물관 해태 (북쪽)', c: [-255.6, -8.4], dir: [-1, 0] }, // 사진: 왼쪽 기둥 바로 오른쪽 앞
+  { name: '박물관 해태 (남쪽)', c: [-256.0, -1.8], dir: [-1, 0] }, // 사진: 오른쪽 기둥 밖 광장
 ];
 
 // 몸 조각: [가운데 x(옆), y(위), z(앞), 폭, 높이, 깊이, 앞뒤 기울기(rad, +면 위가 앞으로)]. 앞은 +z

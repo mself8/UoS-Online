@@ -42,6 +42,8 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // landD 문 앞 단 깊이, soffit frame 윗보 밑면 색
 // piers 기둥(brick, stone, tile, round, square 밝은 회색 네모), pierW 기둥 굵기, rise 문 앞 단 높이, rails 계단 난간, planters 계단 양옆 화단, tilt 판 기울기
 // backWall 현관 지붕 밑 뒷벽 판 색(문 둘레), frosted 반투명 간유리 문
+// shift 현관 지붕과 기둥을 문에서 벽 따라 옮긴 거리(m, + 는 바깥에서 볼 때 오른쪽), mark 문 가운데 둥근 마크, vsign { u, text } 문 옆 세로 이름판
+// wallPlanters [{ u0, u1, d, h, kind: 'balls' | 'hedge', plaque }]: 벽에 붙인 벽돌 화단(u 는 문 가운데에서 벽 따라, d 바깥 깊이, h 땅 위 높이)
 // door 주출입구 문 폭(m, 없으면 3.6: 좁은 벽에 문을 둘 때), soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
 // grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
 // benches 앞마당 양옆 벤치 수, court 앞마당 포장('brick' 붉은 벽돌, 없으면 화강석), courtW/courtD 앞마당을 더 넓게/깊게
@@ -64,7 +66,8 @@ export const LOOKS = {
   '음악관': { type: 'none', rise: 0.45 },
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true },
   // 박물관 (위키미디어 박물관 사진): 흰 박공 현관 안 뒷벽은 벽돌이 아니라 밝은 회색 판, 가운데 한 장짜리 반투명(간유리) 문 (폭 약 2.6m)
-  '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'square', pierW: 0.55, rise: 0.35, backWall: '#dddcd6', frosted: true },
+  '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'square', pierW: 0.55, rise: 0.35, backWall: '#dddcd6', frosted: true,
+    shift: 1.5, mark: true, vsign: { u: -1.78, text: '박물관', sub: 'MUSEUM' }, wallPlanters: [{ u0: -5.45, u1: -2.75, d: 1.2, h: 0.5, kind: 'balls', plaque: true }, { u0: 2.65, u1: 4.3, d: 0.9, h: 0.45, kind: 'hedge' }] }, // 위키미디어 박물관 사진: 현관 지붕은 문보다 1.5m 남쪽, 문 왼쪽 짙은 세로 이름판, 문에 둥근 마크, 왼쪽(현관 밖) 벽돌 화단에 둥근 회양목과 검은 표석, 오른쪽(현관 지붕 밑) 산울타리 화단
   '학생회관': { type: 'frame', color: '#8a4535', height: 7.4, depth: 4.4, extra: 9.4, soffit: '#3b3a38', panel: '#4a4440', text: '#d8b86a', rise: 0.45 }, // 캠퍼스맵 12번 사진 3, 사진 1(2025-05): 2층 높이 벽돌 기둥 둘과 윗보가 창 세 칸 넓이로 깊게, 어두운 천장, 문 위 짙은 띠에 금색 이름, 몇 단 계단
   '경농관': { type: 'none', rise: 0.45 }, // 캠퍼스맵 10번 사진: 북쪽 현관동 문 앞은 평지붕 차양(OSM 지붕 조각)과 계단뿐, 박공 포치를 따로 달지 않는다
   '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
@@ -252,6 +255,25 @@ function frostTexture() {
   return { map: t, em: te };
 }
 
+// 간유리 문 가운데 둥근 마크 (박물관 사진: 흰 고리 안에 가로 줄과 글자 띠)
+function markTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(250,250,250,.95)'; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 2.5; g.beginPath(); g.arc(64, 64, 44, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = 'rgba(245,245,245,.95)'; g.fillRect(30, 52, 68, 6); g.fillRect(36, 63, 56, 3); g.fillRect(42, 72, 44, 3);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// 세로 이름판 글자 (위에서 아래로)
+function vTextTexture(text, sub) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 288;
+  const g = c.getContext('2d'); g.fillStyle = '#ecebe6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 40px "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  [...text].forEach((ch, i) => g.fillText(ch, 32, 50 + i * 52));
+  if (sub) { g.fillRect(14, 222, 36, 2); g.font = '15px sans-serif'; g.fillText(sub, 32, 245); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 // 이름 글자 줄 (줄마다 글자 색이 다르다): items = [{ name, color }]
 function nameTexture(items) {
   const RH = 64, c = document.createElement('canvas'); c.width = 512; c.height = Math.max(64, RH * items.length);
@@ -279,7 +301,7 @@ const PIER = { brick: '#8b4a3a', stone: '#cbbfa5', tile: '#c9a99a', round: '#e4e
 export function buildEntrances(ents, terrain, opts) {
   const H = meshHeight(terrain);
   const group = new THREE.Group();
-  const stone = [], solid = [], frames = [], doors = [], doorsF = [], signs = [], glows = [], hedge = [], ceil = [];
+  const stone = [], solid = [], frames = [], doors = [], doorsF = [], signs = [], glows = [], hedge = [], ceil = [], marks = [], vsigns = [];
   const surfaces = [], colliders = [];
   const items = [];
   for (const e of ents) if (e.main && e.name && e.look.text && !items.some((it) => it.name === e.name)) items.push({ name: e.name, color: e.look.text });
@@ -410,6 +432,22 @@ export function buildEntrances(ents, terrain, opts) {
     dg.translate(0, DH / 2, 0.14);
     (L.frosted ? doorsF : doors).push(place(dg, e, top));
     if (L.backWall) solid.push(tint(boxAt(e, 0, 0.05, top + 1.525, W + 2.6, 3.05, 0.1), L.backWall));
+    if (L.mark) { const mg = new THREE.PlaneGeometry(1.05, 1.05); mg.translate(0, 1.4, 0.16); marks.push(place(mg, e, top)); }
+    if (L.vsign) {
+      solid.push(tint(boxAt(e, L.vsign.u, 0.13, top + 2.05, 0.4, 1.6, 0.06), '#3d3e40'));
+      const vg = new THREE.PlaneGeometry(0.34, 1.5); vg.translate(L.vsign.u, 2.05, 0.165); vsigns.push({ g: place(vg, e, top), text: L.vsign.text, sub: L.vsign.sub });
+    }
+    for (const P of L.wallPlanters || []) { // 벽에 붙인 벽돌 화단
+      const um = (P.u0 + P.u1) / 2, pw = P.u1 - P.u0, hs = under(P.u0, P.u1, 0.05, P.d);
+      const yb = Math.min(...hs) - 0.25, yt = Math.max(Math.max(...hs) + P.h, top + 0.05);
+      solid.push(tint(boxAt(e, um, 0.05 + P.d / 2, (yb + yt) / 2, pw, yt - yb, P.d), '#7a3d2f'));
+      if (P.kind === 'balls') {
+        const nb = Math.max(1, Math.round(pw / 1.25));
+        for (let k = 0; k < nb; k++) { const g = new THREE.SphereGeometry(0.5, 10, 8); g.scale(1, 0.9, 1); g.translate(P.u0 + pw * (k + 0.5) / nb, 0, 0.05 + P.d / 2); hedge.push(place(g, e, yt + 0.4)); }
+      } else hedge.push(boxAt(e, um, 0.05 + P.d / 2, yt + 0.3, pw - 0.2, 0.6, P.d - 0.2));
+      if (P.plaque) solid.push(tint(boxAt(e, um, P.d - 0.05, yt + 0.22, 0.75, 0.42, 0.12), '#2c2d2f'));
+      for (let k = 0; k <= Math.floor(pw / 0.9); k++) { const [cx, cz] = W2(e, P.u0 + 0.45 + Math.min(k * 0.9, pw - 0.9), 0.05 + P.d / 2); colliders.push({ x: cx, z: cz, r: Math.max(0.45, P.d / 2), h: yt - yb + 0.6 }); }
+    }
 
     // 캐노피, 문틀, 현관
     const base = top + 3.05; // 캐노피 밑면
@@ -472,12 +510,13 @@ export function buildEntrances(ents, terrain, opts) {
       const ER = base, RH = Math.min(1.6, CW * 0.28);
       const sh = new THREE.Shape([new THREE.Vector2(-CW / 2 - 0.25, 0), new THREE.Vector2(CW / 2 + 0.25, 0), new THREE.Vector2(0, RH)]);
       const g = new THREE.ExtrudeGeometry(sh, { depth: CD + 0.3, bevelEnabled: false });
-      g.translate(0, ER + 0.3, 0);
+      const S0 = L.shift ?? 0;
+      g.translate(S0, ER + 0.3, 0);
       solid.push(tint(place(g, e, 0), L.color));
-      solid.push(tint(boxAt(e, 0, (CD + 0.3) / 2, ER + 0.15, CW + 0.2, 0.3, CD + 0.3), L.color));
+      solid.push(tint(boxAt(e, S0, (CD + 0.3) / 2, ER + 0.15, CW + 0.2, 0.3, CD + 0.3), L.color));
       // 밝은 천장 (사진: 현관 지붕 밑이 땅에서 되비친 빛으로 밝은 회색, 등 둘)
-      { const cg = new THREE.PlaneGeometry(CW - 0.1, CD + 0.1); cg.rotateX(Math.PI / 2); cg.translate(0, ER - 0.012, (CD + 0.3) / 2); ceil.push(place(cg, e, 0)); }
-      for (const sgn of [-1, 1]) pier(e, L.piers || 'round', sgn * (CW / 2 - 0.35), CD - 0.35, Math.min(top, H(...W2(e, sgn * (CW / 2 - 0.35), CD - 0.35))), ER);
+      { const cg = new THREE.PlaneGeometry(CW - 0.1, CD + 0.1); cg.rotateX(Math.PI / 2); cg.translate(S0, ER - 0.012, (CD + 0.3) / 2); ceil.push(place(cg, e, 0)); }
+      for (const sgn of [-1, 1]) { const pu = S0 + sgn * (CW / 2 - 0.35); pier(e, L.piers || 'round', pu, CD - 0.35, Math.min(top, H(...W2(e, pu, CD - 0.35))), ER); }
     }
     // 밤 불빛 웅덩이
     const gl = new THREE.PlaneGeometry(e.main ? 7 : 4.5, e.main ? 7 : 4.5); gl.rotateX(-Math.PI / 2); gl.translate(0, 0.02, LD / 2 + 0.6);
@@ -502,6 +541,8 @@ export function buildEntrances(ents, terrain, opts) {
   const FT = frostTexture();
   const frostMat = new THREE.MeshStandardMaterial({ map: FT.map, emissiveMap: FT.em, emissive: '#ffffff', emissiveIntensity: 0.3, roughness: 0.45, metalness: 0.1 });
   add(doorsF, frostMat, false);
+  if (marks.length) { const mm = add(marks, new THREE.MeshStandardMaterial({ map: markTexture(), transparent: true, alphaTest: 0.3, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false); if (mm) mm.renderOrder = 1; }
+  for (const { g, text, sub } of vsigns) add([g], new THREE.MeshStandardMaterial({ map: vTextTexture(text, sub), transparent: true, alphaTest: 0.3, roughness: 0.5 }), false);
   if (NT) {
     const sm = add(signs, new THREE.MeshStandardMaterial({ map: NT.tex, transparent: true, alphaTest: 0.4, roughness: 0.4, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false);
     if (sm) sm.renderOrder = 1;
