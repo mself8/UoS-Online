@@ -10,7 +10,7 @@
 //           block: true 면 유리 블록(0.2m 칸 밝은 반투명 블록, 회색 줄눈). panel: '#색' 이면 창 대신 그 색 민판 (박공 벽 가운데 판 등, 틀 없음)
 //           grid: [가로 칸, 세로 칸] 이면 창 하나를 그만큼 틀로 나눈다 (계단탑의 여러 칸 큰 창)
 //           유리 색은 facade.glass[0], facade.sheen(0~1)을 주면 그늘에서도 하늘빛(glass[1])이 비친다
-//   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align, color? }]: 흰 칠 그림(text 는 color 로 다른 색). y0/y1 은 1층 바닥 위 높이(m)
+//   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align, color?, out? }]: 흰 칠 그림(text 는 color 로 다른 색). y0/y1 은 1층 바닥 위 높이(m), out 벽에서 띄울 거리
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
 //   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m, 'top' 이면 벽 위 끝)까지 덩굴이 자라 오르고
 //           창 자리는 비운다(world.js 가 외관 창 배치로 구멍 함수를 준다). top: 'flat' 이면 윗선이 고르다(가운데만 높지 않게)
@@ -186,7 +186,7 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     const cv = m.kind === 'text' ? textCanvas(m.lines || [''], W.len * (m.to - m.from) / (m.y1 - m.y0), m.align, m.color) : hawkCanvas();
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.8, depthWrite: false });
-    group.add(plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04, mat));
+    group.add(plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04 + (m.out ?? 0), mat)); // out: 벽 앞 내민 띠(frame3d) 위에 쓴 글자
   }
   return group;
 }
@@ -374,6 +374,18 @@ export function buildRoofProps(b, top, y0, opts = {}) {
     group.add(m);
   }
   return group;
+}
+
+// 벽 앞 내민 기둥과 띠 상자들 [{ c: [x, z], w(벽 따라), d(바깥으로), y0, y1, tx, tz(벽 방향) }] → 한 메시
+export function buildFrame3d(list, color, opts = {}) {
+  const geos = list.map(({ c, w, d, y0, y1, tx, tz }) => {
+    const g = new THREE.BoxGeometry(w, y1 - y0, d);
+    g.rotateY(-Math.atan2(tz, tx)); g.translate(c[0], (y0 + y1) / 2, c[1]);
+    return g;
+  });
+  const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
+  m.castShadow = m.receiveShadow = !!opts.shadows; m.name = '벽 격자';
+  return m;
 }
 
 export function buildIvy(b, pts, base, opts, holeOf, top) {

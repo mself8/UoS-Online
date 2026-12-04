@@ -26,7 +26,7 @@ import { planSigns, buildSigns } from './signs.js';
 import { buildEmblems } from './emblem.js';
 import { buildHaetae } from './haetae.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
-import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, setIvySeason, setWallArtNight } from './wallart.js';
+import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, setIvySeason, setWallArtNight } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -823,6 +823,7 @@ function buildBuildings(data, terrain, opts) {
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n), top - paraH));
 
     let perim = 0;
+    const f3 = [];
     for (let i = 0; i < ring.length; i++) {
       const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x1 - x0, z1 - z0);
@@ -838,11 +839,24 @@ function buildBuildings(data, terrain, opts) {
       };
       const seg = [x0, z0, x1, z1];
       for (const [ya, yb, va, vb] of (plainG && faceMatch(blankG, nx, nz, seg) ? plainG : plain && faceMatch(b.blank, nx, nz, seg) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
+      // frame3d: 벽 앞으로 내민 기둥(외관 그림의 칸 경계 = 둘레 길이 bay 배수 자리)과 층 띠, 맨 위 난간 띠 (전농관 흰 콘크리트 격자)
+      if (b.frame3d && faceMatch(b.frame3d.faces || 'all', nx, nz, seg) && len > 1) {
+        const F3 = b.frame3d, d = F3.d ?? 0.45, pw = F3.pw ?? 0.5, sh = F3.slab ?? 0.3, tx = (x1 - x0) / len, tz = (z1 - z0) / len, start = perim - len;
+        const at = (s, off) => [x0 + tx * s + nx * off, z0 + tz * s + nz * off];
+        const ss = [pw / 2, len - pw / 2];
+        for (let k = Math.ceil(start / bay); k * bay - start < len; k++) { const sv = k * bay - start; if (sv > pw * 1.5 && sv < len - pw * 1.5) ss.push(sv); }
+        for (const sv of ss) f3.push({ c: at(sv, d / 2), w: pw, d, y0: b.y0 - 0.2, y1: top, tx, tz });
+        const ys = []; for (let k = 1; k < n; k++) ys.push([base + fh * k - sh / 2, base + fh * k + sh / 2]);
+        if (F3.top !== false) ys.push([top - Math.max(paraH, F3.topH ?? 0.9), top]);
+        for (const [ya, yb] of ys) f3.push({ c: at(len / 2, d / 2), w: len + 2 * d * 0, d, y0: ya, y1: yb, tx, tz });
+      }
       if (gable) { // 박공 벽 (지붕 아래 삼각형 부분)
         const h0 = H(x0, z0), h1 = H(x1, z1);
         if (h0 > top + 0.05 || h1 > top + 0.05) quad(top, top, h0, h1, ROWS.para[0] + 0.004, ROWS.para[1] - 0.004);
       }
     }
+
+    if (f3.length) arts.push(buildFrame3d(f3, b.frame3d.color || S.wall, opts));
 
     // 지붕
     rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
