@@ -24,7 +24,7 @@ import { planFountain, buildFountain, gradeBaebong, gradeBaebongEast } from './f
 import { planRest, buildRest } from './rest.js';
 import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
-import { planLots, gradeLots, raiseLots } from './lots.js';
+import { planLots, gradeLots, raiseLots, LOOSE_CARS } from './lots.js';
 import { planLanes } from './lanes.js';
 import { buildSignals } from './signals.js';
 import { planSigns, buildSigns } from './signs.js';
@@ -1704,7 +1704,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   K.group.name = '코트'; scene.add(K.group);
   const SD = ST ? buildStadium(ST, terrain, opts) : { group: new THREE.Group(), colliders: [], surfaces: [] };
   SD.group.name = '운동장'; scene.add(SD.group);
-  const V = buildCars([...paths.stalls, ...STREET_PARK], terrain, opts);
+  const V = buildCars([...paths.stalls, ...STREET_PARK, ...LOOSE_CARS], terrain, opts);
   V.group.name = '차'; scene.add(V.group);
   const BUS = buildDepotBuses(terrain, opts); // 버스 차고지의 버스 두 대 (buses.js)
   BUS.group.name = '버스'; scene.add(BUS.group);
@@ -1835,7 +1835,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
       SEASON_U.uSnow.value = snow;
     },
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
-    stalls: [...paths.stalls, ...STREET_PARK], // 주차 칸 (바닥 검사, 시험용)
+    stalls: [...paths.stalls, ...STREET_PARK, ...LOOSE_CARS], // 주차 칸 (바닥 검사, 시험용)
     // 바닥 겹침 검사 (groundcheck.js): 그린 지형 높이와 지형을 그리지 않는 자리
     groundHeights, holeAt: ((ramp) => (x, z) => { if (ramp(x, z) || LVP.holes.some((h) => { const dx = x - h.o[0], dz = z - h.o[1], u = dx * h.t[0] + dz * h.t[1], v = -dx * h.t[1] + dz * h.t[0]; return u > h.r[0] && u < h.r[1] && v > h.r[2] && v < h.r[3]; })) return true; if (!SKP) return false; const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; })(garageHoleAt(GAR)),
   };

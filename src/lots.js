@@ -145,7 +145,17 @@ export const LOTS = [
     // 차 비율(fill): 항공사진 동쪽 줄 20칸에 4대, 서쪽 줄 15칸에 11대
     rows: [{ ...row(E9, 8.5, 5, 'u', '-v', 20), fill: 0.2 }, { ...row(E9, 9.5, 17, 'u', '+v', 9), fill: 0.75 }, { ...row(E9, 43.5, 17, 'u', '+v', 6), fill: 0.75 }],
   },
+  {
+    // 회기역 남쪽 콘크리트 마당 (x -57 ~ -22, z -766 ~ -688): V-World z19 항공사진에 칸 선이 없고 대형 버스 둘, 짐칸 트럭 둘
+    // (buses.js DEPOT_BUSES), 승용차 여섯(LOOSE_CARS)이 흩어져 선다. 자동 칸(71칸, 네 줄)을 긋지 않는다
+    name: '회기역 남쪽 마당', near: [-40, -727], rows: [], pave: 'concrete',
+  },
 ];
+
+// 칸 선 없이 선 승용차 (항공사진 자리): [x, z, 차 앞뒤 방향 각(도, 0 = 북쪽, 시계 방향)]
+// 회기역 남쪽 마당: 북쪽 가에 코를 댄 넷 (북쪽에서 15° 동쪽으로 기움), 동쪽 가에 동서로 선 둘
+export const LOOSE_CARS = [[-45.2, -751.9, 15], [-42.5, -753.8, 15], [-39.4, -755.7, 15], [-36.4, -754.0, 15], [-27.6, -719.3, 90], [-28.6, -711.7, 90]]
+  .map(([x, z, d]) => { const nx = Math.sin(rad(d)), nz = -Math.cos(rad(d)); return { x, z, ax: -nz, az: nx, nx, nz, fill: 1 }; });
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
