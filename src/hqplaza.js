@@ -22,9 +22,15 @@ export const HQ_PLAZA = {
   top: [-154.1, -150.5], bot: [-153.1, -139.0], w: 6.8, // 계단 가운데 선 (위 → 아래), 폭
   flight: { v0: 6.2, n: 10, tread: 0.4 }, // 위 끝에서 v0 m 판, 그다음 n 단 (단 높이 = (광장 - 발치) / n)
   beds: { west: 3.0, east: 4.4, v0: -0.5, v1: 10.5 }, // 양옆 화단 폭(벽 포함)과 범위 (위 끝에서 v)
-  // 서쪽 가 옹벽 2.0m (수치지형도 F004, 서쪽 차도와 광장 사이) 위 화단: 차도 쪽 격자점은 그대로 두어 차도가 기울지 않게 하고
-  // 옹벽에서 광장 격자 줄(x -185)까지 비탈진 칸을 화단 상자로 덮는다
-  westBed: { x0: -189.2, x1: -185.2, z0: -177.5, z1: -152.5 },
+  // 서쪽 가 옹벽 2.0m (수치지형도 F004 …810, 서쪽 차도와 광장 사이) 위 보도: 차도 쪽 격자점은 그대로 두어 차도가 기울지 않게 하고
+  // 옹벽에서 주차장 서쪽 가(x -184.1)까지 비탈진 칸을 광장 높이 판으로 덮는다.
+  // V-World 항공사진 (2026-12-04 확인): 옹벽 쪽 밝은 콘크리트 띠(x -189 ~ -186.6) + 주차장 쪽 붉은 벽돌 띠(x -186.6 ~ -184), 초록 없음.
+  // 같은 사진에서 정면 계단 옆 철쭉 화단은 초록이라 꽃 핀 화단이 아니다. 남쪽 끝(z -157 ~ -155)에서 벽돌 띠가 서쪽 횡단보도로 꺾인다.
+  // (예전에는 이 자리에 철쭉 화단을 두었다.)
+  westBed: { x0: -189.2, xm: -186.6, x1: -184.1, z0: -177.5, z1: -152.5 },
+  // 보도 북쪽 끝에서 대학본부 서쪽 벽을 따라 북쪽으로 내려가는 계단 (수치지형도 C039 …000152, 폭 2.0m, 남북 25m):
+  // (-186.9,-178.0)(-188.0,-191.5)(-188.9,-203.1)(-186.9,-203.3)(-186.0,-191.6)(-185.0,-178.2). 35m 등고선이 z -189.3 에서 계단을 가로지른다
+  westStair: { pts: [[-185.95, -178.1], [-187.0, -191.55], [-187.9, -203.2]], w: 2.0, at35: 11.5 },
   // 땅을 맞출 범위: 광장 (z ≤ -150), 그 남쪽은 큰길 쪽 원래 땅으로 이어 붙인다
   box: { x0: -188, x1: -133, z0: -178, z1: -133 },
   stairCols: [-157.9, -149.8], // 계단 두 옹벽 사이 (이 안 격자점은 계단 단면을 따른다)
@@ -35,7 +41,7 @@ export const HQ_PLAZA = {
 // 대학본부 남서쪽 갈림목 (사용자 2026-12: "대학본부 앞 길도 도로와 연석이 어긋나서 연석이 도로 가운데까지 삐져나와").
 // 근거: 수치지형도 37705063 도로경계 N3L_A0010000 와 V-World z19 항공사진.
 //   - 큰길에서 북쪽 길(x -191.5)과 주차장 진입로가 갈라지는 곳은 서쪽 인도(x -197)부터 동쪽 비탈 풀밭까지 한 판 아스팔트 마당이고,
-//     경계석은 북쪽 끝 둥근 머리(x -189.3 ~ -181.6, 남쪽 끝 z -148.4) 하나뿐이다. 그 머리 뒤로 서쪽 화단(westBed)이 이어진다.
+//     경계석은 북쪽 끝 둥근 머리(x -189.3 ~ -181.6, 남쪽 끝 z -148.4) 하나뿐이다. 그 머리 뒤로 서쪽 옹벽 위 보도(westBed)가 이어진다.
 //   - 게임은 OSM 두 길 사이 쐐기를 잔디 섬으로 두어, 두 길 경계석이 마당 한가운데서 뾰족하게 만났다.
 //   - 진입로는 풀밭 가를 따라 북쪽으로 올라 x -178 에서 주차장에 든다 (OSM 선은 동쪽으로 3m 벗어나 x -173 으로 들어갔다).
 // 쐐기는 아스팔트 채움(차도 띠보다 6mm 낮게, 차도 경계석은 비운다), 머리는 경계석 높이 섬.
@@ -95,10 +101,17 @@ export function gradeHqPlaza(data, terrain) {
     writes.push([k, y]);
   }
   for (const [k, y] of writes) h[k] = y;
+  // 서쪽 계단(westStair) 위쪽 절반 옆 땅: 35m 등고선이 계단과 대학본부 사이 땅을 z -189.5 까지 35 위로 둔다.
+  // 계단 동쪽 격자점(x -185)을 계단보다 조금 낮게까지 올려, 계단이 풀밭 위에 떠 보이지 않게 (서쪽 x -190 은 차도라 그대로)
+  {
+    const i = Math.round((-185 - x0) / step);
+    for (const [z, y] of [[-180, P.level - 0.35], [-185, P.level - 0.95], [-190, 35.0 - ABS - 0.1]]) { const k = Math.round((z - z0) / step) * nx + i; h[k] = Math.max(h[k], y); }
+  }
   for (const b of data.buildings) if (b.campus && b.name === P.building) b.base = P.level + P.floorUp;
   for (const s of P.eastSteps) data.roads.push({ t: 'steps', pts: s.pts, w: s.w, name: '대학본부 동쪽 계단' });
-  const W = P.westBed;
-  return { P, e: frame(P), keep: [keepPoly(P), [[W.x0 - 1, W.z0], [W.x1 + 1, W.z0], [W.x1 + 1, W.z1], [W.x0 - 1, W.z1]]] };
+  const W = P.westBed, [wsA, wsM, wsB] = P.westStair.pts;
+  const stairKeep = [[wsA[0] - 2, wsA[1] + 0.5], [wsA[0] + 1.6, wsA[1] + 0.5], [wsM[0] + 1.6, wsM[1]], [wsB[0] + 1.6, wsB[1] - 0.5], [wsB[0] - 1.6, wsB[1] - 0.5], [wsM[0] - 1.6, wsM[1]]];
+  return { P, e: frame(P), keep: [keepPoly(P), [[W.x0 - 1, W.z0], [W.x1 + 0.3, W.z0], [W.x1 + 0.3, W.z1], [W.x0 - 1, W.z1]], stairKeep] };
 }
 
 function keepPoly(P) {
@@ -106,7 +119,7 @@ function keepPoly(P) {
   return [W2(e, -P.w / 2 - b.west - 1, b.v0 - 2), W2(e, P.w / 2 + b.east + 1, b.v0 - 2), W2(e, P.w / 2 + b.east + 1, e.L + 1), W2(e, -P.w / 2 - b.west - 1, e.L + 1)];
 }
 
-// 계단, 위 끝 판, 발치 판, 양옆 화단(화강석 벽 + 철쭉), 꼭대기 화분. 걸을 수 있는 면과 충돌체를 함께 돌려준다
+// 계단, 위 끝 판, 발치 판, 양옆 화단(화강석 벽 + 철쭉), 꼭대기 화분, 서쪽 옹벽 위 보도와 북쪽 계단. 걸을 수 있는 면과 충돌체를 함께 돌려준다
 export function buildHqPlaza(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
   if (!G) return { group, surfaces, colliders, props };
@@ -154,18 +167,56 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       colliders.push({ pts: c, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])), top: top + 0.5 });
     }
   }
-  // 서쪽 옹벽 화단: 5m 토막마다 윗면을 그 밑 땅보다 30cm 위
+  // 서쪽 옹벽 위 보도: 광장 높이 판 하나 (옹벽 쪽 콘크리트 띠 + 주차장 쪽 벽돌 띠). 옹벽 쪽과 북쪽 끝(계단 밖)에는 얇은 벽을 두어
+  // 아래 차도·풀밭에서 뛰어오르지 않게 한다. 남쪽 끝 5m (횡단보도로 꺾이는 곳)와 주차장 쪽은 열어 둔다
+  const walk = [], brick = [];
+  const slab = (list, x0, x1, z0, z1, y0, y1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); list.push(g); };
+  const edge = (x0, x1, z0, z1, top) => colliders.push({ pts: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], minx: x0, maxx: x1, minz: z0, maxz: z1, top });
+  let walkTop;
   {
-    const W = P.westBed, segs = Math.ceil((W.z1 - W.z0) / 5);
-    for (let s = 0; s < segs; s++) {
-      const za = W.z0 + (W.z1 - W.z0) * s / segs, zb = W.z0 + (W.z1 - W.z0) * (s + 1) / segs;
-      let lo = Infinity, hi = -Infinity;
-      for (let x = W.x0; x <= W.x1 + 1e-6; x += 0.5) for (let z = za; z <= zb + 1e-6; z += 0.5) { const y = H(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
-      const top = Math.max(hi + 0.3, P.level + 0.3);
-      const g = new THREE.BoxGeometry(W.x1 - W.x0, top - lo + 0.4, zb - za); g.translate((W.x0 + W.x1) / 2, (top + lo - 0.4) / 2, (za + zb) / 2); wall.push(g);
-      const hg = new THREE.BoxGeometry(W.x1 - W.x0 - 0.6, 0.5, zb - za - (s === 0 || s === segs - 1 ? 0.3 : 0)); hg.translate((W.x0 + W.x1) / 2, top + 0.2, (za + zb) / 2); hedge.push(hg);
-      const c = [[W.x0, za], [W.x1, za], [W.x1, zb], [W.x0, zb]];
-      colliders.push({ pts: c, minx: W.x0, maxx: W.x1, minz: za, maxz: zb, top: top + 0.5 });
+    const W = P.westBed;
+    let lo = Infinity, hi = -Infinity;
+    for (let x = W.x0; x <= W.x1 + 1e-6; x += 0.5) for (let z = W.z0; z <= W.z1 + 1e-6; z += 0.5) { const y = H(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    const top = walkTop = Math.max(hi + 0.02, P.level + 0.03);
+    // 띠마다 바닥부터 윗면까지 한 상자 (콘크리트 띠의 서쪽 면이 옹벽 면). 윗면 밑에 다른 상자를 두면 땅 검사가 그 윗면을 땅에 묻힌 면으로 본다
+    slab(walk, W.x0, W.xm, W.z0, W.z1, lo - 0.4, top);
+    slab(brick, W.xm, W.x1, W.z0, W.z1, lo - 0.4, top);
+    surfaces.push({ poly: [[W.x0, W.z0], [W.x1, W.z0], [W.x1, W.z1], [W.x0, W.z1]], minx: W.x0, maxx: W.x1, minz: W.z0, maxz: W.z1, y: top });
+    edge(W.x0 - 0.2, W.x0 + 0.05, W.z0 - 0.2, W.z1 - 5, top + 0.5);
+    edge(W.x0 - 0.2, P.westStair.pts[0][0] - P.westStair.w / 2, W.z0 - 0.2, W.z0 + 0.05, top + 0.5);
+  }
+  // 대학본부 서쪽 계단: 보도 북쪽 끝(보도 높이)에서 북쪽 끝 땅까지. 위에서부터 단(0.35m)마다, 한 단(약 16cm) 내려가도
+  // 위·아래 끝을 잇는 곧은 선과 그 밑 땅(+6cm)보다 낮아지지 않으면 내려간다 → 땅이 평평한 곳은 층계참, 비탈은 계단.
+  // 35m 등고선 자리(at35)는 해발 35.0 을 넘지 않게 곧은 선을 두 토막으로
+  {
+    const S = P.westStair, hw = S.w / 2, segs = [];
+    let L = 0;
+    for (let i = 0; i + 1 < S.pts.length; i++) {
+      const [ax, az] = S.pts[i], [bx, bz] = S.pts[i + 1], l = Math.hypot(bx - ax, bz - az);
+      segs.push({ ax, az, nx: (bx - ax) / l, nz: (bz - az) / l, l, s0: L }); L += l;
+    }
+    const seg = (s) => segs.find((q) => s <= q.s0 + q.l + 1e-6) || segs[segs.length - 1];
+    const pt = (s, u) => { const g = seg(s), t = s - g.s0; return [g.ax + g.nx * t + g.nz * u, g.az + g.nz * t - g.nx * u]; };
+    const under = (s0, s1) => { let lo = Infinity, hi = -Infinity; for (let s = s0; s <= s1 + 1e-6; s += 0.25) for (let u = -hw; u <= hw + 1e-6; u += 0.5) { const y = H(...pt(Math.min(s, L), u)); lo = Math.min(lo, y); hi = Math.max(hi, y); } return { lo, hi }; };
+    const top = walkTop, bot = under(L - 0.6, L).hi + 0.03, y35 = 35.0 - ABS;
+    const lin = (s) => (s < S.at35 ? top + (Math.min(top, Math.max(y35, bot)) - top) * s / S.at35 : Math.max(y35, bot) + (bot - Math.max(y35, bot)) * (s - S.at35) / (L - S.at35));
+    const RISE = 0.165, TREAD = 0.35, pieces = [];
+    let y = top;
+    for (let s = 0; s < L - 1e-6;) {
+      const s1 = Math.min(L, s + TREAD), need = Math.max(lin(s1), under(s, s1).hi + 0.06);
+      if (s > 0.6 && y - RISE >= need - 1e-6) y -= RISE;
+      const last = pieces[pieces.length - 1], g = seg(s + 1e-4);
+      if (last && Math.abs(last.y - y) < 1e-6 && last.g === g) last.s1 = s1; else pieces.push({ s0: s, s1, y, g });
+      s = s1;
+    }
+    for (const q of pieces) {
+      const g = q.g, s0 = Math.max(q.s0, g.s0), s1 = Math.min(q.s1, g.s0 + g.l), { lo } = under(s0, s1);
+      const [cx, cz] = pt((s0 + s1) / 2, 0), len = s1 - s0 + (s1 < L - 1e-6 ? 0.02 : 0);
+      const geo = new THREE.BoxGeometry(S.w, q.y - lo + 0.3, len);
+      geo.rotateY(Math.atan2(g.nx, g.nz)); geo.translate(cx, (q.y + lo - 0.3) / 2, cz); stone.push(geo);
+      const c = [pt(s0, -hw), pt(s0, hw), pt(s1, hw), pt(s1, -hw)];
+      surfaces.push({ e: { x: g.ax, z: g.az, tx: g.nz, tz: -g.nx, nx: g.nx, nz: g.nz }, u0: -hw, u1: hw, v0: s0 - g.s0, v1: s1 - g.s0, y: q.y,
+        minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])) });
     }
   }
   // 꼭대기 양옆 큰 화분 (돌 화분에 둥근 관목)
@@ -183,6 +234,8 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   };
   add(stone, new THREE.MeshStandardMaterial({ color: '#c6c2b8', roughness: 0.85 }), '계단');
   add(wall, new THREE.MeshStandardMaterial({ color: '#bfb6a2', roughness: 0.8 }), '화단 벽');
+  add(walk, new THREE.MeshStandardMaterial({ color: '#c8c4bb', roughness: 0.85 }), '서쪽 옹벽 보도');
+  add(brick, new THREE.MeshStandardMaterial({ color: '#ad6f5c', roughness: 0.9 }), '서쪽 보도 벽돌');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }), '철쭉');
   add(pots, new THREE.MeshStandardMaterial({ color: '#b9b3a6', roughness: 0.7 }), '화분');
   return { group, surfaces, colliders, props };
