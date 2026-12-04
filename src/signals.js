@@ -5,10 +5,13 @@
 //   - 주기 48초: 차 초록 30초 → 노랑 3초 → 빨강 15초 (빨강 동안 보행 초록). 횡단보도마다 주기를 어긋나게 (오가는 차도를 따로 그린
 //     큰길의 짝 횡단보도는 같은 보행로라 같은 주기)
 //   - 달리는 차(traffic.js)는 빨강과 노랑(멈출 수 있을 만큼 멀 때)에 정지선 앞에서 선다
+//   - 교차로: 서로 55m 안의 큰길 횡단보도를 한 무리로 묶는다. 차도 방향이 같은(45° 안) 횡단보도는 같은 때, 직각인 것은 엇갈려
+//     초록이 켜진다 (2현시: 한 축 초록 20초 + 노랑 3초 + 모두 빨강 1초, 그다음 다른 축). 보행 신호는 건너는 차도가 빨강일 때
+//     (곧 나란한 다른 축 차가 갈 때) 초록. 회전 연결로(_link) 횡단보도는 따로
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
-const CYCLE = 48, GREEN = 30, AMBER = 3;
+const CYCLE = 48, GREEN = 30, AMBER = 3, SPLIT = 20, NEAR = 55;
 const hash = (n) => { let h = (n * 2654435761) >>> 0; h ^= h >>> 15; return (h % 1000) / 1000; };
 
 const prep = (g) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; };
@@ -30,10 +33,26 @@ export function buildSignals(list, groundAt, opts = {}) {
     colliders.push({ x, z, r: 0.18, h });
     return y;
   };
+  // 교차로 무리: 가까운 횡단보도를 따라가며 축(0, 1)을 매긴다 (휘는 길도 이웃끼리 견주어)
+  const big = list.filter((S) => !/_link$/.test(S.road.t));
+  let comps = 0;
+  for (const S0 of big) {
+    if (S0.grp !== undefined) continue;
+    S0.grp = 0; S0.comp = comps; const Q = [S0], mem = [S0];
+    while (Q.length) {
+      const a = Q.shift();
+      for (const b of big) if (b.grp === undefined && Math.hypot(a.x - b.x, a.z - b.z) < NEAR) {
+        b.grp = Math.abs(a.dx * b.dx + a.dz * b.dz) >= 0.7 ? a.grp : 1 - a.grp; b.comp = comps; Q.push(b); mem.push(b);
+      }
+    }
+    const split = mem.some((m) => m.grp === 1), base = hash(comps + 101) * CYCLE;
+    for (const m of mem) { m.split = split; m.phase = split && m.grp ? base - (SPLIT + AMBER + 1) : base; }
+    comps++;
+  }
   for (const S of list) {
-    const phase = hash(S.key) * CYCLE;
+    const phase = S.phase ?? hash(S.key) * CYCLE;
     const at = (s, t) => [S.x + S.dx * s + S.nx * t, S.z + S.dz * s + S.nz * t];
-    const sig = { phase, car: 0, ped: false, lamps: [] };
+    const sig = { phase, split: !!S.split, car: 0, ped: false, lamps: [] };
     // 차량 신호: 방향마다
     for (const st of S.stops) {
       const right = st.dir > 0 ? st.o1 + 0.95 : st.o0 - 0.95; // 오른쪽 인도 (경계석 바깥)
@@ -84,7 +103,8 @@ export function buildSignals(list, groundAt, opts = {}) {
   const update = (t) => {
     for (const s of heads) {
       const q = ((t + s.phase) % CYCLE + CYCLE) % CYCLE;
-      const car = q < GREEN ? 0 : q < GREEN + AMBER ? 1 : 2, ped = q >= GREEN + AMBER + 1 && q < CYCLE - 1;
+      const G = s.split ? SPLIT : GREEN;
+      const car = q < G ? 0 : q < G + AMBER ? 1 : 2, ped = q >= G + AMBER + 1 && q < CYCLE - (s.split ? 2 : 1);
       if (car === s.car && ped === s.ped && s.init) continue;
       s.car = car; s.ped = ped; s.init = true;
       for (const l of s.lamps) {
@@ -94,5 +114,5 @@ export function buildSignals(list, groundAt, opts = {}) {
     }
   };
   update(0);
-  return { group, colliders, update, count: heads.length };
+  return { group, colliders, update, list, comps, count: heads.length };
 }
