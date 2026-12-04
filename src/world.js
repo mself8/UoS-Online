@@ -1,5 +1,6 @@
 // 캠퍼스 세계 만들기: 지형, 바닥 그림, 건물, 나무, 물, 충돌 정보
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
 import { buildLandscape, roadW, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern, meshHeight } from './paths.js';
@@ -696,12 +697,21 @@ function buildBuildings(data, terrain, opts) {
   const push = (key) => (parts[key] ||= { pos: [], nor: [], uv: [], col: [] });
   const RV = FLOOR_V;
 
+  const glassFrames = [];
+  const beam = (a, b, w) => { // a 에서 b 까지 굵기 w 네모 막대
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz) || 1e-3;
+    const g = new THREE.BoxGeometry(w, w, len);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(dx / len, dy / len, dz / len)));
+    g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    return g.toNonIndexed();
+  };
+  let RT = roof; // 지붕 면을 넣을 곳: 유리 건물(온실)은 지붕도 유리 (밑에서 보면 불투명한 지붕 밑면이 비쳐 보였다)
   const roofTri = (a, b, c) => { // 위를 보게 맞춰 넣는다
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     if (ny < 0) { [b, c] = [c, b]; nx = -nx; ny = -ny; nz = -nz; }
     const l = Math.hypot(nx, ny, nz) || 1;
-    for (const p of [a, b, c]) { roof.pos.push(p[0], p[1], p[2]); roof.nor.push(nx / l, ny / l, nz / l); roof.col.push(rc.r, rc.g, rc.b); }
+    for (const p of [a, b, c]) { RT.pos.push(p[0], p[1], p[2]); RT.nor.push(nx / l, ny / l, nz / l); RT.col.push(rc.r, rc.g, rc.b); if (RT.uv) RT.uv.push(0, 0); }
   };
   const flatRoof = (poly, hf) => {
     try {
@@ -745,6 +755,7 @@ function buildBuildings(data, terrain, opts) {
     let pts = b.pts;
     if (polyArea(pts) < 0) pts = pts.slice().reverse();
     const style = styleOf(b);
+    RT = style === 'glass' && !b.roofColor ? push('glass') : roof; // roofColor 를 준 유리 건물(웰니스센터 채광 지붕)은 불투명 지붕 그대로
     const key = b.facade && style !== 'glass' ? `${style}@${b.id}` : style;
     const S = style === 'glass' ? { floor: 3.8, roof: '#cfe0dc' } : b.facade ? { ...FACADES[style], ...b.facade } : FACADES[style];
     specs[key] = S;
@@ -862,6 +873,35 @@ function buildBuildings(data, terrain, opts) {
     }
 
     if (f3.length) arts.push(buildFrame3d(f3, b.frame3d.color || S.wall, opts));
+    // 유리 건물(온실): 흰 쇠 틀. 벽마다 3m 쯤 간격 기둥과 위 띠, 평지붕은 긴 벽과 나란한 살 (항공사진의 밝은 틀 줄)
+    if (style === 'glass') {
+      const yb = Math.min(base, b.y0) - 0.1;
+      for (let i = 0; i < ring.length; i++) {
+        const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length], L = Math.hypot(x1 - x0, z1 - z0);
+        if (L < 0.3) continue;
+        const n = Math.max(1, Math.round(L / 3));
+        for (let k = 0; k < n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; glassFrames.push(beam([x, yb, z], [x, H(x, z), z], 0.09)); }
+        glassFrames.push(beam([x0, H(x0, z0), z0], [x1, H(x1, z1), z1], 0.1));
+        glassFrames.push(beam([x0, base + 0.4, z0], [x1, base + 0.4, z1], 0.07));
+      }
+      if (!gable && !b.roofColor) { // 평지붕 살: 가장 긴 벽에 직각으로 2.6m 마다, 나란히 6m 마다 (자동화온실 항공사진: 동서 줄 + 가운데 남북 통로), 다각형 안 구간만 (볼록한 윤곽)
+        let li = 0, lb = 0;
+        for (let i = 0; i < pts.length; i++) { const q = pts[(i + 1) % pts.length], l = Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]); if (l > lb) { lb = l; li = i; } }
+        const [ax, az] = pts[li], q = pts[(li + 1) % pts.length], tx = (q[0] - ax) / lb, tz = (q[1] - az) / lb;
+        const bars = (nx, nz, step) => {
+          const ds = pts.map(([x, z]) => (x - ax) * nx + (z - az) * nz), d0 = Math.min(...ds), d1 = Math.max(...ds);
+          for (let d = d0 + step; d < d1 - 0.5; d += step) {
+            const hits = [];
+            for (let i = 0; i < pts.length; i++) {
+              const [px, pz] = pts[i], [qx, qz] = pts[(i + 1) % pts.length], dp = ds[i] - d, dq = ds[(i + 1) % pts.length] - d;
+              if ((dp < 0) !== (dq < 0)) { const t = dp / (dp - dq); hits.push([px + (qx - px) * t, pz + (qz - pz) * t]); }
+            }
+            if (hits.length >= 2) glassFrames.push(beam([hits[0][0], top + 0.03, hits[0][1]], [hits[1][0], top + 0.03, hits[1][1]], 0.08));
+          }
+        };
+        bars(tx, tz, 2.6); bars(-tz, tx, 6);
+      }
+    }
 
     // 지붕
     rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
@@ -898,6 +938,12 @@ function buildBuildings(data, terrain, opts) {
     const bounds = polyBounds(pts);
     colliders.push({ pts, ...bounds, top: top + rise * 0.8, name: b.name, campus: b.campus, id: b.id });
     if (b.name && b.campus && b.area > 120) labels.push({ name: b.name, x: b.c[0], y: top + rise + 3, z: b.c[1], kind: 'bld', area: b.area });
+  }
+  RT = roof;
+  if (glassFrames.length) {
+    const gm = new THREE.Mesh(mergeGeometries(glassFrames.map((g) => { g.deleteAttribute('uv'); return g; })), new THREE.MeshStandardMaterial({ color: '#e6e8e6', roughness: 0.5, metalness: 0.3 }));
+    gm.castShadow = gm.receiveShadow = !!opts.shadows; gm.name = '온실 틀'; gm.userData.noGroundCheck = true; // 기둥 밑동은 일부러 땅에 묻는다
+    arts.push(gm);
   }
 
   const group = new THREE.Group();
