@@ -430,8 +430,8 @@ function straighten(P, closed, deg = 12, tol = 0.8) {
   return Q;
 }
 
-export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [] }) {
-  const H = meshHeight(terrain);
+export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [], deckAt = null }) {
+  const H0 = meshHeight(terrain), H = deckAt ? (x, z) => deckAt(x, z) ?? H0(x, z) : H0; // 차도 다리 판 위는 판 높이 (decks.js)
   const step = opts.low ? 2.5 : 1.5;
   // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
   const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);

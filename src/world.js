@@ -10,6 +10,7 @@ import { planEntrances, entranceWalks, buildEntrances, surfaceHeight, LOOKS } fr
 import { planCourts, buildCourts } from './courts.js';
 import { planStadium, buildStadium } from './stadium.js';
 import { planBridges, buildBridges } from './bridges.js';
+import { planDecks, buildDecks } from './decks.js';
 import { buildCars } from './cars.js';
 import { buildDepotBuses } from './buses.js';
 import { buildTraffic } from './traffic.js';
@@ -1553,6 +1554,7 @@ export async function buildWorld(data, opts, progress) {
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
   planBridges(data, terrain, waters);
+  const DKP = planDecks(data, terrain); // 차도 다리 (전농로 경원선 위 등): 보행 다리 대신 차도 판 (decks.js)
   const RP = planRails(data, terrain); // 선로 둘레 땅 고르기 (지형 메시 전에)
   const MLP = planMusicLawn(MP, terrain, waters.find((w) => w.name === '하늘못')?.level ?? null); // 음악관 앞 잔디 계단과 하늘못 물가 돌계단 자리 (단 밑 땅 낮추기)
   const SKP = planSunken(data, terrain); // 시대융합관 앞 선큰 광장, 잔디 단 (앞마당 기울이기, 옛 길 빼기)
@@ -1693,7 +1695,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data)]; // 나무, 관목을 두지 않는 자리
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles] });
+  const DK = buildDecks(DKP, terrain, opts);
+  DK.group.name = '차도 다리'; scene.add(DK.group);
+  for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles], deckAt: DK.at });
   paths.group.name = '길'; scene.add(paths.group);
   const K = buildCourts(data, terrain, opts);
   K.group.name = '코트'; scene.add(K.group);
@@ -1763,7 +1768,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of RB.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces]) surf.add(sf, sf);
   const groundAt = (x, z) => {
     let y = terrain.heightAt(x, z);
     for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
@@ -1821,7 +1826,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; SIG.update(t); TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, signals: SIG, diamonds: paths.diamonds, setNight: (win) => { setWallArtNight(win); L.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; SIG.update(t); TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, signals: SIG, diamonds: paths.diamonds, decks: DK.decks, setNight: (win) => { setWallArtNight(win); L.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);
