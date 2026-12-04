@@ -19,6 +19,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { HAWK, HAWK_ASPECT } from './hawk.js';
 
+function pip(x, z, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], NE: [0.7071, -0.7071], NW: [-0.7071, -0.7071], SE: [0.7071, 0.7071], SW: [-0.7071, 0.7071] };
 // seg [x0, z0, x1, z1]: 그 벽. { face, near: [x, z] } 항목은 방향이 맞고 near 에서 1.5m 안을 지나는 벽만 (같은 방향 벽 가운데 하나만)
 export function faceMatch(spec, nx, nz, seg) {
@@ -365,6 +373,27 @@ export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
     } else if (p.kind === 'box') {
       const h = p.h ?? 2.5, sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
       const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, top, 0); put(p.color || '#b7b4ad', g);
+    } else if (p.kind === 'solar') {
+      // 기둥 위로 띄운 태양광 틀: 다각형 pts 를 덮는 얇은 판(짙은 파랑), 그 위 밝은 틀 격자(x 방향 gx m, z 방향 gz m 마다), 기둥은 grid m 마다
+      const h = p.h ?? 2.4, t = 0.12, fc = p.frame || '#d4d6d7', sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, top + h, 0); put(p.color || '#2b3a52', g);
+      const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), inside = (x, z) => pip(x, z, p.pts);
+      const gx = p.gx ?? 2.5, gz = p.gz ?? 2.0, gp = p.grid ?? 4.5;
+      for (let x = x0; x <= x1 + 1e-6; x += gx) for (let z = z0; z < z1; z += 0.5) { // z 방향 틀 (안쪽 토막만)
+        const za = z, zb = Math.min(z1, z + 0.5), xc = Math.min(x, x1 - 0.04);
+        if (!inside(xc + (x === x0 ? 0.05 : 0), (za + zb) / 2)) continue;
+        const b = new THREE.BoxGeometry(0.08, 0.06, zb - za); b.translate(xc + (x === x0 ? 0.04 : 0), top + h + t + 0.03, (za + zb) / 2); put(fc, b);
+      }
+      for (let z = z0; z <= z1 + 1e-6; z += gz) for (let x = x0; x < x1; x += 0.5) {
+        const xa = x, xb = Math.min(x1, x + 0.5), zc = Math.min(Math.max(z, z0 + 0.04), z1 - 0.04);
+        if (!inside((xa + xb) / 2, zc)) continue;
+        const b = new THREE.BoxGeometry(xb - xa, 0.06, 0.08); b.translate((xa + xb) / 2, top + h + t + 0.03, zc); put(fc, b);
+      }
+      for (let x = x0 + 0.3; x <= x1 - 0.2; x += gp) for (let z = z0 + 0.3; z <= z1 - 0.2; z += gp) {
+        if (!inside(x, z)) continue;
+        const c = new THREE.BoxGeometry(0.14, h, 0.14); c.translate(x, top + h / 2, z); put(fc, c);
+      }
     } else if (p.kind === 'column') {
       const [x, z] = p.at, r = p.r ?? 0.35, ya = y0 - 0.2, yb = ctx.liftY ?? (b.base ?? y0) + (p.h ?? 3.6);
       const g = new THREE.CylinderGeometry(r, r, yb - ya, 20); g.translate(x, (ya + yb) / 2, z); put(p.color || '#e9e8e3', g); matte.add(p.color || '#e9e8e3');
