@@ -348,7 +348,7 @@ export function buildGableTrim(b, ring, H, opts = {}) {
 // 옥상과 벽 소품 (b.roofProps [{ kind, ... }]): top 은 지붕 높이, y0 는 둘레 가장 낮은 땅
 //   chimney { at: [x, z], r, h, cap, color, capColor }: 지붕 위 금속 굴뚝 (넓은 원뿔 갓)
 //   rail { pts: [[x, z] ...], h, color }: 지붕 끝 쇠 난간 (기둥 1.5m 마다, 위 손잡이와 가운데 살)
-//   box { pts, h, color }: 옥상 기계실 같은 상자 (볼록 아니어도 된다)
+//   box { pts, h, color, matte, solid }: 옥상 기계실 같은 상자 (볼록 아니어도 된다). matte: 금속 느낌 없이, solid: 부딪힌다 (옥상 벤치, 화단)
 //   pipe { at: [x, z], r, color }: 땅에서 지붕 끝까지 벽에 붙은 선홈통
 // kind column: 뜬 조각 밑 둥근 기둥 (at, r, 위 끝 = 그 조각의 뜬 높이 ctx.liftY 또는 base + h), 충돌체 있음
 export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
@@ -373,6 +373,8 @@ export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
     } else if (p.kind === 'box') {
       const h = p.h ?? 2.5, sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
       const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, top, 0); put(p.color || '#b7b4ad', g);
+      if (p.matte) matte.add(p.color || '#b7b4ad');
+      if (p.solid) { const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]); colliders.push({ pts: p.pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: top + h, name: b.name }); }
     } else if (p.kind === 'solar') {
       // 기둥 위로 띄운 태양광 틀: 다각형 pts 를 덮는 얇은 판(짙은 파랑), 그 위 밝은 틀 격자(x 방향 gx m, z 방향 gz m 마다), 기둥은 grid m 마다
       const h = p.h ?? 2.4, t = 0.12, fc = p.frame || '#d4d6d7', sh = new THREE.Shape(p.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
