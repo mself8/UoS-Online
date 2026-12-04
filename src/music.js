@@ -116,6 +116,31 @@ function lobbyTexture() {
   g.fillStyle = '#3a3e42'; for (let x = 0; x < c.width; x += 4) g.fillRect(x, c.height - 3.0 * K, 1, 1.5 * K);
   return tex(c, true, false);
 }
+// 로비 오른쪽 위 밝은 유리 상자 (위키미디어 2026 사진: 금속판 덩어리 옆 2층 높이에 하늘이 비친 밝은 회청색 유리, 가로 살 둘, 맨 위 줄은 어둡다)
+function lobbyHiTexture() {
+  const K = 32, [c, g] = canvas(1.6 * K, 9 * K), Y = (h) => c.height - h * K;
+  const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#506676'); gr.addColorStop(1, '#1f2a33');
+  g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+  const lg = g.createLinearGradient(0, Y(7.6), 0, Y(4.4)); lg.addColorStop(0, '#9fb4bf'); lg.addColorStop(1, '#c6d2d7');
+  g.fillStyle = lg; g.fillRect(0, Y(7.6), c.width, 3.2 * K);
+  g.fillStyle = '#3c4a54'; g.fillRect(0, Y(8.6), c.width, 1.0 * K); // 맨 위 어두운 줄
+  g.fillStyle = '#2b2f33'; g.fillRect(0, 0, 3, c.height);
+  for (const y of [4.4, 5.5, 6.6, 7.6, 8.6]) g.fillRect(0, Y(y) - 2, c.width, 4);
+  return tex(c, true, false);
+}
+// 남쪽 면 아래 두 층 (같은 사진 오른쪽): 밝은 회색 판에 세로로 긴 좁은 창이 층마다 한 줄 (1.6m 한 칸)
+function southTexture() {
+  const K = 32, [c, g] = canvas(1.6 * K, 9 * K), Y = (h) => c.height - h * K;
+  g.fillStyle = '#b4b7b8'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = 'rgba(0,0,0,.08)'; for (const y of [1.5, 3, 4.5, 6, 7.5]) g.fillRect(0, Y(y), c.width, 1); g.fillRect(0, 0, 1, c.height);
+  for (const [y0, y1] of [[1.1, 3.0], [5.0, 6.9]]) {
+    const x = 0.53 * K, w = 0.55 * K;
+    g.fillStyle = '#4d5154'; g.fillRect(x - 2, Y(y1) - 2, w + 4, (y1 - y0) * K + 4);
+    const gg = g.createLinearGradient(0, Y(y1), 0, Y(y0)); gg.addColorStop(0, '#5b7080'); gg.addColorStop(1, '#2c3740');
+    g.fillStyle = gg; g.fillRect(x, Y(y1), w, (y1 - y0) * K);
+  }
+  return tex(c, true, false);
+}
 // 밤 무늬들: 검은 바탕에 불 켜진 곳만 (emissiveMap)
 const rng = (seed) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
 // 석재 덩어리 창: 낮 무늬와 같은 자리, 몇 개는 불이 꺼짐
@@ -176,7 +201,7 @@ export function buildMusic(plan, terrain, opts) {
   let gmin = Infinity;
   for (const [x, z] of plan.outline) gmin = Math.min(gmin, terrain.heightAt(x, z));
   const bottom = Math.min(gmin, B) - 2;
-  const lists = { stone: [], dark: [], lobby: [], glass: [], metal: [], fin: [], soffit: [] };
+  const lists = { stone: [], dark: [], lobby: [], lobbyHi: [], south: [], glass: [], metal: [], fin: [], soffit: [], fence: [] };
   // 벽 한 장: (s,d) 두 점, y0~y1, 무늬 좌표는 미터 (u: 벽 따라 / uw, v: (y - v0) / vh). y1 이 [a 쪽, c 쪽] 이면 윗변이 기운다
   const wall = (key, a, c, y0, y1, uw, v0, vh, uStart = 0, out = 0) => {
     const [ax, az] = W(...a), [cx, cz] = W(...c), L = Math.hypot(cx - ax, cz - az);
@@ -223,11 +248,14 @@ export function buildMusic(plan, terrain, opts) {
   // 금속판 덩어리: 정면, 남쪽, 뒤, 로비 쪽 옆면
   const darkMid = [29, 12];
   W2('dark', [DARK_START, 0], [plan.L, 0], darkMid, bottom, top, 4, B, 4);
-  W2('dark', [plan.L, 0], [plan.L, D], darkMid, bottom, top, 4, B, 4);
+  // 남쪽 면: 정면 모서리 1.5m 만 금속판이 감싸고 나머지는 밝은 회색 판 + 세로 창 (사진 오른쪽)
+  W2('dark', [plan.L, 0], [plan.L, 1.5], darkMid, bottom, top, 4, B, 4);
+  W2('south', [plan.L, 1.5], [plan.L, D], darkMid, bottom, top, 1.6, B, 9);
   W2('dark', [STONE_END, D], [plan.L, D], darkMid, bottom, top, 4, B, 4);
   W2('dark', [DARK_START, 0], [DARK_START, RECESS], darkMid, bottom, top, 4, B, 4);
   // 로비 유리 (들어간 면)
-  W2('lobby', [STONE_END, RECESS], [DARK_START, RECESS], [20, 10], bottom, top, 1.6, B, 9);
+  W2('lobby', [STONE_END, RECESS], [17.0, RECESS], [20, 10], bottom, top, 1.6, B, 9);
+  W2('lobbyHi', [17.0, RECESS], [DARK_START, RECESS], [20, 10], bottom, top, 1.6, B, 9, 3.4);
   // 북쪽 면 계단실 유리 띠 (북서쪽 길 사진)
   W2('lobby', [0, D * 0.42], [0, D * 0.42 + 3.2], stoneMid, B, top - 0.4, 1.6, B, 9, 0, 0.03);
   // 로비 쪽 금속판 면의 가로 창 두 줄
@@ -298,10 +326,35 @@ export function buildMusic(plan, terrain, opts) {
     lists.roof = [g];
   }
 
+  // 붉은 갈색 나무 울타리 (사진: 금속판 덩어리 앞 잔디 끝에서 남쪽 끝 너머까지, 사람 허리 높이 세로 판자, 2m 마다 기둥)
+  const colliders = [];
+  {
+    const s0 = DARK_START - 0.5, s1 = plan.L + 5, dF = -3.0, Hf = 1.15;
+    for (let s = s0; s < s1 - 1e-6; s += 0.16) {
+      const [x, z] = W(s, dF), y = terrain.heightAt(x, z);
+      const g = new THREE.BoxGeometry(0.11, Hf, 0.04); g.rotateY(Math.atan2(plan.u[0], plan.u[1]) + Math.PI / 2); g.translate(x, y + Hf / 2, z); lists.fence.push(g);
+    }
+    for (let s = s0; s <= s1 + 1e-6; s += 2) {
+      const [x, z] = W(s, dF), y = terrain.heightAt(x, z);
+      const g = new THREE.BoxGeometry(0.14, Hf + 0.15, 0.14); g.translate(x, y + (Hf + 0.15) / 2, z); lists.fence.push(g);
+    }
+    for (let s = s0; s < s1 - 1e-6; s += 2) {
+      const [xa, za] = W(s, dF + 0.07), [xb, zb] = W(Math.min(s1, s + 2), dF + 0.07), ya = terrain.heightAt(xa, za), yb = terrain.heightAt(xb, zb);
+      const L2 = Math.hypot(xb - xa, zb - za), g = new THREE.BoxGeometry(L2, 0.08, 0.06);
+      g.rotateZ(Math.atan2(yb - ya, L2)); g.rotateY(-Math.atan2(zb - za, xb - xa)); g.translate((xa + xb) / 2, (ya + yb) / 2 + Hf - 0.12, (za + zb) / 2); lists.fence.push(g);
+      const n = Math.ceil(L2 / 0.8);
+      for (let k = 0; k <= n; k++) { const t = k / n, x = xa + (xb - xa) * t, z = za + (zb - za) * t; colliders.push({ x, z, r: 0.45, h: 1.2 }); }
+    }
+  }
+  group.userData.colliders = colliders;
+
   const M = {
     stone: new THREE.MeshStandardMaterial({ map: stoneTexture(), emissiveMap: stoneNightTexture(), emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.85 }),
     dark: new THREE.MeshStandardMaterial({ map: darkTexture(), roughness: 0.5, metalness: 0 }),
     lobby: new THREE.MeshStandardMaterial({ map: lobbyTexture(), emissiveMap: lobbyNightTexture(), emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.25, metalness: 0.1 }),
+    lobbyHi: new THREE.MeshStandardMaterial({ map: lobbyHiTexture(), emissiveMap: lobbyNightTexture(), emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.25, metalness: 0.1 }),
+    south: new THREE.MeshStandardMaterial({ map: southTexture(), roughness: 0.8 }),
+    fence: new THREE.MeshStandardMaterial({ color: '#7b4532', roughness: 0.9 }),
     glass: (() => { const t = glassTexture(gH); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.2, metalness: 0 }); })(), // 하늘이 비친 밝은 유리
     metal: new THREE.MeshStandardMaterial({ color: '#66686c', roughness: 0.55, metalness: 0, side: THREE.DoubleSide }),
     soffit: new THREE.MeshStandardMaterial({ color: '#5a5c60', roughness: 0.7 }),
@@ -319,7 +372,7 @@ export function buildMusic(plan, terrain, opts) {
   group.userData.setNight = (win) => {
     night.value = win;
     M.stone.emissiveIntensity = win * 0.8;
-    M.lobby.emissiveIntensity = win * 0.55;
+    M.lobby.emissiveIntensity = win * 0.55; M.lobbyHi.emissiveIntensity = win * 0.55;
   };
   for (const [k, list] of Object.entries(lists)) {
     if (!list.length) continue;
