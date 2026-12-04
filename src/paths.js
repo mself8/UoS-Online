@@ -4,7 +4,7 @@
 // 차선(노란 중앙선, 흰 차선)과 횡단보도는 아스팔트 위에 한 겹 더 얹는다.
 import * as THREE from 'three';
 import { roadW } from './landscape.js';
-import { laneMarks, stopSpans } from './lanes.js';
+import { laneMarks, stopSpans, laneOffset } from './lanes.js';
 import { groupSignals } from './signals.js';
 
 function rng(seed) {
@@ -779,7 +779,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const walks = roads.filter((r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps');
   const bb = (pts) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return [a, b, c, d]; };
   const wbs = walks.map((wk) => bb(wk.pts));
-  const done = [], zebra = [], signals = []; // signals: 큰길 횡단보도 신호등 자리 (signals.js, traffic.js)
+  const done = [], zebra = [], signals = [], diamonds = []; // signals: 큰길 횡단보도 신호등 자리 (signals.js, traffic.js)
   // 다른 차도가 이 점을 지나가나 (끝나는 길이면 괜찮다: 골목 입구 앞 횡단보도)
   const throughOther = (cr, P) => cars.some((o) => {
     if (o === cr) return false;
@@ -834,6 +834,31 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     for (let q = 0; q < 5; q++) if (carC.other(...at((s0 + s1) / 2, sp.o0 + (sp.o1 - sp.o0) * (q + 0.5) / 5), idOf.get(cr))) covered++;
     if (covered >= 3) continue;
     lines.drape([at(s0, sp.o0), at(s1, sp.o0), at(s1, sp.o1), at(s0, sp.o1)], LIFT.line, C.paint, NONE);
+  }
+  // 횡단보도 예고 마름모: 들어오는 쪽 차로마다 횡단보도 27m 앞에 흰 마름모 테두리 (길이 4.3m, 폭 1.4m, 선 0.2m).
+  // 항공사진: 왕산로 (-755,-209) 횡단보도 25~30m 앞 세 차로에 하나씩, 왕산로 (-819,-119)·망우로 (-170,-640) 도 같은 꼴. 버스 차로에는 두지 않는다
+  {
+    const walkTo = (pts, x, z) => { let best = null, acc = 0; for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (L * L))), d = Math.hypot(x - ax - ex * t, z - az - ez * t); if (!best || d < best.d) best = { d, s: acc + t * L }; acc += L; } return best.s; };
+    const pointAt = (pts, s) => { if (s < 0) return null; let acc = 0; for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az); if (L > 1e-6 && acc + L >= s) { const t = (s - acc) / L; return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / L, dz: (bz - az) / L }; } acc += L; } return null; };
+    const diamond = (cx, cz, ux, uz) => {
+      const vx = -uz, vz = ux, Q = [[cx + ux * 2.15, cz + uz * 2.15], [cx + vx * 0.7, cz + vz * 0.7], [cx - ux * 2.15, cz - uz * 2.15], [cx - vx * 0.7, cz - vz * 0.7]];
+      for (let k = 0; k < 4; k++) {
+        const a = Q[k], b = Q[(k + 1) % 4], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez), ox = -ez / l * 0.1, oz = ex / l * 0.1;
+        lines.drape([[a[0] - ox, a[1] - oz], [b[0] - ox, b[1] - oz], [b[0] + ox, b[1] + oz], [a[0] + ox, a[1] + oz]], LIFT.line, C.paint, NONE);
+      }
+    };
+    const onZ = (x, z) => zebra.some((c) => { const ex = x - c.x, ez = z - c.z; return Math.abs(ex * c.dx + ez * c.dz) < c.half + 4 && Math.abs(-ex * c.dz + ez * c.dx) < c.w / 2 + 1; });
+    for (const sg of signals) for (const sp of sg.stops) {
+      if (sp.exit) continue;
+      const cr = sg.road, s0 = walkTo(cr.pts, sg.x, sg.z), p = pointAt(cr.pts, s0 - sp.dir * (sg.half + 27));
+      if (!p) continue;
+      const n = cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2));
+      for (let k = cr.bus ? 1 : 0; k < n; k++) {
+        const off = sp.dir * laneOffset(cr, k), x = p.x - p.dz * off, z = p.z + p.dx * off;
+        if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
+        diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
+      }
+    }
   }
 
   // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
@@ -1053,7 +1078,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     group.add(m);
   };
   add(base, -1, 0, '면'); add(ground, -2, 0, '보도'); add(road, -3, 0, '차도'); add(lines, -5, 1, '선');
-  return { group, crossings, signals, stalls, gapCells: gapFill.cells, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
+  return { group, crossings, signals, diamonds, stalls, gapCells: gapFill.cells, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
 }
 
 // 포장 면 사이 얇은 잔디 띠 찾기 (0.25m 격자). 칸마다 바닥 종류를 칠하고, 잔디 칸에서 네 방향(가로, 세로, 두 대각)으로
