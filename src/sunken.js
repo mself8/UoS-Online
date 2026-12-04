@@ -32,8 +32,9 @@ export function planSunken(data, terrain) {
   const W = (u, v) => [a[0] + tx * u + nx * v, a[1] + tz * u + nz * v];
   const local = (x, z) => { const dx = x - a[0], dz = z - a[1]; return [dx * tx + dz * tz, dx * nx + dz * nz]; };
   const U = b.ground, Pf = U - L.depth;
-  // 남쪽 앞마당 높이: 잔디 단 가운데 남쪽 땅 (정문 큰길 고르기 뒤). 건물 앞보다 0.4m 이상, 광장 바닥보다는 높게
-  const Gs = Math.min(U - 0.4, Math.max(Pf + 0.3, terrain.heightAt(...W((L.lawn[0] + L.lawn[1]) / 2, L.south + 3))));
+  // 남쪽 앞마당 높이: 광장 남쪽 끝 바로 앞 땅 (정문 큰길 고르기 뒤, 대로 띠 가라 아래 그대로 둔다). 건물 앞보다 0.4m 이상, 광장 바닥보다는 높게.
+  // 잔디 단 남쪽 끝은 그 앞 대로 쪽 땅보다 조금 높다 (사용자: 잔디 단은 앞길보다 높다)
+  const Gs = Math.min(U - 0.4, Math.max(Pf + 0.3, terrain.heightAt(...W((L.pit[0] + L.pit[1]) / 2, L.south + 1))));
   const drop = U - Gs, n = Math.max(2, Math.round(drop / L.riser));
   const slope = (v) => U - drop * Math.min(1, Math.max(0, v / L.south));
   // 잔디 단 (k=0 건물 쪽): 높이 U - k*r, 남쪽 끝 단 앞은 앞마당(Gs)으로 한 단 더 내려간다
@@ -45,14 +46,31 @@ export function planSunken(data, terrain) {
   // 지형: 앞마당은 기운 면, 잔디 단과 계단 밑은 판보다 낮게(격자 보간까지 한 칸 남쪽 높이), 남쪽은 원래 땅으로 잇는다
   const { nx: gx, nz: gz, step, x0, z0 } = terrain, h = terrain.h;
   const side = (u) => { const e = u < 2 ? (2 - u) / 8 : u > 61 ? (u - 61) / 8 : 0; return Math.min(1, e); };
+  // 캠퍼스 대로 (world.js 판석 띠): 띠와 띠 북쪽 격자 한 칸(띠 면 높이를 함께 정하는 점)은 큰길 고르기(smoothMainRoad) 높이 그대로.
+  // 앞마당 남쪽을 한 높이(Gs)로 눌러 대로가 동쪽으로 내려가다 시대융합관 앞에서 2.5m 를 12m 안에 뚝 떨어지고 그 앞은 옆 땅보다 1~1.7m
+  // 낮은 골이 됐다 (사용자 2026-12: "시대융합관 바로 앞 길이 갑자기 중간에 푹 파인다"). 광장과 잔디 단 밖 앞마당은 건물 앞(U)에서
+  // 그 x 의 띠 북쪽 한 칸 높이까지 고르게 내려간다
+  const band = data.roads.find((rd) => rd.area && rd.name === '캠퍼스 대로');
+  const edgeZ = (x) => { // 띠 북쪽 가 z (띠가 없는 x 는 Infinity)
+    let zn = Infinity;
+    if (band) for (let i = 0, P = band.pts; i < P.length; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length];
+      if (ax === bx || (ax - x) * (bx - x) > 0) continue;
+      zn = Math.min(zn, az + (bz - az) * (x - ax) / (bx - ax));
+    }
+    return zn;
+  };
+  const col = [...Array(gx)].map((_, i) => { const x = x0 + i * step, zb = edgeZ(x) - step; return { zb, vb: local(x, zb)[1], hb: isFinite(zb) ? terrain.heightAt(x, zb) : 0 }; });
+  const yard = (i, v) => { const c = col[i]; return isFinite(c.zb) && c.vb > 1 ? U + (c.hb - U) * Math.min(1, Math.max(0, v / c.vb)) : slope(v); };
   for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
     const [u, v] = local(x0 + i * step, z0 + j * step);
     if (u < -6 || u > 69 || v < L.face - 2 || v > L.south + 13) continue;
+    if (z0 + j * step > col[i].zb) continue; // 대로 띠와 띠 북쪽 한 칸, 그 남쪽은 그대로
     const k = j * gx + i, orig = h[k];
     let t;
     if (v < -3) t = U; // 건물 앞 테라스 (지하 1층 지붕): 1층 앞 땅 높이
     else if (v <= L.south && u > L.pit[0] - 1 && u < L.pit[1] + 0.5) t = v > L.south - step ? Gs - 0.12 : Pf - 0.3; // 광장 밑 (그리지 않음). 남쪽 끝 한 칸은 맨 위 계단 바로 밑
-    else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : slope(v);
+    else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : yard(i, v);
     else { const e = Math.min(1, Math.max(0, (v - L.south - step) / 12)), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; } // 남쪽 첫 칸은 맨 위 계단 밑에 둔다
     const e = side(u), s = e * e * (3 - 2 * e);
     h[k] = t * (1 - s) + orig * s;
