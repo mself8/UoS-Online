@@ -130,12 +130,48 @@ const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < 
 const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d;
 
 // 건물 터 다지기 뒤에: 주차장 가 격자점을 그 안쪽 땅 높이로 내린다 (lower: [격자 x, z, 기준 x, z], 높을 때만)
-export function gradeLots(terrain) {
-  const { nx, step, x0, z0, h } = terrain, k = (x, z) => Math.round((z - z0) / step) * nx + Math.round((x - x0) / step);
+// 그다음 주차장마다 면 안 격자점(건물 안은 빼고)을 그 점들의 평면(최소제곱)에 맞춘다: 5m 격자와 건물 터 다지기가 남긴
+// 울퉁불퉁함에 차가 비스듬히 서지 않게 (사용자: "주차장이 삐뚤빼뚤"). 평면에서 0.4m 넘게 벗어난 점(건물 터에 끌려 오른 가장자리 등)은
+// 빼고 다시 맞추고, 남은 점이 60% 아래거나 남은 점의 흩어짐이 크면(두 층 마당, 비탈 통로) 그 주차장은 그대로 둔다
+const PLANE = { minNodes: 4, out: 0.4, keep: 0.6, rms: 0.22, maxMove: 1.2 };
+export function gradeLots(terrain, data) {
+  const { nx, nz, step, x0, z0, h } = terrain, k = (x, z) => Math.round((z - z0) / step) * nx + Math.round((x - x0) / step);
   for (const L of LOTS) {
     const ref = (L.lower || []).map(([x, z, rx, rz]) => [k(x, z), h[k(rx, rz)]]); // 기준을 먼저 읽고 쓴다
     for (const [i, y] of ref) h[i] = Math.min(h[i], y);
   }
+  if (!data) return;
+  const blds = data.buildings.filter((b) => b.pts.length >= 3 && !b.canopy);
+  const fit = (P) => { // z = a + b x + c z (가운데를 빼고 풀어 수치를 안정하게)
+    const n = P.length, mx = P.reduce((s, p) => s + p.x, 0) / n, mz = P.reduce((s, p) => s + p.z, 0) / n, my = P.reduce((s, p) => s + p.y, 0) / n;
+    let sxx = 0, szz = 0, sxz = 0, sxy = 0, szy = 0;
+    for (const p of P) { const X = p.x - mx, Z = p.z - mz, Y = p.y - my; sxx += X * X; szz += Z * Z; sxz += X * Z; sxy += X * Y; szy += Z * Y; }
+    const det = sxx * szz - sxz * sxz;
+    const b = Math.abs(det) < 1e-6 ? 0 : (sxy * szz - szy * sxz) / det, c = Math.abs(det) < 1e-6 ? 0 : (szy * sxx - sxy * sxz) / det;
+    return (x, z) => my + b * (x - mx) + c * (z - mz);
+  };
+  let done = 0;
+  for (const a of data.areas) {
+    if (a.t !== 'amenity=parking' || a.pts.length < 3 || a.noPlane) continue;
+    const xs = a.pts.map((p) => p[0]), zs = a.pts.map((p) => p[1]);
+    const i0 = Math.max(0, Math.ceil((Math.min(...xs) - x0) / step)), i1 = Math.min(nx - 1, Math.floor((Math.max(...xs) - x0) / step));
+    const j0 = Math.max(0, Math.ceil((Math.min(...zs) - z0) / step)), j1 = Math.min(nz - 1, Math.floor((Math.max(...zs) - z0) / step));
+    const P = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = x0 + i * step, z = z0 + j * step;
+      if (!pip(x, z, a.pts) || blds.some((b) => pip(x, z, b.pts))) continue;
+      P.push({ x, z, y: h[j * nx + i], i: j * nx + i });
+    }
+    if (P.length < PLANE.minNodes) continue;
+    let f = fit(P), Q = P.filter((p) => Math.abs(p.y - f(p.x, p.z)) <= PLANE.out);
+    if (Q.length < Math.max(PLANE.minNodes, P.length * PLANE.keep)) continue;
+    f = fit(Q);
+    const rms = Math.sqrt(Q.reduce((s, p) => s + (p.y - f(p.x, p.z)) ** 2, 0) / Q.length);
+    if (rms > PLANE.rms) continue;
+    for (const p of P) { const y = f(p.x, p.z); if (Math.abs(y - p.y) <= PLANE.maxMove) h[p.i] = y; }
+    done++;
+  }
+  return done;
 }
 
 export function planLots(data) {
