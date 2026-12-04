@@ -220,6 +220,20 @@ function noiseCanvas(size, seed, amp = 40) {
 // mask 캔버스에는 재료를 칠해 두고(빨강 = 벽돌, 초록 = 판석, 파랑 = 아스팔트) 바닥 셰이더가 무늬를 입힌다.
 
 // rect: { x0, z0, w, d } 이 사각형을 size x size 그림에 담는다 (캠퍼스 둘레는 촘촘한 그림, 넓힌 동네까지는 거친 그림)
+// 선 P 를 1m 마다 끊어 inside(x, z) 가 아닌 토막들만 (길이 1m 넘는 것)
+function runsOutside(P, inside) {
+  const runs = []; let cur = [];
+  for (let i = 1; i < P.length; i++) {
+    const [ax, az] = P[i - 1], [bx, bz] = P[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+      const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+      if (inside(x, z)) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push([x, z]);
+    }
+  }
+  if (cur.length > 1) runs.push(cur);
+  return runs;
+}
+
 function paintGround(data, rect, size) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const mc = document.createElement('canvas'); mc.width = mc.height = size / 2;
@@ -328,18 +342,7 @@ function paintGround(data, rect, size) {
   // 흙 공터(area:dirt) 안을 지나는 통로·service 길은 칠하지 않는다 (paths.js 의 3D 띠와 같이): 1m 마다 끊어 공터 밖 토막만
   const dirt = data.areas.filter((a) => a.t === 'area:dirt');
   const inDirt = (x, z) => dirt.some((a) => pointInPoly(x, z, a.pts));
-  const outRuns = (P) => {
-    const runs = []; let cur = [];
-    for (let i = 1; i < P.length; i++) {
-      const [ax, az] = P[i - 1], [bx, bz] = P[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
-      for (let k = i === 1 ? 0 : 1; k <= n; k++) {
-        const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
-        if (inDirt(x, z)) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push([x, z]);
-      }
-    }
-    if (cur.length > 1) runs.push(cur);
-    return runs;
-  };
+  const outRuns = (P) => runsOutside(P, inDirt);
   for (const r of cars) {
     const w = (roadW(r) || 4) - 0.3;
     const cut = dirt.length && (r.sv === 'parking_aisle' || r.t === 'service');
@@ -1539,6 +1542,12 @@ export async function buildWorld(data, opts, progress) {
   const GAR = planGarage(data); // 대운동장 밑 지하 주차장 경사로 두 곳 (경사로로 들어가는 길 끝 모으기)
   addTowerIsland(data); // 시립대학교탑이 서는 진입로 가운데 섬
   planLots(data); // 캠퍼스 주차장 칸 줄과 통로 (항공사진에서 잰 줄, lots.js)
+  // 덮인 선로(OSM covered=yes, cov)가 주차장 면 아래를 지나는 곳 (청량리역 차량기지 위 띠 주차장): 판 아래라 보이지 않으니 그 토막은 그리지 않는다
+  {
+    const parks = data.areas.filter((a) => a.t === 'amenity=parking');
+    const inPark = (x, z) => parks.some((a) => pointInPoly(x, z, a.pts));
+    data.rails = (data.rails || []).flatMap((r) => (r.cov ? runsOutside(r.pts, inPark).map((pts) => ({ ...r, pts })) : [r]));
+  }
   planHqJunction(data); // 대학본부 남서쪽 갈림목: 쐐기 잔디 섬을 아스팔트 마당으로, 북쪽 끝 둥근 경계석 머리 (hqplaza.js)
   const MP = prepMusic(data); // 음악관: 아래층 윤곽(로비만큼 파냄)과 문 자리
 

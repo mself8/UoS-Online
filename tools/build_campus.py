@@ -896,6 +896,8 @@ def main():
                         rl['sv'] = t['service']  # yard, siding, crossover
                     if t.get('electrified') in ('contact_line', 'yes'):
                         rl['el'] = 1
+                    if t.get('covered') not in (None, 'no'):
+                        rl['cov'] = 1  # 덮인 선로 (역사·주차장 판 아래): 게임은 주차장 면 안 토막을 그리지 않는다 (world.js)
                     if t.get('name'):
                         rl['name'] = t['name']
                     rails.append(rl)
