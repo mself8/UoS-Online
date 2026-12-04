@@ -117,7 +117,7 @@ export function buildCourts(data, terrain, opts) {
     for (const a of plats) if (pointInPoly(x, z, a.pts) || distToPoly(x, z, a.pts) < 0.25) return a.level;
     return H0(x, z);
   };
-  const group = new THREE.Group(), colliders = [], surfaces = [], frames = [];
+  const group = new THREE.Group(), colliders = [], surfaces = [], frames = [], sports = []; // sports: 농구, 족구 코트 틀 (sports.js)
   const surround = new Builder(H, terrain), court = new Builder(H, terrain), lines = new Builder(H, terrain);
   const col = (h) => new THREE.Color(h);
   const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea'),
@@ -278,6 +278,7 @@ export function buildCourts(data, terrain, opts) {
       const ce = -0.2, cs = -0.3, t = 0.08; // 코트 가운데
       for (const k of [-1, 1]) rq(lines, ce + k * 3.25 - t / 2, ce + k * 3.25 + t / 2, cs - 10.45, cs + 10.45, 0.12, C.white);
       for (const k of [-7.5, 0, 7.5]) rq(lines, ce - 3.25, ce + 3.25, cs + k - t / 2, cs + k + t / 2, 0.12, C.white);
+      { const [x, z] = Q(ce, cs); sports.push({ type: 'jokgu', cx: x, cz: z, ux: S[0], uz: S[1], vx: E[0], vz: E[1], hu: 7.5, hv: 3.25, campus: !!a.campus }); } // 족구하는 학생들 (sports.js): u 긴 축, 네트는 u 0
     } else {
       // 농구: 28 x 15 에 맞추되 땅이 작으면 줄인다
       const n = Math.max(1, Math.floor((2 * R.hu + 2) / 31));
@@ -318,6 +319,7 @@ export function buildCourts(data, terrain, opts) {
         }
         lineV(cu, cv, 0, -Wc / 2, Wc / 2);
         arc(cu, cv, 0, 1.8, 0, Math.PI * 2);
+        { const [x, z] = P(cu, cv); sports.push({ type: 'basketball', cx: x, cz: z, ux: R.ux, uz: R.uz, vx: R.vx, vz: R.vz, hu: L / 2, hv: Wc / 2, rim: L / 2 - 1.575, campus: !!a.campus }); } // 농구하는 학생들 (sports.js)
       }
     }
   }
@@ -413,5 +415,5 @@ export function buildCourts(data, terrain, opts) {
     posts.forEach(([x, y, z], i) => pm.setMatrixAt(i, m.makeTranslation(x, y, z)));
     pm.castShadow = opts.shadows; group.add(pm);
   }
-  return { group, colliders, surfaces, frames, count: courts.length };
+  return { group, colliders, surfaces, frames, sports, count: courts.length };
 }

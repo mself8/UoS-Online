@@ -304,5 +304,8 @@ export function buildStadium(S, terrain, opts) {
     s.minx = Math.min(...P.map((p) => p[0])); s.maxx = Math.max(...P.map((p) => p[0]));
     s.minz = Math.min(...P.map((p) => p[1])); s.maxz = Math.max(...P.map((p) => p[1]));
   }
-  return { group, colliders, surfaces };
+  // 축구하는 학생들 (sports.js): 긴 축 u 는 남쪽(v), 골라인은 골대 자리 (v ±43.5), 폭은 잔디 안쪽
+  const [scx, scz] = W(0, (TURF.v0 + TURF.v1) / 2);
+  const soccer = { type: 'soccer', cx: scx, cz: scz, ux: F.vx, uz: F.vz, vx: F.ux, vz: F.uz, hu: (TURF.v1 - TURF.v0) / 2 - 3.7, hv: TURF.u1 - 2, campus: true };
+  return { group, colliders, surfaces, soccer };
 }
