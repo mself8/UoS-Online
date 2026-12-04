@@ -61,6 +61,9 @@ export const LOTS = [
     marks: [disabled(A4N, 24.3, 9.3, '-v', 2.3, 1.2), disabled(A4, 0.2, 23.5, '+u', 2.5, 1.3, 'v')],
     moves: [{ from: [70.2, -6.2], to: A4.F(-2.4, 0) }, { from: [40.8, -24.8], to: A4N.F(2.0, 12.0) }, { from: [63.2, -23.7], to: A4N.F(25.5, 12.0) }],
     insert: [{ after: [47.2, 43.4], before: [70.2, -6.2], pt: A4.F(-2.5, 47) }],
+    // 대강당 동쪽 벽 앞 줄(항공사진에 차 여섯 대): 칸 뒤끝이 OSM 면 서쪽 가(= 수치지형도 도로 경계 …7475) 밖 격자점 x 55 위에 놓이는데,
+    // 그 점은 대강당 터 다지기로 14.2 (주차장 15.1) 라 칸이 0.8m 기울었다 → 주차장 높이 쪽으로 올리되 1층 바닥(14.83)보다 5cm 아래까지만
+    raise: [[55, -5, 60, -5, 14.78], [55, 0, 60, 0, 14.78], [55, 5, 60, 5, 14.78]],
   },
   {
     // 배봉관 동쪽·남쪽: 건물 동쪽 벽 앞 세로 줄, 북쪽 위 마당 세 칸, 통로 건너 세로 줄, 창공관 북쪽 벽 앞 가로 줄,
@@ -177,6 +180,8 @@ export function gradeLots(terrain, data) {
     for (const p of P) { const y = f(p.x, p.z); if (Math.abs(y - p.y) <= PLANE.maxMove) h[p.i] = y; }
     done++;
   }
+  // 면 밖 칸 뒤끝 격자점을 고른 면 높이 쪽으로 올린다 (raise: [격자 x, z, 기준 x, z, 넘지 않을 높이])
+  for (const L of LOTS) for (const [x, z, rx, rz, cap] of L.raise || []) h[k(x, z)] = Math.max(h[k(x, z)], Math.min(h[k(rx, rz)], cap));
   return done;
 }
 
