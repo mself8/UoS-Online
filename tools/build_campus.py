@@ -939,6 +939,14 @@ def main():
                 rd = {'t': hw, 'name': t.get('name'), 'pts': pts, 'area': t.get('area') == 'yes'}
                 if t.get('service'):
                     rd['sv'] = t['service']  # parking_aisle, driveway …
+                # 일방통행: 캠퍼스 순환로(정문에서 전농관 남쪽으로 들어가 한 바퀴, 사용자 2026-12 확인), 정문 회전 교차로, 동네 골목.
+                # 큰길(secondary, primary)은 양쪽 차도를 따로 그린 선이라 차선 그림이 달라 아직 빼 둔다
+                if hw in ('service', 'residential', 'living_street', 'unclassified'):
+                    if t.get('oneway') in ('yes', 'true', '1') or t.get('junction') in ('roundabout', 'circular'):
+                        rd['oneway'] = 1
+                    elif t.get('oneway') == '-1':
+                        rd['pts'] = pts[::-1]
+                        rd['oneway'] = 1
                 if t.get('tunnel') not in (None, 'no'):
                     rd['tn'] = 1  # 지하 (차도는 땅 위에 그리지 않고 달리는 차만 지나간다)
                 if t.get('bridge') and t['bridge'] != 'no':

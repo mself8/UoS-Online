@@ -98,7 +98,11 @@ export function buildTraffic(data, world, opts = {}) {
     const here = at(c.s, c.dir, c.s.L);
     let opts2 = end.out.filter((o) => o.s !== c.s);
     if (!opts2.length) opts2 = end.out.filter((o) => o.s === c.s && o.dir === -c.dir); // 막다른 길: 돌아 나온다
-    if (!opts2.length) return false;
+    if (!opts2.length) { // 일방통행이 지도 끝에서 끊긴 곳: 같은 무리의 다른 길에서 다시 나온다
+      const s = pick(c.campus ? campusSegs : townSegs);
+      c.s = s; c.dir = s.oneway ? 1 : r() < 0.5 ? 1 : -1; c.d = 0; c.v = 0; c.vmax = s.vmax * (0.85 + r() * 0.25);
+      return true;
+    }
     // 크게 꺾는 길보다 곧은 길을 조금 더 자주
     const w = opts2.map((o) => { const p = at(o.s, o.dir, Math.min(2, o.s.L)); const dot = p.dx * here.dx + p.dz * here.dz; return 0.4 + Math.max(0, dot) * 1.2; });
     let tot = w.reduce((a, b) => a + b, 0), x = r() * tot, k = 0;

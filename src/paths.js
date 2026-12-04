@@ -816,7 +816,24 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE, clear(-0.2));
       lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE, clear(0.2));
     } else if (r.oneway) {
-      // 한 방향 차로 (통제기 섬 양옆): 중앙선 없음
+      // 일방통행 (캠퍼스 순환로, 정문 회전 교차로, 통제기 섬 양옆): 중앙선 없이 차로 가운데 흰 직진 화살표.
+      // 항공사진: 전농관 남쪽 순환로에 노란 선이 없고 흰 화살표 표시가 보인다 (OSM oneway=yes, 사용자 2026-12 확인)
+      if (campus && L > 24) {
+        const ok = clear(0);
+        for (let s0 = 12; s0 + 4.5 < L - 6; s0 += 40) {
+          let k = 0;
+          while (k < S.length - 1 && S[k].s < s0) k++;
+          let j = k;
+          while (j < S.length - 1 && S[j].s < s0 + 4) j++;
+          let free = k > 0;
+          for (let q = k; q < j && free; q++) free = ok(S[q], S[q + 1]);
+          if (!free) continue;
+          const p = S[k], q = S[j], dx = (q.x - p.x) / (q.s - p.s || 1), dz = (q.z - p.z) / (q.s - p.s || 1), nx = -dz, nz = dx;
+          const at = (s, t) => [p.x + dx * s + nx * t, p.z + dz * s + nz * t];
+          lines.drape([at(0, -0.15), at(2.6, -0.15), at(2.6, 0.15), at(0, 0.15)], LIFT.line, C.paint, NONE); // 화살대
+          lines.drape([at(2.5, -0.55), at(4, 0), at(2.5, 0.55)], LIFT.line, C.paint, NONE);                    // 화살촉
+        }
+      }
     } else if (campus && r.t === 'service' || campus && r.t === 'residential') {
       lines.strip(S, -0.075, 0.075, LIFT.lineY, C.yellow, NONE, both(clear(0), dashed(4, 3)));
     }
