@@ -357,7 +357,7 @@ export class Builder {
       q = clip(q, 1, z + cell, true); if (q.length < 3) continue;
       let tris;
       try { tris = THREE.ShapeUtils.triangulateShape(q.map(([a, b]) => new THREE.Vector2(a, b)), []); } catch (e) { continue; }
-      const hs = holes ? holes.filter((h) => h.maxx > x && h.minx < x + cell && h.maxz > z && h.minz < z + cell) : [];
+      const hs = [...(holes || []), ...(this.holes || [])].filter((h) => h.maxx > x && h.minx < x + cell && h.maxz > z && h.minz < z + cell); // this.holes: 경사로 구멍, 길을 빼는 올린 마당 (levels.js cutPaths)
       for (const t of tris) {
         let pieces = [t.map((i) => q[i])];
         for (const h of hs) pieces = pieces.flatMap((pc) => subtractConvex(pc, h.pts));
