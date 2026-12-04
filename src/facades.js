@@ -37,6 +37,8 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   topFloor  맨 위층만 바꿀 항목 { wall, mat, win, winW, winH, split, ledge(창 밑 내민 선반 색) }
   parapetMat 난간 재료   coping 난간 위 금속 덮개 색   piersTop 세로 날개(piers)를 난간까지
   ground2   1층 위 둘째 층도 1층 벽(groundWall, groundMat)으로. 값은 그 층의 창 모양 (예: 'round'). 보통 층은 3층씩 되풀이
+  blinds    유리창 안 블라인드·커튼 확률 (없으면 0.3)
+  win 'pv'  건물 일체형 태양광판: 층마다 아래 판 한 줄, 가운데 유리 띠, 위 판 한 줄 (칸마다 두 장, pvFrame 틀 색)
 */
 export const FACADES = {
   // --- 캠퍼스. 근거 사진: 위키미디어 공용 Category:University_of_Seoul, 학교 캠퍼스맵 건물 안내 사진
@@ -84,10 +86,10 @@ export const FACADES = {
     glass: ['#262e36', '#5d6a76'], frame: '#4a2e24', ground: 'glass', groundFrame: '#3c4146',
     parapet: '#a24f3a', roof: '#8a5a48', tint: 0.01, bay: 4.5,
   },
-  // 100주년 기념관 나동: 검은 틀의 유리 상자
+  // 100주년 기념관 나동: 위키미디어 '100주년기념관.jpg'(2026) 확대: 밝은 회색 틀의 짙은 네모 태양광판 두 줄과 유리창 한 줄이 되풀이(한 층 약 4.4m, 옆 회색 동과 같은 높이), 1층 유리
   darkCurtain: {
-    wall: '#2f3337', mat: 'plain', win: 'curtain', split: 4,
-    glass: ['#1f2a33', '#5d7182'], frame: '#25282b', band: '#2b2e31', ground: 'glass', groundFrame: '#25282b',
+    wall: '#2f3337', mat: 'plain', win: 'pv', split: 4, bay: 2.7, top: 'pv', blinds: 0,
+    glass: ['#1f2a33', '#5d7182'], frame: '#3a3f44', band: '#8f9498', pvFrame: '#8f9498', ground: 'glass', groundFrame: '#25282b',
     parapet: '#3a3e42', roof: '#55595c', tint: 0.01,
   },
   // 100주년 기념관 다동, 받침: 밝은 회색 패널 + 작은 낱개 창
@@ -378,7 +380,7 @@ function glassRect(g, ge, r, o, x, y, w, h, litP, split = 1, frame = o.frame) {
   for (let s = 0; s < split; s++) {
     const sx = x + s * seg;
     // 블라인드, 커튼
-    if (r() < 0.3) { g.fillStyle = r() < 0.5 ? 'rgba(230,226,214,.55)' : 'rgba(200,205,210,.45)'; g.fillRect(sx + 1, y + 1, seg - 2, h * (0.2 + r() * 0.5)); }
+    if (r() < (o.blinds ?? 0.3)) { g.fillStyle = r() < 0.5 ? 'rgba(230,226,214,.55)' : 'rgba(200,205,210,.45)'; g.fillRect(sx + 1, y + 1, seg - 2, h * (0.2 + r() * 0.5)); }
     if (r() < litP) {
       ge.fillStyle = r() < 0.75 ? '#ffd9a0' : '#d6ebff';
       ge.fillRect(sx + 1, y + 1, seg - 2, h - 2);
@@ -459,6 +461,23 @@ function paintFloor(g, ge, r, o, y0, kind) {
     if (o.ac && kind !== 'ground') for (let b = 0; b < 4; b++) if (r() < o.ac) acUnit(g, b * BAY + 20 + r() * 80, wy + wh + 12);
   } else if (win === 'curtain' || win === 'fins') {
     paintGlassFloor(g, ge, r, o, y0, win === 'fins');
+  } else if (win === 'pv') { // 건물 일체형 태양광판: 아래 판 줄, 가운데 유리 띠, 위 판 줄 (칸마다 두 장, 밝은 회색 틀, 잔 셀 격자)
+    const mw = BAY / 2, fc = o.pvFrame || '#8f9498';
+    g.fillStyle = fc; g.fillRect(0, y0, W, F);
+    const row = (ry, rh) => {
+      for (let i = 0; i < 8; i++) {
+        const x = i * mw;
+        const grd = g.createLinearGradient(x, ry, x + mw * 0.5, ry + rh); grd.addColorStop(0, '#2e3c50'); grd.addColorStop(1, '#151d28');
+        g.fillStyle = grd; g.fillRect(x + 3, ry + 3, mw - 6, rh - 6);
+        g.fillStyle = 'rgba(150,170,195,.2)';
+        for (let cx = x + 10; cx < x + mw - 4; cx += 8) g.fillRect(cx, ry + 3, 1, rh - 6);
+        for (let cy = ry + 10; cy < ry + rh - 4; cy += 8) g.fillRect(x + 3, cy, mw - 6, 1);
+      }
+    };
+    const hTop = Math.round(F * 0.33), hGlass = Math.round(F * 0.36);
+    row(y0, hTop);
+    glassRect(g, ge, r, o, 0, y0 + hTop, W, hGlass, litP, (o.split || 4) * 4, o.frame);
+    row(y0 + hTop + hGlass, F - hTop - hGlass);
   } else if (win === 'grid') {
     // 기둥과 슬래브가 만드는 격자, 그 안에 깊이 들어간 창
     const pier = o.gridPier || 16, slab = 14;
