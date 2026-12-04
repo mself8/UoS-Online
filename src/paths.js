@@ -862,6 +862,13 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
           lines.drape([at(2.5, -0.55), at(4, 0), at(2.5, 0.55)], LIFT.line, C.paint, NONE);                    // 화살촉
         }
       }
+    } else if (r.lines === 'alley') {
+      // 좁은 골목 (전농관 북쪽, 캠퍼스맵 1번 사진 1): 양쪽 연석 앞 노란 실선(세우지 말라는 선), 가운데 흰 점선
+      for (const side of [-1, 1]) {
+        const eo = side * (w / 2 - 0.3);
+        lines.strip(S, Math.min(eo, eo + side * 0.12), Math.max(eo, eo + side * 0.12), LIFT.lineY, C.yellow, NONE, clear(eo));
+      }
+      lines.strip(S, -0.06, 0.06, LIFT.line, C.paint, NONE, both(clear(0), dashed(2, 4)));
     } else if (campus && r.t === 'service' || campus && r.t === 'residential') {
       lines.strip(S, -0.075, 0.075, LIFT.lineY, C.yellow, NONE, both(clear(0), dashed(4, 3)));
     }
