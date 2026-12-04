@@ -207,11 +207,13 @@ async function boot() {
   };
   sel.onchange = fillDepts;
   fillDepts();
-  const save = hasSave();
-  if (save?.name) {
+  const showSave = () => {
+    const save = hasSave();
+    if (!save?.name) return;
     $('btn-continue').classList.remove('hidden');
     $('save-info').textContent = `${save.name} · ${save.dept || ''} ${save.sid} · Lv.${save.lv} · ${save.credits}학점`;
-  }
+  };
+  showSave();
   $('btn-new').onclick = () => { $('title-main').classList.add('hidden'); $('title-new').classList.remove('hidden'); $('in-name').focus(); };
   $('btn-back').onclick = () => { $('title-new').classList.add('hidden'); $('title-main').classList.remove('hidden'); };
   $('btn-changelog').onclick = () => openChangelog();
@@ -226,6 +228,14 @@ async function boot() {
     game.start();
   };
   $('btn-continue').onclick = () => { if (game.load()) begin(); };
+  // 게임 ⚙️ 메뉴의 '처음 화면으로': 저장된 진행을 이어하기 단추에 보여 주고 타이틀 첫 화면으로
+  game.onExit = () => {
+    mode = 'title';
+    scene.fog.near = 500; scene.fog.far = 2200;
+    showSave();
+    $('title-new').classList.add('hidden'); $('title-credits').classList.add('hidden'); $('title-main').classList.remove('hidden');
+    $('title').classList.remove('hidden');
+  };
   // 캠퍼스 3D 지도: 게임과 따로 둘러보기 (?mode=map 이나 #map=… 링크로 바로 열린다)
   const mapMode = new MapMode({ world, data, camera, canvas, places: game.places });
   const enterMap = () => {

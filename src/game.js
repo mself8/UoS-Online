@@ -276,6 +276,20 @@ export class Game {
     }
   }
 
+  // 처음 화면으로 (⚙️ 메뉴, 사용자 2026-12-04: "RPG 모드에서 메인화면으로 돌아갈 수 있는 기능"): 저장하고 게임을 멈춘 뒤
+  // main.js 의 onExit 가 타이틀을 띄운다. 타이틀의 '이어하기'로 같은 자리에서 다시 시작한다. 길 안내는 끈다
+  stop() {
+    if (!this.running) return;
+    this.save();
+    this.running = false;
+    this.forceCloseModal(); this.closeMap();
+    if (this.dest || this.waypoint) this.clearDest();
+    this.beacon.visible = false;
+    for (const id of ['hud', 'touch', 'prompt']) $(id).classList.add('hidden');
+    $('toasts').replaceChildren();
+    this.onExit?.();
+  }
+
   // ---------------------------------------------------------- 시간
   get day() { return Math.floor(this.s.t / 1440); }
   get minuteOfDay() { return this.s.t % 1440; }
@@ -327,6 +341,7 @@ export class Game {
       if (k('b', 'ㅠ')) this.openStamps();
       if (k('i', 'ㅑ')) this.openBag();
       if (k('t', 'ㅅ')) this.openTimetable();
+      if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
     } else if (k('escape')) { this.closeModal(); this.closeMap(); }
     else if (this.modalOpen) {
       for (let i = 1; i <= 9; i++) if (k(String(i))) { const b = $('m-btns').children[i - 1]; if (b && !b.disabled) b.click(); }
@@ -1142,6 +1157,7 @@ export class Game {
   openSystem() {
     const gfx = new URLSearchParams(location.search).get('gfx');
     this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p>`, [
+      { label: '🏠 처음 화면으로', sub: '저장하고 나가요', onClick: () => this.stop() },
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
       { label: '📝 업데이트 내역', sub: '캠퍼스가 바뀐 기록', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
       { label: `계절: ${SETTING_LABEL(seasonSetting())}`, sub: '바꾸기', keep: true, onClick: () => this.openSeason() },
