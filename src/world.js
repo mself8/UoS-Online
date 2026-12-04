@@ -11,6 +11,7 @@ import { planCourts, buildCourts } from './courts.js';
 import { planStadium, buildStadium } from './stadium.js';
 import { planBridges, buildBridges } from './bridges.js';
 import { buildCars } from './cars.js';
+import { buildDepotBuses } from './buses.js';
 import { buildTraffic } from './traffic.js';
 import { planRails, buildRails } from './rail.js';
 import { prepMusic, buildMusic, planMusicLawn, buildMusicLawn } from './music.js';
@@ -1695,6 +1696,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   SD.group.name = '운동장'; scene.add(SD.group);
   const V = buildCars([...paths.stalls, ...STREET_PARK], terrain, opts);
   V.group.name = '차'; scene.add(V.group);
+  const BUS = buildDepotBuses(terrain, opts); // 버스 차고지의 버스 두 대 (buses.js)
+  BUS.group.name = '버스'; scene.add(BUS.group);
+  for (const c of BUS.colliders) { B.colliders.push(c); grid.add(c, c); }
   const E = buildEntrances(EP.list, terrain, opts);
   E.group.name = '출입구'; scene.add(E.group);
   const GT = buildGates(GP, terrain, opts);
