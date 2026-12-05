@@ -135,6 +135,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .stamp.got { border: 3px solid #e2574c; color: #ffd9d4; background: rgba(226,87,76,.14); transform: rotate(-8deg); }
 .stamp .ico { font-size: 22px; margin-bottom: 3px; filter: grayscale(1) opacity(.5); }
 .stamp.got .ico { filter: none; }
+.stamp.ach { cursor: pointer; border-color: #e0b43c; color: #ffeec2; background: rgba(224,180,60,.14); }
+.stamp.ach.on { box-shadow: 0 0 0 3px rgba(224,180,60,.6); }
 .list { list-style: none; padding: 0; margin: 0; }
 .list li { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid var(--line); }
 .quiz-q { font-size: 16px; font-weight: 600; margin: 4px 0 6px; }

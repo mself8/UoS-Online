@@ -8,6 +8,7 @@ import { Catalog, clash, gridHTML, attNeed, gradeOf, hm, WEEKDAYS, EARLY, LATE }
 import { Router, RouteLine, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
+import { checkAchievements, currentTitle, achievementsHTML } from './achievements.js';
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
@@ -50,6 +51,7 @@ export class Game {
     this.buildBikes();
     this.buildBeacon();
     this.fun = new Fun(this); // 이루매 숨바꼭질, 분실물, 하루 행사 (events.js)
+    this.catCount = CATS.length; // 업적 '고양이 박사' (achievements.js)
     this.buildMapBase();
     this.routeLine = new RouteLine(this.scene, this.world);
     this.buildDestinations();
@@ -322,6 +324,8 @@ export class Game {
     if (!this.running) return;
     const s = this.s, p = this.player;
     const paused = this.modalOpen || this.mapOpen || this.overlayOpen; // overlayOpen: 업데이트 내역 (changelog.js)
+    this.achT = (this.achT || 0) + dt;
+    if (this.achT > 2) { this.achT = 0; checkAchievements(this); } // 업적: 2초마다 기록 확인
     this.input.enabled = !paused;
     if (!paused) {
       this.advance(dt * 1.0); // 현실 1초 = 게임 1분
@@ -929,7 +933,9 @@ export class Game {
     if (!s) return;
     const col = COLLEGES.find((c) => c.id === s.college);
     $('p-name').textContent = s.name;
-    $('p-id').textContent = s.sid;
+    const ttl = currentTitle(s);
+    $('p-id').textContent = ttl ? `「${ttl.name}」` : s.sid; // 칭호를 달면 학번 대신 칭호
+    $('p-id').title = ttl ? `${ttl.desc} · 학번 ${s.sid}` : '';
     const year = this.catalog.yearOf(s);
     $('p-college').textContent = `${deptOf(s).name} ${s.graduated ? '졸업생' : `${year}학년`}`;
     $('p-college').title = col.name;
@@ -1161,13 +1167,13 @@ export class Game {
       return `<div class="stamp ${m?.met ? 'got' : ''}"><div class="ico">🐱</div>${m?.met ? esc(c.name) : '???'}</div>`;
     }).join('');
     this.modal(`🏅 도장판 ${got}/${st.length}`, `<div class="grid">${st.map((p) => `<div class="stamp ${s.stamps[p.id] ? 'got' : ''}"><div class="ico">${p.icon}</div>${esc(p.name)}</div>`).join('')}</div>
-      <p style="margin-top:16px"><b>고양이 도감</b> <span class="muted small">${Object.values(s.cats).filter((c) => c.met).length}/${CATS.length}</span></p><div class="grid">${cats}</div>${this.fun.stickerHTML()}`, []);
+      <p style="margin-top:16px"><b>고양이 도감</b> <span class="muted small">${Object.values(s.cats).filter((c) => c.met).length}/${CATS.length}</span></p><div class="grid">${cats}</div>${this.fun.stickerHTML()}${achievementsHTML(s, esc)}`, []);
   }
   openBag() {
     const s = this.s;
     const rows = Object.entries(s.inv).filter(([, n]) => n > 0);
-    const club = this.fun.club();
-    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}</p>${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, rows.map(([id, n]) => {
+    const club = this.fun.club(), ttl = currentTitle(s);
+    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}${ttl ? ` · 칭호 「${esc(ttl.name)}」` : ''}</p>${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, rows.map(([id, n]) => {
       const it = ITEMS[id] || { name: id, icon: '📦' };
       const u = it.use, hugged = u?.daily && s.fun?.hug === this.day;
       const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
@@ -1231,6 +1237,7 @@ export class Game {
       if (e.key === 'Escape') { const had = e.target.value; e.target.value = ''; $('map-results').classList.add('hidden'); e.target.blur(); if (!had) this.closeMap(); }
     });
     $('map-results').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) this.pickDest((this.searchPool || this.dests)[+b.dataset.i]); });
+    $('m-body').addEventListener('click', (e) => { const c = e.target.closest('[data-ach]'); if (!c || !this.s) return; this.s.title = c.dataset.ach; this.save(); this.refreshHUD(); this.openStamps(); }); // 업적 눌러 칭호 달기
     $('daily').addEventListener('click', (e) => { const li = e.target.closest('li[data-go]'); if (li) this.fun.go(li.dataset.go); }); // 오늘 행사, 이루매 소문 줄을 누르면 길 안내
     $('map-clear').addEventListener('click', () => { this.clearDest('길 안내를 껐어요'); $('map-clear').classList.add('hidden'); this.drawBigMap(); });
     addEventListener('resize', () => { if (this.mapOpen) this.drawBigMap(); });

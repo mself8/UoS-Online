@@ -547,7 +547,7 @@ export class Fun {
       for (const id of LOST) if (s.inv[id]) { names.push(`${ITEMS[id].icon}×${s.inv[id]}`); s.inv[id] = 0; }
       this.F.returned += n; s.money += 3000 * n; this.g.gainXP((this.F.club === 'volunteer' ? 40 : 20) * n);
       this.g.toast(`🙏 ${names.join(' ')} 맡김. 주인에게 연락이 갔어요! ${won(3000 * n)} 사례`, 'gold');
-      if (this.F.returned >= 10 && !s.flags.kindTitle) { s.flags.kindTitle = true; setTimeout(() => this.g.toast('🏅 분실물 10개를 돌려줬어요. "착한 시립대생" 칭호!', 'gold'), 1400); }
+      // 10개를 돌려주면 업적 '착한 시립대생' (achievements.js)
       this.g.emit('action', { type: 'lostfound', place: 'hq' });
       this.g.save();
     } };
