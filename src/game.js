@@ -1410,6 +1410,14 @@ export class Game {
       g.fillText(label, x, y + fs * 0.75);
       g.fillStyle = '#000';
     }
+    if (this.route) { // 길은 행사 아이콘 밑으로
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const [w, c] of [[7, '#ffffff'], [4, '#ff8a00']]) {
+        g.strokeStyle = c; g.lineWidth = w * dpr; g.beginPath();
+        this.route.pts.forEach(([x, z], i) => { const [sx, sy] = toS(x, z); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
+        g.stroke();
+      }
+    }
     // 이루매 소문 (못 찾은 날): 장소 둘레 45m 점선 원. 오늘 행사: 흰 동그라미 아이콘과 시간 (열린 동안 진하게)
     const ir = this.fun.irumaeDest();
     if (ir) {
@@ -1430,19 +1438,13 @@ export class Game {
       g.strokeText(lab, x, y + fs * 1.9); g.fillStyle = '#a5640c'; g.fillText(lab, x, y + fs * 1.9);
       g.globalAlpha = 1; g.fillStyle = '#000';
     }
-    if (this.route) {
-      g.lineCap = 'round'; g.lineJoin = 'round';
-      for (const [w, c] of [[7, '#ffffff'], [4, '#ff8a00']]) {
-        g.strokeStyle = c; g.lineWidth = w * dpr; g.beginPath();
-        this.route.pts.forEach(([x, z], i) => { const [sx, sy] = toS(x, z); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
-        g.stroke();
-      }
-    }
     const tg = this.targetPos();
-    if (tg) {
-      const [x, y] = toS(tg[0], tg[1]);
+    if (tg) { // 목표 고리: 행사 아이콘 자리면 아이콘을 가리지 않게 아이콘 바깥으로 두른다
+      const [x, y] = toS(tg[0], tg[1]), es = ev && toS(ev.x, ev.z);
+      const r = es && Math.hypot(es[0] - x, es[1] - y) < fs * 1.15 ? Math.hypot(es[0] - x, es[1] - y) + fs * 1.15 + 4 * dpr : 14 * dpr;
+      const [cx, cy] = r > 14 * dpr ? es : [x, y];
       g.strokeStyle = '#ff9f1c'; g.lineWidth = 4 * dpr;
-      g.beginPath(); g.arc(x, y, 14 * dpr, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
     }
     const [px, py] = toS(this.player.pos.x, this.player.pos.z);
     g.save(); g.translate(px, py); g.rotate(-this.player.heading + Math.PI);
