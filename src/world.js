@@ -1487,6 +1487,11 @@ function boulevardBand(B) {
 // 넓힌 지도(청량리역, 회기역)에서 처음 나오는 길 종류: 게임이 아는 종류로 맞추거나 뺀다
 const ROAD_ALIAS = { primary: 'secondary', primary_link: 'secondary_link', trunk: 'secondary', trunk_link: 'secondary_link', busway: 'service' };
 const ROAD_DROP = new Set(['platform', 'services', 'construction', 'proposed', 'raceway', 'bus_stop', 'corridor', 'elevator']);
+// 나무 없는 열린 잔디 (OSM 공원·숲 면 전체에 나무를 흩뿌리면 안 되는 곳)
+// 자주터 가운데: V-World 항공사진 z19 에서 나무 갓은 둘레 줄(북쪽 z -105 ~ -94, 남쪽 z -82 ~ -72, 서쪽 x -86 ~ -74)뿐이고
+// x -73 ~ -37, z -95 ~ -82.5 는 맨 잔디. 수치지형도 도로경계 …7274 가 둘레 네모 (x -86 ~ -34.5, z -102 ~ -68.4). 둘레 나무 갓이 넘어오는 만큼 2 ~ 3m 넓게
+const OPEN_LAWNS = [[[-75.5, -97.5], [-36.5, -98.0], [-36.5, -80.5], [-75.5, -80.0]]];
+
 function fixRoads(data) {
   data.roads = data.roads.filter((r) => !ROAD_DROP.has(r.t));
   for (const r of data.roads) if (ROAD_ALIAS[r.t]) { r.osmT = r.t; r.t = ROAD_ALIAS[r.t]; }
@@ -1794,7 +1799,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...WLP.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
-  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data)]; // 나무, 관목을 두지 않는 자리
+  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
