@@ -69,12 +69,74 @@ export function makeIrumae() {
     g.rotation.z = side * 0.25;
     return g;
   };
-  const root = new THREE.Group(), pivot = new THREE.Group();
+  const root = new THREE.Group(), pivot = new THREE.Group(), outfit = new THREE.Group();
   const wL = wing(-1), wR = wing(1);
-  pivot.add(body, wL, wR);
+  pivot.add(body, wL, wR, outfit);
   root.add(pivot);
-  return { root, pivot, wL, wR };
+  return { root, pivot, wL, wR, outfit };
 }
+
+// 계절·날마다 갈아입는 옷 (게임 안 장식, 공식 그림에 없는 해석). 머리 가운데 (0, 0.88, 0), 반지름 0.3, 목 높이 0.62
+export const OUTFIT_LABEL = { scarf: '목도리', winter: '털모자와 목도리', blossom: '벚꽃 화관', summer: '밀짚모자', leaf: '단풍잎 머리핀', exam: '필승 머리띠' };
+export function outfitOf(season, exam = false) {
+  if (exam) return 'exam';
+  return { winter: 'winter', late: 'scarf', blossom: 'blossom', summer: 'summer', foliage: 'leaf' }[season] || null;
+}
+// 머리 가운데를 축으로 뒤로 젖힌다 (앞이 들려 눈썹을 가리지 않게)
+const tilt = (g, a) => g.translate(0, -0.88, 0).rotateX(a).translate(0, 0.88, 0);
+function outfitGeo(kind) {
+  const P = [];
+  if (kind === 'scarf' || kind === 'winter') {
+    const red = '#c8323a', white = '#f4efe6';
+    P.push(painted(new THREE.TorusGeometry(0.235, 0.055, 8, 22).rotateX(Math.PI / 2).scale(1, 1.15, 0.95).translate(0, 0.62, 0), red));
+    P.push(painted(new THREE.TorusGeometry(0.245, 0.014, 6, 22).rotateX(Math.PI / 2).translate(0, 0.62, 0), white));
+    for (const [x, rz, len] of [[0.1, 0.12, 0.3], [0.17, 0.3, 0.24]]) {
+      P.push(painted(new THREE.BoxGeometry(0.1, len, 0.035).translate(0, -len / 2, 0).rotateZ(rz).translate(x, 0.6, 0.24), red));
+      P.push(painted(new THREE.BoxGeometry(0.102, 0.022, 0.037).translate(0, -len * 0.75, 0).rotateZ(rz).translate(x, 0.6, 0.24), white));
+    }
+  }
+  if (kind === 'winter') {
+    const navy = '#2c4a7a', rim = '#3d5f96';
+    P.push(painted(tilt(new THREE.SphereGeometry(0.318, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.42).translate(0, 0.88, 0), -0.35), navy));
+    P.push(painted(tilt(new THREE.TorusGeometry(0.31 * Math.sin(Math.PI * 0.42), 0.04, 8, 22).rotateX(Math.PI / 2).translate(0, 0.88 + 0.318 * Math.cos(Math.PI * 0.42), 0), -0.35), rim));
+    P.push(ball(0.075, 1, 1, 1, 0, 1.2, -0.07, '#f4efe6', 10));
+  }
+  if (kind === 'summer') {
+    const straw = '#e2c27a', band = '#1d3a6b';
+    const hat = [
+      painted(new THREE.CylinderGeometry(0.2, 0.235, 0.18, 18).translate(0, 1.22, 0), straw),
+      painted(new THREE.CylinderGeometry(0.46, 0.46, 0.022, 24).translate(0, 1.13, 0), straw),
+      painted(new THREE.CylinderGeometry(0.238, 0.238, 0.045, 18).translate(0, 1.16, 0), band),
+    ];
+    for (const g of hat) P.push(tilt(g, -0.18));
+  }
+  if (kind === 'blossom') {
+    const n = 8, y = 1.06, rr = 0.252;
+    P.push(painted(tilt(new THREE.TorusGeometry(rr - 0.01, 0.012, 5, 24).rotateX(Math.PI / 2).translate(0, y, 0), -0.28), '#5e8f45'));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, cx = Math.sin(a) * rr, cz = Math.cos(a) * rr;
+      for (let k = 0; k < 5; k++) {
+        const b = (k / 5) * Math.PI * 2, ox = Math.cos(b) * 0.032, oy = Math.sin(b) * 0.032;
+        P.push(tilt(ball(0.024, 1, 1, 0.5, cx + ox * Math.cos(a), y + oy, cz - ox * Math.sin(a), k % 2 ? '#f6c3d3' : '#f3b0c4', 6), -0.28));
+      }
+      P.push(tilt(ball(0.014, 1, 1, 1, cx, y, cz, '#f7d250', 5), -0.28));
+    }
+  }
+  if (kind === 'leaf') {
+    const sh = new THREE.Shape(), L = 0.14;
+    for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 + (i / 10) * Math.PI * 2, r = i % 2 ? L * 0.45 : L; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    P.push(painted(new THREE.ShapeGeometry(sh).rotateY(0.9).rotateZ(-0.4).translate(0.2, 1.08, 0.14), '#ec6a2c'));
+    P.push(painted(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 4).rotateZ(-0.4).translate(0.19, 0.99, 0.13), '#7a4a24'));
+  }
+  if (kind === 'exam') {
+    P.push(painted(tilt(new THREE.TorusGeometry(0.286, 0.03, 6, 24).rotateX(Math.PI / 2).scale(1, 1.5, 1).translate(0, 1.02, 0), -0.32), '#f6f4ee'));
+    // 이마 쪽 글씨 자리: 남색 짧은 띠 두 칸 ('필승' 두 글자 느낌)
+    for (const x of [-0.04, 0.04]) P.push(painted(tilt(new THREE.BoxGeometry(0.06, 0.04, 0.008).translate(x, 1.02, 0.318), -0.32), '#1d3a6b'));
+    for (const rz of [0.5, -0.2]) P.push(painted(tilt(new THREE.BoxGeometry(0.05, 0.16, 0.012).translate(0, -0.08, 0).rotateZ(rz).translate(0, 1.02, -0.3), -0.32), '#f6f4ee'));
+  }
+  return P.length ? mergeGeometries(P) : null;
+}
+const OUTFIT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
 
 // 캠퍼스를 돌아다니는 이루매 하나: 자리(x, z)에 서서 사람이 오면 돌아보고 날개를 파닥인다. 찾으면 깡충 뛴다
 export class Irumae {
@@ -87,6 +149,15 @@ export class Irumae {
     this.group.visible = false;
   }
   place(x, z, heading = 0) { this.x = x; this.z = z; this.heading = heading; this.group.visible = true; }
+  // 옷 갈아입기 (outfitOf 의 이름, null 이면 맨몸)
+  dress(kind) {
+    if (this.kind === kind) return;
+    this.kind = kind;
+    const o = this.m.outfit;
+    for (const c of [...o.children]) { o.remove(c); c.geometry.dispose(); }
+    const g = kind && outfitGeo(kind);
+    if (g) { const m = new THREE.Mesh(g, OUTFIT_MAT); m.castShadow = true; o.add(m); }
+  }
   hide() { this.group.visible = false; }
   cheer() { this.hop = 1.2; }
   update(dt, focus) {

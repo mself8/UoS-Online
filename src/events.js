@@ -5,7 +5,7 @@
 //   동아리 박람회(학기 둘째 주 평일, 천막 여러 동, 동아리 가입 혜택), 벚꽃 주말(벚꽃 철 주말)
 // 날짜마다 같은 결과가 나오게 날짜로 씨앗을 정한다 (다시 불러와도 그날 이루매 자리, 행사가 같다)
 import * as THREE from 'three';
-import { Irumae } from './mascot.js';
+import { Irumae, outfitOf, OUTFIT_LABEL } from './mascot.js';
 import { dateOfDay, seasonState, seasonOf } from './season.js';
 import { makeCharacter, animateWalk } from './player.js';
 import { randomLook } from './figure.js';
@@ -13,6 +13,7 @@ import { roadW } from './landscape.js';
 import { pointInPoly } from './world.js';
 import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, BUSKING_LINES, FESTIVAL_LINES, ITEMS, QUIZ } from './content.js';
 
+const eul = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를'); // 받침 따라 을/를
 const won = (n) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LOST = Object.keys(ITEMS).filter((k) => ITEMS[k].lost);
@@ -289,6 +290,8 @@ export class Fun {
     this.hidePlace = P;
     const at = this.spotNear(P, 5, 22, r() * Math.PI * 2) || this.spotNear(P, 22, 45, r() * Math.PI * 2) || P.spot;
     this.irumae.place(at[0], at[1], r() * Math.PI * 2);
+    const outfit = outfitOf(seasonState(day).season, examWeek(day) && day % 7 < 5); // 계절 옷, 시험 기간 평일엔 필승 머리띠
+    this.irumae.dress(outfit);
     if (F.found === day) this.irumae.cheer();
     // 분실물
     if (F.lost.day !== day) F.lost = { day, got: [] };
@@ -338,7 +341,7 @@ export class Fun {
     if (announce) {
       if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.news} (${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시)`, 'gold'), 1600);
       else if (snowing) setTimeout(() => this.g.toast('❄️ 눈이 와서 오늘 바깥 행사는 쉬어요'), 1600);
-      if (F.found !== day) setTimeout(() => this.g.toast(`🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요`), 3000);
+      if (F.found !== day) setTimeout(() => this.g.toast(`🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요${outfit ? ` (${eul(OUTFIT_LABEL[outfit])} 했대요)` : ''}`), 3000);
     }
   }
   // 동아리 박람회: 동아리마다 천막 한 동. 첫 천막은 마당 둘레, 나머지는 그 곁(16m 안)에서 서로 떨어지게, 저마다 옆 길 쪽을 본다
