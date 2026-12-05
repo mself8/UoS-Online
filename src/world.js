@@ -1548,7 +1548,7 @@ export async function buildWorld(data, opts, progress) {
   // 지하 차도 (OSM tunnel): 땅 위에 그리지 않고 달리는 차만 지나간다 (대운동장 밑 주차장 통로 등)
   data.tunnels = data.roads.filter((r) => r.tn && CAR_T.has(r.t));
   data.roads = data.roads.filter((r) => !(r.tn && CAR_T.has(r.t)));
-  const GAR = planGarage(data); // 대운동장 밑 지하 주차장 경사로 두 곳 (경사로로 들어가는 길 끝 모으기)
+  const GAR = planGarage(data); // 지하 주차장 경사로 세 곳 (대운동장 밑 둘, 시대융합관 서쪽) (경사로로 들어가는 길 끝 모으기)
   addTowerIsland(data); // 시립대학교탑이 서는 진입로 가운데 섬
   planLots(data); // 캠퍼스 주차장 칸 줄과 통로 (항공사진에서 잰 줄, lots.js)
   // 덮인 선로(OSM covered=yes, cov)가 주차장 면 아래를 지나는 곳 (청량리역 차량기지 위 띠 주차장): 판 아래라 보이지 않으니 그 토막은 그리지 않는다
