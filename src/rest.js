@@ -36,6 +36,13 @@ const ROW = {
     [[-15.3, 11.9], [-15.6, 16.6], [-15.0, 16.6], [-14.7, 11.9]], [[-15.9, 20.8], [-16.5, 30.3], [-15.9, 30.3], [-15.3, 20.9]]],
   wall: 0.45, rim: 0.22, soil: 0.3, // 둥근 화단 벽돌 둘레 높이, 두께, 흙 높이
 };
+// 5) 자주터 북서쪽 흙 마당: 대로 광장에서 넓은 계단(수치지형도 계단 면 …171, 폭 14m)을 내려간 자리. V-World 항공사진 z19 은
+//    x -91 ~ -77, z -110.5 ~ -102 가 나무 없는 맨흙(밝은 황갈색)이고, 서쪽은 옹벽 …776 (x -91.5, 1m), 둘레는 수치지형도 도로경계
+//    …7266(서쪽 가와 남서쪽 둥근 모서리), …7606(동쪽 가 x -77.3), …7274(자주터 잔디 북서 모서리). 게임은 잔디에 나무, 벽돌길 두 줄이 지나갔다
+const JAJU_YARD = [[-91.1, -110.8], [-77.2, -110.0], [-77.3, -106.5], [-76.6, -104.8], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]];
+//    계단 위(북쪽)는 대로 광장이 x -94 ~ -76.5 에서 계단 끝(z -113)까지 내려온 포장 앞마당 (항공사진 밝은 판석, 도로경계 …7266 서쪽 가 x -94 ~ -91, …7606 동쪽 가 x -76.4).
+//    게임은 대로 띠 남쪽 가(z -122) 아래가 잔디와 나무였다. 계단 자체는 게임 땅이 z -110 까지 광장 높이로 평평해 단이 생기지 않아 아직 안 놓는다
+const JAJU_FORE = [[-94.0, -123.0], [-76.4, -123.0], [-76.4, -119.0], [-77.2, -110.0], [-91.1, -110.8], [-91.1, -113.5], [-94.0, -114.0]];
 const INMUN = {
   // 옹벽 842 동쪽 남북 포장 띠 (잔디 서쪽 가까지, 북쪽은 동서 보행로 남쪽 가, 남쪽은 옹벽 830 선)
   walk: [[99.6, -86.0], [102.4, -86.0], [102.1, -85.1], [101.6, -71.3], [103.2, -71.3], [103.1, -70.7], [103.1, -69.8], [103.9, -68.4],
@@ -53,6 +60,8 @@ export function planRest(data) {
   const keep = [circle(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.plaza + 0.4)];
   // 인문학관 서쪽 정원: 포장 띠와 마당 (나무를 두지 않는다), 돌 테두리 원 자리
   for (const P of [INMUN.walk, INMUN.plaza]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true }); keep.push(P.map((q) => q.slice())); }
+  data.areas.push({ t: 'area:dirt', pts: JAJU_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_YARD.map((q) => q.slice())); // walkOpen: 안을 지나는 보행로 띠도 안 깐다 (paths.js)
+  data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   for (const b of data.buildings) {
     if (!b.canopy || !pip(...PERGOLA_NEAR, b.pts)) continue;

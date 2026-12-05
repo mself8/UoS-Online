@@ -326,11 +326,13 @@ function paintGround(data, rect, size) {
   const rank = { footway: 0, path: 0, steps: 1, cycleway: 0, pedestrian: 1, track: 0, service: 2, living_street: 2, unclassified: 3, residential: 3, tertiary: 4, secondary_link: 4, secondary: 5 };
   const roads = data.roads.filter((r) => !r.area && rank[r.t] !== undefined).sort((a, b) => rank[a.t] - rank[b.t]);
   const isCar = (t) => rank[t] >= 2;
-  // 보행로 (띠보다 조금 좁게)
+  // 보행로 (띠보다 조금 좁게). 사람이 가로질러 다니는 흙·포장 마당(walkOpen, rest.js) 안 토막은 칠하지 않는다
+  const openYard = data.areas.filter((a) => a.walkOpen);
+  const inOpenYard = (x, z) => openYard.some((a) => pointInPoly(x, z, a.pts));
   for (const r of roads) {
     if (isCar(r.t)) continue;
     const w = roadW(r) || 2, campus = inCampus(r.pts);
-    if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') stroke(r.pts, campus ? '#d3d0c8' : r.t === 'pedestrian' ? '#b0aba1' : '#a9a59c', w - 0.2, 'slab');
+    if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') for (const run of openYard.length ? runsOutside(r.pts, inOpenYard) : [r.pts]) stroke(run, campus ? '#d3d0c8' : r.t === 'pedestrian' ? '#b0aba1' : '#a9a59c', w - 0.2, 'slab');
     else if (r.t === 'path' || r.t === 'track') stroke(r.pts, campus ? '#c0a77f' : '#8d7759', w);
     else if (r.t === 'steps' && !r.hidden) stroke(r.pts, '#c4c0b6', w - 0.2, 'slab');
   }

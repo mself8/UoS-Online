@@ -485,6 +485,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     else if (walkT(r) && !r.underBand) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r)); // underBand: 판석 띠(대로)가 덮은 OSM 선
   }
   for (const r of data.roads) if (r.area && r.pts.length > 3) areaR.poly(r.pts);
+  for (const a of data.areas) if (a.walkOpen) areaR.poly(a.pts); // 사람이 가로질러 다니는 흙 마당·포장 마당 (rest.js walkOpen): 보행로 띠를 광장처럼 끊는다
   // 차도 옆 4.5m 띠: 이 안을 따라가는 인도는 흰 보도블록, 잔디 사이나 건물 가까이 난 길은 붉은 벽돌 (사용자 2026-12)
   const nearCar = new Raster(terrain, 1);
   for (const r of roads) if (car[r.t] && !aisle(r)) nearCar.line(r.pts, widthOf(r) / 2 + 4.5);
