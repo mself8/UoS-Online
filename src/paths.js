@@ -853,7 +853,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         done.push(Object.assign([P[0], P[1]], { pair: cr.pair, road: cr })); crossings++;
         const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
         const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
-        const half = cr.t === 'secondary' ? 2.0 : 1.5; // 줄 길이의 절반
+        const half = wk.xw || (cr.t === 'secondary' ? 2.0 : 1.5); // 줄 길이의 절반 (xw: 사진으로 잰 횡단보도 폭의 절반, hqplaza.js)
         zebra.push({ x: P[0], z: P[1], dx, dz, half, w });
         // 정지선: 큰길 횡단보도 앞 2m, 다가오는 쪽 차로를 가로지르는 굵은 흰 실선 (폭 0.45m). 교차로 안(다른 차도 위)이면 두지 않는다
         const sg = cr.lw ? { key: wi + 1, x: P[0], z: P[1], dx, dz, nx, nz, half, w, road: cr, med: !!cr.med, right: w / 2, left: -w / 2, stops: [] } : null;
