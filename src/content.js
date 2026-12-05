@@ -329,8 +329,10 @@ export const CAMPUS_EVENTS = {
   // 버스킹은 날마다 하늘못, 자주터, 대강당 앞 중 한 곳 (places). news·BUSKING_LINES 의 {at} 은 그 장소 이름
   busking: { name: '버스킹 공연', icon: '🎸', place: 'pond', places: ['pond', 'jajuteo', 'hall'], hours: [16, 21], prop: 'stage', color: '#2f6fb3',
     news: '{at} 앞에서 버스킹 공연이 열려요' },
-  flea: { name: '플리마켓', icon: '🛍️', place: 'jajuteo', hours: [12, 18], prop: 'tent', color: '#3f9a5b',
-    news: '자주터에 플리마켓이 섰어요',
+  // 플리마켓: 천막 네 동 (stalls), 물건은 어느 천막에서나 같은 목록
+  flea: { name: '플리마켓', icon: '🛍️', place: 'jajuteo', hours: [12, 18], prop: 'tents', color: '#3f9a5b',
+    stalls: [{ name: '헌책·문구', color: '#3f9a5b' }, { name: '손수 만든 소품', color: '#c0563a' }, { name: '옷·잡화', color: '#5b4aa8' }, { name: '간식·음료', color: '#d9862b' }],
+    news: '자주터에 플리마켓 천막 네 동이 섰어요',
     sell: [{ id: 'note', price: 1500 }, { id: 'postcard', price: 500 }, { id: 'keyring', price: 3500 }, { id: 'candy', price: 600 }, { id: 'pen', price: 1500 }] },
   quiz: { name: '이루매 깜짝 퀴즈', icon: '❓', place: 'hq', hours: [10, 17], prop: 'tent', color: '#1d3a6b',
     news: '대학본부 앞에서 이루매 깜짝 퀴즈! 맞히면 상금' },
@@ -360,6 +362,12 @@ export const BUSKING_LINES = [
   '밴드 동아리가 신곡을 처음 공개했다. 생각보다 훨씬 좋다.',
   '노을 지는 {at} 앞, 잔잔한 발라드에 다들 휴대폰 불빛을 흔든다.',
   '앵콜! 앵콜! 결국 한 곡 더 듣고 왔다.',
+];
+// 대동제 밤 (어두워진 뒤) 공연 보기
+export const FESTIVAL_NIGHT_LINES = [
+  '펑! 무대 뒤 하늘에 불꽃이 터지자 운동장이 함성으로 가득 찼다.',
+  '마지막 곡과 함께 불꽃이 연달아 터졌다. 올해 대동제도 저물어 간다.',
+  '친구와 운동장 가에 앉아 불꽃을 올려다봤다. 사진보다 눈으로 보는 게 낫다.',
 ];
 export const FESTIVAL_LINES = [
   '운동장 무대 위 초대 가수의 노래에 모두가 떼창!',

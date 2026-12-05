@@ -11,7 +11,7 @@ import { makeCharacter, animateWalk } from './player.js';
 import { randomLook } from './figure.js';
 import { roadW } from './landscape.js';
 import { pointInPoly } from './world.js';
-import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, BUSKING_LINES, FESTIVAL_LINES, ITEMS, QUIZ } from './content.js';
+import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, BUSKING_LINES, FESTIVAL_LINES, FESTIVAL_NIGHT_LINES, ITEMS, QUIZ } from './content.js';
 
 const eul = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를'); // 받침 따라 을/를
 const won = (n) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
@@ -119,7 +119,84 @@ function stage(color, big = false) {
   const n = big ? 11 : 7, bulbs = [];
   for (let i = 0; i < n; i++) bulbs.push([(-2.3 + (4.6 * i) / (n - 1)) * s, 3.2 * s + 0.33, -1.5 * s + 0.1]);
   addLights(g, bulbs, [[0, 0.52, 0, 5.4 * s, 3.6 * s], [0, 0.04, 2.2 * s + 1.2, 7 * s, 4.5 * s]]);
+  // 밤 조명 빛줄기: 위 틀 양 끝에서 무대 가운데(공연자)로 비스듬히 내리는 옅은 원뿔
+  const beam = new THREE.MeshBasicMaterial({ color: '#ffe6b8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  const top = new THREE.Vector3(0, 3.2 * s + 0.3, -1.5 * s), beams = [];
+  for (const x of big ? [-2.2, 0, 2.2] : [-2.0, 2.0]) {
+    const a = new THREE.Vector3(x * s, top.y, top.z), b = new THREE.Vector3(x * s * 0.3, 0.5, 0.2 * s), L = a.distanceTo(b);
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.9 * s, L, 16, 1, true).translate(0, -L / 2, 0), beam);
+    m.position.copy(a); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), b.clone().sub(a).normalize());
+    m.visible = false; m.renderOrder = 3; g.add(m); beams.push(m);
+  }
+  g.userData.lights.beam = beam; g.userData.lights.pm.push(...beams);
   return g;
+}
+// 밤 무대 위 공연자: 무대 조명을 받은 것처럼 제 색으로 조금 빛나게 (모든 사람이 함께 쓰는 재질을 공연자만 바꿔 쓴다)
+const PERF_GLOW = { value: 0 };
+let perfMat = null;
+function performerMat(base) {
+  if (perfMat) return perfMat;
+  perfMat = base.clone();
+  perfMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uGlow = PERF_GLOW;
+    sh.fragmentShader = 'uniform float uGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uGlow;');
+  };
+  perfMat.customProgramCacheKey = () => 'performer-glow';
+  return perfMat;
+}
+// 대동제 밤 불꽃: 무대 뒤 하늘로 불씨가 올라가 둥글게 터지고, 천천히 떨어지며 사라진다 (1 ~ 2.5초마다 하나)
+let dotTex = null;
+function fireDot() {
+  if (dotTex) return dotTex;
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+  return (dotTex = new THREE.CanvasTexture(c));
+}
+const FW_COLORS = ['#ff3355', '#ffc53d', '#2ee88f', '#38b6ff', '#ff2da0', '#ffe9c4', '#b45cff', '#ff8a00'];
+class Fireworks {
+  constructor(parent) { this.g = new THREE.Group(); this.g.name = '대동제 불꽃'; parent.add(this.g); this.list = []; this.wait = 0.5; }
+  points(n, color, size, c2 = null) { // c2: 알갱이 셋에 하나는 둘째 색
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const A = new THREE.Color(color), B = new THREE.Color(c2 || color), col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) (i % 3 === 2 ? B : A).toArray(col, i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const p = new THREE.Points(geo, new THREE.PointsMaterial({ vertexColors: true, size, map: fireDot(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+    p.frustumCulled = false; this.g.add(p); return p;
+  }
+  burst(o, color) {
+    const n = 220, p = this.points(n, color, 2.2, FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)]), vel = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { // 공 껍질 위 고른 방향, 빠르기는 조금씩 다르게
+      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), sp = 22 + Math.random() * 5;
+      vel[i * 3] = Math.cos(a) * r * sp; vel[i * 3 + 1] = u * sp; vel[i * 3 + 2] = Math.sin(a) * r * sp;
+    }
+    this.list.push({ p, vel, o, t: 0, life: 2.6 });
+  }
+  update(dt, src) { // src: {x, y, z, rot} 이면 새로 쏘고, null 이면 하늘에 남은 것만 마저 탄다
+    if (src && (this.wait -= dt) <= 0) {
+      this.wait = 0.9 + Math.random() * 1.6;
+      const lx = (Math.random() * 2 - 1) * 20, lz = -15 - Math.random() * 22, c = Math.cos(src.rot), sn = Math.sin(src.rot);
+      const x = src.x + lx * c + lz * sn, z = src.z - lx * sn + lz * c, top = src.y + 42 + Math.random() * 18;
+      this.list.push({ p: this.points(1, '#ffe2a8', 0.9), o: [x, src.y + 2, z], top, t: 0, life: 1.1, color: FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)] });
+    }
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const f = this.list[i], A = f.p.geometry.attributes.position, P = A.array;
+      f.t += dt;
+      if (f.t >= f.life) {
+        if (f.top) this.burst([f.o[0], f.top, f.o[2]], f.color);
+        this.g.remove(f.p); f.p.geometry.dispose(); f.p.material.dispose(); this.list.splice(i, 1);
+        continue;
+      }
+      if (f.top) { const k = f.t / f.life; P[0] = f.o[0]; P[1] = f.o[1] + (f.top - f.o[1]) * (1 - (1 - k) * (1 - k)); P[2] = f.o[2]; } // 올라가며 느려진다
+      else {
+        const d = (1 - Math.exp(-1.7 * f.t)) / 1.7, fall = 2.2 * f.t * f.t, n = P.length / 3;
+        for (let j = 0; j < n; j++) { P[j * 3] = f.o[0] + f.vel[j * 3] * d; P[j * 3 + 1] = f.o[1] + f.vel[j * 3 + 1] * d - fall; P[j * 3 + 2] = f.o[2] + f.vel[j * 3 + 2] * d; }
+        const k = f.t / f.life; f.p.material.opacity = 1 - k * k; f.p.material.size = 2.2 * (1 - 0.45 * k);
+      }
+      A.needsUpdate = true;
+    }
+  }
 }
 // 동아리 천막 앞 이름 판 (천막 색 바탕에 흰 글씨)
 function nameBoard(text, color) {
@@ -344,10 +421,10 @@ export class Fun {
       if (F.found !== day) setTimeout(() => this.g.toast(`🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요${outfit ? ` (${eul(OUTFIT_LABEL[outfit])} 했대요)` : ''}`), 3000);
     }
   }
-  // 동아리 박람회: 동아리마다 천막 한 동. 첫 천막은 마당 둘레, 나머지는 그 곁(16m 안)에서 서로 떨어지게, 저마다 옆 길 쪽을 본다
+  // 천막 여러 동 (동아리 박람회는 동아리마다, 플리마켓은 def.stalls 마다 한 동). 첫 천막은 마당 둘레, 나머지는 그 곁(16m 안)에서 서로 떨어지게, 저마다 옆 길 쪽을 본다
   fairTents(key, def, EP, r, day) {
     const w = this.g.world, g = new THREE.Group(), out = [], a0 = r() * Math.PI * 2, R = PROP_R.tent;
-    for (const c of CLUBS) {
+    for (const c of def.stalls || CLUBS) {
       const Q = out.length ? { ...EP, spot: [out[0].x, out[0].z] } : EP;
       const sp = this.propSpot(Q, out.length ? 4 : 6, out.length ? 16 : 30, a0 + out.length * 1.3, R, { avoid: out.map((t) => [t.x, t.z, R + 0.8]) });
       if (!sp) continue;
@@ -373,8 +450,10 @@ export class Fun {
       const L = o.userData.lights;
       if (!L) return;
       L.bulb.emissiveIntensity = k * 2.2; L.pool.opacity = k * 0.55;
+      if (L.beam) L.beam.opacity = k * 0.07;
       for (const m of L.pm) m.visible = k > 0.02;
     });
+    PERF_GLOW.value = k * 0.5;
   }
 
   // ---------------------------------------------------------- 구경꾼: 행사가 열린 동안 소품 앞에 모인 사람 (가까이 갈 때 만든다)
@@ -390,7 +469,7 @@ export class Fun {
         out.push([Math.sin(a) * d * 1.15, cz + Math.cos(a) * d, 0, fz, act]);
       }
     };
-    if (e.key === 'clubfair') { out.push([0, -0.35, 0, 3, 'sell'], [-0.6, 2.0, -0.3, 0.9, 'browse']); if (r() < 0.6) out.push([0.7, 2.2, 0.4, 0.9, 'browse']); if (r() < 0.3) out.push([1.9, 2.8, 0.6, 0.9, 'wait']); }
+    if (e.tents) { out.push([0, -0.35, 0, 3, 'sell'], [-0.6, 2.0, -0.3, 0.9, 'browse']); if (r() < 0.6) out.push([0.7, 2.2, 0.4, 0.9, 'browse']); if (r() < 0.3) out.push([1.9, 2.8, 0.6, 0.9, 'wait']); }
     else if (e.key === 'festival') { arc(26, 2.9, 3, 12, 0.85, 0.5, 'cheer'); out.push([-2.2, 0, 0, 9, 'play', 0.5], [0.4, 0.6, 0, 9, 'sing', 0.5], [2.4, -0.2, 0, 9, 'play', 0.5]); }
     else if (e.def.prop === 'stage') { arc(9, 1.6, 2.0, 4.8, 0.75, 0.4, 'cheer'); out.push([0.4, 0.15, 0.4, 6, 'play', 0.5]); }
     else if (e.def.prop === 'cart') out.push([-0.6, 2.2, -0.6, 1, 'wait'], [-1.7, 2.75, -0.6, 1, 'wait'], [-2.75, 3.2, -0.9, 1, 'wait'], [2.3, 3.7, 3.1, 3.1, 'eat'], [3.1, 3.1, 2.3, 3.7, 'eat']);
@@ -413,6 +492,7 @@ export class Fun {
       }
       const look = { ...randomLook(r), season, bag: act === 'play' || act === 'sing' || act === 'sell' ? null : undefined };
       const ch = makeCharacter(look);
+      if (up) ch.root.traverse((m) => { if (m.isMesh) m.material = performerMat(m.material); });
       ch.root.position.set(x, up ? y0 + up : w.groundAt(x, z), z);
       ch.root.rotation.y = Math.atan2(tx - x, tz - z);
       animateWalk(ch, 0, 0);
@@ -463,6 +543,13 @@ export class Fun {
     const open = this.evOpen();
     if (this.ev) this.ev.obj.visible = open;
     this.updateWatchers(dt, open);
+    // 대동제 밤 (어두워진 뒤 무대가 열린 동안) 무대 뒤 하늘에 불꽃
+    const fire = open && this.ev.key === 'festival' && (this.night || 0) > 0.45;
+    if (fire || this.fw?.list.length) {
+      this.fw ||= new Fireworks(this.group);
+      const e = this.ev;
+      this.fw.update(dt, fire ? { x: e.x, y: this.g.world.groundAt(e.x, e.z), z: e.z, rot: e.obj.rotation.y } : null);
+    }
     // 대동제 무대가 선 동안 운동장 축구는 쉰다
     const off = open && this.ev.key === 'festival' ? this.ev : null;
     if (off !== this.sportsOff) {
@@ -571,7 +658,7 @@ export class Fun {
     let body = `<p>${esc(e.news)}</p><p class="muted small">📍 ${esc(e.P.name)} · ${def.hours[0]}~${def.hours[1]}시 · 가진 돈 ${won(s.money)}</p>`;
     if (e.key === 'foodtruck') btns.push(...def.menu.map(buy));
     else if (e.key === 'festival') {
-      btns.push(watch(FESTIVAL_LINES, 30, 60), ...def.menu.map(buy));
+      btns.push(watch((this.night || 0) > 0.45 ? FESTIVAL_NIGHT_LINES : FESTIVAL_LINES, 30, 60), ...def.menu.map(buy));
       btns.push({ label: '🎟️ 손목밴드 받기', sub: s.inv.fest ? '이미 받았어요' : '대동제 기념품', disabled: !!s.inv.fest, onClick: () => { s.inv.fest = 1; g.toast('🎟️ 대동제 손목밴드를 찼다!', 'good'); } });
     } else if (e.key === 'busking') btns.push(watch(BUSKING_LINES, 20, 30));
     else if (e.key === 'flea') {
