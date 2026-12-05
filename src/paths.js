@@ -439,9 +439,10 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const HB = holes.map((pts) => ({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])) }));
   for (const b of [base, ground, road, lines]) b.holes = HB;
   const UP = new THREE.Vector3(0, 1, 0);
+  // lot: 주차장 면도 차도와 같은 빛 (항공사진: 한 빛. 밝게 두면 통로 띠가 주차장 한가운데 어두운 네모로 보였다 — 대학본부 남서쪽 주차장)
   const C = {
     brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#505255'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
@@ -720,7 +721,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
           const [c0, s0] = arc[k], [c1, s1] = arc[k + 1];
           const P = (c, sn, rr) => [Cx + c * rr, Cz + sn * rr];
           const o0 = P(c0, s0, R), o1 = P(c1, s1, R), i0 = P(c0, s0, R - curbW), i1 = P(c1, s1, R - curbW);
-          if (onOther((o0[0] + o1[0]) / 2, (o0[1] + o1[1]) / 2)) continue;
+          // 주차장 면 위(통로와 진입로가 만나는 주차장 안 모서리)도 두지 않는다: 항공사진은 그냥 한 판 아스팔트 (사용자 2026-12-06: "대학본부 앞에 코너 연석이 도로 위에 있다")
+          if (onOther((o0[0] + o1[0]) / 2, (o0[1] + o1[1]) / 2) || lotR.on((i0[0] + i1[0]) / 2, (i0[1] + i1[1]) / 2)) continue;
           road.drape([o0, o1, i1, i0], LIFT.road + curbH, C.curb, NONE);
           const ya = H(...o0) + LIFT.road, yb = H(...o1) + LIFT.road;
           road.wall(o0, o1, ya - 0.02, ya + curbH, yb - 0.02, yb + curbH, C.curb);
