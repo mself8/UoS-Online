@@ -414,6 +414,9 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // OSM 인도가 차도를 건너지만 항공사진에 횡단보도 줄무늬가 없는 곳 ([x, z, 반지름]):
 //   대학본부 앞 주차장 진입로 (-177.4,-148): V-World z19 사진은 그 자리 아스팔트에 흰 화살표 하나뿐 (사용자 2026-12-06: 항공샷에 맞게)
 const NO_ZEBRA = [[-177.4, -148.0, 3]];
+// 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w): 차도 선 없이 주차장 면만 있는 입구를
+// 길 가 보도가 가로지르는 곳. 창의혁신관 서쪽 주차장 입구: V-World 항공사진 북쪽 길 남쪽 가 줄무늬 x -55.1 ~ -42.7 (14줄), z -222.5 ~ -220.6 (양옆 보도 A003 …440/…441 이 끊긴 자리)
+const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 }];
 // 볼록 다각형 clip 으로 poly 를 자른다 (둘 다 [x, z] 꼭짓점, 방향은 아무쪽이나)
 export function clipConvex(poly, clip) {
   let ar = 0; for (let i = 0; i < clip.length; i++) { const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length]; ar += ax * bz - bx * az; }
@@ -837,6 +840,16 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     }
     return false;
   });
+  // 횡단보도 줄: 차 방향(dx, dz)으로 길이 2 half, 폭 w 를 0.9m 간격으로 가로지르는 0.45m 흰 줄
+  const stripes = (px, pz, dx, dz, half, w) => {
+    const nx = -dz, nz = dx;
+    for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
+      const cx = px + nx * k, cz = pz + nz * k;
+      for (const [s0, s1] of [[-half, 0], [0, half]]) {
+        lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), LIFT.line, C.paint, NONE);
+      }
+    }
+  };
   let crossings = 0;
   for (const cr of cars) {
     const w = widthOf(cr), cb = bb(cr.pts);
@@ -858,15 +871,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         // 정지선: 큰길 횡단보도 앞 2m, 다가오는 쪽 차로를 가로지르는 굵은 흰 실선 (폭 0.45m). 교차로 안(다른 차도 위)이면 두지 않는다
         const sg = cr.lw ? { key: wi + 1, x: P[0], z: P[1], dx, dz, nx, nz, half, w, road: cr, med: !!cr.med, right: w / 2, left: -w / 2, stops: [] } : null;
         if (sg) { signals.push(sg); for (const sp of stopSpans(cr)) sg.stops.push({ ...sp, sx: P[0] - dx * sp.dir * (half + 2.2), sz: P[1] - dz * sp.dir * (half + 2.2) }); }
-        for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
-          const cx = P[0] + nx * k, cz = P[1] + nz * k;
-          for (const [s0, s1] of [[-half, 0], [0, half]]) {
-            lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), LIFT.line, C.paint, NONE);
-          }
-        }
+        stripes(P[0], P[1], dx, dz, half, w);
       }
     });
   }
+  for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w); }
 
   // 정지선: 교차로 무리를 매긴 뒤(signals.js), 교차로로 들어오는 쪽에만. 선 위 다섯 점 가운데 셋 넘게 다른 차도 위면 교차로 안이라 두지 않는다
   groupSignals(signals);
