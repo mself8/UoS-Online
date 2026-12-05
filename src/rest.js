@@ -14,6 +14,9 @@
 //    — 안은 회색 바닥, 서쪽 반이 …7699 둥근 홈과 맞는다), 캠퍼스맵 5번 사진 1 (서쪽 출입구 앞 포장 마당).
 //    남북 띠 안 수치지형도 계단 셋(…131 z -72.4, …130 z -84.5, …129 z -65.8: 남쪽으로 내려가는 짧은 계단)과 옹벽 높이(1.0, 1.5m)는
 //    어느 쪽이 얼마나 높은지 근거가 모자라 아직 땅 높이는 그대로 둔다 (포장 띠, 마당, 돌 테두리 원만)
+// 6) 미래관 서쪽 마당: 조형관 남쪽 벽, 1층 별동 동쪽 벽(수치지형도 …12323 (-243.5,-137.1)→(-250.3,-158.2)), 미래관 서쪽 벽(…12093 x -233.6 ~ -234.7)과
+//    서쪽 동 북쪽 벽 사이. 게임은 잔디에 큰 나무 여섯 그루였는데 V-World 항공사진은 나무 갓도 잔디도 없이 네모 줄눈 포장과 계단 단 줄,
+//    수치지형도는 폭 4m 계단 넷(…143 ~ 146, 사이 1.8m 층계참)과 광장 쪽 1.5m 계단(…142). 포장 마당으로 (계단은 world.js ROAD_FIX)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
@@ -39,6 +42,7 @@ const ROW = {
 // 5) 자주터 북서쪽 흙 마당: 대로 광장에서 넓은 계단(수치지형도 계단 면 …171, 폭 14m)을 내려간 자리. V-World 항공사진 z19 은
 //    x -91 ~ -77, z -110.5 ~ -102 가 나무 없는 맨흙(밝은 황갈색)이고, 서쪽은 옹벽 …776 (x -91.5, 1m), 둘레는 수치지형도 도로경계
 //    …7266(서쪽 가와 남서쪽 둥근 모서리), …7606(동쪽 가 x -77.3), …7274(자주터 잔디 북서 모서리). 게임은 잔디에 나무, 벽돌길 두 줄이 지나갔다
+const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.4, -146.1], [-233.5, -151.0], [-234.6, -166.6], [-250.0, -165.7], [-250.3, -158.2]];
 const JAJU_YARD = [[-91.1, -110.8], [-77.2, -110.0], [-77.3, -106.5], [-76.6, -104.8], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]];
 //    계단 위(북쪽)는 대로 광장이 x -94 ~ -76.5 에서 계단 끝(z -113)까지 내려온 포장 앞마당 (항공사진 밝은 판석, 도로경계 …7266 서쪽 가 x -94 ~ -91, …7606 동쪽 가 x -76.4).
 //    게임은 대로 띠 남쪽 가(z -122) 아래가 잔디와 나무였다. 계단 자체는 게임 땅이 z -110 까지 광장 높이로 평평해 단이 생기지 않아 아직 안 놓는다
@@ -62,6 +66,7 @@ export function planRest(data) {
   for (const P of [INMUN.walk, INMUN.plaza]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:dirt', pts: JAJU_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_YARD.map((q) => q.slice())); // walkOpen: 안을 지나는 보행로 띠도 안 깐다 (paths.js)
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   for (const b of data.buildings) {
     if (!b.canopy || !pip(...PERGOLA_NEAR, b.pts)) continue;
