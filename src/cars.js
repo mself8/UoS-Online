@@ -261,13 +261,38 @@ export function buildCars(stalls, terrain, opts) {
   const group = new THREE.Group(), colliders = [];
   const fill = opts.low ? 0.5 : 0.72;
   const placed = Object.fromEntries(KINDS.map((k) => [k, []]));
+  // 이미 세운 차와 몸통이 겹치면 세우지 않는다 (사선 칸 두 줄 뒤끝이 맞닿는 자리에 긴 차 둘이 마주 서면 0.3m 겹쳤다)
+  const boxes = new Map(), cell = (x, z) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`;
+  const corners = (b) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => [b.x + b.ux * b.hl * i - b.uz * b.hw * j, b.z + b.uz * b.hl * i + b.ux * b.hw * j]);
+  const hits = (a, b) => {
+    const A = corners(a), B = corners(b);
+    for (const [px, pz] of [[a.ux, a.uz], [-a.uz, a.ux], [b.ux, b.uz], [-b.uz, b.ux]]) {
+      const pa = A.map((q) => q[0] * px + q[1] * pz), pb = B.map((q) => q[0] * px + q[1] * pz);
+      if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
+    }
+    return true;
+  };
+  const clash = (b) => {
+    const cx = Math.floor(b.x / 8), cz = Math.floor(b.z / 8);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of boxes.get(`${cx + i},${cz + j}`) || []) if (hits(b, o)) return true;
+    return false;
+  };
   for (const s of stalls) {
     if (hash(s.x, s.z) > (s.fill ?? fill)) continue; // s.fill: 칸 줄마다 차가 선 비율 (lots.js, 항공사진)
     const kind = pickKind(hash(s.z, s.x));
     const flip = hash(s.x * 3.1, s.z) < 0.25 ? -1 : 1; // 대부분 뒤로 넣는다
     const dx = s.nx * flip, dz = s.nz * flip;
     const jit = (hash(s.x * 7.3, s.z * 1.7) - 0.5) * 0.3;
-    const x = s.x + s.nx * jit, z = s.z + s.nz * jit;
+    // 겹치면 통로 쪽(-n)으로 조금씩 당겨 본다 (5m 칸에 5.1m 카니발이 뒤 줄 차와 맞닿는 곳)
+    let box = null;
+    for (const t of [jit, -0.25, -0.45]) {
+      const b = { x: s.x + s.nx * t, z: s.z + s.nz * t, ux: dx, uz: dz, hl: SPEC[kind].L / 2 + 0.05, hw: SPEC[kind].W / 2 + 0.05 };
+      if (!clash(b)) { box = b; break; }
+    }
+    if (!box) continue;
+    const { x, z } = box, key = cell(x, z);
+    if (!boxes.has(key)) boxes.set(key, []);
+    boxes.get(key).push(box);
     const yf = H(x + dx * 1.6, z + dz * 1.6), yb = H(x - dx * 1.6, z - dz * 1.6);
     placed[kind].push({ x, z, y: Math.min(yf, yb) + Math.abs(yf - yb) / 2, yaw: Math.atan2(-dz, dx) + (hash(s.z * 5.1, s.x) - 0.5) * 0.06, pitch: Math.atan2(yf - yb, 3.2), color: pickPaint(hash(s.x * 1.3, s.z * 9.7), kind) });
     const k = Math.max(0.6, MODELS[kind].len / 2 - 1.0);

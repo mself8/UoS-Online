@@ -624,7 +624,8 @@ function gradeRoads(data, terrain) {
       }
     }
   }
-  const near = data.buildings.filter((b) => b.campus && b.pts.length >= 3).map((b) => ({ pts: b.pts, ...polyBounds(b.pts) }));
+  // 지붕만 있는 차양(canopy: 골목 차고 지붕, 출입구 차양)은 터를 다지지 않으니 둘레 땅도 지키지 않는다 (숲 옆 골목 차양 밑 차가 0.75m 옆으로 기울었다)
+  const near = data.buildings.filter((b) => b.campus && b.pts.length >= 3 && !b.canopy).map((b) => ({ pts: b.pts, ...polyBounds(b.pts) }));
   const keepB = (x, z) => {
     let d = Infinity;
     for (const b of near) {
