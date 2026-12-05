@@ -903,18 +903,21 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const both = (f, g) => (a, b) => f(a, b) && g(a, b);
     if (r.lw && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary')) {
       // 큰길: 차로 수와 우측통행에 맞춘 선 (lanes.js). 왕복은 가운데 노란 겹선, 오가는 차도를 따로 그린 짝은 저마다 왼쪽 가에 노란 실선
-      // 짝 사이 거리는 길을 따라 조금씩 달라서, 가운데 노란 실선은 점마다 짝까지 거리의 절반에 둔다 (두 선이 포개지거나 벌어지지 않게)
+      // 짝 사이 거리는 길을 따라 조금씩 달라서, 가운데 노란 실선은 점마다 짝까지 거리를 두 차도 med 비로 나눈 자리에 둔다
+      // (두 선이 포개져 노란 겹선이 되게). 예전에는 거리의 절반이라, 차로 수가 다른 짝(전농로 다리 동쪽 3 · 서쪽 5)은
+      // 두 노란 선이 1.3m 벌어져 홑선 두 줄로 보였다
       const mates = r.med ? roads.filter((o) => o !== r && o.pair === r.pair) : [];
       if (mates.length) {
         const raw = S.map((p) => {
-          let d = Infinity;
+          let d = Infinity, dm = r.med;
           for (const o of mates) for (let i = 1; i < o.pts.length; i++) {
             const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
             if (ex * p.dx + ez * p.dz > -0.9 * Math.sqrt(LL)) continue; // 마주 달리는 토막만 (같은 쪽으로 이어지는 조각은 이음매에서 거리 0 이라 노란 선이 꺾였다)
             const t = Math.max(0, Math.min(1, ((p.x - ax) * ex + (p.z - az) * ez) / LL));
-            d = Math.min(d, Math.hypot(p.x - ax - ex * t, p.z - az - ez * t));
+            const di = Math.hypot(p.x - ax - ex * t, p.z - az - ez * t);
+            if (di < d) { d = di; dm = o.med || r.med; }
           }
-          return Math.max(r.med - 1.5, 0.4, Math.min(r.med + 0.2, d / 2));
+          return Math.max(r.med - 1.5, 0.4, Math.min(r.med + 0.2, d * r.med / (r.med + dm)));
         });
         S.forEach((p, k) => { let t = 0, n = 0; for (let j = Math.max(0, k - 4); j <= Math.min(S.length - 1, k + 4); j++) { t += raw[j]; n++; } p.hm = t / n; }); // 길을 따라 고르게
       }
