@@ -411,6 +411,26 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // 지형 위로 띄우는 높이(m). 모든 면을 지형 삼각형마다 잘라 지형과 나란히 까니(drape) 몇 mm 차이로도 위아래가 확실하다.
 // 겉모습(색, 무늬)이 다른 면은 겹칠 때 깨져 보이지 않게 모두 높이를 달리한다 (tools/check_ground.py 가 검사한다).
 // 면: 주차장 < 건물 둘레 < 광장 / 보도: 테두리 < 회색 보도 < 벽돌 보도 < 판석 길 / 차도 / 선: 흰 선 < 노란 선
+// OSM 인도가 차도를 건너지만 항공사진에 횡단보도 줄무늬가 없는 곳 ([x, z, 반지름]):
+//   대학본부 앞 주차장 진입로 (-177.4,-148): V-World z19 사진은 그 자리 아스팔트에 흰 화살표 하나뿐 (사용자 2026-12-06: 항공샷에 맞게)
+const NO_ZEBRA = [[-177.4, -148.0, 3]];
+// 볼록 다각형 clip 으로 poly 를 자른다 (둘 다 [x, z] 꼭짓점, 방향은 아무쪽이나)
+export function clipConvex(poly, clip) {
+  let ar = 0; for (let i = 0; i < clip.length; i++) { const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length]; ar += ax * bz - bx * az; }
+  const sg = Math.sign(ar) || 1;
+  let out = poly;
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const A = clip[i], B = clip[(i + 1) % clip.length];
+    const side = (q) => ((B[0] - A[0]) * (q[1] - A[1]) - (B[1] - A[1]) * (q[0] - A[0])) * sg;
+    const inp = out; out = [];
+    for (let j = 0; j < inp.length; j++) {
+      const p = inp[j], q = inp[(j + 1) % inp.length], sp = side(p), sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+  }
+  return out;
+}
 const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094, lineB: 0.1 };
 // 주차 칸 줄용: 거의 곧은 꼭짓점(꺾임 12° 미만, 줄에서 0.8m 안)을 빼서 칸이 마디마다 새로 시작해 어긋나지 않게
 function straighten(P, closed, deg = 12, tol = 0.8) {
@@ -768,6 +788,21 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   for (const isl of data.islands || []) {
     const top = LIFT.road + curbH, P = isl.pts;
     road.polygon(P, top, C.island, SLAB, 1.25);
+    // 섬 위 빗금 칸 (hatch: 볼록 다각형, dir: 줄 방향): 어두운 바탕에 노란 빗금 (항공사진, hqplaza.js 대학본부 앞 주차장 입구 섬)
+    if (isl.hatch) {
+      const H0 = clipConvex(isl.hatch.pts, P), [sx, sz] = isl.hatch.dir, nx = -sz, nz = sx;
+      if (H0.length > 2) {
+        road.drape(H0, top + 0.004, C.asphalt, ASPH);
+        const pr = H0.map(([x, z]) => x * nx + z * nz), cx = H0.reduce((a, q) => a + q[0], 0) / H0.length, cz = H0.reduce((a, q) => a + q[1], 0) / H0.length;
+        const c0 = cx * nx + cz * nz;
+        for (let t = Math.min(...pr) + 0.25; t < Math.max(...pr); t += isl.hatch.step || 0.9) {
+          const o0 = t - c0, o1 = o0 + (isl.hatch.w || 0.32), L = 20;
+          const band = [[cx + nx * o0 - sx * L, cz + nz * o0 - sz * L], [cx + nx * o0 + sx * L, cz + nz * o0 + sz * L], [cx + nx * o1 + sx * L, cz + nz * o1 + sz * L], [cx + nx * o1 - sx * L, cz + nz * o1 - sz * L]];
+          const Q = clipConvex(band, H0);
+          if (Q.length > 2) road.drape(Q, top + 0.008, C.yellow, NONE);
+        }
+      }
+    }
     for (let i = 0; i < P.length; i++) {
       const A = P[i], B = P[(i + 1) % P.length];
       road.wall(A, B, H(...A) - 0.02, H(...A) + top, H(...B) - 0.02, H(...B) + top, C.curb);
@@ -814,7 +849,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const P = X.p;
         // 이미 그은 횡단보도 8m 안이면 건너뛴다. 오가는 차도를 따로 그린 큰길의 짝(lanes.js)은 저마다 긋는다 (한쪽 차도에만 횡단보도가 생기지 않게)
         if (done.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 8 && !(cr.pair && q.pair === cr.pair && q.road !== cr))) continue;
-        if (lotR.on(P[0], P[1]) || filR.on(P[0], P[1]) || throughOther(cr, P)) continue;
+        if (lotR.on(P[0], P[1]) || filR.on(P[0], P[1]) || throughOther(cr, P) || NO_ZEBRA.some(([x, z, r]) => Math.hypot(P[0] - x, P[1] - z) < r)) continue;
         done.push(Object.assign([P[0], P[1]], { pair: cr.pair, road: cr })); crossings++;
         const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
         const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;

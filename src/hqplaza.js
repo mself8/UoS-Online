@@ -57,6 +57,9 @@ const HQ_JUNCTION = {
   island: [[-189.3, -154.0], [-189.3, -150.6], [-188.8, -149.5], [-187.9, -148.9], [-186.8, -148.3], [-186.1, -148.0], [-185.5, -147.8],
     [-184.8, -147.7], [-183.5, -147.7], [-182.6, -147.9], [-181.6, -148.1], [-181.0, -148.4], [-180.6, -148.6], [-178.5, -151.4], [-176.8, -153.8], [-176.8, -154.0]],
   fill: [[-190.6, -136.0], [-185.6, -138.0], [-183.6, -142.6], [-180.4, -145.9], [-178.4, -148.8], [-177.6, -151.0], [-190.6, -151.0]],
+  // 섬 동쪽 끝 노란 빗금 (V-World 항공사진: 섬 동쪽 곧은 변과 남북 선 x -180.3 사이, z -154.6 ~ -149.6). 노란 줄이 넓고(약 0.5m)
+  // 사이 어두운 틈이 좁다, 줄은 동남쪽으로 기운다 (변에 거의 직각). 섬 다각형으로 한 번 더 자른다
+  hatch: { pts: [[-180.4, -148.8], [-176.0, -154.0], [-180.4, -154.0]], dir: [0.83, 0.56], step: 0.85, w: 0.5 },
 };
 export function planHqJunction(data) {
   const near = (p, q, e) => Math.hypot(p[0] - q[0], p[1] - q[1]) < e;
@@ -66,7 +69,7 @@ export function planHqJunction(data) {
     if (r.area) continue;
     for (const p of r.pts) for (const m of HQ_JUNCTION.moves) if (near(p, m.from, 0.3)) { p[0] = m.to[0]; p[1] = m.to[1]; }
   }
-  data.islands = [...(data.islands || []), { pts: HQ_JUNCTION.island, flares: [{ pts: HQ_JUNCTION.fill, lift: -0.006 }] }];
+  data.islands = [...(data.islands || []), { pts: HQ_JUNCTION.island, flares: [{ pts: HQ_JUNCTION.fill, lift: -0.006 }], hatch: HQ_JUNCTION.hatch }];
 }
 
 // 계단 좌표: 가운데 선을 따라 v(아래로), 옆으로 u (동쪽 +)
