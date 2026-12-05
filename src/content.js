@@ -283,6 +283,7 @@ export const ITEMS = {
   plush: { name: '이루매 인형', icon: '🧸', use: { energy: 30, daily: true, text: '이루매 인형을 꼭 껴안았다. 힘이 난다!' } },
   badge: { name: '개교기념 배지', icon: '🎖️' },
   fest: { name: '대동제 손목밴드', icon: '🎟️' },
+  blossom_photo: { name: '벚꽃 사진', icon: '🖼️' },
   idcard: { name: '학생증', icon: '🪪' },
   // 주운 물건: 대학본부에 맡기면 사례 (분실물)
   lost_wallet: { name: '주운 지갑', icon: '👛', lost: true },
@@ -337,10 +338,23 @@ export const CAMPUS_EVENTS = {
     news: '시험 기간 응원! 중앙도서관 앞에서 간식을 나눠 줘요', gift: ['kimbap', 'banana', 'energy', 'choco'] },
   founding: { name: '개교기념일 축하 부스', icon: '🎂', place: 'hq', hours: [9, 18], prop: 'tent', color: '#1d3a6b',
     news: '오늘은 개교기념일(5월 1일)! 대학본부 앞에서 떡과 기념 배지를 나눠 줘요' },
+  clubfair: { name: '동아리 박람회', icon: '🎪', place: 'jajuteo', hours: [11, 17], prop: 'tents', color: '#3f9a5b',
+    news: '새 학기 동아리 박람회! 자주터에 동아리 천막이 줄지어 섰어요' },
+  blossom: { name: '벚꽃 주말', icon: '🌸', place: 'pond', hours: [10, 20], prop: 'tent', color: '#e58fb0',
+    news: '벚꽃 주말! 하늘못 앞에서 벚꽃 음료와 사진 부스가 열려요',
+    menu: [{ name: '벚꽃 라테', icon: '🌸', price: 3500, energy: 18 }, { name: '딸기 찹쌀떡', icon: '🍓', price: 2500, energy: 14 }] },
   festival: { name: '대동제', icon: '🎆', place: 'field', hours: [12, 23], prop: 'stage', color: '#b23a8a',
     news: '대동제 기간! 운동장에서 공연과 먹거리 부스가 열려요',
     menu: [{ name: '떡볶이', icon: '🌶️', price: 3000, energy: 22 }, { name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '슬러시', icon: '🧊', price: 2000, energy: 10 }] },
 };
+// 동아리 박람회 (학기 둘째 주 평일, 자주터): 천막마다 동아리 하나. 한 곳에 들면 혜택이 있고, 다음 박람회 때 바꿀 수 있다
+export const CLUBS = [
+  { id: 'band', name: '밴드 동아리', icon: '🎸', color: '#2f6fb3', perk: '버스킹·대동제 공연 보기 경험치 2배', line: '공연 보러 오면 맨 앞자리 맡아 줄게요!' },
+  { id: 'photo', name: '사진 동아리', icon: '📷', color: '#c0563a', perk: '이루매를 찾으면 경험치 +20', line: '캠퍼스 구석구석 찍으러 다녀요. 이루매도 자주 찍혀요!' },
+  { id: 'hiking', name: '산악 동아리', icon: '⛰️', color: '#3f7f4a', perk: '배봉산 정상에서 서울을 내려다보면 체력 +30', line: '배봉산은 우리 뒷마당이죠. 주말마다 올라가요.' },
+  { id: 'volunteer', name: '봉사 동아리', icon: '🤝', color: '#d9862b', perk: '분실물을 돌려주면 경험치 2배', line: '작은 친절이 캠퍼스를 바꿔요.' },
+  { id: 'coding', name: '코딩 동아리', icon: '💻', color: '#5b4aa8', perk: '이루매 깜짝 퀴즈 상금 2배', line: '밤새 해커톤, 같이 해요!' },
+];
 export const BUSKING_LINES = [
   '어쿠스틱 기타 소리가 {at} 둘레로 잔잔히 퍼진다. 다 같이 박수!',
   '밴드 동아리가 신곡을 처음 공개했다. 생각보다 훨씬 좋다.',

@@ -662,6 +662,7 @@ export class Game {
         const done = s.flags.viewDay === this.day;
         return { label: a.label, sub: done ? '오늘은 이미 봤어요' : '', onClick: () => {
           if (!done) { s.flags.viewDay = this.day; this.gainXP(30); }
+          if (!done && s.fun?.club === 'hiking') { s.energy = Math.min(s.maxEnergy, s.energy + 30); setTimeout(() => this.toast('⛰️ 산악 동아리답게 숨 한번 크게! 체력 +30', 'good'), 1200); }
           this.toast(pick(VIEW_LINES));
           this.emit('action', { type: 'view', place: P.id });
         } };
@@ -1165,7 +1166,8 @@ export class Game {
   openBag() {
     const s = this.s;
     const rows = Object.entries(s.inv).filter(([, n]) => n > 0);
-    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}</p>${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, rows.map(([id, n]) => {
+    const club = this.fun.club();
+    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}</p>${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, rows.map(([id, n]) => {
       const it = ITEMS[id] || { name: id, icon: '📦' };
       const u = it.use, hugged = u?.daily && s.fun?.hug === this.day;
       const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
