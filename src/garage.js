@@ -188,12 +188,14 @@ export function buildGarage(GP, opts = {}) {
         parts.paint.push(lg);
       }
     }
-    // 양옆 옹벽: 1.5m 토막, 위는 바깥 땅보다 1m (난간 높이), 밑은 바닥 밑 30cm
+    // 양옆 옹벽: 1.5m 토막, 위는 바깥 땅보다 1m (난간 높이), 밑은 바닥과 구멍 가장자리 바깥 땅 중 낮은 쪽보다 30cm 아래
+    // (들어가는 쪽은 바닥이 가운데 땅 높이라, 옆으로 낮은 바깥 땅보다 벽 밑이 높으면 그 틈으로 지형 구멍 너머 하늘이 보였다)
     const outside = (u0, u1, sg) => { let hi = -Infinity; for (let k = 0; k <= 3; k++) { const u = u0 + (u1 - u0) * k / 3; hi = Math.max(hi, G.MH(...G.W(u, sg * (hw + 0.4))), G.MH(...G.W(u, sg * (hw + 1.2)))); } return hi; };
+    const edgeLo = (u0, u1, sg) => { let lo = Infinity; for (let k = 0; k <= 3; k++) lo = Math.min(lo, G.MH(...G.W(u0 + (u1 - u0) * k / 3, sg * (hw + 0.02)))); return lo; };
     const segs = Math.ceil(G.L / 1.5), wallTop = [];
     for (const sg of [-1, 1]) for (let s = 0; s < segs; s++) {
       const u0 = G.L * s / segs, u1 = G.L * (s + 1) / segs;
-      const top = Math.max(outside(u0, u1, sg) + 1.0, G.floorAt(u0) + 1.0), lo = Math.min(G.floorAt(u0), G.floorAt(u1)) - 0.3;
+      const top = Math.max(outside(u0, u1, sg) + 1.0, G.floorAt(u0) + 1.0), lo = Math.min(G.floorAt(u0), G.floorAt(u1), edgeLo(u0, u1, sg)) - 0.3;
       const [v0, v1] = sg < 0 ? [-hw, -iw] : [iw, hw];
       box(parts.concrete, u0, u1, v0, v1, lo, top);
       collide(u0, u1, v0, v1, top + 0.6);
