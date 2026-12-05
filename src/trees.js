@@ -542,8 +542,8 @@ function foliageMaterial(map, opts, time) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vFadeWP;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float fadeD = distance(vFadeWP, cameraPosition);
-        float fadeN = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
-        if (fadeD < 1.5 + fadeN * 4.0) discard;`)
+        vec2 fadeA = floor(gl_FragCoord.xy), fadeB = floor(fadeA * 0.5); float fadeN = fract(fadeB.x * 0.5 + fadeB.y * fadeB.y * 0.75) * 0.25 + fract(fadeA.x * 0.5 + fadeA.y * fadeA.y * 0.75);
+        if (fadeD < 3.0 + fadeN * 1.5) discard; // 카메라 3m 안 잎은 지우고 3 ~ 4.5m 는 순서 무늬로 성기게 (예전 1.5 ~ 5.5m 무작위 점은 나무 속 카메라에서 화면 가득 검은 점)`)
       // 멀리서 밉맵 때문에 잎이 성겨지지 않게 알파를 키운다
       .replace('#include <alphatest_fragment>', `vec2 lodX = dFdx(vMapUv * vec2(1024.0, 768.0)), lodY = dFdy(vMapUv * vec2(1024.0, 768.0));
         float lodL = max(0.0, 0.5 * log2(max(dot(lodX, lodX), dot(lodY, lodY))));
@@ -574,7 +574,7 @@ function fadeOnly(m, snowU) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeWP;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float fadeD = distance(vFadeWP, cameraPosition);
-        float fadeN = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+        vec2 fadeA = floor(gl_FragCoord.xy), fadeB = floor(fadeA * 0.5); float fadeN = fract(fadeB.x * 0.5 + fadeB.y * fadeB.y * 0.75) * 0.25 + fract(fadeA.x * 0.5 + fadeA.y * fadeA.y * 0.75);
         if (fadeD < 1.2 + fadeN * 2.5) discard;`);
   };
   return m;
