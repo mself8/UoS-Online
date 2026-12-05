@@ -780,6 +780,20 @@ function buildBuildings(data, terrain, opts) {
       roof.pos.push(x, y, z); roof.nor.push(nx, 0, nz); roof.col.push(rc.r, rc.g, rc.b);
     }
   };
+  // 차도 위에는 기둥을 세우지 않는다 (국제학사 신관~본관 무벽 통로: 수치지형도 도로경계가 지붕 밑을 지나 안뜰 차도로 이어진다)
+  const CAR_T = new Set(['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary_link', 'secondary']);
+  let carSegs = null;
+  const onCar = (x, z) => {
+    carSegs ||= data.roads.filter((r) => CAR_T.has(r.t) && !r.area && !r.tn && r.pts.length > 1).flatMap((r) => r.pts.slice(1).map((q, i) => {
+      const a = r.pts[i], h = (r.w || 5) / 2 + 0.4;
+      return { a, b: q, h, x0: Math.min(a[0], q[0]) - h, x1: Math.max(a[0], q[0]) + h, z0: Math.min(a[1], q[1]) - h, z1: Math.max(a[1], q[1]) + h };
+    }));
+    return carSegs.some(({ a, b, h, x0, x1, z0, z1 }) => {
+      if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-9)));
+      return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < h;
+    });
+  };
   const canopy = (b, pts) => {
     const r = rng(b.id), th = 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h;
     rc.set(b.roofColor || '#b9bec0').multiplyScalar(0.95 + r() * 0.1);
@@ -796,6 +810,7 @@ function buildBuildings(data, terrain, opts) {
       const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, cnt = Math.max(2, Math.round(L / 4.5) + 1);
       for (let k = 0; k < cnt; k++) {
         const s = 0.5 + (L - 1) * k / (cnt - 1), cx = x0 + (x1 - x0) * s / L - nx * 0.3, cz = z0 + (z1 - z0) * s / L - nz * 0.3;
+        if (onCar(cx, cz)) continue;
         const g = terrain.heightAt(cx, cz) - 0.1, t = hf(cx, cz) - th;
         const c = [[cx - w, cz - w], [cx + w, cz - w], [cx + w, cz + w], [cx - w, cz + w]];
         for (let j = 0; j < 4; j++) { const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4]; side(ax, az, bx, bz, g, g, t, t); }
@@ -1244,9 +1259,12 @@ const ROAD_FIX = [
   // 정원동 서쪽 길: 건물(신관 좁은 동 x 297, 정원동 x 303) 사이 가운데로, 앞마당 동쪽 끝까지만 (정원동과 본관 동 사이 2m 틈으로 도는 고리는 뺀다)
   { ends: [[302, -155], [313, -163]], pts: [[300, -151], [300, -162], [300.5, -172], [302.5, -180], [307, -187], [310, -190], [324, -182]] },
   { drop: [[313, -163], [304, -159]] }, // 정원 지붕동을 가로지르던 토막
-  // 무벽 통로 밑으로 남쪽 안뜰을 지나 신관 남서동을 뚫고 서쪽 길로 가던 길: 안뜰까지 걷는 길로
-  { ends: [[304, -159], [269, -139]], t: 'footway', pts: [[300, -151], [292, -141], [285, -136.5], [277, -137]] },
-  { drop: [[269, -139], [244, -129]] },
+  // 무벽 통로 밑으로 남쪽 안뜰을 지나 신관 남서동 남쪽 끝 1층 통로(building_overrides 국제학사(신관) lift 조각)로 서쪽 길에 나가는 차도
+  // (사용자 2026-12-06: "아마 아래쪽으로 차량이 나가는 통로가 있는거 같은데"). 수치지형도 도로경계: 무벽 통로 밑 두 가(x 294~301),
+  // 안뜰 U자 화단 남쪽을 도는 가(…8333, 본관 쪽 보도 …7831), 남서동 동쪽 벽과 서쪽 벽에서 끊기는 가(…8335, …8337, …8332)
+  { ends: [[304, -159], [269, -139]], w: 5.6, pts: [[300, -151], [297.6, -146.2], [294.6, -140.6], [291, -136.6], [285.5, -135.3], [279, -135.8], [273.5, -137.6]] },
+  // 통로 안에서는 북쪽 조각 벽(동쪽 벽 z -140.1 북쪽, 잘린 남쪽 벽)에서 떨어져 남쪽으로
+  { ends: [[269, -139], [244, -129]], w: 5.0, pts: [[273.5, -137.6], [269.4, -137.0], [264, -134.6], [256, -131.4], [249.5, -129.6], [244.5, -129.0]] },
   // 중앙도서관과 신관 좁은 동 사이 뒷길 (위성사진: 흰 차 두 대가 선 4m 틈): 신관 연결동 앞에서 끝 (그 남쪽은 건물을 뚫는다)
   // 남쪽 토막은 항공사진의 아스팔트 틈(도서관 동쪽 벽 x 279.6 ~ 신관 서쪽 벽 x 285.2) 가운데로 (예전 선은 신관 서쪽 벽 밑으로 1.6m 들어갔다)
   { ends: [[249, -209], [274, -137]], sv: 'parking_aisle', pts: [[249, -209], [260, -210], [272, -206], [284, -201], [286.5, -198], [285.5, -194], [282.6, -188], [282.4, -180], [282.3, -174.5]] },
