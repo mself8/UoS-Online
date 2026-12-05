@@ -200,7 +200,7 @@ export class Game {
     this.dest = d; this.waypoint = [d.x, d.z]; this.routeTimer = 0;
     this.updateRoute();
     const r = this.route;
-    this.toast(`📌 ${d.name}(으)로 길 안내${r ? ` · ${fmtDist(r.len)}, 걸어서 약 ${walkMin(r.len)}분` : ''}`);
+    this.toast(`📌 ${d.short || d.name}(으)로 길 안내${r ? ` · ${fmtDist(r.len)}, 걸어서 약 ${walkMin(r.len)}분` : ''}`);
     this.refreshHUD();
   }
   clearDest(msg) {
@@ -944,7 +944,7 @@ export class Game {
     $('c-time').textContent = this.timeText();
     $('c-date').textContent = this.dateText();
     const q = MAIN_QUESTS[s.quest];
-    $('q-title').textContent = this.waypoint ? `📌 ${this.dest ? this.dest.name + '(으)로 ' : ''}길 안내 중` : q ? q.title : '모든 퀘스트 완료!';
+    $('q-title').textContent = this.waypoint ? `📌 ${this.dest ? (this.dest.short || this.dest.name) + '(으)로 ' : ''}길 안내 중` : q ? q.title : '모든 퀘스트 완료!';
     $('q-desc').textContent = this.waypoint ? '바닥의 주황 화살표를 따라가요. 지도(M)에서 다른 곳을 고르거나 "길 안내 끄기"로 끝내요.'
       : q && q.goal.action === 'class' && !s.tt.list.length ? '🗓️ 먼저 시간표(T)에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? q.desc : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
     $('q-next').textContent = this.nextClassText();
@@ -1230,7 +1230,8 @@ export class Game {
       if (e.key === 'Enter') { const h = this.searchDest(e.target.value); if (h.length) this.pickDest(h[0]); }
       if (e.key === 'Escape') { const had = e.target.value; e.target.value = ''; $('map-results').classList.add('hidden'); e.target.blur(); if (!had) this.closeMap(); }
     });
-    $('map-results').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) this.pickDest(this.dests[+b.dataset.i]); });
+    $('map-results').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) this.pickDest((this.searchPool || this.dests)[+b.dataset.i]); });
+    $('daily').addEventListener('click', (e) => { const li = e.target.closest('li[data-go]'); if (li) this.fun.go(li.dataset.go); }); // 오늘 행사, 이루매 소문 줄을 누르면 길 안내
     $('map-clear').addEventListener('click', () => { this.clearDest('길 안내를 껐어요'); $('map-clear').classList.add('hidden'); this.drawBigMap(); });
     addEventListener('resize', () => { if (this.mapOpen) this.drawBigMap(); });
     addEventListener('beforeunload', () => this.save());
@@ -1343,9 +1344,10 @@ export class Game {
     q = q.trim().replace(/\s+/g, '');
     if (!q) { box.classList.add('hidden'); return []; }
     const p = this.player.pos;
-    const hits = this.dests.filter((d) => d.name.replace(/\s+/g, '').includes(q))
+    const pool = this.searchPool = [...this.fun.mapDests(), ...this.dests]; // 오늘 행사, 이루매 소문도 찾는다 ("행사", "이루매")
+    const hits = pool.filter((d) => d.name.replace(/\s+/g, '').includes(q))
       .sort((a, b) => (a.name.startsWith(q) ? 0 : 1) - (b.name.startsWith(q) ? 0 : 1) || Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, 8);
-    box.innerHTML = hits.length ? hits.map((d, i) => `<button data-i="${this.dests.indexOf(d)}">${d.icon} ${esc(d.name)} <small class="muted">${fmtDist(Math.hypot(d.x - p.x, d.z - p.z))}</small></button>`).join('')
+    box.innerHTML = hits.length ? hits.map((d, i) => `<button data-i="${pool.indexOf(d)}">${d.icon} ${esc(d.name)} <small class="muted">${fmtDist(Math.hypot(d.x - p.x, d.z - p.z))}</small></button>`).join('')
       : '<div class="muted small">찾는 곳이 없어요</div>';
     box.classList.remove('hidden');
     return hits;
@@ -1400,6 +1402,26 @@ export class Game {
       g.fillStyle = P.stamp ? (stamped ? '#b8322a' : '#1d3a6b') : '#333';
       g.fillText(label, x, y + fs * 0.75);
       g.fillStyle = '#000';
+    }
+    // 이루매 소문 (못 찾은 날): 장소 둘레 45m 점선 원. 오늘 행사: 흰 동그라미 아이콘과 시간 (열린 동안 진하게)
+    const ir = this.fun.irumaeDest();
+    if (ir) {
+      const [x, y] = toS(ir.at[0], ir.at[1]), rr = 45 * k;
+      g.save(); g.setLineDash([6 * dpr, 5 * dpr]); g.strokeStyle = 'rgba(138,90,53,.85)'; g.lineWidth = 2.5 * dpr;
+      g.beginPath(); g.arc(x, y, Math.max(rr, 16 * dpr), 0, Math.PI * 2); g.stroke(); g.restore();
+      g.font = `${fs * 1.2}px sans-serif`; g.fillText('🦅', x + Math.max(rr, 16 * dpr) * 0.71, y - Math.max(rr, 16 * dpr) * 0.71);
+    }
+    const ev = this.fun.eventDest();
+    if (ev) {
+      const [x, y] = toS(ev.x, ev.z);
+      g.globalAlpha = ev.open ? 1 : 0.65;
+      g.fillStyle = '#fff'; g.strokeStyle = '#c98a1a'; g.lineWidth = 2.5 * dpr;
+      g.beginPath(); g.arc(x, y, fs * 1.15, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.font = `${fs * 1.3}px sans-serif`; g.fillStyle = '#000'; g.fillText(ev.icon, x, y + fs * 0.08);
+      const lab = ev.label + (ev.open ? ' · 지금' : '');
+      g.font = `600 ${fs}px sans-serif`; g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.9)';
+      g.strokeText(lab, x, y + fs * 1.9); g.fillStyle = '#a5640c'; g.fillText(lab, x, y + fs * 1.9);
+      g.globalAlpha = 1; g.fillStyle = '#000';
     }
     if (this.route) {
       g.lineCap = 'round'; g.lineJoin = 'round';
@@ -1520,8 +1542,10 @@ export class Game {
     const cv = $('bigmap'), r = cv.getBoundingClientRect(), dpr = cv.width / r.width;
     const { k, ox, oz, vx0, vz0 } = this.bigView;
     const x = ((e.clientX - r.left) * dpr - ox) / k + vx0, z = ((e.clientY - r.top) * dpr - oz) / k + vz0;
-    // 가까운 장소 표시(30m 안) > 누른 건물 > 누른 자리
+    // 오늘 행사 표시 > 가까운 장소 표시(30m 안) > 누른 건물 > 누른 자리
     let best = null, bd = Math.min(40, Math.max(6, (22 * cv.width / r.width) / k)); // 손가락 크기쯤 (화면 22점)
+    const ev = this.fun.eventDest();
+    if (ev && Math.hypot(ev.x - x, ev.z - z) < bd) { this.setDest(ev); this.drawBigMap(); $('map-clear').classList.remove('hidden'); return; }
     for (const P of this.places) { const d = Math.hypot(P.anchor[0] - x, P.anchor[1] - z); if (d < bd) { bd = d; best = P; } }
     const bld = !best && this.dests.find((d) => d.kind === 'bld' && pointInPoly(x, z, d.pts));
     if (this.waypoint && !best && !bld && Math.hypot(this.waypoint[0] - x, this.waypoint[1] - z) < Math.min(20, bd)) this.clearDest('길 안내를 껐어요');
