@@ -325,8 +325,9 @@ export const CAMPUS_EVENTS = {
   foodtruck: { name: '푸드트럭', icon: '🚚', place: 'sc', hours: [11, 19], prop: 'cart', color: '#e0533d',
     news: '학생회관 앞에 푸드트럭이 왔어요',
     menu: [{ name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '와플', icon: '🧇', price: 3000, energy: 18 }, { name: '회오리 감자', icon: '🥔', price: 4000, energy: 30 }] },
-  busking: { name: '버스킹 공연', icon: '🎸', place: 'pond', hours: [16, 21], prop: 'stage', color: '#2f6fb3',
-    news: '하늘못 앞에서 버스킹 공연이 열려요' },
+  // 버스킹은 날마다 하늘못, 자주터, 대강당 앞 중 한 곳 (places). news·BUSKING_LINES 의 {at} 은 그 장소 이름
+  busking: { name: '버스킹 공연', icon: '🎸', place: 'pond', places: ['pond', 'jajuteo', 'hall'], hours: [16, 21], prop: 'stage', color: '#2f6fb3',
+    news: '{at} 앞에서 버스킹 공연이 열려요' },
   flea: { name: '플리마켓', icon: '🛍️', place: 'jajuteo', hours: [12, 18], prop: 'tent', color: '#3f9a5b',
     news: '자주터에 플리마켓이 섰어요',
     sell: [{ id: 'note', price: 1500 }, { id: 'postcard', price: 500 }, { id: 'keyring', price: 3500 }, { id: 'candy', price: 600 }, { id: 'pen', price: 1500 }] },
@@ -341,9 +342,9 @@ export const CAMPUS_EVENTS = {
     menu: [{ name: '떡볶이', icon: '🌶️', price: 3000, energy: 22 }, { name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '슬러시', icon: '🧊', price: 2000, energy: 10 }] },
 };
 export const BUSKING_LINES = [
-  '어쿠스틱 기타 소리가 하늘못 물결 위로 퍼진다. 다 같이 박수!',
+  '어쿠스틱 기타 소리가 {at} 둘레로 잔잔히 퍼진다. 다 같이 박수!',
   '밴드 동아리가 신곡을 처음 공개했다. 생각보다 훨씬 좋다.',
-  '노을 지는 하늘못 앞, 잔잔한 발라드에 다들 휴대폰 불빛을 흔든다.',
+  '노을 지는 {at} 앞, 잔잔한 발라드에 다들 휴대폰 불빛을 흔든다.',
   '앵콜! 앵콜! 결국 한 곡 더 듣고 왔다.',
 ];
 export const FESTIVAL_LINES = [

@@ -46,13 +46,14 @@ const pickR = (r, a) => a[Math.floor(r() * a.length)];
 // 시험 기간: 학기 8주차(중간고사), 15~16주차(기말고사)
 export function examWeek(day) { const w = Math.floor((day % 112) / 7); return w === 7 || w >= 14; }
 
-// 그날 행사
-export function eventOf(day) {
+// 그날 행사. 눈 오는 날은 바깥에 오래 서 있는 공연·장터를 쉬고, 평일 푸드트럭(따뜻한 먹을거리)과 퀴즈 천막만 연다 (주말은 쉼)
+export function eventOf(day, snowing = false) {
   const d = dateOfDay(day), wd = day % 7;
   if (d.month === 5 && d.date === 1) return 'founding';
   if (d.month === 5 && d.date >= 18 && d.date <= 20) return 'festival';
   if (examWeek(day) && wd < 5) return 'snack';
   const r = rng(day * 131 + 7);
+  if (snowing) return wd >= 5 ? null : pickR(r, ['foodtruck', 'quiz', 'foodtruck']);
   return pickR(r, wd >= 5 ? ['busking', 'flea'] : ['foodtruck', 'busking', 'flea', 'quiz', 'foodtruck']);
 }
 
@@ -75,9 +76,29 @@ function foodTruck(color) {
   for (const [x, z] of [[-1.5, 0.95], [-1.5, -0.95], [1.9, 0.95], [1.9, -0.95]]) { const w = new THREE.Mesh(wheel, dark); w.position.set(x, 0.36, z); g.add(w); }
   const sign = box(0.9, 1.1, 0.05, M('#2b2b2b'), 1.2, 0.75, 1.6); sign.rotation.x = -0.12; g.add(sign); // 메뉴 입간판
   g.add(box(0.8, 0.06, 0.02, white, 1.2, 1.05, 1.64), box(0.6, 0.05, 0.02, white, 1.2, 0.85, 1.65), box(0.7, 0.05, 0.02, white, 1.2, 0.65, 1.66));
+  addLights(g, [-1.6, -1.1, -0.6, -0.1, 0.4].map((x) => [x, 2.22, 1.86, 0.07]), [[-0.6, 0.04, 2.7, 4.5, 3.2]]); // 차양 끝 전구 줄
   return g;
 }
-// 버스킹 무대: 낮은 단, 뒤 현수막 틀, 스피커 둘, 마이크
+// 밤 불빛: 전구(밤에 빛남)와 바닥 빛 웅덩이. setNight 가 userData.lights 를 켠다
+let glowTex = null;
+function lightTex() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,226,170,1)'); gr.addColorStop(0.5, 'rgba(255,210,150,0.35)'); gr.addColorStop(1, 'rgba(255,200,140,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return (glowTex = new THREE.CanvasTexture(c));
+}
+function addLights(g, bulbs, pools) {
+  const bulb = new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffd88a', emissiveIntensity: 0, roughness: 0.3 });
+  const pool = new THREE.MeshBasicMaterial({ map: lightTex(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  for (const [x, y, z, r = 0.09] of bulbs) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), bulb); m.position.set(x, y, z); g.add(m); }
+  const pm = [];
+  for (const [x, y, z, w, d = w] of pools) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), pool); m.position.set(x, y, z); m.renderOrder = 2; m.visible = false; g.add(m); pm.push(m); }
+  g.userData.lights = { bulb, pool, pm };
+}
+
+// 버스킹 무대: 낮은 단, 뒤 현수막 틀, 스피커 둘, 마이크. 밤에는 위 틀에 전구 줄과 앞 바닥 빛
 function stage(color, big = false) {
   const g = new THREE.Group(), s = big ? 1.8 : 1;
   const deck = M('#3a3d42'), black = M('#18191b'), metal = M('#9aa0a6', { metalness: 0.6, roughness: 0.4 });
@@ -90,6 +111,9 @@ function stage(color, big = false) {
     g.add(box(0.6, 0.9, 0.5, black, x, 1.75, 0.6 * s));
   }
   g.add(box(0.03, 1.4, 0.03, metal, 0.4, 1.2, 0.6 * s), box(0.3, 0.03, 0.3, metal, 0.4, 0.52, 0.6 * s));
+  const n = big ? 11 : 7, bulbs = [];
+  for (let i = 0; i < n; i++) bulbs.push([(-2.3 + (4.6 * i) / (n - 1)) * s, 3.2 * s + 0.33, -1.5 * s + 0.1]);
+  addLights(g, bulbs, [[0, 0.52, 0, 5.4 * s, 3.6 * s], [0, 0.04, 2.2 * s + 1.2, 7 * s, 4.5 * s]]);
   return g;
 }
 // 접이식 천막 부스: 다리 넷, 네모뿔 지붕, 흰 천 덮은 탁자
@@ -102,6 +126,8 @@ function tent(color) {
   for (const [x, z, w, d] of [[0, 1.48, 3.0, 0.03], [0, -1.48, 3.0, 0.03], [1.48, 0, 0.03, 3.0], [-1.48, 0, 0.03, 3.0]]) g.add(box(w, 0.25, d, roof, x, 2.18, z));
   g.add(box(2.0, 0.75, 0.75, cloth, 0, 0.375, 0.9));
   g.add(box(0.5, 0.25, 0.35, M('#e8b04a'), -0.5, 0.88, 0.9), box(0.4, 0.2, 0.3, M('#7fb3e0'), 0.4, 0.86, 0.85));
+  g.add(box(0.015, 0.25, 0.015, leg, 0, 2.17, 0)); // 지붕 가운데에 매단 등
+  addLights(g, [[0, 2.0, 0, 0.12]], [[0, 0.79, 0.9, 2.4, 1.2], [0, 0.04, 1.6, 5, 4]]);
   return g;
 }
 
@@ -188,7 +214,7 @@ export class Fun {
       for (let k = 0; k < 20; k++) {
         const a = ang + (k / 20) * Math.PI * 2;
         const x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
-        if (!t.inBounds(x, z, 10) || w.isBlocked(x, z, half ? half + 0.5 : 1.0) || this.nearCar(x, z, half)) continue;
+        if (!t.inBounds(x, z, 10) || w.isBlocked(x, z, half ? half + 0.5 : 1.0) || this.nearCar(x, z, half) || w.nearTree?.(x, z, half ? half + 0.3 : 0.4)) continue;
         if (!pitchOk && this.onPitch(x, z, 2 + half)) continue;
         if (P.b && this.g.placeDist(P, x, z) > 8) continue;
         if (half) {
@@ -214,7 +240,7 @@ export class Fun {
       for (let k = 0; k < 20; k++) {
         const a = ang + (k / 20) * Math.PI * 2;
         const x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
-        if (!t.inBounds(x, z, 10) || w.isBlocked(x, z, R + 0.3) || this.nearCar(x, z, R)) continue;
+        if (!t.inBounds(x, z, 10) || w.isBlocked(x, z, R + 0.3) || this.nearCar(x, z, R) || w.nearTree?.(x, z, R + 0.2)) continue;
         if (!pitchOk && this.onPitch(x, z, 2 + R)) continue;
         if (P.b && this.g.placeDist(P, x, z) > 8) continue;
         if (avoid && Math.hypot(x - avoid[0], z - avoid[1]) < R + avoid[2]) continue;
@@ -268,7 +294,8 @@ export class Fun {
     if (this.ev) this.group.remove(this.ev.obj);
     this.ev = null;
     if (F.ev.day !== day) F.ev = { day, done: {} };
-    const key = eventOf(day), def = CAMPUS_EVENTS[key], EP = def && this.g.placeById[def.place];
+    const snowing = seasonState(day).snowing, key = eventOf(day, snowing), def = CAMPUS_EVENTS[key];
+    const EP = def && this.g.placeById[def.places ? pickR(r, def.places) : def.place];
     if (EP) {
       const half = def.prop === 'stage' ? (key === 'festival' ? 5 : 3) : 2.2;
       // 건물 행사는 정문 앞마당에서, 마당 행사는 마당 둘레에서 찾는다. 앞(+z, 판매 창, 무대 앞)은 옆 걷는 길 쪽 (사람이 오는 쪽).
@@ -285,17 +312,27 @@ export class Fun {
         obj.rotation.y = Math.atan2(face[0] - sp[0], face[1] - sp[1]);
         obj.visible = false;
         this.group.add(obj);
-        this.ev = { key, def, P: EP, x: sp[0], z: sp[1], obj, seed: day };
+        this.ev = { key, def, P: EP, x: sp[0], z: sp[1], obj, seed: day, news: def.news.replace('{at}', EP.name) };
+        this.lightProp();
       }
     }
     this.clearWatchers();
     this.onEventLabel?.(this.ev ? `${this.ev.def.icon} ${this.ev.def.name}` : '');
     if (announce) {
-      if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.def.news} (${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시)`, 'gold'), 1600);
+      if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.news} (${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시)`, 'gold'), 1600);
+      else if (snowing) setTimeout(() => this.g.toast('❄️ 눈이 와서 오늘 바깥 행사는 쉬어요'), 1600);
       if (F.found !== day) setTimeout(() => this.g.toast(`🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요`), 3000);
     }
   }
   evOpen() { const e = this.ev; if (!e) return false; const h = this.g.hour; return h >= e.def.hours[0] && h < e.def.hours[1]; }
+  // 밤 정도 (main.js lighting 의 win, 0 낮 ~ 1 밤): 행사 소품 전구와 바닥 빛
+  setNight(win) { this.night = win; this.lightProp(); }
+  lightProp() {
+    const L = this.ev?.obj.userData.lights, k = Math.max(0, Math.min(1, ((this.night || 0) - 0.15) / 0.5));
+    if (!L) return;
+    L.bulb.emissiveIntensity = k * 2.2; L.pool.opacity = k * 0.55;
+    for (const m of L.pm) m.visible = k > 0.02;
+  }
 
   // ---------------------------------------------------------- 구경꾼: 행사가 열린 동안 소품 앞에 모인 사람 (가까이 갈 때 만든다)
   clearWatchers() {
@@ -323,7 +360,7 @@ export class Fun {
     for (const [lx, lz, fx, fz, act, up = 0] of this.watcherSpots(e, r)) {
       const [x, z] = W(lx, lz), [tx, tz] = W(fx, fz);
       if (!up) { // 땅에 선 사람: 막힌 곳, 물, 차도, 경기장, 소품 바닥과 높이가 크게 다른 곳은 건너뛴다
-        if (w.isBlocked(x, z, 0.3) || this.nearCar(x, z, 0.3) || (e.key !== 'festival' && this.onPitch(x, z, 0)) || Math.abs(w.groundAt(x, z) - y0) > 1.2) continue;
+        if (w.isBlocked(x, z, 0.3) || w.nearTree?.(x, z, 0.3) || this.nearCar(x, z, 0.3) || (e.key !== 'festival' && this.onPitch(x, z, 0)) || Math.abs(w.groundAt(x, z) - y0) > 1.2) continue;
         if (act === 'cheer' && Math.hypot(lx, lz) < PROP_R[e.key === 'festival' ? 'festival' : 'stage'] + 0.4) continue;
       }
       const look = { ...randomLook(r), season, bag: act === 'play' || act === 'sing' || act === 'sell' ? null : undefined };
@@ -475,11 +512,11 @@ export class Fun {
     const watch = (lines, xp, min) => ({ label: '공연 보기', sub: done.watch ? `${min}분 · 오늘은 이미 봤어요` : `${min}분 · 경험치 +${xp}, 체력 +5`, onClick: () => {
       g.advance(min); s.energy = Math.min(s.maxEnergy, s.energy + 5);
       if (!done.watch) { done.watch = true; g.gainXP(xp); }
-      g.toast(lines[Math.floor(Math.random() * lines.length)]);
-      g.emit('action', { type: 'event', place: def.place });
+      g.toast(lines[Math.floor(Math.random() * lines.length)].replace('{at}', e.P.name));
+      g.emit('action', { type: 'event', place: e.P.id });
     } });
     const btns = [];
-    let body = `<p>${esc(def.news)}</p><p class="muted small">📍 ${esc(e.P.name)} · ${def.hours[0]}~${def.hours[1]}시 · 가진 돈 ${won(s.money)}</p>`;
+    let body = `<p>${esc(e.news)}</p><p class="muted small">📍 ${esc(e.P.name)} · ${def.hours[0]}~${def.hours[1]}시 · 가진 돈 ${won(s.money)}</p>`;
     if (e.key === 'foodtruck') btns.push(...def.menu.map(buy));
     else if (e.key === 'festival') {
       btns.push(watch(FESTIVAL_LINES, 30, 60), ...def.menu.map(buy));

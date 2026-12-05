@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { buildTreeMeshes, SPECIES_R } from './trees.js';
+const SHRUB_SP = new Set(['boxwood', 'azalea', 'forsythia', 'juniper']);
 import { POND, planPond, buildPond } from './pond.js';
 import { nearEmblem } from './emblem.js';
 
@@ -519,7 +520,20 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     glows.visible = win > 0.05;
     glowMat.opacity = win * 0.55;
   };
-  return { group, update, setNight, setSeason, treeCount: P.trees.length, lampCount: P.lamps.length, colliders, roadMask: P.mask };
+  // 나무 자리 (행사 구경꾼·소품이 줄기나 덤불 안에 서지 않게): 키 큰 나무는 줄기, 덤불은 잎 덩이 반지름
+  const TG = new Map(), cell = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+  for (const t of P.trees) {
+    const rad = SHRUB_SP.has(t.sp) ? (SPECIES_R[t.sp] || 1) * (t.s || 1) * 0.6 : 0.35 * (t.s || 1);
+    const k = cell(t.x, t.z);
+    if (!TG.has(k)) TG.set(k, []);
+    TG.get(k).push([t.x, t.z, rad]);
+  }
+  const nearTree = (x, z, pad = 0) => {
+    const n = Math.ceil((pad + 2) / 4), cx = Math.floor(x / 4), cz = Math.floor(z / 4);
+    for (let i = cx - n; i <= cx + n; i++) for (let j = cz - n; j <= cz + n; j++) for (const [tx, tz, r] of TG.get(`${i},${j}`) || []) if (Math.hypot(x - tx, z - tz) < r + pad) return true;
+    return false;
+  };
+  return { group, update, setNight, setSeason, treeCount: P.trees.length, lampCount: P.lamps.length, colliders, roadMask: P.mask, nearTree };
 }
 
 // ---------------------------------------------------------------- 떨어지는 것 (벚꽃잎, 낙엽, 눈)

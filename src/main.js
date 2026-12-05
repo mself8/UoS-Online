@@ -201,6 +201,7 @@ async function boot() {
     hemi.color.copy(tmp[0]).lerp(C('#ffffff'), 0.55);
     for (const m of world.facadeMeshes) m.material.emissiveIntensity = win * 0.4;
     world.setNight?.(win);
+    game.fun?.setNight(win);
     renderer.toneMappingExposure = 1.0 + (1 - Math.min(1, sunI / 2.3)) * 0.25;
   };
 
