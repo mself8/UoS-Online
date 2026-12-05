@@ -405,6 +405,8 @@ export function buildGableTrim(b, ring, H, opts = {}) {
 //       ground: true 면 땅 위 (꼭짓점 아래 가장 낮은 땅에서 h), louver: i 면 i 번째 변 바깥 면에 가로 살 (실외기 상자, louverColor)
 //   pipe { at: [x, z], r, color, above }: 땅에서 지붕 끝까지 벽에 붙은 선홈통. above m 면 지붕 위로 그만큼 더 솟고 둥근 갓 (배기관)
 //   mast { at: [x, z], h, r, color }: 지붕 위 가는 안테나 기둥, 2/3 높이에서 세 줄로 지붕에 붙든다
+//   tree { at: [x, z], r, h, on }: 옥상 정원 작은 나무 (줄기 + 둥근 잎 덩이, r 은 잎 반지름, h 는 잎 가운데 높이). on m 위 (화단 위)
+//   pavilion { at: [x, z], w, d, h, ang, color, roofColor }: 옥상 정자 (기둥 넷 + 네모뿔 지붕), ang 도만큼 돌림
 // kind column: 뜬 조각 밑 둥근 기둥 (at, r, 위 끝 = 그 조각의 뜬 높이 ctx.liftY 또는 base + h), 충돌체 있음
 export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
   const group = new THREE.Group(); group.name = '옥상 소품';
@@ -471,6 +473,16 @@ export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
       const [x, z] = p.at, r = p.r ?? 0.07, ya = y0 - 0.2, yb = top + (p.above ?? -0.15);
       const g = new THREE.CylinderGeometry(r, r, yb - ya, p.above ? 14 : 8); g.translate(x, (ya + yb) / 2, z); put(p.color || '#cbbfa6', g);
       if (p.above) { const c = new THREE.SphereGeometry(r * 1.35, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); c.translate(x, yb, z); put(p.color || '#cbbfa6', c); matte.add(p.color || '#cbbfa6'); } // 칠한 관
+    } else if (p.kind === 'tree') {
+      const [x, z] = p.at, r = p.r ?? 1.2, h = p.h ?? r * 1.8, y = top + (p.on ?? 0);
+      const t = new THREE.CylinderGeometry(0.07, 0.11, h, 6); t.translate(x, y + h / 2, z); put(p.trunk || '#5b4636', t); matte.add(p.trunk || '#5b4636');
+      const c = new THREE.IcosahedronGeometry(r, 1); c.scale(1, 0.85, 1); c.translate(x, y + h, z); put(p.color || '#4f6a37', c); matte.add(p.color || '#4f6a37');
+    } else if (p.kind === 'pavilion') {
+      const [x, z] = p.at, w = p.w ?? 3.6, d = p.d ?? w, h = p.h ?? 2.5, a = -((p.ang ?? 0) * Math.PI) / 180, pc = p.color || '#6b5a48', rcol = p.roofColor || '#8e9599';
+      const place = (g) => { g.rotateY(a); g.translate(x, top, z); return g; };
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const g = new THREE.BoxGeometry(0.16, h, 0.16); g.translate(sx * (w / 2 - 0.2), h / 2, sz * (d / 2 - 0.2)); put(pc, place(g)); }
+      const rf = new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 0.35, 1.1, 4, 1); rf.rotateY(Math.PI / 4); rf.scale(1, 1, d / w); rf.translate(0, h + 0.55, 0); put(rcol, place(rf));
+      const bench = new THREE.BoxGeometry(w - 0.6, 0.42, 0.4); bench.translate(0, 0.21, -(d / 2 - 0.45)); put(pc, place(bench)); matte.add(pc);
     } else if (p.kind === 'mast') {
       const [x, z] = p.at, h = p.h ?? 5, r = p.r ?? 0.07, c = p.color || '#b8bcbf';
       const g = new THREE.CylinderGeometry(r * 0.6, r, h, 8); g.translate(x, top + h / 2, z); put(c, g);
