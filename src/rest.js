@@ -17,6 +17,9 @@
 // 6) 미래관 서쪽 마당: 조형관 남쪽 벽, 1층 별동 동쪽 벽(수치지형도 …12323 (-243.5,-137.1)→(-250.3,-158.2)), 미래관 서쪽 벽(…12093 x -233.6 ~ -234.7)과
 //    서쪽 동 북쪽 벽 사이. 게임은 잔디에 큰 나무 여섯 그루였는데 V-World 항공사진은 나무 갓도 잔디도 없이 네모 줄눈 포장과 계단 단 줄,
 //    수치지형도는 폭 4m 계단 넷(…143 ~ 146, 사이 1.8m 층계참)과 광장 쪽 1.5m 계단(…142). 포장 마당으로 (계단은 world.js ROAD_FIX)
+// 7) 조형관 남쪽 앞마당: 조형관 남쪽 벽과 큰길 사이. 게임은 잔디에 큰 나무 열두 그루였는데 V-World 항공사진은 밝은 포장 마당이고 나무 갓·관목은
+//    큰길 쪽 북동 모퉁이(x -251.6 ~ -234.6)와 큰길 가 줄에만. 서쪽 끝은 깊이 5m 선큰 마당의 옹벽 위 끝(수치지형도 …0803, x -270.1 ~ -271.4),
+//    동쪽 끝은 미래관 앞 광장으로 오르는 계단(…151). 마당 안 밝은 네모 덩어리(-254.7 ~ -251.7, -115.2 ~ -105.8)와 벽 앞 짙은 네모 둘은 아직 바닥 그대로
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
@@ -43,6 +46,7 @@ const ROW = {
 //    x -91 ~ -77, z -110.5 ~ -102 가 나무 없는 맨흙(밝은 황갈색)이고, 서쪽은 옹벽 …776 (x -91.5, 1m), 둘레는 수치지형도 도로경계
 //    …7266(서쪽 가와 남서쪽 둥근 모서리), …7606(동쪽 가 x -77.3), …7274(자주터 잔디 북서 모서리). 게임은 잔디에 나무, 벽돌길 두 줄이 지나갔다
 const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.4, -146.1], [-233.5, -151.0], [-234.6, -166.6], [-250.0, -165.7], [-250.3, -158.2]];
+const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-240.8, -121.9], [-241.0, -117.6], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const JAJU_YARD = [[-91.1, -110.8], [-77.2, -110.0], [-77.3, -106.5], [-76.6, -104.8], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]];
 //    계단 위(북쪽)는 대로 광장이 x -94 ~ -76.5 에서 계단 끝(z -113)까지 내려온 포장 앞마당 (항공사진 밝은 판석, 도로경계 …7266 서쪽 가 x -94 ~ -91, …7606 동쪽 가 x -76.4).
 //    게임은 대로 띠 남쪽 가(z -122) 아래가 잔디와 나무였다. 계단 자체는 게임 땅이 z -110 까지 광장 높이로 평평해 단이 생기지 않아 아직 안 놓는다
@@ -67,6 +71,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:dirt', pts: JAJU_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_YARD.map((q) => q.slice())); // walkOpen: 안을 지나는 보행로 띠도 안 깐다 (paths.js)
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   for (const b of data.buildings) {
     if (!b.canopy || !pip(...PERGOLA_NEAR, b.pts)) continue;
