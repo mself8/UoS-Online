@@ -19,13 +19,18 @@ const L = {
   pit: [21.6, 36.4], pitV: 0.9, south: 48,              // 광장 u 범위, 북쪽 벽, 남쪽 끝(앞마당)
   stair: [36.6, 39.0], lawn: [39.0, 57.8], lawnV: 1.0,  // 동쪽 계단, 잔디 단 u 범위
   walk: 20.4, terrace: -2.5, face: -6.9,                 // 서쪽 보도 가운데 u, 건물 앞 테라스 길 v, 본관 남쪽 벽 v
-  depth: 3.6, riser: 0.4, wall: 0.3,                     // 광장 북쪽 끝 깊이(건물 앞에서), 잔디 단 높이(대략), 옹벽 두께
+  depth: 3.6, wall: 0.3,                                 // 광장 북쪽 끝 깊이(건물 앞에서), 옹벽 두께
   stepR: 0.16, stepT: 0.36,                              // 광장 남쪽 계단 챌판, 디딤판
   // 광장 서쪽 정원: V-World z19 항공사진을 이 틀로 돌려 잰 것 (사용자 2026-12: 광장과 잔디는 앞길까지, 서쪽은 숲이 아니다). 건물 앞 테라스에서
-  // 남쪽으로 밝은 포장 마당(u 0.5 ~ 서쪽 보도, v ~20.5)이 이어지고 그 안에 흰 돌 턱 두른 잔디 사각형(u 7.9 ~ 18.6, v 0.9 ~ 16.3: 북쪽 v 8.4 까지
-  // 평평한 잔디, 남쪽은 턱 네 줄로 나뉜 단). 그 남쪽 v 20.5 ~ 29.5 는 흰 길 꽃밭: 가운데 (15.5, 25) 에서 북서·북쪽·동쪽·남동 갈래, 남서로 굽은 길
+  // 남쪽으로 밝은 포장 마당(u 0.5 ~ 서쪽 보도, v ~20.5)이 이어지고 그 안에 흰 돌 턱 두른 잔디 사각형(u 8.85 ~ 18.1, v 1.1 ~ 15.9,
+  // 안에 돌 줄 다섯 v 7.8 ~ 14.05: 틀 방향 밝기 단면으로 잼). 그 남쪽 v 20.5 ~ 29.5 는 흰 길 꽃밭: 가운데 (15.5, 25) 에서 북서·북쪽·동쪽·남동 갈래, 남서로 굽은 길
   // (밝은 점을 0.5m 칸으로 뽑아 잼). v 30 에 폭 1m 남짓 동서 보도 (OSM 숲길은 v 34.5 였다). 같은 사각형이 광장 동쪽 잔디 단 북쪽 끝에도 있다
-  west: { u0: 0.5, v1: 20.5, rect: [7.9, 18.6, 0.9, 16.3], flat: 8.4, rows: 4, bed: [5.0, 20.5, 29.5], path: 30.0, hub: [15.5, 25.0] },
+  // 광장 동쪽도 같은 짜임 (같은 항공사진, 틀 방향 밝기 단면으로 잰 흰 돌 줄): 건물 앞 잔디 사각형(u 39 ~ 56.3, v 1 ~ 15.8)에 돌 줄 다섯
+  // (v 7.5, 9.1, 10.7, 12.2, 13.8), 포장 띠 v 15.8 ~ 18.1, 그 남쪽이 흰 공 잔디 단: 단 앞 돌 턱 2.6m 간격 열하나와 남쪽 끝(48).
+  // 예전에는 공 잔디 단이 건물 앞(v 1)부터 7.8m 단 여섯이었다. 사각형 남쪽 가에 그림자 띠가 있어 사각형이 띠보다 조금 낮을 수 있지만
+  // 높이 근거가 없어 사각형과 띠는 건물 앞 높이로 둔다
+  east: { rect: [39.05, 56.25], lines: [7.5, 9.1, 10.7, 12.2, 13.8], rectV1: 15.8, band: 18.1, fronts: [20.5, 23.15, 25.85, 28.5, 31.1, 33.8, 36.4, 39.0, 41.7, 44.3, 46.8] },
+  west: { u0: 0.5, v1: 20.5, rect: [8.85, 18.1, 1.1, 15.9], lines: [7.8, 9.4, 10.95, 12.5, 14.05], bed: [5.0, 20.5, 29.5], path: 30.0, hub: [15.5, 25.0] },
 };
 
 // 지형 고르기(남쪽으로 기운 앞마당, 잔디 단 밑 낮추기), 걸리는 옛 길 빼기, 칠할 포장 면. 지형 메시 전에 부른다.
@@ -40,12 +45,17 @@ export function planSunken(data, terrain) {
   // 남쪽 앞마당 높이: 광장 남쪽 끝 바로 앞 땅 (정문 큰길 고르기 뒤, 대로 띠 가라 아래 그대로 둔다). 건물 앞보다 0.4m 이상, 광장 바닥보다는 높게.
   // 잔디 단 남쪽 끝은 그 앞 대로 쪽 땅보다 조금 높다 (사용자: 잔디 단은 앞길보다 높다)
   const Gs = Math.min(U - 0.4, Math.max(Pf + 0.3, terrain.heightAt(...W((L.pit[0] + L.pit[1]) / 2, L.south + 1))));
-  const drop = U - Gs, n = Math.max(2, Math.round(drop / L.riser));
+  const drop = U - Gs;
   const slope = (v) => U - drop * Math.min(1, Math.max(0, v / L.south));
-  // 잔디 단 (k=0 건물 쪽): 높이 U - k*r, 남쪽 끝 단 앞은 앞마당(Gs)으로 한 단 더 내려간다
-  const r = drop / n, d = (L.south - L.lawnV) / n;
-  const treads = [...Array(n)].map((_, k) => ({ k, v0: L.lawnV + k * d, v1: L.lawnV + (k + 1) * d, y: U - k * r }));
-  const treadAt = (v) => v < L.lawnV ? U : v >= L.south ? Gs : treads[Math.min(n - 1, Math.floor((v - L.lawnV) / d))].y;
+  // 동쪽 단 (건물 쪽부터): 잔디 사각형(rect), 포장 띠(band) 는 건물 앞 높이, 공 잔디 단(ball) 은 띠 높이에서 돌 턱마다 한 단씩 내려가
+  // 남쪽 끝 단 앞에서 앞마당(Gs)으로 한 단 더. 단 높이 r 은 모두 같게
+  const E = L.east, F = [E.band, ...E.fronts, L.south];
+  const r = drop / (F.length - 1);
+  const treads = [{ v0: L.lawnV, v1: E.rectV1, y: U, kind: 'rect' }, { v0: E.rectV1, v1: E.band, y: U, kind: 'band' }];
+  for (let i = 0; i + 1 < F.length; i++) treads.push({ v0: F[i], v1: F[i + 1], y: U - i * r, kind: 'ball' });
+  treads.forEach((t, k) => { t.k = k; });
+  const treadAt = (v) => v < L.lawnV ? U : v >= L.south ? Gs : (treads.find((t) => v < t.v1) || treads[treads.length - 1]).y;
+  const d = null;
   // 광장 바닥: 북쪽 끝(Pf)에서 남쪽 끝(Ps)으로 아주 조금 올라가 남쪽 끝은 앞마당과 같은 높이 (위키미디어 '시대융합관(구.제1공학관).jpg':
   // 광장 남쪽 끝에 서면 바닥이 발밑 땅과 이어지고 양옆 잔디 단도 그 높이까지 내려온다. 예전엔 바닥을 한 높이(건물 앞 - 4.3m)로 두어
   // 남쪽 끝이 앞 대로보다 1.3m 낮은 구덩이였다 — 사용자 2026-12-05: "시대융합관 앞에 푹 꺼진 지형"). 남쪽 계단은 바닥이 앞마당보다 낮을 때만
@@ -84,7 +94,9 @@ export function planSunken(data, terrain) {
       const east = u > (L.pit[0] + L.pit[1]) / 2;
       t = v < L.pitV ? U : v > L.south - step ? Gs - 0.12 : v < L.pitV + step ? U - 0.05 : east ? treadAt(v + step + 0.1) - 0.3 : yard(i, v);
     }
-    else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : yard(i, v);
+    // 잔디 단 밑: 내려가는 공 잔디 단은 판보다 낮게(격자 보간까지 한 칸 남쪽 높이 - 0.3). 건물 앞 높이의 잔디 사각형과 포장 띠 밑은 판 바로 아래 —
+    // 예전에는 여기도 0.3m 눌러 사각형 북쪽 테라스(v -3 ~ 1) 바닥이 사각형보다 0.3m 꺼져 보였다
+    else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? (v < L.east.band ? U - 0.06 : treadAt(v + step + 0.1) - 0.3) : yard(i, v);
     else { const e = Math.min(1, Math.max(0, (v - L.south - step) / 12)), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; } // 남쪽 첫 칸은 맨 위 계단 밑에 둔다
     const e = side(u), s = e * e * (3 - 2 * e);
     h[k] = t * (1 - s) + orig * s;
@@ -285,11 +297,14 @@ export function buildSunken(P, terrain, opts) {
   // 동쪽 옹벽 + 계단 + 잔디 단: 단 높이와 사이 계단(세 단)
   const [s0, s1] = L.stair, [l0, l1] = L.lawn;
   const bands = []; // [v0, v1, y] 계단 쪽 디딤 높이
+  // 단 사이 높이차를 15cm 남짓 계단 몇 단으로 (디딤 0.3m, 다음 단 안쪽으로 들어간다). 높이가 같은 단 사이(넷째 단 → 포장 띠 → 첫 공 단)는 계단 없이
+  let lead = 0;
   treads.forEach((t, k) => {
-    const yNext = k + 1 < treads.length ? treads[k + 1].y : Gs;
-    bands.push([k === 0 ? V0 : t.v0 + 0.6, t.v1, t.y]);
-    bands.push([t.v1, t.v1 + 0.3, t.y - r / 3], [t.v1 + 0.3, t.v1 + 0.6, t.y - 2 * r / 3]);
-    if (k + 1 === treads.length) bands.push([t.v1 + 0.6, t.v1 + 0.6, yNext]);
+    const yNext = k + 1 < treads.length ? treads[k + 1].y : Gs, dy = t.y - yNext, m = dy > 0.01 ? Math.max(1, Math.round(dy / 0.16)) : 0;
+    bands.push([k === 0 ? V0 : t.v0 + lead, t.v1, t.y]);
+    for (let j = 1; j < m; j++) bands.push([t.v1 + 0.3 * (j - 1), t.v1 + 0.3 * j, t.y - dy * j / m]);
+    lead = m > 1 ? 0.3 * (m - 1) : 0;
+    if (k + 1 === treads.length) bands.push([t.v1 + lead, t.v1 + lead, yNext]);
   });
   for (const [v0, v1, y] of bands) {
     if (v1 - v0 < 0.01) continue;
@@ -304,10 +319,22 @@ export function buildSunken(P, terrain, opts) {
   panel('sign', [p1 - 0.02, 12.3], [p1 - 0.02, 12.9], Pf + 1.5, Pf + 2.1, Pf + 1.5, Pf + 2.1);
   solid(p1 - 0.45, p1, 10.2, 12.0, Pf + 2.5);
   // 잔디 단: 판(잔디), 앞 끝 돌 턱(앞면이 단 높이차), 동쪽 끝 돌 벽
+  // 포장 띠는 돌 판, 잔디 사각형 북쪽 끝(테라스 쪽)과 띠 양쪽 가에도 흰 돌 턱 (항공사진의 흰 테)
   treads.forEach((t, k) => {
     const yNext = k + 1 < treads.length ? treads[k + 1].y : Gs;
-    box('grass', l0, l1, t.v0, t.v1 - 0.35, t.y - 0.3, t.y - 0.02, 't');
-    box('stone', l0, l1, t.v1 - 0.35, t.v1, yNext - 0.1, t.y + 0.02, 'ts');
+    if (t.kind === 'band') box('stone', l0, l1, t.v0, t.v1, t.y - 0.3, t.y, 't');
+    else {
+      const north = k === 0 || treads[k - 1].kind !== t.kind; // 사각형 북쪽 끝, 띠 남쪽 첫 공 단
+      const ue = t.kind === 'rect' ? L.east.rect[1] : l1;
+      if (north) box('stone', l0, ue, t.v0, t.v0 + 0.3, t.y - 0.3, t.y + 0.02, 'tn');
+      box('grass', l0, ue, t.v0 + (north ? 0.3 : 0), t.v1 - 0.35, t.y - 0.3, t.y - 0.02, 't');
+      box('stone', l0, ue, t.v1 - 0.35, t.v1, yNext - 0.1, t.y + 0.02, 'ts');
+      if (t.kind === 'rect') {
+        for (const v of L.east.lines) box('stone', l0, ue, v - 0.12, v + 0.12, t.y - 0.1, t.y + 0.02, 't'); // 사각형 안 흰 돌 줄
+        box('stone', ue - 0.3, ue, t.v0, t.v1, t.y - 0.3, t.y + 0.02, 't');                                // 사각형 동쪽 턱
+        box('stone', ue, l1, t.v0, t.v1, t.y - 0.3, t.y, 't');                                             // 그 동쪽 포장 (서쪽 보도까지 이어지는 테라스)
+      }
+    }
     const [ex, ez] = W(l1 + 0.3, (t.v0 + t.v1) / 2), yb = Math.min(yNext, terrain.heightAt(ex, ez)) - 0.3;
     box('stone', l1, l1 + 0.3, t.v0, t.v1, yb, t.y + 0.05, 'tes');
     surf(l0, l1 + 0.3, t.v0, t.v1, t.y);
@@ -338,14 +365,13 @@ export function buildSunken(P, terrain, opts) {
       box('stone', u0, u1, v0, v1, Math.min(...y) - 0.25, y.map((q) => q + 0.15));
     };
     curb(r0, r1, rv0, rv0 + cw); curb(r0, r1, rv1 - cw, rv1); curb(r0, r0 + cw, rv0 + cw, rv1 - cw); curb(r1 - cw, r1, rv0 + cw, rv1 - cw);
-    const d = (rv1 - cw - G.flat) / G.rows;
-    for (let k = 0; k < G.rows; k++) { const v = G.flat + k * d; curb(r0 + cw, r1 - cw, v - 0.12, v + 0.12); }
+    for (const v of G.lines) curb(r0 + cw, r1 - cw, v - 0.12, v + 0.12);
   }
   // 흰 공 (잔디 단 위, 사진처럼 크다)
   const ballR = 0.42, ballG = new THREE.SphereGeometry(ballR, 18, 12);
   const ballM = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.4, emissive: '#fff4d6', emissiveIntensity: 0.1 });
   const rnd = rng(31), balls = [];
-  for (const t of treads) for (let u = l0 + 1.2 + rnd() * 2; u < l1 - 1; u += 2.6 + rnd() * 2.4) {
+  for (const t of treads.filter((q) => q.kind === 'ball')) for (let u = l0 + 1.2 + rnd() * 4; u < l1 - 1; u += 8 + rnd() * 6) { // 항공사진: 단 열둘에 스물 남짓 (단이 2.6m 로 촘촘해져 간격을 넓힘)
     const v = t.v0 + 0.8 + rnd() * (t.v1 - t.v0 - 2.0), [x, z] = W(u, v);
     balls.push([x, t.y + ballR * 0.85, z]); props.push({ x, z, r: ballR, h: t.y - terrain.heightAt(x, z) + ballR * 1.7 });
   }
