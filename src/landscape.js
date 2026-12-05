@@ -51,7 +51,7 @@ export const LANDMARKS = {
   uosTower: { x: -503.2, z: -52.6, rot: 0.31, len: 4.2, dep: 2.8 },
   // 정문 안쪽 원형 화단: OSM 로터리 차도 고리(중심 -362.9, -40.1, 반지름 9.35m)에 맞춘 원. 반지름은 차도 안쪽 경계석까지 (9.35 - 2.3 - 0.18)
   gateCircle: { x: -362.9, z: -40.1, r: 6.85 },
-  alumniTower: { x: -185.8, z: -132.4 },             // 동문탑 (미래관과 대학본부 사이). 항공사진 흰 점은 (-188, -136) 이지만 그 자리를 지나는 OSM 차도를 막아 길 남쪽 가로 (사용자)
+  alumniTower: { x: -184.4, z: -150.6 },             // 동문탑 (장산곶매): 대학본부 앞 주차장 입구 경계석 섬 위 (hqplaza.js HQ_JUNCTION). 근거는 아래 동문탑 만드는 곳
   // 노천극장 (하늘못 북쪽 돌 계단): Esri z19 항공사진에 원을 맞춘 값. 객석 4단, 2.5m 간격, 바깥 둘레를 서비스 도로가 돈다
   amphitheater: { x: 192, z: -108, r0: 23.5, r1: 31, dr: 2.5, a0: -2.6, a1: -0.5 },
 };
@@ -630,14 +630,37 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
     const ring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, 0.18, 6, true), granite);
     g.add(shadow(ring));
   }
-  // 동문탑: 흰 기둥, 둥근 머리, 날개 편 독수리
+  // 동문탑 (1988, 총동창회): 팔각 화강석 기둥, 둥근 머리, 날개 편 청동 장산곶매. 앞면에 교표와 '同門塔', 앞 오른쪽에 비스듬한 검은 머릿돌.
+  // 위치: 위키미디어 공용 '서울시립대학교 동문탑.jpg'(2011, 남서쪽 길에서: 노란 연석이 둥글게 도는 섬 위, 뒤로 주차장과 대학본부 서쪽 끝)와
+  // V-World 항공사진(섬 서쪽 반 (-184.5,-150.3) 에서 북북동으로 뻗은 기둥 그림자), 수치지형도 섬 경계(hqplaza.js). 예전 자리(-185.8,-132.4)는
+  // 섬 남쪽 18m 큰길 가였다 (사용자 2026-12-05: "장산곶매 동상 위치도 잘못된 거 같아")
   {
-    const t = L.alumniTower, y = terrain.heightAt(t.x, t.z);
+    const t = L.alumniTower, y = terrain.heightAt(t.x, t.z) + 0.17; // 섬 윗면 (paths.js 섬: 경계석 높이)
     const a = new THREE.Group();
-    a.add(shadow(new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.35, 32), granite)).translateY(0.17));
-    a.add(shadow(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 1.5), granite)).translateY(0.8));
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 6.2, 20), white); col.position.y = 1.25 + 3.1; a.add(shadow(col));
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.6, 0.55, 24), white); head.position.y = 7.6; a.add(shadow(head));
+    const oct = (r0, r1, h, m) => { const g8 = new THREE.CylinderGeometry(r0, r1, h, 8); g8.rotateY(Math.PI / 8); return shadow(new THREE.Mesh(g8, m)); }; // 앞(+z)이 판판한 면
+    a.add(oct(1.15, 1.2, 0.35, granite).translateY(0.0));          // 받침 턱
+    a.add(oct(0.6, 0.76, 1.4, white).translateY(0.17 + 0.7));      // 아래 마디 (조금 퍼진다)
+    a.add(oct(0.53, 0.6, 6.4, white).translateY(1.57 + 3.2));      // 기둥
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.55, 0.25, 24), new THREE.MeshStandardMaterial({ color: '#5a5650', roughness: 0.7 }));
+    band.position.y = 8.1; a.add(shadow(band));
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.84, 0.6, 32), granite); head.position.y = 8.52; a.add(shadow(head));
+    // 앞면: 교표 원판과 세로 '同門塔'
+    const ap = (yy) => (0.6 + (0.53 - 0.6) * (yy - 1.57) / 6.4) * Math.cos(Math.PI / 8) + 0.012;
+    const medal = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), bronze); medal.position.set(0, 6.9, ap(6.9)); a.add(medal);
+    {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+      const x2 = c.getContext('2d'); x2.fillStyle = '#1d1b19'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.font = 'bold 52px serif';
+      ['同', '門', '塔'].forEach((ch, k) => x2.fillText(ch, 32, 46 + k * 82));
+      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 1.68), new THREE.MeshStandardMaterial({ map: tx, transparent: true, roughness: 0.7, depthWrite: false }));
+      lab.position.set(0, 5.2, ap(5.2)); a.add(lab);
+    }
+    // 머릿돌: 기둥 앞 오른쪽, 뒤로 젖힌 검은 돌판
+    const plaque = new THREE.Group();
+    const pb = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.25, 0.5), granite); pb.position.y = 0.12; plaque.add(shadow(pb));
+    const pf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.14), new THREE.MeshStandardMaterial({ color: '#2b2a29', roughness: 0.35 }));
+    pf.position.set(0, 0.5, 0); pf.rotation.x = -0.45; plaque.add(shadow(pf));
+    plaque.position.set(0.75, 0, 1.55); plaque.rotation.y = -0.15; a.add(plaque);
     // 독수리: 몸통, 머리, 펼친 두 날개
     const eagle = new THREE.Group();
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), bronze); body.scale.set(0.8, 1.3, 0.7); body.position.y = 0.55; eagle.add(body);
@@ -650,11 +673,12 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
       const w = new THREE.Mesh(wg, bronze); w.scale.x = s; w.position.set(s * 0.18, 0.55, -0.03); w.rotation.y = s * 0.25;
       eagle.add(w);
     }
-    eagle.position.y = 7.88; a.add(eagle);
+    eagle.position.y = 8.82; eagle.scale.setScalar(1.12); a.add(eagle);
     for (const m of eagle.children) shadow(m);
-    a.position.set(t.x, y, t.z);
+    a.position.set(t.x, y, t.z); a.rotation.y = -0.38; // 앞면이 남남서 (갈림목 쪽 길)
     g.add(a);
-    colliders.push({ x: t.x, z: t.z, r: 1.2, h: 8.5 });
+    colliders.push({ x: t.x, z: t.z, r: 1.0, h: 10 });
+    { const c = Math.cos(a.rotation.y), sn = Math.sin(a.rotation.y); colliders.push({ x: t.x + 0.75 * c + 1.55 * sn, z: t.z - 0.75 * sn + 1.55 * c, r: 0.6, h: 1 }); } // 머릿돌
   }
   // 노천극장: 비탈을 따라 휘어진 돌 계단 턱, 가운데 물길
   {
