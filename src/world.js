@@ -1494,6 +1494,10 @@ const ROAD_DROP = new Set(['platform', 'services', 'construction', 'proposed', '
 // x -73 ~ -37, z -95 ~ -82.5 는 맨 잔디. 수치지형도 도로경계 …7274 가 둘레 네모 (x -86 ~ -34.5, z -102 ~ -68.4). 둘레 나무 갓이 넘어오는 만큼 2 ~ 3m 넓게
 // 자주터 남쪽 면 (OSM 둘째 '자주터', 21세기관 북쪽): 항공사진은 북쪽 가 나무 줄(z -72 ~ -66)과 북동쪽 나무 갓(x -46 ~ -33, z -66 ~ -59),
 // 동쪽 끝 나무(x -33 ~ -26)뿐이고 x -86 ~ -34, z -65 ~ -51 은 맨 잔디. z -51 남쪽은 21세기관 그림자라 그대로 둔다
+// OSM 숲 면 밖인데 항공사진은 빽빽한 숲인 곳 (natural=wood 로 더해 숲 밀도로 나무를 심는다)
+// 정보기술관 동쪽 비닐온실 너머: OSM 배봉산 숲(natural=wood) 서쪽 가가 (170.1, 35.4) → (215.1, 66.7) 곧은 대각선이라 그 남서쪽부터
+// 캠퍼스 남쪽 경계(z 78 ~ 94)까지가 잔디에 나무 몇 그루였다. V-World 항공사진은 가건물·창고(x ≤ 180) 동쪽이 모두 나무 갓
+const EXTRA_WOODS = [[[181.0, 43.0], [215.1, 66.7], [214.7, 77.6], [208.6, 77.5], [192.7, 83.7], [187.8, 85.8], [173.2, 93.1], [169.8, 94.7], [168.5, 94.5], [168.5, 66.5], [181.0, 66.0]]];
 const OPEN_LAWNS = [[[-75.5, -97.5], [-36.5, -98.0], [-36.5, -80.5], [-75.5, -80.0]],
   [[-86.0, -65.3], [-47.0, -65.5], [-46.0, -58.8], [-34.5, -58.5], [-34.5, -50.5], [-86.0, -50.5]]];
 
@@ -1656,6 +1660,7 @@ export async function buildWorld(data, opts, progress) {
   const WLP = planWells(data, terrain); // 미래관 동쪽 선큰 마당과 남동 계단 (옆 격자점, 마당 바닥까지 내릴 건물 벽)
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면
+  for (const P of EXTRA_WOODS) data.areas.push({ t: 'natural=wood', pts: P.map((q) => q.slice()), synthetic: true });
   const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
   const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
