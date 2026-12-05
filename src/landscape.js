@@ -64,6 +64,7 @@ class RoadMask {
     this.a = new Uint8Array(this.w * this.d);
     this.s = new Uint8Array(this.w * this.d); // 인도 면 (가로수, 가로등은 설 수 있다)
     for (const r of roads) {
+      if (r.noMask) continue; // world.js ROAD_FIX 에서 덧낸 짧은 건널목 선 (나무 자리를 바꾸지 않게)
       if (r.area) { this.fillPoly(r.pts, r.sidewalk ? this.s : this.a); continue; }
       const w = (roadW(r) || 3) / 2;
       for (let i = 1; i < r.pts.length; i++) {
