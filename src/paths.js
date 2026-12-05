@@ -476,9 +476,9 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     for (let k = 0; k < n; k++) { const t = k / n * Math.PI * 2; ring.push([x + Math.cos(t) * r, z + Math.sin(t) * r]); mid.push([x + Math.cos(t) * r * 0.5, z + Math.sin(t) * r * 0.5]); }
     for (let k = 0; k < n; k++) {
       const k2 = (k + 1) % n;
-      B.drapeTri([[x, z], mid[k], mid[k2]], lift, color, pat);
-      B.drapeTri([mid[k], ring[k], ring[k2]], lift, color, pat);
-      B.drapeTri([mid[k], ring[k2], mid[k2]], lift, color, pat);
+      B.drape([[x, z], mid[k], mid[k2]], lift, color, pat); // drape: 구멍(경사로, 선큰 마당) 안은 빼고
+      B.drape([mid[k], ring[k], ring[k2]], lift, color, pat);
+      B.drape([mid[k], ring[k2], mid[k2]], lift, color, pat);
     }
   };
   // 크게 꺾이는 꼭짓점 (띠 바깥 모서리가 벌어지는 곳)
@@ -562,7 +562,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
       // 꺾인 곳 메우기
       const [px, pz] = nrm[(i + n - 1) % n];
-      base.drapeTri([[ax, az], [ax + px * AW, az + pz * AW], [ax + nx * AW, az + nz * AW]], LIFT.apron, apronC, SLAB);
+      base.drape([[ax, az], [ax + px * AW, az + pz * AW], [ax + nx * AW, az + nz * AW]], LIFT.apron, apronC, SLAB);
     }
   }
   // 광장과 출입구 앞마당 (면). 인도 면은 주차장과 같은 높이라 주차장 자리를 빼고 깐다

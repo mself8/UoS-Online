@@ -24,6 +24,7 @@ import { planFountain, buildFountain, gradeBaebong, gradeBaebongEast } from './f
 import { planRest, buildRest } from './rest.js';
 import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
+import { planWells, wellHeights, wellHoles, wellHoleAt, buildWells } from './lightwell.js';
 import { planLots, gradeLots, raiseLots, LOOSE_CARS, LOT_TREES } from './lots.js';
 import { planLanes } from './lanes.js';
 import { buildSignals } from './signals.js';
@@ -654,7 +655,7 @@ function gradeRoads(data, terrain) {
 // 지형을 다 다진 뒤: 건물 바닥의 가장 낮은 곳, 높은 곳
 // 미래관 앞 세모 광장 (사용자 2026-12: 앞은 세모난 광장이고 계단을 올라 건물로 들어간다).
 // 수치지형도 37705063 도로경계선이 둘러싼 세모: 큰길 인도 가(대각선), 조형관 동쪽 끝, 미래관 남쪽 면 앞 계단 띠.
-// 넓은 계단은 남쪽 면 서쪽 끝 x -232 ~ -201, 남동 모서리는 따로 계단(C039 …153, 폭 3.9m)이 인도에서 올라온다.
+// 넓은 계단은 남쪽 면 서쪽 끝 x -232 ~ -201, 남동 모서리는 따로 계단(C039 …153, 폭 3.9m)이 동쪽 선큰 마당으로 내려간다 (lightwell.js).
 // 큰길이 서쪽에서 동쪽으로 2m 내려가므로 광장은 인도 가 band m 안에서만 길 높이를 따르고 건물 쪽은 평평하게 (계단 발치가 수평이 되게).
 // 사진(캠퍼스맵 33번 3): 광장은 큰길 인도와 같은 높이의 밝은 판석 바닥이고, 건물 앞 넓은 계단을 올라 입구 단으로 간다.
 // 5m 등고선 지형은 건물 쪽으로 2m 쯤 내려가 있어서, 광장 땅을 인도 높이(물매 1%)로 올리고
@@ -662,7 +663,7 @@ function gradeRoads(data, terrain) {
 export const MIRAE_PLAZA = {
   building: '미래관', stepUp: 1.35, door: [-216.5, -152.2], band: 7,
   edge: [[-232.8, -118.3], [-195.4, -144.7]], // 인도 쪽 대각선
-  stairSE: [[-198.25, -145.55], [-198.8, -152.75]], // 남동 모서리 계단 가운데 선 (인도 → 건물 앞)
+  stairSE: [[-198.25, -145.55], [-198.8, -152.75]], // 남동 모서리 계단 가운데 선: 광장에서 북쪽 선큰 마당으로 내려간다 (lightwell.js 가 짓는다)
   // 북쪽 끝은 수치지형도 안쪽 선 대신 건물 앞 계단 발치(남쪽 면에서 5m, 면과 나란히)까지: 계단 사이에 잔디가 남지 않게
   pts: [[-232.8, -118.3], [-195.4, -144.7], [-195.8, -148.6], [-232.4, -146.1], [-232.0, -142.0],
     [-230.5, -142.1], [-230.2, -139.0], [-231.6, -138.9], [-231.2, -135.2], [-231.1, -134.2], [-229.1, -134.4], [-228.5, -127.3], [-232.1, -127.1], [-233.3, -127.0]],
@@ -692,7 +693,6 @@ function gradeMiraePlaza(data, terrain) {
   const floor = target(P.door[0], P.door[1] + 5) + P.stepUp; // 계단 아래(광장) 높이 + 단 높이
   for (const b of data.buildings) if (b.campus && b.name === P.building && !b.ownFloor) b.base = floor; // ownFloor: 운동장 쪽 낮은 서쪽 날개는 제 둘레 땅에
   data.roads.push({ t: 'pedestrian', area: true, pts: P.pts, name: '미래관 앞 광장' });
-  data.roads.push({ t: 'steps', pts: P.stairSE, w: 3.9, name: '미래관 남동 계단' });
 }
 
 function siteHeights(data, terrain) {
@@ -814,7 +814,7 @@ function buildBuildings(data, terrain, opts) {
     const floorH = b.floor || S.floor || 3.8;
     const bay = S.bay || 3.4;
     const roofType = b.roof || S.roofType || 'flat';
-    const bottom = Math.min(b.y0, b.base) - 2, base = b.base ?? b.y0;
+    const bottom = Math.min(b.y0, b.base, b.sink ?? Infinity) - 2, base = b.base ?? b.y0; // sink: 옆 선큰 마당 바닥 (lightwell.js)
     const top = Math.max(base + b.h, b.y1 + floorH * 0.9);
     if (b.custom) { // 따로 짓는 건물(음악관, music.js): 충돌체와 이름표만
       colliders.push({ pts, ...polyBounds(pts), top: base + 19, name: b.name, campus: b.campus, id: b.id });
@@ -1580,6 +1580,7 @@ export async function buildWorld(data, opts, progress) {
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
   raiseLots(terrain); // 주차장 면 밖에 걸친 칸 뒤끝 격자점 (lots.js raise)
   gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
+  const WLP = planWells(data, terrain); // 미래관 동쪽 선큰 마당과 남동 계단 (옆 격자점, 마당 바닥까지 내릴 건물 벽)
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면
   const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
@@ -1628,6 +1629,7 @@ export async function buildWorld(data, opts, progress) {
   const groundHeights = terrain.h.slice(); // 그린 지형 높이 (바닥 겹침 검사가 쓴다)
   sunkenHeights(SKP, terrain); // 이제부터 선큰 광장 안 높이는 광장 바닥 (지형 메시는 그 자리를 그리지 않는다)
   garageHeights(GAR, terrain); // 지하 주차장 경사로 안 높이는 경사로 바닥 (지형 메시는 그 자리를 그리지 않는다)
+  wellHeights(WLP, terrain); // 미래관 동쪽 선큰 마당 안 높이는 계단 단, 마당 바닥
 
   progress(0.45, '건물을 세우는 중…');
   await tick();
@@ -1676,6 +1678,7 @@ export async function buildWorld(data, opts, progress) {
   const HOLES = [];
   if (SKP) { const h = sunkenHoleUniforms(SKP); HOLES.push({ o: [h.uHoleO.value.x, h.uHoleO.value.y], t: [h.uHoleT.value.x, h.uHoleT.value.y], r: h.uHoleR.value.toArray() }); }
   HOLES.push(...garageHoles(GAR));
+  HOLES.push(...wellHoles(WLP)); // 미래관 동쪽 선큰 마당 (lightwell.js)
   HOLES.push(...LVP.holes); // 옹벽 마당에서 바깥이 더 높은 가장자리 띠 (levels.js)
   const NH = 24;
   if (HOLES.length > NH) console.warn('지형 구멍이 셰이더 한도보다 많다', HOLES.length);
@@ -1727,12 +1730,12 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   }
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
-  const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
+  const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...WLP.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data)]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles], deckAt: DK.at });
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes], deckAt: DK.at });
   paths.group.name = '길'; scene.add(paths.group);
   const K = buildCourts(data, terrain, opts);
   K.group.name = '코트'; scene.add(K.group);
@@ -1788,6 +1791,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const GA = buildGarage(GAR, opts);
   GA.group.name = '지하주차장경사로'; scene.add(GA.group);
   for (const c of GA.colliders) { B.colliders.push(c); grid.add(c, c); }
+  const WL = buildWells(WLP, opts); // 미래관 동쪽 선큰 마당 (바닥, 계단, 옹벽, 쇠 난간)
+  WL.group.name = '선큰마당'; scene.add(WL.group);
+  for (const c of WL.colliders) { B.colliders.push(c); grid.add(c, c); }
   const EM = buildEmblems(terrain, opts); // 정문, 시대융합관 앞 교표 조형물
   scene.add(EM.group);
   for (const c of EM.colliders) { B.colliders.push(c); grid.add(c, c); }
@@ -1822,7 +1828,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다
   // (계단, 단 위는 그 면 그대로, 경사로 구멍 안은 경사로 바닥 그대로)
-  const MHg = meshHeight(terrain), holeG = garageHoleAt(GAR);
+  const MHg = meshHeight(terrain), holeG = ((a, b) => (x, z) => a(x, z) || b(x, z))(garageHoleAt(GAR), wellHoleAt(WLP));
   const paveLift = (x, z) => {
     if (groundAt(x, z) > terrain.heightAt(x, z) + 0.01) return 0.01;
     const d = holeG(x, z) ? 0 : Math.max(0, MHg(x, z) - terrain.heightAt(x, z));
@@ -1871,7 +1877,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     facadeMeshes: B.group.children.filter((m) => m.userData.facade),
     stalls: [...paths.stalls, ...STREET_PARK, ...LOOSE_CARS], // 주차 칸 (바닥 검사, 시험용)
     // 바닥 겹침 검사 (groundcheck.js): 그린 지형 높이와 지형을 그리지 않는 자리
-    groundHeights, holeAt: ((ramp) => (x, z) => { if (ramp(x, z) || LVP.holes.some((h) => { const dx = x - h.o[0], dz = z - h.o[1], u = dx * h.t[0] + dz * h.t[1], v = -dx * h.t[1] + dz * h.t[0]; return u > h.r[0] && u < h.r[1] && v > h.r[2] && v < h.r[3]; })) return true; if (!SKP) return false; const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; })(garageHoleAt(GAR)),
+    groundHeights, holeAt: ((ramp, well) => (x, z) => { if (well(x, z)) return true; if (ramp(x, z) || LVP.holes.some((h) => { const dx = x - h.o[0], dz = z - h.o[1], u = dx * h.t[0] + dz * h.t[1], v = -dx * h.t[1] + dz * h.t[0]; return u > h.r[0] && u < h.r[1] && v > h.r[2] && v < h.r[3]; })) return true; if (!SKP) return false; const [u, v] = SKP.local(x, z), [u0, u1, v0, v1] = SKP.hole; return u > u0 && u < u1 && v > v0 && v < v1; })(garageHoleAt(GAR), wellHoleAt(WLP)),
   };
 }
 
