@@ -274,11 +274,27 @@ function plan(data, terrain, isBlocked, opts) {
   const fillAreas = (types) => {
     for (const a of data.areas) {
       if (!types.includes(a.t)) continue;
-      const K = kinds[a.t], b = bounds(a.pts), r = seed(a.t, key(a.pts));
-      const n = Math.min(Math.abs(polyArea(a.pts)) / K.per, 1500);
+      const K = kinds[a.t], b = bounds(a.pts), r = seed(a.t, key(a.pts)), full = Math.abs(polyArea(a.pts)) / K.per;
+      let n = Math.min(full, 1500), skipCampus = false;
+      // 1500 그루 끝에 걸리는 큰 숲(배봉산 natural=wood 32만㎡): 그대로 뿌리면 캠퍼스 안 숲도 110㎡에 한 그루로 성겼다 (항공사진은 빽빽한 숲, 음악관 동쪽).
+      // 캠퍼스 안 부분부터 제 밀도(per)로 채우고, 남은 수만 캠퍼스 밖에 뿌린다
+      if (full > 1500) {
+        const cb = bounds(data.campus), x0 = Math.max(b.minx, cb.minx), x1 = Math.min(b.maxx, cb.maxx), z0 = Math.max(b.minz, cb.minz), z1 = Math.min(b.maxz, cb.maxz);
+        if (x1 > x0 && z1 > z0) {
+          const cells = []; // 숲 ∩ 캠퍼스 8m 칸 (이 칸들 안에서만 뽑는다: 상자 전체에서 뽑으면 대부분 밖이라 시도가 모자랐다)
+          for (let x = x0 + 4; x < x1; x += 8) for (let z = z0 + 4; z < z1; z += 8) if (pointInPoly(x, z, a.pts) && inCampus(x, z)) cells.push([x, z]);
+          const nIn = Math.min(cells.length * 64 / K.per, n), rc = seed(a.t + ':campus', key(a.pts));
+          let madeIn = 0;
+          for (let k = 0; k < nIn * 2.5 && madeIn < nIn && cells.length; k++) {
+            const c = cells[Math.floor(rc() * cells.length)], x = c[0] + (rc() - 0.5) * 8, z = c[1] + (rc() - 0.5) * 8;
+            if (pointInPoly(x, z, a.pts) && inCampus(x, z) && addTree(pick(K.table, rc), x, z, 0.75 + rc() * 0.45, 1.2, 0.5)) madeIn++;
+          }
+          n -= madeIn; skipCampus = true;
+        }
+      }
       for (let k = 0, made = 0; k < n * 2.2 && made < n; k++) {
         const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-        if (pointInPoly(x, z, a.pts) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, 1.2, 0.5)) made++;
+        if (pointInPoly(x, z, a.pts) && !(skipCampus && inCampus(x, z)) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, 1.2, 0.5)) made++;
       }
     }
   };
