@@ -634,12 +634,16 @@ function gradeRoads(data, terrain) {
     }
     return Math.min(1, Math.max(0, (d - 3) / 5));
   };
+  // 바닥을 평면으로 맞춘 주차장 안 격자점은 그대로 (통로마다 둘레 7m 를 통로 높이로 끌면 칸 줄 사이가 계단처럼 꺾여 차가 기운다, lots.js gradeLots)
+  const planed = data.areas.filter((a) => a.planed).map((a) => ({ pts: a.pts, ...polyBounds(a.pts) }));
   let n = 0;
   for (let k = 0; k < nx * nz; k++) {
     if (bestD[k] === Infinity) continue;
     const e = Math.max(0, bestD[k] - 1) / blend, sm = 1 - e * e * (3 - 2 * e);
     if (sm <= 0) continue;
-    const x = x0 + (k % nx) * step, z = z0 + Math.floor(k / nx) * step, w = sm * keepB(x, z);
+    const x = x0 + (k % nx) * step, z = z0 + Math.floor(k / nx) * step;
+    if (planed.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && pointInPoly(x, z, a.pts))) continue;
+    const w = sm * keepB(x, z);
     if (w <= 0) continue;
     h[k] = h[k] * (1 - w) + bestY[k] * w; n++;
   }

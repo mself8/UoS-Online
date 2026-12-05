@@ -53,7 +53,12 @@ export const LOTS = [
     lower: [[-130, -100, -125, -95], [-125, -100, -125, -95], [-130, -95, -125, -95], [-130, -90, -125, -90], [-130, -85, -125, -85], [-130, -80, -125, -80], [-130, -75, -125, -75], [-130, -70, -125, -70], [-130, -65, -125, -65]],
     // 동쪽 줄 북쪽 반: 칸 뒤끝(x -96) 너머 격자점 x -95 가 15.6 ~ 15.8 이라 칸이 동쪽으로 0.7m 기울었다. 항공사진에서 줄 동쪽은 나무 띠이고
     // 땅이 떨어지는 곳은 그 너머 수치지형도 옹벽(…776, 높이 1m, x -91.5)과 등고선 30 (x -88) → 그 격자점을 주차장 높이로
-    raise: [-100, -95, -90, -85, -80].map((z) => [-95, z, -100, z, 99]),
+    // 남쪽 반 (z -75 ~ -55) 도 칸 뒤 격자점 x -95 가 30m 등고선(x -88 ~ -92) 아래 높이라 같은 까닭으로 올린다
+    raise: [-100, -95, -90, -85, -80, -75, -70, -65, -60, -55].map((z) => [-95, z, -100, z, 99]),
+    // 바닥 평면: 5m 격자 보간은 동쪽으로 5.6% 기울고 동쪽 가가 옹벽 위 높이보다 1m 낮았다. 근거 높이 둘로 다시 정한다:
+    //   서쪽 줄 (x -129): 1층 바닥 19.1 의 옆문이 1.5m 계단(…172) 위 → 17.6.  동쪽 가 (x -94): 옹벽 …776 (높이 1.0m, x -91.5) 밑을
+    //   30m 등고선이 z -47 ~ -102 내내 x -88 ~ -92 로 곧게 지난다 → 31.05m = 16.55. 건물 바닥과 등고선이 남북으로 고르니 남북 기울기는 0
+    plane: [[-129, -95, 17.6], [-94, -95, 16.55], [-129, -50, 17.6]],
   },
   {
     // 자연과학관 동쪽 (큰길 남쪽): 서쪽 줄, 가운데 두 줄, 동쪽 줄. OSM 면은 남쪽 나무숲까지 5m 더 내려가 있었다 (수치지형도 도로경계 v 18.5)
@@ -311,6 +316,13 @@ export function gradeLots(terrain, data) {
       if (!pip(x, z, a.pts) || blds.some((b) => pip(x, z, b.pts))) continue;
       P.push({ x, z, y: h[j * nx + i], i: j * nx + i });
     }
+    if (a.plane) { // [[x, z, y] × 3]: 세 점을 지나는 평면
+      const [[ax, az, ay], [bx, bz, by], [cx, cz, cy]] = a.plane, ux = bx - ax, uz = bz - az, uy = by - ay, vx = cx - ax, vz = cz - az, vy = cy - ay;
+      const nX = uz * vy - uy * vz, nY = ux * vz - uz * vx, nZ = uy * vx - ux * vy; // (u × v) 를 (x, y, z) 순서로
+      for (const p of P) h[p.i] = ay - (nX * (p.x - ax) + nZ * (p.z - az)) / nY;
+      a.planed = true; done++;
+      continue;
+    }
     if (P.length < PLANE.minNodes) continue;
     let f = fit(P), Q = P.filter((p) => Math.abs(p.y - f(p.x, p.z)) <= PLANE.out);
     if (Q.length < Math.max(PLANE.minNodes, P.length * PLANE.keep)) continue;
@@ -318,7 +330,7 @@ export function gradeLots(terrain, data) {
     const rms = Math.sqrt(Q.reduce((s, p) => s + (p.y - f(p.x, p.z)) ** 2, 0) / Q.length);
     if (rms > PLANE.rms) continue;
     for (const p of P) { const y = f(p.x, p.z); if (Math.abs(y - p.y) <= PLANE.maxMove) h[p.i] = y; }
-    done++;
+    a.planed = true; done++;
   }
   return done;
 }
@@ -340,6 +352,7 @@ export function planLots(data) {
     lot.rows = L.rows;
     if (L.marks) lot.marks = L.marks;
     if (L.pave) lot.pave = L.pave; // 'concrete': 밝은 콘크리트 마당 (paths.js)
+    if (L.plane) lot.plane = L.plane; // 근거 높이 세 점으로 정한 바닥 평면 (gradeLots)
     for (const r of data.roads) {
       if (r.area || r.pts.length < 2) continue;
       if (L.aisle && r.sv === 'parking_aisle') {
