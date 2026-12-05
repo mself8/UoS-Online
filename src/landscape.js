@@ -133,8 +133,12 @@ function lengthOf(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Ma
 function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 // ---------------------------------------------------------------- 계획 세우기
+const LAWN_TRIES = 2.8; // 잔디 칸마다 뽑아 보는 횟수 (칸 가득 캠퍼스일 때 목표 그루 수의 배)
 function plan(data, terrain, isBlocked, opts) {
-  const r = rng(2026);
+  // 나무·관목·벤치 자리 뽑기: 길·건물·면·잔디 칸마다 제 자리(첫·끝 점, 칸 번호)로 씨앗을 따로 둔다 (2026-12-06).
+  // 예전 한 줄 난수(rng(2026))는 길 하나만 바뀌어도 그 뒤 뽑기가 모두 밀려 캠퍼스 곳곳 나무가 다시 섞였다
+  const seed = (...a) => rng(hashStr(a.join('|')));
+  const key = (pts) => pts[0].join(',') + '>' + pts[pts.length - 1].join(',');
   const mask = new RoadMask(terrain, data.roads);
   for (const I of data.islands || []) { mask.fillPoly(I.pts); for (const f of I.flares || []) mask.fillPoly(f.pts); } // 차로 사이 섬과 틈 채움도 차도
   // 운동장, 코트, 주차장에는 나무와 시설을 두지 않는다
@@ -202,7 +206,7 @@ function plan(data, terrain, isBlocked, opts) {
   for (const t of opts.fixedTrees || []) { trees.push({ ...t }); sp.add(t.x, t.z, SPECIES_R[t.sp] * 0.55); }
 
   const maxTrees = opts.low ? 1900 : 4800;
-  const pick = (table) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
+  const pick = (table, r) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
   const noTree = opts.noTree || []; // 나무만 두지 않는 자리 (관목, 가로등은 선다)
   const addTree = (name, x, z, s, pad, radK = 0.55, side = true) => {
     const rad = SPECIES_R[name] * radK;
@@ -217,7 +221,7 @@ function plan(data, terrain, isBlocked, opts) {
     if (len < 35 || !rd.pts.some(([x, z]) => inCampus(x, z))) continue;
     const name = street[hashStr(rd.pts[0].join(',')) % street.length];
     const gap = name === 'meta' ? 6.5 : name === 'cherry' ? 8 : 9.5;
-    const w = roadW(rd) || 3;
+    const w = roadW(rd) || 3, r = seed('st', key(rd.pts));
     for (const s of along(rd.pts, gap)) {
       for (const side of rd.t === 'footway' ? [r() < 0.5 ? -1 : 1] : [-1, 1]) {
         const off = w / 2 + (name === 'meta' ? 1.4 : 1.8);
@@ -229,7 +233,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 3-1) 넓은 포장 띠(edgeTrees: 간격 m) 긴 가장자리 바깥 잔디에 가로수 한 줄: 띠 안(길 가운데)에는 두지 않는다
   for (const rd of data.roads) {
     if (!rd.area || !rd.edgeTrees) continue;
-    const P = rd.pts, ccw = polyArea(P) > 0, name = street[hashStr(P[0].join(',')) % street.length] === 'meta' ? 'zelkova' : street[hashStr(P[0].join(',')) % street.length];
+    const P = rd.pts, r = seed('edge', key(P)), ccw = polyArea(P) > 0, name = street[hashStr(P[0].join(',')) % street.length] === 'meta' ? 'zelkova' : street[hashStr(P[0].join(',')) % street.length];
     for (let i = 0; i < P.length; i++) {
       const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % P.length], len = Math.hypot(x1 - x0, z1 - z0);
       if (len < 8) continue;
@@ -242,15 +246,22 @@ function plan(data, terrain, isBlocked, opts) {
       }
     }
   }
-  for (const [x, z] of data.trees) addTree('zelkova', x, z, 1 + r() * 0.2, 0.5);
+  { const r = seed('osm'); for (const [x, z] of data.trees) addTree('zelkova', x, z, 1 + r() * 0.2, 0.5); }
   // 4) 캠퍼스 잔디밭 곳곳 (항공사진에서 캠퍼스는 나무가 빽빽하다)
+  //    40m 칸마다 따로: 칸 안 캠퍼스 넓이 / 190㎡ 그루까지 (사용자 2026-12: 사진처럼 잔디 위에 나무가 더 많다)
   {
-    const b = bounds(data.campus);
-    const n = Math.abs(polyArea(data.campus)) / 190; // 사용자 2026-12: 사진처럼 잔디 위에 나무가 더 많다
-    for (let k = 0, made = 0; k < n * 4 && made < n; k++) {
-      const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-      if (!inCampus(x, z)) continue;
-      if (addTree(pick([['zelkova', 30], ['pine', 30], ['cherry', 15], ['ginkgo', 10], ['meta', 6], ['oak', 9]]), x, z, 0.8 + r() * 0.35, 2)) made++;
+    const b = bounds(data.campus), C = 40, per = 190;
+    for (let j = Math.floor(b.minz / C); j * C < b.maxz; j++) for (let i = Math.floor(b.minx / C); i * C < b.maxx; i++) {
+      const x0 = i * C, z0 = j * C;
+      let inn = 0;
+      for (let a = 0; a < 5; a++) for (let c = 0; c < 5; c++) if (inCampus(x0 + (a + 0.5) * C / 5, z0 + (c + 0.5) * C / 5)) inn++;
+      if (!inn) continue;
+      const n = (C * C / per) * inn / 25, r = seed('lawn', i, j);
+      for (let k = 0, made = 0; k < (C * C / per) * LAWN_TRIES && made < n; k++) {
+        const x = x0 + r() * C, z = z0 + r() * C;
+        if (!inCampus(x, z)) continue;
+        if (addTree(pick([['zelkova', 30], ['pine', 30], ['cherry', 15], ['ginkgo', 10], ['meta', 6], ['oak', 9]], r), x, z, 0.8 + r() * 0.35, 2)) made++;
+      }
     }
   }
   // 공원, 정원, 큰길 가로수, 마지막으로 숲 (남은 수만큼)
@@ -263,11 +274,11 @@ function plan(data, terrain, isBlocked, opts) {
   const fillAreas = (types) => {
     for (const a of data.areas) {
       if (!types.includes(a.t)) continue;
-      const K = kinds[a.t], b = bounds(a.pts);
+      const K = kinds[a.t], b = bounds(a.pts), r = seed(a.t, key(a.pts));
       const n = Math.min(Math.abs(polyArea(a.pts)) / K.per, 1500);
       for (let k = 0, made = 0; k < n * 2.2 && made < n; k++) {
         const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-        if (pointInPoly(x, z, a.pts) && addTree(pick(K.table), x, z, 0.75 + r() * 0.45, 1.2, 0.5)) made++;
+        if (pointInPoly(x, z, a.pts) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, 1.2, 0.5)) made++;
       }
     }
   };
@@ -275,7 +286,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 큰길 가로수 (서울 큰길의 은행나무, 느티나무)
   for (const rd of data.roads) {
     if (rd.area || !['secondary', 'tertiary'].includes(rd.t)) continue;
-    const w = roadW(rd);
+    const w = roadW(rd), r = seed('big', key(rd.pts));
     const name = hashStr(rd.pts[0].join(',')) % 3 ? 'ginkgo' : 'zelkova';
     for (const s of along(rd.pts, 10)) for (const side of [-1, 1]) {
       addTree(name, s.x + s.nx * (w / 2 + 1.3) * side, s.z + s.nz * (w / 2 + 1.3) * side, 0.8 + r() * 0.25, 0.5, 0.4, false);
@@ -288,6 +299,7 @@ function plan(data, terrain, isBlocked, opts) {
   for (const bld of data.buildings) {
     if (!bld.campus || bld.canopy || bld.area < 150) continue;
     let pts = bld.pts;
+    const r = seed('shrub', key(bld.pts));
     if (polyArea(pts) < 0) pts = pts.slice().reverse();
     for (let i = 0; i < pts.length; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
@@ -314,7 +326,7 @@ function plan(data, terrain, isBlocked, opts) {
     if (rd.area || rd.t !== 'footway' || hashStr(rd.pts.flat().join(',')) % 4 !== 0) continue;
     const m = rd.pts[Math.floor(rd.pts.length / 2)];
     if (!inCampus(m[0], m[1])) continue;
-    const side = hashStr(String(rd.pts.length)) % 2 ? 1 : -1, off = (ROAD_W.footway / 2 + 1.5) * side;
+    const side = hashStr(String(rd.pts.length)) % 2 ? 1 : -1, off = (ROAD_W.footway / 2 + 1.5) * side, r = seed('fy', key(rd.pts));
     for (const p of along(rd.pts, 2.3, 1.5)) {
       const x = p.x + p.nx * off, z = p.z + p.nz * off;
       if (!inWorld(x, z) || mask.on(x, z, 0.3) || isBlocked(x, z, 0.8) || nearLandmark(x, z) || !sp.ok(x, z, 0.9)) continue;
@@ -332,7 +344,7 @@ function plan(data, terrain, isBlocked, opts) {
   // 6) 벤치: 캠퍼스 보행로와 공원 길가
   for (const rd of data.roads) {
     if (rd.area || !['footway', 'pedestrian', 'path'].includes(rd.t) || lengthOf(rd.pts) < 30) continue;
-    const w = roadW(rd) || 2;
+    const w = roadW(rd) || 2, r = seed('bench', key(rd.pts));
     for (const s of along(rd.pts, 34, 12)) {
       if (r() < 0.4) continue;
       const side = r() < 0.5 ? -1 : 1;

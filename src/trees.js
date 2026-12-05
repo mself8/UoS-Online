@@ -597,13 +597,15 @@ export function buildTreeMeshes(plan, terrain, opts) {
   const up = new THREE.Vector3(0, 1, 0);
   const bySp = {};
   for (const t of plan) (bySp[t.sp] ||= []).push(t);
-  const r = rng(9);
+  // 나무마다 돌림·키·잎 색: 그 나무 자리로 씨앗 (한 줄 난수면 나무 하나가 늘거나 줄 때 뒤 나무가 모두 바뀐다)
+  const at = (t) => rng(((Math.round(t.x * 10) * 73856093) ^ (Math.round(t.z * 10) * 19349663) ^ 9) >>> 0);
   for (const [name, list] of Object.entries(bySp)) {
     const sp = S[name], shrub = SH[name];
     const meshes = sp
       ? [new THREE.InstancedMesh(sp.crown, leafMat, list.length), new THREE.InstancedMesh(sp.woodGeo, woodMat, list.length)]
       : [new THREE.InstancedMesh(shrub, shrubMat, list.length)];
     list.forEach((t, i) => {
+      const r = at(t);
       q.setFromAxisAngle(up, t.rot ?? r() * Math.PI * 2);
       sc.set(t.s, t.s * (t.sy ?? (0.92 + r() * 0.16)), t.s);
       p.set(t.x, t.y ?? terrain.heightAt(t.x, t.z) - 0.15, t.z);
