@@ -19,7 +19,7 @@ const L = {
   pit: [21.6, 36.4], pitV: 0.9, south: 48,              // 광장 u 범위, 북쪽 벽, 남쪽 끝(앞마당)
   stair: [36.6, 39.0], lawn: [39.0, 57.8], lawnV: 1.0,  // 동쪽 계단, 잔디 단 u 범위
   walk: 20.4, terrace: -2.5, face: -6.9,                 // 서쪽 보도 가운데 u, 건물 앞 테라스 길 v, 본관 남쪽 벽 v
-  depth: 4.3, riser: 0.4, wall: 0.3,                     // 광장 깊이, 잔디 단 높이(대략), 옹벽 두께
+  depth: 3.6, riser: 0.4, wall: 0.3,                     // 광장 북쪽 끝 깊이(건물 앞에서), 잔디 단 높이(대략), 옹벽 두께
   stepR: 0.16, stepT: 0.36,                              // 광장 남쪽 계단 챌판, 디딤판
 };
 
@@ -41,8 +41,11 @@ export function planSunken(data, terrain) {
   const r = drop / n, d = (L.south - L.lawnV) / n;
   const treads = [...Array(n)].map((_, k) => ({ k, v0: L.lawnV + k * d, v1: L.lawnV + (k + 1) * d, y: U - k * r }));
   const treadAt = (v) => v < L.lawnV ? U : v >= L.south ? Gs : treads[Math.min(n - 1, Math.floor((v - L.lawnV) / d))].y;
-  // 광장 남쪽 계단: 바닥(Pf)에서 앞마당(Gs)까지
-  const ns = Math.max(0, Math.round((Gs - Pf) / L.stepR)), floorEnd = L.south - ns * L.stepT;
+  // 광장 바닥: 북쪽 끝(Pf)에서 남쪽 끝(Ps)으로 아주 조금 올라가 남쪽 끝은 앞마당과 같은 높이 (위키미디어 '시대융합관(구.제1공학관).jpg':
+  // 광장 남쪽 끝에 서면 바닥이 발밑 땅과 이어지고 양옆 잔디 단도 그 높이까지 내려온다. 예전엔 바닥을 한 높이(건물 앞 - 4.3m)로 두어
+  // 남쪽 끝이 앞 대로보다 1.3m 낮은 구덩이였다 — 사용자 2026-12-05: "시대융합관 앞에 푹 꺼진 지형"). 남쪽 계단은 바닥이 앞마당보다 낮을 때만
+  const Ps = Math.max(Pf, Gs);
+  const ns = Math.max(0, Math.round((Gs - Ps) / L.stepR)), floorEnd = L.south - ns * L.stepT;
   // 지형: 앞마당은 기운 면, 잔디 단과 계단 밑은 판보다 낮게(격자 보간까지 한 칸 남쪽 높이), 남쪽은 원래 땅으로 잇는다
   const { nx: gx, nz: gz, step, x0, z0 } = terrain, h = terrain.h;
   const side = (u) => { const e = u < 2 ? (2 - u) / 8 : u > 61 ? (u - 61) / 8 : 0; return Math.min(1, e); };
@@ -109,7 +112,7 @@ export function planSunken(data, terrain) {
   const paved = [poly(WK - 1, L.pit[0], 0, L.south + 0.5), poly(WK - 3, L.lawn[1] + 4, L.south, L.south + 7), poly(-4, 61, L.face, L.pitV)];
   for (const pts of paved) data.areas.push({ t: 'area:paved', pts, c: W(30, 10), campus: true });
   return {
-    a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, slope, treads, r, d, removed, ns, floorEnd,
+    a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, Ps, slope, treads, r, d, removed, ns, floorEnd,
     hole: [L.pit[0], L.pit[1], L.pitV, L.south],
     keep: [poly(WK - 1.5, L.lawn[1] + 2, -1, L.south + 6.5), poly(-4, 61, L.face, 1)],
   };
@@ -117,7 +120,8 @@ export function planSunken(data, terrain) {
 
 // 광장 안 바닥 높이 (남쪽 끝 계단은 걸을 수 있는 면이 따로 있어 경사로로 둔다)
 function pitFloor(P, v) {
-  return v < P.floorEnd ? P.Pf : P.Pf + (P.Gs - P.Pf) * Math.min(1, (v - P.floorEnd) / (L.south - P.floorEnd));
+  if (v < P.floorEnd) return P.Pf + (P.Ps - P.Pf) * Math.min(1, Math.max(0, (v - L.pitV) / (P.floorEnd - L.pitV)));
+  return P.Ps + (P.Gs - P.Ps) * Math.min(1, (v - P.floorEnd) / (L.south - P.floorEnd));
 }
 
 // 지형 메시를 만든 뒤: 광장 안에서는 지형 높이 대신 광장 바닥 (플레이어, 카메라, 이름표가 모두 이 값을 쓴다)
@@ -229,18 +233,20 @@ export function buildSunken(P, terrain, opts) {
   const low = Pf - 0.3;
 
   // 광장 바닥: 남쪽 계단까지 평평하게, 서쪽 가에 노란 줄. 남쪽 끝 넓은 계단으로 앞마당(Gs)에 오른다
-  const fe = P.floorEnd, ns = P.ns, sr = ns ? (Gs - Pf) / ns : 0;
-  box('pave', p0, p1, V0, fe, low, Pf, 't');
-  surf(p0, p1, V0, fe, Pf);
-  box('yellow', p0 + 2.2, p0 + 2.32, V0 + 1.5, fe - 0.3, Pf, Pf + 0.008, 't');
+  const fe = P.floorEnd, ns = P.ns, Ps = P.Ps, sr = ns ? (Gs - Ps) / ns : 0, fy = (v) => pitFloor(P, v);
+  // 남쪽 계단이 없으면 바닥 판을 남쪽 끝 너머 땅 위로 조금 덮어 (구멍 가장자리 틈으로 하늘이 비치지 않게) 앞면도 막는다
+  const fe2 = ns ? fe : fe + 0.4, Ps2 = ns ? Ps : Ps + (Ps - Pf) * 0.4 / Math.max(1, fe - V0);
+  box('pave', p0, p1, V0, fe2, low, [Pf, Pf, Ps2, Ps2], ns ? 't' : 'ts');
+  surf(p0, p1, V0, fe, Pf, Ps);
+  { const ya = fy(V0 + 1.5) + 0.008, yb = fy(fe - 0.3) + 0.008; box('yellow', p0 + 2.2, p0 + 2.32, V0 + 1.5, fe - 0.3, Pf, [ya, ya, yb, yb], 't'); }
   for (let i = 0; i < ns; i++) {
-    const v0 = fe + i * L.stepT, v1 = i === ns - 1 ? S + 0.4 : v0 + L.stepT, y = Pf + (i + 1) * sr; // 맨 위 단은 앞마당 땅 위로 조금 덮는다
+    const v0 = fe + i * L.stepT, v1 = i === ns - 1 ? S + 0.4 : v0 + L.stepT, y = Ps + (i + 1) * sr; // 맨 위 단은 앞마당 땅 위로 조금 덮는다
     box('stone', p0, p1, v0, v1, y - sr - 0.02, y, 'tn');
     surf(p0, p1, v0, v1, y);
   }
   // 북쪽 벽 (지하 1층 앞면: 초록 유리 + 위 벽돌 띠, 위에 난간)
   box('brick', p0 - wt, p1 + wt, -0.3, V0, low, U + cap, 'ts', 'stone');
-  panel('glass', [p0 + 0.6, V0 + 0.02], [p1 - 0.6, V0 + 0.02], Pf, Pf + 3.0, Pf, Pf + 3.0, 1);
+  panel('glass', [p0 + 0.6, V0 + 0.02], [p1 - 0.6, V0 + 0.02], Pf, Pf + 2.6, Pf, Pf + 2.6, 1); // 사진: 유리 위 벽돌 띠가 벽 높이의 1/3 쯤
   // 서쪽 옹벽: 위는 기운 앞마당을 따라간다. 광장 쪽에 낮은 동의 초록 유리, 그 앞 화단
   const sl = P.slope, ys = (v) => Math.max(sl(v), terrain.heightAt(...W(p0 - wt - 0.5, v))) + cap; // 옆 땅보다 낮아지지 않게
   box('brick', p0 - wt, p0, V0, S, low, [ys(V0), ys(V0), ys(S), ys(S)], 'tews', 'stone');
