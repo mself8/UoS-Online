@@ -8,6 +8,12 @@
 //    그 사이 폭 0.6m 띠(…443~448, 북쪽 끝 띠는 공터 북쪽 가까지 20m), 동쪽 큰 둥근 화단(…466, 지름 5.6m). 항공사진: 둥근 화단마다
 //    큰 나무 한 그루(겨울 사진에 잎 없는 가지), 띠는 짙은 줄. 위키미디어 대강당.jpg(2011): 둥근 화단은 낮은 붉은 벽돌 둘레,
 //    짙은 줄은 바닥과 같은 높이의 배수로 덮개. 띠를 생울타리로 세웠더니 광장을 가로막았다 (사용자 2026-12-04: "그런게 없어")
+// 4) 인문학관 서쪽 정원: 게임은 OSM 숲(landuse=forest) 한 덩어리라 나무만 빽빽했다. 수치지형도 37705063 도로경계 …7699(잔디 면 서쪽 가
+//    x 101.6 ~ 102.1, 남쪽 가 z -66 ~ -64.5, 서쪽 가 둥근 홈 x 103.1 ~ 105, z -71.3 ~ -66.9), 옹벽 …842(서쪽, 위 끝 x 98.3 ~ 99.7)·…830(남쪽),
+//    V-World 항공사진 z19 (옹벽과 잔디 사이 남북 밝은 포장 띠, 그 남쪽 인문학관 서쪽 출입구 앞 포장 마당, 지름 4.8m 밝은 돌 테두리 원
+//    — 안은 회색 바닥, 서쪽 반이 …7699 둥근 홈과 맞는다), 캠퍼스맵 5번 사진 1 (서쪽 출입구 앞 포장 마당).
+//    남북 띠 안 수치지형도 계단 셋(…131 z -72.4, …130 z -84.5, …129 z -65.8: 남쪽으로 내려가는 짧은 계단)과 옹벽 높이(1.0, 1.5m)는
+//    어느 쪽이 얼마나 높은지 근거가 모자라 아직 땅 높이는 그대로 둔다 (포장 띠, 마당, 돌 테두리 원만)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
@@ -30,6 +36,14 @@ const ROW = {
     [[-15.3, 11.9], [-15.6, 16.6], [-15.0, 16.6], [-14.7, 11.9]], [[-15.9, 20.8], [-16.5, 30.3], [-15.9, 30.3], [-15.3, 20.9]]],
   wall: 0.45, rim: 0.22, soil: 0.3, // 둥근 화단 벽돌 둘레 높이, 두께, 흙 높이
 };
+const INMUN = {
+  // 옹벽 842 동쪽 남북 포장 띠 (잔디 서쪽 가까지, 북쪽은 동서 보행로 남쪽 가, 남쪽은 옹벽 830 선)
+  walk: [[99.6, -86.0], [102.4, -86.0], [102.1, -85.1], [101.6, -71.3], [103.2, -71.3], [103.1, -70.7], [103.1, -69.8], [103.9, -68.4],
+    [105.1, -67.8], [105.0, -66.9], [101.6, -66.8], [99.3, -66.8], [99.7, -84.9]],
+  // 서쪽 출입구 앞 마당: 옹벽 830 선 남쪽, 동쪽은 항공사진 포장 끝(그 동쪽은 나무 화단)과 인문학관 북서 모서리
+  plaza: [[99.3, -66.8], [101.6, -66.8], [104.8, -66.6], [105.3, -56.1], [107.5, -53.8], [107.3, -50.0], [99.0, -50.0], [99.1, -60.0]],
+  ring: { x: 105.6, z: -70.2, r: 2.45, rim: 0.35, h: 0.45 }, // 돌 테두리 원 (항공사진 지름 4.8m, 서쪽 가 = …7699 둥근 홈)
+};
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
 const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * Math.PI * 2) * r, z + Math.sin((k / n) * Math.PI * 2) * r]);
@@ -37,6 +51,9 @@ const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Mat
 // 지형 다지기 전에: 퍼걸러가 될 OSM 지붕에 표시 (world.js 가 판 지붕을 그리지 않게), 나무를 두지 않을 자리
 export function planRest(data) {
   const keep = [circle(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.plaza + 0.4)];
+  // 인문학관 서쪽 정원: 포장 띠와 마당 (나무를 두지 않는다), 돌 테두리 원 자리
+  for (const P of [INMUN.walk, INMUN.plaza]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true }); keep.push(P.map((q) => q.slice())); }
+  keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   for (const b of data.buildings) {
     if (!b.canopy || !pip(...PERGOLA_NEAR, b.pts)) continue;
     b.pergola = true;
@@ -251,6 +268,15 @@ export function buildRest(data, terrain, opts = {}) {
         parts.push(colored(box(w - 0.14, 0.08, sl - 0.08, 0, 0.002, 0), grate).applyMatrix4(M));
       }
     }
+  }
+  // 4) 인문학관 서쪽 정원 돌 테두리 원: 밝은 화강석 둘레, 안은 회색 바닥 (항공사진)
+  {
+    const { x, z, r: R, rim, h } = INMUN.ring;
+    const gy = Math.min(...circle(x, z, R, 12).map((p) => H(...p)), H(x, z));
+    const ring = new THREE.LatheGeometry([[R - rim, -0.35], [R, -0.35], [R, h], [R - rim, h], [R - rim, 0.12]].map(([rr, y]) => new THREE.Vector2(rr, y)), 40);
+    parts.push(colored(ring, '#c9c4b8').translate(x, gy, z));
+    parts.push(colored(new THREE.CircleGeometry(R - rim, 32).rotateX(-Math.PI / 2), '#8a8781').translate(x, gy + 0.12, z));
+    colliders.push({ pts: circle(x, z, R, 16), minx: x - R, maxx: x + R, minz: z - R, maxz: z + R, top: gy + h, name: '인문학관 정원 돌 테두리' });
   }
   if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설');
   return { group, props, colliders, update };
