@@ -21,6 +21,11 @@ const L = {
   walk: 20.4, terrace: -2.5, face: -6.9,                 // 서쪽 보도 가운데 u, 건물 앞 테라스 길 v, 본관 남쪽 벽 v
   depth: 3.6, riser: 0.4, wall: 0.3,                     // 광장 북쪽 끝 깊이(건물 앞에서), 잔디 단 높이(대략), 옹벽 두께
   stepR: 0.16, stepT: 0.36,                              // 광장 남쪽 계단 챌판, 디딤판
+  // 광장 서쪽 정원: V-World z19 항공사진을 이 틀로 돌려 잰 것 (사용자 2026-12: 광장과 잔디는 앞길까지, 서쪽은 숲이 아니다). 건물 앞 테라스에서
+  // 남쪽으로 밝은 포장 마당(u 0.5 ~ 서쪽 보도, v ~20.5)이 이어지고 그 안에 흰 돌 턱 두른 잔디 사각형(u 7.9 ~ 18.6, v 0.9 ~ 16.3: 북쪽 v 8.4 까지
+  // 평평한 잔디, 남쪽은 턱 네 줄로 나뉜 단). 그 남쪽 v 20.5 ~ 29.5 는 흰 길 꽃밭: 가운데 (15.5, 25) 에서 북서·북쪽·동쪽·남동 갈래, 남서로 굽은 길
+  // (밝은 점을 0.5m 칸으로 뽑아 잼). v 30 에 폭 1m 남짓 동서 보도 (OSM 숲길은 v 34.5 였다). 같은 사각형이 광장 동쪽 잔디 단 북쪽 끝에도 있다
+  west: { u0: 0.5, v1: 20.5, rect: [7.9, 18.6, 0.9, 16.3], flat: 8.4, rows: 4, bed: [5.0, 20.5, 29.5], path: 30.0, hub: [15.5, 25.0] },
 };
 
 // 지형 고르기(남쪽으로 기운 앞마당, 잔디 단 밑 낮추기), 걸리는 옛 길 빼기, 칠할 포장 면. 지형 메시 전에 부른다.
@@ -96,15 +101,17 @@ export function planSunken(data, terrain) {
   // OSM 길은 남북으로 곧아 이 틀과 4° 어긋나 광장 서쪽 옹벽 쪽으로 비스듬히 모였다. 항공사진대로: 서쪽 옹벽을 따라 곧은 보도,
   // 건물 앞 테라스를 동서로 지나 동쪽 잔디 단 옆 보도로. (OSM 길을 두 끝점으로 찾아 선만 바꾼다)
   const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
-  const reshape = (e0, e1, pts, t) => {
+  const reshape = (e0, e1, pts, t, w) => {
     for (const rd of data.roads) {
       const p = rd.pts[0], q = rd.pts[rd.pts.length - 1];
-      if (!rd.area && ((near(p, e0) && near(q, e1)) || (near(p, e1) && near(q, e0)))) { rd.pts = pts; if (t) { rd.t = t; delete rd.w; } }
+      if (!rd.area && ((near(p, e0) && near(q, e1)) || (near(p, e1) && near(q, e0)))) { rd.pts = pts; if (t) { rd.t = t; delete rd.w; delete rd.sv; } if (w) rd.w = w; } // sv: OSM parking_aisle 이면 통로 폭(6m)으로 그려진다
     }
   };
   const WK = L.walk, TR = L.terrace;
-  reshape([-94.94, -125.18], [-93.86, -174.31], [[-94.94, -125.18], W(WK, L.south + 1.6), W(WK, 35.2), W(WK, TR)]); // 서쪽 옹벽 따라
-  reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, 35.2), [-100.5, -141.15]], 'footway');                       // 서쪽 숲길 잇기 (OSM 6m 차도 토막: 아스팔트가 보도를 덮어 걷는 길로)
+  const G = L.west;
+  reshape([-94.94, -125.18], [-93.86, -174.31], [[-94.94, -125.18], W(WK, L.south + 1.6), W(WK, G.path), W(WK, TR)]); // 서쪽 옹벽 따라
+  reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, G.path), W(1.5, G.path)], 'footway', 1.4);                        // 서쪽 숲길 잇기 (OSM 6m 차도 토막: 아스팔트가 보도를 덮어 걷는 길로), 항공사진 동서 띠 자리로
+  reshape([-100.5, -141.15], [-118.1, -140.6], [W(1.5, G.path), [-118.1, -140.6]], null, 1.4);                               // 그 서쪽 OSM 숲길
   reshape([-94.1, -171.02], [-135.02, -167.84], [W(WK, TR), W(-3, TR), [-124.78, -171], [-135.02, -167.84]]);       // 서쪽 계단 쪽
   data.roads.push({ t: 'footway', pts: [W(WK, TR), W(59.8, TR), W(59.8, 33.1), [-55.7, -146.18]] });                // 테라스, 동쪽 보도
   const SMALL = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'service']);
@@ -117,10 +124,26 @@ export function planSunken(data, terrain) {
   const poly = (u0, u1, v0, v1) => [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
   const paved = [poly(WK - 1, L.pit[0], 0, L.south + 0.5), poly(WK - 3, L.lawn[1] + 4, L.south, L.south + 7), poly(-4, 61, L.face, L.pitV)];
   for (const pts of paved) data.areas.push({ t: 'area:paved', pts, c: W(30, 10), campus: true });
+  // 서쪽 정원: OSM 정원 면(나무를 심던 면) 둘을 빼고 포장 마당, 잔디 사각형, 꽃밭과 흰 길을 칠한다
+  const inWest = (a) => { const n = a.pts.length, [u, v] = local(a.pts.reduce((q, p) => q + p[0], 0) / n, a.pts.reduce((q, p) => q + p[1], 0) / n); return u > -3 && u < L.pit[0] && v > 0 && v < G.path + 1; };
+  data.areas = data.areas.filter((ar) => !(ar.t === 'leisure=garden' && inWest(ar)));
+  const [r0, r1, rv0, rv1] = G.rect, area = (t, pts) => data.areas.push({ t, pts, c: W(10, 10), campus: true });
+  area('area:paved', [W(G.u0, L.pitV), W(r0, L.pitV), W(r0, rv1), W(r1, rv1), W(r1, L.pitV), W(WK - 1, L.pitV), W(WK - 1, G.v1), W(G.u0, G.v1)]);
+  area('landuse=grass', poly(r0, r1, rv0, rv1));
+  const [b0, bv0, bv1] = G.bed;
+  area('landuse=grass', poly(b0, WK - 1, bv0, bv1)); // 항공사진: 갈색 흙과 낮은 풀 (꽃 빛깔은 안 보인다)
+  const hub = G.hub, line = (pts, hw = 0.3) => { for (let i = 1; i < pts.length; i++) { // 흰 길 (폭 0.6m) 토막마다 네모
+    const [ua, va] = pts[i - 1], [ub, vb] = pts[i], l = Math.hypot(ub - ua, vb - va) || 1, pu = -(vb - va) / l * hw, pv = (ub - ua) / l * hw;
+    area('area:paved', [W(ua + pu, va + pv), W(ub + pu, vb + pv), W(ub - pu, vb - pv), W(ua - pu, va - pv)]);
+  } };
+  const [hu, hv] = hub;
+  line([[12.3, bv0], hub, [17.2, bv0]]);                                                  // 북서, 북쪽 갈래
+  line([hub, [17.6, bv1]]); line([hub, [17.5, hv - 0.2], [19.4, hv - 0.2]]);               // 남동, 동쪽 (서쪽 보도까지)
+  line([hub, [hu - 1.7, hv + 0.7], [hu - 3.0, hv + 1.6], [hu - 4.4, hv + 2.9], [hu - 5.6, bv1]]); // 남서로 굽는 길
   return {
     a, t: [tx, tz], n: [nx, nz], W, local, U, Gs, Pf, Ps, slope, treads, r, d, removed, ns, floorEnd,
     hole: [L.pit[0], L.pit[1], L.pitV, L.south],
-    keep: [poly(WK - 1.5, L.lawn[1] + 2, -1, L.south + 6.5), poly(-4, 61, L.face, 1)],
+    keep: [poly(WK - 1.5, L.lawn[1] + 2, -1, L.south + 6.5), poly(-4, 61, L.face, 1), poly(G.u0, WK, 0.5, G.bed[2])],
   };
 }
 
@@ -307,6 +330,17 @@ export function buildSunken(P, terrain, opts) {
   solid(p1, s0, V0, S + 0.6, U + RH);
   solid(p0 - wt, p1 + wt, V0 - 0.3, V0, U + RH);
 
+  // 서쪽 정원 잔디 사각형: 둘레 흰 돌 턱과 남쪽 단을 나누는 턱 (땅 + 0.15m, 땅을 따라 기운다)
+  {
+    const G = L.west, [r0, r1, rv0, rv1] = G.rect, cw = 0.35, gy = (u, v) => terrain.heightAt(...W(u, v));
+    const curb = (u0, u1, v0, v1) => {
+      const y = [gy(u0, v0), gy(u1, v0), gy(u1, v1), gy(u0, v1)];
+      box('stone', u0, u1, v0, v1, Math.min(...y) - 0.25, y.map((q) => q + 0.15));
+    };
+    curb(r0, r1, rv0, rv0 + cw); curb(r0, r1, rv1 - cw, rv1); curb(r0, r0 + cw, rv0 + cw, rv1 - cw); curb(r1 - cw, r1, rv0 + cw, rv1 - cw);
+    const d = (rv1 - cw - G.flat) / G.rows;
+    for (let k = 0; k < G.rows; k++) { const v = G.flat + k * d; curb(r0 + cw, r1 - cw, v - 0.12, v + 0.12); }
+  }
   // 흰 공 (잔디 단 위, 사진처럼 크다)
   const ballR = 0.42, ballG = new THREE.SphereGeometry(ballR, 18, 12);
   const ballM = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.4, emissive: '#fff4d6', emissiveIntensity: 0.1 });
