@@ -72,7 +72,13 @@ export function planSunken(data, terrain) {
     const k = j * gx + i, orig = h[k];
     let t;
     if (v < -3) t = U; // 건물 앞 테라스 (지하 1층 지붕): 1층 앞 땅 높이
-    else if (v <= L.south && u > L.pit[0] - 1 && u < L.pit[1] + 0.5) t = v > L.south - step ? Gs - 0.12 : Pf - 0.3; // 광장 밑 (그리지 않음). 남쪽 끝 한 칸은 맨 위 계단 바로 밑
+    else if (v <= L.south && u > L.pit[0] - 1 && u < L.pit[1] + 0.5) {
+      // 광장 밑 (셰이더 구멍이라 그리지 않는다). 이 점들을 광장 바닥 아래로 내리면 5m 격자 삼각형이 옹벽 밖까지 기울어, 건물 바로 앞 테라스
+      // (옹벽 북쪽, 지하 1층 지붕)가 옹벽 쪽으로 2~4m 꺼지고 서쪽 보도도 1m 꺼졌다 (사용자 2026-12-05: "푹 꺼진 건 시대융합관 건물 바로 앞").
+      // 그래서 둘레 땅 높이에 맞춘다: 북쪽 옹벽 밖과 첫 줄은 건물 앞 높이, 서쪽 반은 앞마당 기울기, 동쪽 반은 계단 밑(계단 판보다 낮게)
+      const east = u > (L.pit[0] + L.pit[1]) / 2;
+      t = v < L.pitV ? U : v > L.south - step ? Gs - 0.12 : v < L.pitV + step ? U - 0.05 : east ? treadAt(v + step + 0.1) - 0.3 : yard(i, v);
+    }
     else if (v <= L.south) t = u > (L.pit[0] + L.pit[1]) / 2 && u < L.lawn[1] + 1 ? treadAt(v + step + 0.1) - 0.3 : yard(i, v);
     else { const e = Math.min(1, Math.max(0, (v - L.south - step) / 12)), s = e * e * (3 - 2 * e); t = (Gs - 0.05) * (1 - s) + orig * s; } // 남쪽 첫 칸은 맨 위 계단 밑에 둔다
     const e = side(u), s = e * e * (3 - 2 * e);
