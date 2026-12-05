@@ -106,11 +106,17 @@ async function boot() {
     el.textContent = text;
     el.style.display = 'none';
     labelLayer.appendChild(el);
-    labels.push({ el, getPos, maxD, kind, shown: false });
+    const L = { el, getPos, maxD, kind, shown: false };
+    labels.push(L);
+    return L;
   };
   for (const l of world.labels) addLabel(l.name, l.kind === 'area' ? 'area' : 'bld', () => [l.x, l.y, l.z], l.kind === 'area' ? 200 : 280);
   for (const p of people.list) addLabel(p.name, 'npc', () => [p.x, world.terrain.heightAt(p.x, p.z) + 2.25, p.z], 45);
   for (const c of cats.list) addLabel(c.name, 'cat', () => [c.x, world.terrain.heightAt(c.x, c.z) + 0.85, c.z], 16);
+  // 이루매(숨바꼭질이라 가까이 와야 이름이 보인다), 오늘 행사 (events.js)
+  addLabel('이루매', 'cat', () => game.fun.irumaeLabelPos(), 12);
+  const evLabel = addLabel('', 'shop', () => game.fun.eventLabelPos(), 70);
+  game.fun.onEventLabel = (t) => { evLabel.el.textContent = t; };
   for (const st of game.stations) addLabel(`🚲 따릉이 ${st.name.replace('서울시립대 ', '')}`, 'bike', () => [st.x, st.y + 1.9, st.z], 55);
   for (const P of game.places.filter((p) => p.poi && p.point)) {
     if (P.id === 'peak') { addLabel(`⛰️ 배봉산 정상`, 'area', () => [P.point[0], world.terrain.heightAt(P.point[0], P.point[1]) + 5, P.point[1]], 400); continue; }

@@ -189,6 +189,7 @@ export const PLACES = [
   { id: 'hq', name: '대학본부', icon: '🏛️', b: '대학본부', stamp: true, actions: [
     { type: 'idcard', label: '학생증 발급받기' },
     { type: 'scholarship', label: '장학금 신청하기' },
+    { type: 'lostfound', label: '분실물 센터에 맡기기' },
   ] },
   { id: 'lib', name: '중앙도서관', icon: '📚', b: '중앙도서관', stamp: true, actions: [
     { type: 'study', label: '열람실에서 공부하기' },
@@ -250,22 +251,106 @@ export const SHOPS = {
   cvs: [
     { id: 'churu', name: '고양이 간식', price: 1500, desc: '캠퍼스 고양이와 친해지는 지름길' },
     { id: 'kimbap', name: '삼각김밥', price: 1300, desc: '체력 +18' },
+    { id: 'banana', name: '바나나우유', price: 1700, desc: '체력 +12' },
+    { id: 'ramen', name: '컵라면', price: 1500, desc: '체력 +22 (10분)' },
+    { id: 'choco', name: '초코바', price: 1200, desc: '체력 +10' },
     { id: 'energy', name: '에너지 음료', price: 2000, desc: '체력 +28' },
+    { id: 'candy', name: '집중 사탕', price: 1000, desc: '먹고 나서 처음 하는 공부, 수업 경험치 1.5배' },
   ],
   books: [
     { id: 'note', name: '요약 노트', price: 3000, desc: '다음 수업 퀴즈에서 오답 하나를 지워 줘요' },
+    { id: 'pen', name: '형광펜 세트', price: 2500, desc: '가방에 있으면 도서관 공부 경험치 +10' },
     { id: 'postcard', name: '캠퍼스 엽서', price: 1000, desc: '기념품. 가방에 쏙' },
+    { id: 'keyring', name: '이루매 키링', price: 5000, desc: '학교 캐릭터 이루매 기념품' },
+    { id: 'tumbler', name: '시립대 텀블러', price: 9000, desc: '가방에 있으면 카페 음료 ₩500 할인' },
   ],
 };
 
 export const ITEMS = {
   churu: { name: '고양이 간식', icon: '🐟' },
   kimbap: { name: '삼각김밥', icon: '🍙', use: { energy: 18 } },
+  banana: { name: '바나나우유', icon: '🍌', use: { energy: 12 } },
+  ramen: { name: '컵라면', icon: '🍜', use: { energy: 22, min: 10 } },
+  choco: { name: '초코바', icon: '🍫', use: { energy: 10 } },
   energy: { name: '에너지 음료', icon: '🥤', use: { energy: 28 } },
+  candy: { name: '집중 사탕', icon: '🍬', use: { focus: 1 } },
+  tteok: { name: '개교기념 떡', icon: '🍡', use: { energy: 20 } },
   note: { name: '요약 노트', icon: '📝' },
+  pen: { name: '형광펜 세트', icon: '🖍️' },
   postcard: { name: '캠퍼스 엽서', icon: '💌' },
+  keyring: { name: '이루매 키링', icon: '🦅' },
+  tumbler: { name: '시립대 텀블러', icon: '🥛' },
+  plush: { name: '이루매 인형', icon: '🧸', use: { energy: 30, daily: true, text: '이루매 인형을 꼭 껴안았다. 힘이 난다!' } },
+  badge: { name: '개교기념 배지', icon: '🎖️' },
+  fest: { name: '대동제 손목밴드', icon: '🎟️' },
   idcard: { name: '학생증', icon: '🪪' },
+  // 주운 물건: 대학본부에 맡기면 사례 (분실물)
+  lost_wallet: { name: '주운 지갑', icon: '👛', lost: true },
+  lost_buds: { name: '주운 무선 이어폰', icon: '🎧', lost: true },
+  lost_umbrella: { name: '주운 우산', icon: '☂️', lost: true },
+  lost_case: { name: '주운 필통', icon: '✏️', lost: true },
+  lost_mouse: { name: '주운 무선 마우스', icon: '🖱️', lost: true },
+  lost_card: { name: '주운 교통카드', icon: '💳', lost: true },
 };
+
+// 이루매 숨바꼭질: 하루에 한 곳에 숨는다. 찾은 자리마다 그 자리 스티커 (12종 도감)
+export const IRUMAE_STICKERS = [
+  { place: 'lib', name: '공부하는 이루매', icon: '📚', line: '쉿, 여기 열람실 앞이야. 시험 공부 중이었매!' },
+  { place: 'sc', name: '학식 먹는 이루매', icon: '🍚', line: '오늘 학식 메뉴 봤어? 나는 벌써 두 그릇째야.' },
+  { place: 'pond', name: '소원 비는 이루매', icon: '🌊', line: '하늘못에 동전 던지고 소원 빌었어. 무슨 소원인지는 비밀!' },
+  { place: 'jajuteo', name: '낮잠 자는 이루매', icon: '😴', line: '자주터 벤치는 햇볕이 딱 좋아. 쿨쿨… 앗, 들켰다!' },
+  { place: 'field', name: '달리는 이루매', icon: '🏃', line: '운동장 한 바퀴만 더! 날개보다 다리가 빠르다고.' },
+  { place: 'music', name: '노래하는 이루매', icon: '🎵', line: '음악관에서 노래 연습 중이야. 삐요~ 아니, 매~!' },
+  { place: 'museum', name: '탐험하는 이루매', icon: '🏺', line: '박물관에 학교가 1918년에 문을 열었다고 나와 있어. 나보다 형님이야!' },
+  { place: 'hall', name: '박수 치는 이루매', icon: '👏', line: '대강당 공연 끝! 날개로 박수 치느라 힘들었어.' },
+  { place: 'aihall', name: '코딩하는 이루매', icon: '💻', line: '시대인재관에서 코딩 중… 버그는 부리로 콕 쪼아 잡지!' },
+  { place: 'gate', name: '환영하는 이루매', icon: '👋', line: '정문에서 신입생을 기다리고 있었어. 어서 와!' },
+  { place: 'centennial', name: '응원하는 이루매', icon: '📣', line: '100주년 기념관 앞에서 응원 연습! 시립대 파이팅!' },
+  { place: 'hq', name: '학생증 든 이루매', icon: '🪪', line: '대학본부에서 학생증 새로 받았어. 사진 잘 나왔지?' },
+];
+// 스티커를 모은 만큼 주는 선물 (한 번씩)
+export const IRUMAE_GIFTS = [
+  { n: 3, item: 'keyring', text: '스티커 3장! 이루매가 키링을 선물했어요' },
+  { n: 6, item: 'tumbler', text: '스티커 6장! 이루매가 시립대 텀블러를 선물했어요' },
+  { n: 12, item: 'plush', text: '스티커 12장 모두 모았어요! 이루매 인형과 함께 최대 체력 +10', maxEnergy: 10 },
+];
+export const IRUMAE_HELLO = [
+  '이루매가 날개를 파닥이며 반겨요.',
+  '이루매가 고개를 갸웃하더니 깡충 뛰어요.',
+  '이루매가 부리로 가방을 톡톡 두드려요.',
+];
+
+// 하루 캠퍼스 행사 (평일·주말마다 하나, 시험 기간과 학교 기념일은 따로). place 는 PLACES id
+export const CAMPUS_EVENTS = {
+  foodtruck: { name: '푸드트럭', icon: '🚚', place: 'sc', hours: [11, 19], prop: 'cart', color: '#e0533d',
+    news: '학생회관 앞에 푸드트럭이 왔어요',
+    menu: [{ name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '와플', icon: '🧇', price: 3000, energy: 18 }, { name: '회오리 감자', icon: '🥔', price: 4000, energy: 30 }] },
+  busking: { name: '버스킹 공연', icon: '🎸', place: 'pond', hours: [16, 21], prop: 'stage', color: '#2f6fb3',
+    news: '하늘못 앞에서 버스킹 공연이 열려요' },
+  flea: { name: '플리마켓', icon: '🛍️', place: 'jajuteo', hours: [12, 18], prop: 'tent', color: '#3f9a5b',
+    news: '자주터에 플리마켓이 섰어요',
+    sell: [{ id: 'note', price: 1500 }, { id: 'postcard', price: 500 }, { id: 'keyring', price: 3500 }, { id: 'candy', price: 600 }, { id: 'pen', price: 1500 }] },
+  quiz: { name: '이루매 깜짝 퀴즈', icon: '❓', place: 'hq', hours: [10, 17], prop: 'tent', color: '#1d3a6b',
+    news: '대학본부 앞에서 이루매 깜짝 퀴즈! 맞히면 상금' },
+  snack: { name: '시험 기간 간식 나눔', icon: '🍙', place: 'lib', hours: [18, 23], prop: 'tent', color: '#d9862b',
+    news: '시험 기간 응원! 중앙도서관 앞에서 간식을 나눠 줘요', gift: ['kimbap', 'banana', 'energy', 'choco'] },
+  founding: { name: '개교기념일 축하 부스', icon: '🎂', place: 'hq', hours: [9, 18], prop: 'tent', color: '#1d3a6b',
+    news: '오늘은 개교기념일(5월 1일)! 대학본부 앞에서 떡과 기념 배지를 나눠 줘요' },
+  festival: { name: '대동제', icon: '🎆', place: 'field', hours: [12, 23], prop: 'stage', color: '#b23a8a',
+    news: '대동제 기간! 운동장에서 공연과 먹거리 부스가 열려요',
+    menu: [{ name: '떡볶이', icon: '🌶️', price: 3000, energy: 22 }, { name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '슬러시', icon: '🧊', price: 2000, energy: 10 }] },
+};
+export const BUSKING_LINES = [
+  '어쿠스틱 기타 소리가 하늘못 물결 위로 퍼진다. 다 같이 박수!',
+  '밴드 동아리가 신곡을 처음 공개했다. 생각보다 훨씬 좋다.',
+  '노을 지는 하늘못 앞, 잔잔한 발라드에 다들 휴대폰 불빛을 흔든다.',
+  '앵콜! 앵콜! 결국 한 곡 더 듣고 왔다.',
+];
+export const FESTIVAL_LINES = [
+  '운동장 무대 위 초대 가수의 노래에 모두가 떼창!',
+  '동아리 연합 무대가 끝나자 하늘에 불꽃이 터졌다.',
+  '주점 거리에서 친구들과 떡볶이를 나눠 먹었다. 축제는 역시 이 맛.',
+];
 
 // 고양이. home은 PLACES의 id
 export const CATS = [

@@ -334,3 +334,9 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 .cl-shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: rgba(0,0,0,.25); }
 .cl-shot span { display: block; margin-top: 3px; }
 .cl-badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; vertical-align: middle; }
+/* RPG 놀거리 (events.js): HUD 오늘 소식, 이루매 찾기 창 */
+#daily li.fun { color: #c98a1a; }
+#daily li.fun.done { color: var(--ok); text-decoration: none; }
+.irumae-find { display: flex; gap: 12px; align-items: center; }
+.irumae-find .ico { font-size: 40px; line-height: 1; }
+.modal-box p.gift { background: rgba(255,181,71,.18); border-radius: 8px; padding: 6px 10px; }
