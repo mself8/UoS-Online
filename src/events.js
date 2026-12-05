@@ -5,7 +5,11 @@
 // 날짜마다 같은 결과가 나오게 날짜로 씨앗을 정한다 (다시 불러와도 그날 이루매 자리, 행사가 같다)
 import * as THREE from 'three';
 import { Irumae } from './mascot.js';
-import { dateOfDay } from './season.js';
+import { dateOfDay, seasonState } from './season.js';
+import { makeCharacter, animateWalk } from './player.js';
+import { randomLook } from './figure.js';
+import { roadW } from './landscape.js';
+import { pointInPoly } from './world.js';
 import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, BUSKING_LINES, FESTIVAL_LINES, ITEMS, QUIZ } from './content.js';
 
 const won = (n) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
@@ -13,11 +17,19 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const LOST = Object.keys(ITEMS).filter((k) => ITEMS[k].lost);
 const LOST_PER_DAY = 3;
 const CAR = /^(primary|secondary|tertiary|trunk|residential|service|unclassified|living_street|busway)(_link)?$/;
-function segD(x, z, [ax, az], [bx, bz]) {
+const WALK = /^(footway|pedestrian|path|steps|cycleway)$/;
+function segP(x, z, [ax, az], [bx, bz]) {
   const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
   const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
-  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+  return [Math.hypot(x - ax - dx * t, z - az - dz * t), ax + dx * t, az + dz * t];
 }
+const segD = (x, z, a, b) => segP(x, z, a, b)[0];
+const bbox = (pts, o) => {
+  const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+  return { pts, ...o, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) };
+};
+// 행사 소품 크기 (가운데에서 가장 먼 모서리까지, m): 무대·트럭이 길에 걸치지 않게 이 원 둘레를 본다
+const PROP_R = { cart: 3.4, stage: 3.0, festival: 5.4, tent: 2.2 };
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -126,10 +138,26 @@ export class Fun {
     this.day = -1;
     this.t = 0;
     // 차도 (소품, 이루매, 분실물을 차도 위에 두지 않는다): 길 가운데 선에서 큰길 12m, 2차선 길 8m, 골목·교내 차도 3.5m
-    this.cars = game.data.roads.filter((r) => CAR.test(r.t) && !r.area && r.pts.length > 1).map((r) => {
-      const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]);
-      return { pts: r.pts, w: /^primary/.test(r.t) ? 12 : /^secondary/.test(r.t) ? 8 : 3.5, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) };
-    });
+    this.cars = game.data.roads.filter((r) => CAR.test(r.t) && !r.area && r.pts.length > 1).map((r) => bbox(r.pts, { w: /^primary/.test(r.t) ? 12 : /^secondary/.test(r.t) ? 8 : 3.5 }));
+    // 걷는 길 (보도, 벽돌 길, 계단): 행사 소품은 길을 막지 않고 길 옆에 서서 길 쪽을 본다
+    this.walks = game.data.roads.filter((r) => WALK.test(r.t) && !r.area && r.pts.length > 1).map((r) => bbox(r.pts, { hw: (roadW(r) || 2) / 2 }));
+    // 포장된 마당 (OSM 광장 면, 포장 면): 푸드트럭은 잔디가 아니라 이 위에 선다
+    this.plazas = [...game.data.roads.filter((r) => r.area && r.t === 'pedestrian' && r.pts.length > 2), ...game.data.areas.filter((a) => a.t === 'area:paved')].map((r) => bbox(r.pts, {}));
+    this.watchers = new THREE.Group(); // 행사 구경꾼
+    this.group.add(this.watchers);
+  }
+  // 가장 가까운 걷는 길 가장자리까지 거리 (길 안이면 음수)와 길 가운데 선 위 가장 가까운 점. R 안에 길이 없으면 null
+  walkNear(x, z, R) {
+    let best = null;
+    for (const w of this.walks) {
+      const m = w.hw + R;
+      if (x < w.minx - m || x > w.maxx + m || z < w.minz - m || z > w.maxz + m) continue;
+      for (let i = 1; i < w.pts.length; i++) {
+        const [d, px, pz] = segP(x, z, w.pts[i - 1], w.pts[i]);
+        if (d - w.hw < R && (!best || d - w.hw < best.d)) best = { d: d - w.hw, x: px, z: pz };
+      }
+    }
+    return best;
   }
   nearCar(x, z, pad) {
     for (const c of this.cars) {
@@ -168,6 +196,35 @@ export class Fun {
           if (hs.some(Number.isNaN) || Math.max(...hs) - Math.min(...hs) > 0.45) continue;
         }
         return [x, z];
+      }
+    }
+    return null;
+  }
+  onPlaza(x, z) { return this.plazas.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && pointInPoly(x, z, a.pts)); }
+  // 행사 소품 자리: 지름 2R 원 안이 막히지 않고 평평하며 걷는 길에 걸치지 않고, 길이 원 가장자리 6m 안에 있는 곳.
+  // 소품 앞(+z: 판매 창, 무대 앞)은 그 길 쪽을 본다 (사람이 오는 쪽).
+  // paved: 원 전체가 포장 마당 위 (푸드트럭). 마당 위라면 길이 15m 안에만 있어도 되고, 없으면 face 는 null (부르는 쪽이 정함)
+  // avoid: [x, z, r] 이 원과 겹치지 않게 (건물 정문 앞을 막지 않게)
+  propSpot(P, minR, maxR, ang, R, { pitchOk = false, paved = false, avoid = null } = {}) {
+    const w = this.g.world, t = w.terrain;
+    const [sx, sz] = P.spot;
+    const ring = [[0, 0]];
+    for (let k = 0; k < 8; k++) ring.push([Math.cos(k * Math.PI / 4) * R, Math.sin(k * Math.PI / 4) * R]);
+    for (let r = minR; r <= maxR; r += 1.5) {
+      for (let k = 0; k < 20; k++) {
+        const a = ang + (k / 20) * Math.PI * 2;
+        const x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
+        if (!t.inBounds(x, z, 10) || w.isBlocked(x, z, R + 0.3) || this.nearCar(x, z, R)) continue;
+        if (!pitchOk && this.onPitch(x, z, 2 + R)) continue;
+        if (P.b && this.g.placeDist(P, x, z) > 8) continue;
+        if (avoid && Math.hypot(x - avoid[0], z - avoid[1]) < R + avoid[2]) continue;
+        if (paved && !ring.every(([dx, dz]) => this.onPlaza(x + dx, z + dz))) continue;
+        const hs = ring.map(([dx, dz]) => (w.isBlocked(x + dx, z + dz, 0.4) ? NaN : w.groundAt(x + dx, z + dz)));
+        if (hs.some(Number.isNaN) || Math.max(...hs) - Math.min(...hs) > 0.45) continue;
+        if (ring.some(([dx, dz]) => (this.walkNear(x + dx, z + dz, 0.3)?.d ?? 1) < 0.3)) continue;
+        const near = this.walkNear(x, z, R + (paved ? 15 : 6));
+        if (!near && !paved) continue;
+        return { x, z, face: near && [near.x, near.z] };
       }
     }
     return null;
@@ -214,20 +271,24 @@ export class Fun {
     const key = eventOf(day), def = CAMPUS_EVENTS[key], EP = def && this.g.placeById[def.place];
     if (EP) {
       const half = def.prop === 'stage' ? (key === 'festival' ? 5 : 3) : 2.2;
-      // 건물 행사는 정문 앞마당에서 찾고 앞(+z, 판매 창)을 정문 쪽으로, 마당 행사는 마당 가운데 쪽으로
+      // 건물 행사는 정문 앞마당에서, 마당 행사는 마당 둘레에서 찾는다. 앞(+z, 판매 창, 무대 앞)은 옆 걷는 길 쪽 (사람이 오는 쪽).
+      // 그런 자리가 없으면 예전처럼 정문 쪽, 마당 가운데 쪽을 본다. 대동제 무대는 운동장 위에서 운동장 가운데를 본다 (그동안 축구는 쉰다)
       const ent = EP.b && this.g.world.entrances?.find((o) => o.main && [].concat(EP.b).includes(o.name));
-      const face = ent ? [ent.x, ent.z] : EP.spot;
-      const sp = ent ? this.spotNear({ ...EP, spot: [ent.x + ent.nx * 10, ent.z + ent.nz * 10] }, 0, 30, r() * Math.PI * 2, half)
-        : this.spotNear(EP, 8, 30, r() * Math.PI * 2, half, key === 'festival'); // 대동제 무대만 운동장 위 (그동안 축구는 쉰다)
+      const Q = ent ? { ...EP, spot: [ent.x + ent.nx * 10, ent.z + ent.nz * 10] } : EP, a0 = r() * Math.PI * 2, R = PROP_R[key === 'festival' ? 'festival' : def.prop];
+      let face = ent ? [ent.x, ent.z] : EP.spot;
+      let sp = key === 'festival' ? null : this.propSpot(Q, ent ? 0 : 6, 30, a0, R, { paved: def.prop === 'cart', avoid: ent && [ent.x, ent.z, 4] });
+      if (sp) { face = sp.face || face; sp = [sp.x, sp.z]; }
+      else sp = ent ? this.spotNear(Q, 0, 30, a0, half) : this.spotNear(EP, 8, 30, a0, half, key === 'festival');
       if (sp) {
         const obj = def.prop === 'cart' ? foodTruck(def.color) : def.prop === 'stage' ? stage(def.color, key === 'festival') : tent(def.color);
         obj.position.set(sp[0], this.g.world.groundAt(sp[0], sp[1]), sp[1]);
         obj.rotation.y = Math.atan2(face[0] - sp[0], face[1] - sp[1]);
         obj.visible = false;
         this.group.add(obj);
-        this.ev = { key, def, P: EP, x: sp[0], z: sp[1], obj };
+        this.ev = { key, def, P: EP, x: sp[0], z: sp[1], obj, seed: day };
       }
     }
+    this.clearWatchers();
     this.onEventLabel?.(this.ev ? `${this.ev.def.icon} ${this.ev.def.name}` : '');
     if (announce) {
       if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.def.news} (${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시)`, 'gold'), 1600);
@@ -235,6 +296,73 @@ export class Fun {
     }
   }
   evOpen() { const e = this.ev; if (!e) return false; const h = this.g.hour; return h >= e.def.hours[0] && h < e.def.hours[1]; }
+
+  // ---------------------------------------------------------- 구경꾼: 행사가 열린 동안 소품 앞에 모인 사람 (가까이 갈 때 만든다)
+  clearWatchers() {
+    for (const p of this.people || []) { this.watchers.remove(p.ch.root); p.ch.root.traverse((m) => m.isMesh && m.geometry.dispose()); }
+    this.people = null;
+  }
+  // 소품 기준 자리 [x, z, 보는 곳 x, z, 몸짓] (소품 앞이 +z)
+  watcherSpots(e, r) {
+    const out = [], arc = (n, cz, r0, r1, spread, fz, act) => {
+      for (let i = 0; i < n; i++) {
+        const a = (r() * 2 - 1) * spread, d = r0 + Math.sqrt(r()) * (r1 - r0);
+        out.push([Math.sin(a) * d * 1.15, cz + Math.cos(a) * d, 0, fz, act]);
+      }
+    };
+    if (e.key === 'festival') { arc(26, 2.9, 3, 12, 0.85, 0.5, 'cheer'); out.push([-2.2, 0, 0, 9, 'play', 0.5], [0.4, 0.6, 0, 9, 'sing', 0.5], [2.4, -0.2, 0, 9, 'play', 0.5]); }
+    else if (e.def.prop === 'stage') { arc(9, 1.6, 2.0, 4.8, 0.75, 0.4, 'cheer'); out.push([0.4, 0.15, 0.4, 6, 'play', 0.5]); }
+    else if (e.def.prop === 'cart') out.push([-0.6, 2.2, -0.6, 1, 'wait'], [-1.7, 2.75, -0.6, 1, 'wait'], [-2.75, 3.2, -0.9, 1, 'wait'], [2.3, 3.7, 3.1, 3.1, 'eat'], [3.1, 3.1, 2.3, 3.7, 'eat']);
+    else out.push([-0.7, 2.0, -0.3, 0.9, 'browse'], [0.6, 2.1, 0.4, 0.9, 'browse'], [1.8, 2.7, 0.6, 0.9, 'wait'], [0, -0.35, 0, 3, 'sell']);
+    return out;
+  }
+  makeWatchers(e) {
+    const r = rng(e.seed * 977 + 5), w = this.g.world, th = e.obj.rotation.y, c = Math.cos(th), sn = Math.sin(th);
+    const y0 = w.groundAt(e.x, e.z), season = seasonState(this.g.day).season, W = (lx, lz) => [e.x + lx * c + lz * sn, e.z - lx * sn + lz * c];
+    this.people = [];
+    for (const [lx, lz, fx, fz, act, up = 0] of this.watcherSpots(e, r)) {
+      const [x, z] = W(lx, lz), [tx, tz] = W(fx, fz);
+      if (!up) { // 땅에 선 사람: 막힌 곳, 물, 차도, 경기장, 소품 바닥과 높이가 크게 다른 곳은 건너뛴다
+        if (w.isBlocked(x, z, 0.3) || this.nearCar(x, z, 0.3) || (e.key !== 'festival' && this.onPitch(x, z, 0)) || Math.abs(w.groundAt(x, z) - y0) > 1.2) continue;
+        if (act === 'cheer' && Math.hypot(lx, lz) < PROP_R[e.key === 'festival' ? 'festival' : 'stage'] + 0.4) continue;
+      }
+      const look = { ...randomLook(r), season, bag: act === 'play' || act === 'sing' || act === 'sell' ? null : undefined };
+      const ch = makeCharacter(look);
+      ch.root.position.set(x, up ? y0 + up : w.groundAt(x, z), z);
+      ch.root.rotation.y = Math.atan2(tx - x, tz - z);
+      animateWalk(ch, 0, 0);
+      this.watchers.add(ch.root);
+      this.people.push({ ch, act, ph: r() * 6, yaw: ch.root.rotation.y, beat: 0.8 + r() * 0.5 });
+    }
+  }
+  updateWatchers(dt, open) {
+    const e = this.ev, P = this.g.player.pos;
+    const near = open && e && Math.hypot(P.x - e.x, P.z - e.z) < 140;
+    this.watchers.visible = !!near;
+    if (!near) return;
+    if (!this.people) this.makeWatchers(e);
+    const t = this.t;
+    for (const p of this.people) {
+      const ch = p.ch, k = t * p.beat + p.ph;
+      ch.legL.rotation.x = ch.legR.rotation.x = 0; ch.kneeL.rotation.x = ch.kneeR.rotation.x = 0.04;
+      ch.armL.rotation.z = ch.armR.rotation.z = 0; ch.body.position.y = 0;
+      if (p.act === 'cheer') { // 박자에 맞춰 들썩이고, 가끔 두 팔을 머리 위로
+        ch.body.position.y = Math.max(0, Math.sin(k * 5)) * 0.04;
+        const up = Math.sin(k * 0.7) > 0.6;
+        ch.armL.rotation.x = up ? -2.7 + Math.sin(k * 10) * 0.2 : -0.15; ch.armR.rotation.x = up ? -2.7 - Math.sin(k * 10) * 0.2 : -0.15;
+      } else if (p.act === 'play') { // 기타 치듯 오른팔을 흔들고 왼팔은 앞으로
+        ch.armL.rotation.x = -0.9; ch.armL.rotation.z = 0.5; ch.armR.rotation.x = -0.6 + Math.sin(k * 9) * 0.25;
+        ch.body.position.y = Math.max(0, Math.sin(k * 4)) * 0.02;
+      } else if (p.act === 'sing') { // 마이크를 든 손, 다른 팔은 가끔 위로
+        ch.armR.rotation.x = -1.9; ch.armL.rotation.x = Math.sin(k * 0.9) > 0.3 ? -2.4 : -0.2;
+      } else if (p.act === 'eat') { // 먹는 손을 입으로
+        ch.armR.rotation.x = Math.sin(k * 1.3) > 0 ? -1.9 : -0.6; ch.armL.rotation.x = -0.6;
+      } else if (p.act === 'browse' || p.act === 'sell') { // 탁자 위 물건을 집어 본다
+        ch.armR.rotation.x = Math.sin(k * 0.8) > 0.2 ? -0.9 : -0.1; ch.armL.rotation.x = -0.1;
+        ch.root.rotation.y = p.yaw + Math.sin(k * 0.4) * 0.25;
+      } else { ch.armL.rotation.x = ch.armR.rotation.x = -0.05; ch.root.rotation.y = p.yaw + Math.sin(k * 0.3) * 0.2; } // 기다리며 두리번
+    }
+  }
 
   update(dt) {
     if (!this.s || !this.group.visible) return;
@@ -249,6 +377,7 @@ export class Fun {
     }
     const open = this.evOpen();
     if (this.ev) this.ev.obj.visible = open;
+    this.updateWatchers(dt, open);
     // 대동제 무대가 선 동안 운동장 축구는 쉰다
     const off = open && this.ev.key === 'festival' ? this.ev : null;
     if (off !== this.sportsOff) {
@@ -259,6 +388,7 @@ export class Fun {
   }
   hideAll() {
     this.group.visible = false; this.day = -1;
+    this.clearWatchers();
     if (this.sportsOff) { this.g.sports?.pauseNear(this.sportsOff.x, this.sportsOff.z, 10, false); this.sportsOff = null; }
   }
 
