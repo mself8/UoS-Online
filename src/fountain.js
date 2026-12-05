@@ -90,7 +90,7 @@ function rimQuad(q, i, d) {
 
 export function buildFountain(FP, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
-  if (!FP) return { group, surfaces, colliders, props, update: () => {} };
+  if (!FP) return { group, surfaces, colliders, props, update: () => {}, setNight: () => {} };
   const H = (x, z) => terrain.heightAt(x, z), { up, lo } = FP;
   const stone = [], granite = [], floor = [], brick = [];
   const bbox = (q) => ({ minx: Math.min(...q.map((p) => p[0])), maxx: Math.max(...q.map((p) => p[0])), minz: Math.min(...q.map((p) => p[1])), maxz: Math.max(...q.map((p) => p[1])) });
@@ -179,11 +179,42 @@ export function buildFountain(FP, terrain, opts = {}) {
       colliders.push({ pts: q, minx: x - R, maxx: x + R, minz: z - R, maxz: z + R, top: y + R });
     }
   }
+  // 배봉관 현관 앞 태양광 가로등 넷. 근거: 캠퍼스맵 6번 사진 2 (분수대 북쪽 끝에서 현관을 봄) — 현관 앞 보도 양쪽 가에 둘씩,
+  // 붉은 갈색 네모 기둥, 4m 높이에서 보도 가운데 쪽으로 뻗은 팔 끝에 어두운 등머리, 꼭대기에 남쪽을 보고 비스듬히 누운 태양광 판 두 장.
+  // 자리: 사진의 공 간격(2.6m, 32px)으로 잡은 초점 거리와 판 크기 비(앞 둘이 뒤 둘보다 1.5배 크다)로 잰 거리 — 앞 둘은 공 줄 양 끝 바깥
+  // (공 줄 가운데에서 공 간격의 2.9배 = 7.4m, z -154.6, 동쪽 것은 화단 가), 뒤 둘은 블록 포장 띠 북쪽 끝 (z -161) 양쪽 가 (항공사진 블록 띠 x 10.5 ~ 23.4)
+  const lampHeads = new THREE.MeshStandardMaterial({ color: '#3a3d40', emissive: '#ffe6bd', emissiveIntensity: 0, roughness: 0.5 });
+  {
+    const poleMat = new THREE.MeshStandardMaterial({ color: '#a2552f', roughness: 0.7 }), armMat = new THREE.MeshStandardMaterial({ color: '#4a4c4e', roughness: 0.6 });
+    const panelMat = new THREE.MeshStandardMaterial({ color: '#1f2f52', roughness: 0.35, metalness: 0.3 }), frameMat = new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.5 });
+    const poles = [], arms = [], heads = [], panels = [], frames = [];
+    const box = (list, w, h, d, x, y, z, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); list.push(g); };
+    for (const [x, z, side] of [[9.9, -154.6, 1], [10.5, -161.0, 1], [23.3, -161.0, -1], [24.5, -154.6, -1]]) {
+      const y = H(x, z), top = 4.45;
+      box(poles, 0.2, top, 0.2, x, y + top / 2, z);
+      box(arms, 1.0, 0.07, 0.07, x + side * 0.55, y + 4.0, z);                // 보도 쪽으로 뻗은 팔
+      box(heads, 0.55, 0.1, 0.24, x + side * 1.05, y + 3.94, z);              // 등머리
+      box(arms, 0.08, 0.3, 0.08, x, y + top + 0.12, z);                       // 판 받침
+      box(arms, 1.75, 0.05, 0.05, x, y + top + 0.27, z);
+      const rad55 = (55 * Math.PI) / 180; // 사진에서 판 앞면이 땅에서도 보일 만큼 가파르다
+      for (const dx of [-0.44, 0.44]) {                                       // 판 두 장: 남쪽(+z)을 보고 55도
+        box(panels, 0.82, 0.03, 0.55, x + dx, y + top + 0.4, z, rad55);
+        box(frames, 0.86, 0.02, 0.59, x + dx, y + top + 0.385, z, rad55);
+      }
+      const q = [[x - 0.12, z - 0.12], [x + 0.12, z - 0.12], [x + 0.12, z + 0.12], [x - 0.12, z + 0.12]];
+      colliders.push({ pts: q, minx: x - 0.12, maxx: x + 0.12, minz: z - 0.12, maxz: z + 0.12, top: y + top });
+    }
+    for (const [list, mat] of [[poles, poleMat], [arms, armMat], [heads, lampHeads], [panels, panelMat], [frames, frameMat]]) {
+      const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows; m.name = '태양광가로등'; m.userData.noGroundCheck = true;
+      group.add(m);
+    }
+  }
   const update = (t) => {
     fallTex.offset.y = (t * 1.6) % 1;
     jets.forEach((m, i) => { m.scale.y = 0.75 + 0.3 * Math.sin(t * 1.7 + i * 1.1); });
   };
-  return { group, surfaces, colliders, props, update };
+  const setNight = (win) => { lampHeads.emissiveIntensity = win * 2.2; };
+  return { group, surfaces, colliders, props, update, setNight };
 }
 
 // 걸을 수 있는 면: 사각형 q (위에서 본 볼록 사각형)를 감싸는 틀 — 계단 면은 거의 축 정렬이라 q 의 첫 변 방향 틀로 쓴다
