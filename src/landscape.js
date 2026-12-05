@@ -160,6 +160,8 @@ function plan(data, terrain, isBlocked, opts) {
     return true;
   };
   const lampAdd = (x, z, big) => { const k = Math.floor(x / LG) * 7919 + Math.floor(z / LG); if (!lampGrid.has(k)) lampGrid.set(k, []); lampGrid.get(k).push({ x, z, big }); };
+  // 교차로 모서리 호(paths.js 가 길 격자 밖에 따로 깐 아스팔트) 위에는 가로등을 세우지 않는다 (정문 사거리 남동 모서리 가로등이 차도 위에 섰다)
+  const onFillet = (x, z) => !!opts.fillets && [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([dx, dz]) => opts.fillets.on(x + dx, z + dz));
   // 1) 가로등
   for (const rd of data.roads) {
     if (rd.area) continue;
@@ -171,8 +173,9 @@ function plan(data, terrain, isBlocked, opts) {
       let k = 0;
       for (const s of along(rd.pts, rd.t === 'footway' ? 26 : 24)) {
         const side = rd.t === 'footway' ? 1 : (k++ % 2 ? 1 : -1);
-        const x = s.x + s.nx * (w / 2 + 0.6) * side, z = s.z + s.nz * (w / 2 + 0.6) * side;
-        if (!inCampus(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1) || !lampFree(x, z, false)) continue;
+        let off = w / 2 + 0.6, x = s.x + s.nx * off * side, z = s.z + s.nz * off * side;
+        for (let e = 0; e < 6 && onFillet(x, z); e++) { off += 1; x = s.x + s.nx * off * side; z = s.z + s.nz * off * side; } // 모서리 호 바깥 인도로
+        if (!inCampus(x, z) || mask.on(x, z, 0, false) || onFillet(x, z) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1) || !lampFree(x, z, false)) continue;
         lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1); lampAdd(x, z, false);
       }
     } else if (['secondary', 'secondary_link', 'tertiary', 'residential'].includes(rd.t)) {
@@ -180,8 +183,9 @@ function plan(data, terrain, isBlocked, opts) {
       let k = 0;
       for (const s of along(rd.pts, big ? 30 : 34)) {
         const side = big ? (rd.med ? 1 : k++ % 2 ? 1 : -1) : 1; // 오가는 차도를 따로 그린 큰길(lanes.js med)은 바깥(오른쪽) 인도에만
-        const x = s.x + s.nx * (w / 2 + 0.5) * side, z = s.z + s.nz * (w / 2 + 0.5) * side;
-        if (!inWorld(x, z) || mask.on(x, z, 0, false) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1) || !lampFree(x, z, big)) continue;
+        let off = w / 2 + 0.5, x = s.x + s.nx * off * side, z = s.z + s.nz * off * side;
+        for (let e = 0; e < 6 && onFillet(x, z); e++) { off += 1; x = s.x + s.nx * off * side; z = s.z + s.nz * off * side; } // 모서리 호 바깥 인도로
+        if (!inWorld(x, z) || mask.on(x, z, 0, false) || onFillet(x, z) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 1) || !lampFree(x, z, big)) continue;
         lamps.push({ x, z, type: big ? 'tall' : 'alley', ax: -s.nx * side, az: -s.nz * side }); sp.add(x, z, 1); lampAdd(x, z, big);
       }
     }

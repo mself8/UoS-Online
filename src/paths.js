@@ -1110,7 +1110,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     group.add(m);
   };
   add(base, -1, 0, '면'); add(ground, -2, 0, '보도'); add(road, -3, 0, '차도'); add(lines, -5, 1, '선');
-  return { group, crossings, signals, diamonds, stalls, gapCells: gapFill.cells, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
+  return { group, crossings, signals, diamonds, stalls, gapCells: gapFill.cells, fillets: filR, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
 }
 
 // 포장 면 사이 얇은 잔디 띠 찾기 (0.25m 격자). 칸마다 바닥 종류를 칠하고, 잔디 칸에서 네 방향(가로, 세로, 두 대각)으로
