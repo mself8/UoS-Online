@@ -175,7 +175,7 @@ export function planRest(data) {
   GATE_TREES.forEach(([x, z], i) => trees.push({ sp: 'zelkova', x, z, s: 0.62 + (i % 3) * 0.05 })); // 정문 마당 길가 어린 가로수
   ISLE_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
   MUS_TREES.forEach(([x, z, sp]) => trees.push({ sp, x, z, s: 1.15 }));
-  JN_STRIP_TREES.forEach(([x, z], i) => trees.push({ sp: 'zelkova', x, z, s: 0.85 + (i % 3) * 0.05 }));
+  JN_STRIP_TREES.forEach(([x, z], i) => trees.push({ sp: 'zelkova', x, z, s: 0.66 + (i % 3) * 0.05 })); // 위키미디어 '100주년기념관.jpg'(2026-05): 길 건너 정문 마당 가로수(GATE_TREES)만 한 어린 나무 (갓 4 ~ 5m)
   return { keep, trees, lamps: JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })) };
 }
 
