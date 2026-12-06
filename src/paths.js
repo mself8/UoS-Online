@@ -464,7 +464,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const UP = new THREE.Vector3(0, 1, 0);
   // lot: 주차장 면도 차도와 같은 빛 (항공사진: 한 빛. 밝게 두면 통로 띠가 주차장 한가운데 어두운 네모로 보였다 — 대학본부 남서쪽 주차장)
   const C = {
-    brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'),
+    brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'), mulch: lin('#3a342d'), stone: lin('#a8a8a3'),
     asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
@@ -644,12 +644,34 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (car[r.t]) continue;
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
     if (r.hidden && r.t !== 'steps') continue; // hidden: 다른 모듈이 판을 깐 길 (levels.js 경사로), 걷는 길 그물에만
+    if (r.look === 'stones') { // 징검돌 길 (world.js ROAD_FIX look): 검은 덮개 흙 띠 위에 회색 판석 두 줄을 엇갈려 (하늘못 동쪽 정원 사진)
+      walkKind.set(r, K.walk);
+      ground.strip(resample(r.pts, 1), -w / 2, w / 2, LIFT.walk, C.mulch, SLAB, (a, b) => !walkC.other((a.x + b.x) / 2, (a.z + b.z) / 2, id));
+      // 두 줄 판석 (진행 방향 0.56m x 옆 0.5m), 줄끼리 반 장 엇갈림, 줄눈 6cm
+      for (const [t, ph] of [[-0.28, 0], [0.28, 0.31]]) {
+        const T = [];
+        for (let i = 0, acc = ph; i < r.pts.length - 1; i++) { // 둘레 거리로 0.62m 마다 (꺾인 점에서 끊기지 않게)
+          const [ax0, az0] = r.pts[i], [bx0, bz0] = r.pts[i + 1], L = Math.hypot(bx0 - ax0, bz0 - az0);
+          if (L < 1e-3) continue;
+          for (; acc < L; acc += 0.62) T.push({ x: ax0 + (bx0 - ax0) * acc / L, z: az0 + (bz0 - az0) * acc / L, nx: -(bz0 - az0) / L, nz: (bx0 - ax0) / L });
+          acc -= L;
+        }
+        for (let k = 1; k < T.length - 1; k++) {
+          const p = T[k], cx = p.x + p.nx * t, cz = p.z + p.nz * t;
+          const ax = -p.nz * 0.28, az = p.nx * 0.28, bx = p.nx * 0.25, bz = p.nz * 0.25;
+          const Q = [[cx - ax - bx, cz - az - bz], [cx + ax - bx, cz + az - bz], [cx + ax + bx, cz + az + bz], [cx - ax + bx, cz - az + bz]];
+          if (walkC.other(cx, cz, id) || Q.some((q) => walkC.other(q[0], q[1], id))) continue; // 다른 길과 만나는 곳: 그 길 바닥에 맡긴다 (같은 높이라 겹쳐 깨진다)
+          ground.drape(Q, LIFT.slab, C.stone, SLAB);
+        }
+      }
+      continue;
+    }
     if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'pedestrian') {
       // 캠퍼스 인도: 넓은 보행로와 차도를 따라가는 인도는 흰 보도블록, 잔디 사이나 건물 가까이 난 길은 붉은 벽돌 (사용자 2026-12).
       // 판석 광장 안을 지나는 구간은 광장 바닥에 맡긴다
       const brick = campus; // 캠퍼스 인도 (테두리, 광장 잘라내기에 쓴다)
       const byRoad = r.t === 'pedestrian' || S.filter((p) => nearCar.on(p.x, p.z)).length > S.length * 0.5;
-      const red = brick && !byRoad;
+      const red = brick && !byRoad && r.look !== 'white'; // look 'white': 사진·항공사진에서 밝은 콘크리트 길 (world.js ROAD_FIX)
       walkKind.set(r, red ? K.brick : brick ? K.white : r.t === 'pedestrian' ? K.slab : K.walk);
       const col = red ? C.brick : brick ? C.white : r.t === 'pedestrian' ? C.slab : C.walk, pat = red ? BRICK : SLAB;
       const lift = red ? LIFT.brick : brick ? LIFT.slab : r.t === 'pedestrian' ? LIFT.slab : LIFT.walk;
