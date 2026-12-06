@@ -20,6 +20,31 @@ export const WELLS = [
 ];
 const RISE = 0.155, RAIL = 1.05, COPE = 0.3;
 
+// 웰니스센터(북쪽)·법학관(남쪽) 사이 선큰 마당 (하늘로 열린 틈). 근거:
+//   수치지형도 건물 …3089 (법학관·웰니스센터 한 몸, 5층) 고리가 빼 둔 안마당: 북쪽 가 (-288.1,102.0) → (-212.9,99.9), 남쪽 가 (법학관 북쪽 벽)
+//   (-287.6,109.3)(-246.2,106.3)(-213.4,104.0). 사방이 건물이다. 법학관 벽 앞 무벽건물 …7953 (폭 1.5m, 74m) = 긴 평지붕 차양,
+//   북쪽 가 x -232 ~ -229 무벽건물 …7951 (2.3 × 5m) 과 고리의 오목한 홈 = 북쪽 마당에서 내려오는 입구 (V-World 항공사진에도 가를 건너는 구조물)
+//   캠퍼스맵 32번 사진 1(동쪽을 봄): 왼쪽 웰니스센터 면 아래층 유리, 그 앞 난간 경사로 두 단, 오른쪽 법학관 높은 유리 벽 앞 긴 차양, 바닥 회색 판석
+//   사진 2(법학관 쪽을 봄): 아래층 유리문 줄 위 차양 판, 앞쪽 경사로가 서쪽으로 내려간다. 깊이는 한 층 (층 안내: 지하 1 ~ 2층) — 4m 는 짐작
+// 틀: 북서 모서리 o 에서 동쪽(북쪽 가)으로 u, 남쪽으로 v (z 가 남쪽). 북쪽 면은 곧게 v = rim (수치지형도 가는 0 ~ 0.74 로 조금 휘었다).
+// 경사로는 입구(u 56.3 ~ 58.6)에서 북쪽 면을 따라 서쪽으로 내려가 층계참을 지나 바닥에 닿는다
+export const COURTS = [
+  { name: '웰니스센터 선큰 마당', o: [-288.1, 102.0], to: [-212.9, 99.9], rim: 0.5, vmax: 7.45,
+    south: [[0, 7.31], [41.76, 5.47], [74.62, 4.08], [75.3, 4.06]], depth: 4.0,
+    ramp: { entry: [56.3, 58.6], top: 56.3, land: [37.1, 39.5], bot: 20.3, w: 1.6 }, canopy: { h: 3.8, w: 1.5, gap: 0.15 },
+    porch: [[-229.9, 103.5], [-232.2, 103.6], [-231.0, 98.7], [-229.0, 99.3]],
+    buildings: ['법학관', '웰니스센터'] },
+];
+function courtFrame(C) {
+  const dx = C.to[0] - C.o[0], dz = C.to[1] - C.o[1], len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len, nx = -tz, nz = tx; // n: 북쪽
+  const P = (u, v) => [C.o[0] + tx * u + nx * v, C.o[1] + tz * u + nz * v];
+  const local = (x, z) => { const ex = x - C.o[0], ez = z - C.o[1]; return [ex * tx + ez * tz, ex * nx + ez * nz]; };
+  const rect = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+  const sv = (u) => { const N = C.south; for (let i = 1; i < N.length; i++) if (u <= N[i][0]) return N[i - 1][1] + (N[i][1] - N[i - 1][1]) * (u - N[i - 1][0]) / (N[i][0] - N[i - 1][0]); return N[N.length - 1][1]; };
+  return { ...C, o: C.o, len, tx, tz, nx, nz, P, local, rect, sv };
+}
+const inCourt = (F, x, z) => { const [u, v] = F.local(x, z); return u > 0 && u < F.len && v > F.rim - COPE && v < F.vmax; };
+
 function frame(W) {
   const L = Math.hypot(...W.t), tx = W.t[0] / L, tz = W.t[1] / L, nx = -tz, nz = tx; // n: 동쪽
   const P = (u, v) => [W.o[0] + tx * u + nx * v, W.o[1] + tz * u + nz * v];
@@ -57,17 +82,46 @@ export function planWells(data, terrain) {
     }
     wells.push(F);
   }
+  const courts = [];
+  for (const C of COURTS) {
+    const F = courtFrame(C);
+    // 가 높이: 북쪽 면 바깥 1.5m 땅 (웰니스센터 계단식 옥상 정원 자리 = 게임은 포장 마당) 평균
+    let rim = 0, n = 0;
+    for (let u = 1; u <= F.len - 1; u += 1) { rim += terrain.heightAt(...F.P(u, C.rim - 1.5)); n++; }
+    F.rimY = rim / n; F.floor = F.rimY - C.depth;
+    // 틈 안 격자점은 같은 u 의 북쪽 바깥 땅 높이로 (마당 둘레 지형이 구멍 쪽으로 꺼지지 않게)
+    const { nx: NX, nz: NZ, step, x0, z0, h } = terrain, writes = [];
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const x = x0 + i * step, z = z0 + j * step, [u, v] = F.local(x, z);
+      if (u > 0 && u < F.len && v > C.rim - COPE && v < C.vmax) writes.push([j * NX + i, terrain.heightAt(...F.P(u, C.rim - 1.5))]);
+    }
+    for (const [k, y] of writes) h[k] = y;
+    // 마당에 닿는 건물(법학관 조각, 웰니스센터 서쪽 조각)은 벽을 마당 바닥 밑까지
+    for (const b of data.buildings) {
+      if (!b.campus || !C.buildings.includes(b.name)) continue;
+      if (b.pts.some(([x, z]) => { const [u, v] = F.local(x, z); return u > -1 && u < F.len + 1 && v > C.rim - 1 && v < C.vmax + 1; })) b.sink = Math.min(b.sink ?? Infinity, F.floor);
+    }
+    courts.push(F);
+  }
   return {
-    wells,
-    keep: wells.map((F) => F.rect(-0.6, F.len + 0.3, F.v0 - 0.6, F.v1 + 0.6)), // 나무, 잔디 소품, 틈 메우기가 들어가지 않을 자리
-    holes: wells.map((F) => F.hole), // 길 그림을 빼는 볼록 다각형
+    wells, courts,
+    keep: [...wells.map((F) => F.rect(-0.6, F.len + 0.3, F.v0 - 0.6, F.v1 + 0.6)), ...courts.map((F) => F.rect(-0.6, F.len + 0.6, F.rim - 1.0, F.vmax + 0.3))], // 나무, 잔디 소품, 틈 메우기가 들어가지 않을 자리
+    holes: [...wells.map((F) => F.hole), ...courts.map((F) => F.rect(0, F.len, F.rim - COPE, F.vmax))], // 길 그림을 빼는 볼록 다각형
   };
 }
 
 // 지형 메시를 만든 뒤: 구멍 안 높이는 계단 단, 마당 바닥
 export function wellHeights(WP, terrain) {
-  if (!WP?.wells.length) return;
+  if (!WP?.wells.length && !WP?.courts?.length) return;
   const MH = meshHeight(terrain), base = terrain.heightAt.bind(terrain);
+  for (const F of WP.courts) {
+    const R = F.ramp;
+    F.MH = MH;
+    F.top = MH(...F.P((R.entry[0] + R.entry[1]) / 2, F.rim - COPE - 0.8)); // 입구 (북쪽 바깥 포장)
+    const mid = (F.top + F.floor) / 2;
+    F.rampY = (u) => (u >= R.top ? F.top : u >= R.land[1] ? mid + (F.top - mid) * (u - R.land[1]) / (R.top - R.land[1]) : u >= R.land[0] ? mid : u >= R.bot ? F.floor + (mid - F.floor) * (u - R.bot) / (R.land[0] - R.bot) : F.floor);
+    F.yAt = (u, v) => (v >= F.rim - 0.01 && v <= F.rim + R.w && u >= R.bot && u <= R.entry[1] ? F.rampY(u) : F.floor);
+  }
   for (const F of WP.wells) {
     F.MH = MH;
     F.top = MH(...F.P(0, (F.v0 + F.v1) / 2)); // 계단 위 끝 광장 (그려진 지형 높이)
@@ -81,22 +135,32 @@ export function wellHeights(WP, terrain) {
       const [u, v] = F.local(x, z);
       if (u > 0 && u < F.len && v > F.v0 && v < F.v1) return F.yAt(u);
     }
+    for (const F of WP.courts) {
+      const [u, v] = F.local(x, z);
+      if (u > 0 && u < F.len && v > F.rim && v < F.vmax) return F.yAt(u, v);
+    }
     return base(x, z);
   };
 }
 export function wellHoles(WP) {
-  return (WP ? WP.wells : []).map((F) => ({ o: F.o, t: [F.tx, F.tz], r: [0, F.len, F.v0, F.v1] }));
+  return [...(WP ? WP.wells : []).map((F) => ({ o: F.o, t: [F.tx, F.tz], r: [0, F.len, F.v0, F.v1] })),
+    ...(WP ? WP.courts : []).map((F) => ({ o: F.o, t: [F.tx, F.tz], r: [0, F.len, F.rim - COPE, F.vmax] }))];
+}
+// 선큰 마당(COURTS) 안: 출입구가 마당을 바라보는 벽에 생기지 않게 (옛 땅 높이에 문이 떠 있었다)
+export function courtAt(WP) {
+  if (!WP?.courts?.length) return () => false;
+  return (x, z) => WP.courts.some((F) => inCourt(F, x, z));
 }
 export function wellHoleAt(WP) {
   if (!WP) return () => false;
-  return (x, z) => WP.wells.some((F) => inRect(F, x, z));
+  return (x, z) => WP.wells.some((F) => inRect(F, x, z)) || WP.courts.some((F) => inCourt(F, x, z));
 }
 
 // ---------------------------------------------------------------- 짓기
 export function buildWells(WP, opts = {}) {
   const group = new THREE.Group(), colliders = [];
-  if (!WP?.wells.length) return { group, colliders };
-  const lists = { wall: [], cope: [], floor: [], step: [], metal: [], glass: [], frame: [] };
+  if (!WP?.wells.length && !WP?.courts?.length) return { group, colliders };
+  const lists = { wall: [], cope: [], floor: [], step: [], metal: [], glass: [], frame: [], pave: [], panel: [], lite: [] };
   // 틀 좌표 상자: u0..u1, v0..v1, y0..y1
   const box = (F, list, u0, u1, v0, v1, y0, y1) => {
     const g = new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0);
@@ -157,7 +221,11 @@ export function buildWells(WP, opts = {}) {
       box(F, lists.glass, u0, u1, dv(um) + 0.05, dv(um) + 0.07, fy + 0.8, fy + 2.6);
       for (let u = u0; u <= u1 + 1e-6; u += (u1 - u0) / 7) box(F, lists.frame, u - 0.035, u + 0.035, dv(um) + 0.05, dv(um) + 0.1, fy + 0.8, fy + 2.6); }
   }
+  for (const F of WP.courts) buildCourt(F, box, lists, colliders);
   const mats = {
+    pave: new THREE.MeshStandardMaterial({ color: '#a9aaa6', roughness: 0.9 }),
+    panel: new THREE.MeshStandardMaterial({ color: '#e4e5e1', roughness: 0.6 }),
+    lite: new THREE.MeshStandardMaterial({ color: '#7f9aa3', roughness: 0.1, metalness: 0.5 }),
     wall: new THREE.MeshStandardMaterial({ color: '#b7b3ab', roughness: 0.92 }),
     cope: new THREE.MeshStandardMaterial({ color: '#cbc7bf', roughness: 0.85 }),
     floor: new THREE.MeshStandardMaterial({ color: '#c4bfb4', roughness: 0.9 }),
@@ -174,4 +242,83 @@ export function buildWells(WP, opts = {}) {
     group.add(m);
   }
   return { group, colliders };
+}
+
+// 웰니스센터 선큰 마당: 판석 바닥, 북쪽 옹벽(갓돌, 흰 난간)과 그 안쪽 유리 면, 입구와 작은 지붕(…7951), 경사로(층계참, 난간),
+// 남쪽 법학관 아래층 유리 벽과 긴 차양(…7953)
+function buildCourt(F, box, lists, colliders) {
+  const MH = F.MH, fl = F.floor, low = fl - 0.3, S = F.rim, R = F.ramp, [e0, e1] = R.entry;
+  const col = (c, top) => colliders.push({ pts: c, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])), top });
+  box(F, lists.pave, 0, F.len, S, F.vmax, low, fl + 0.02);
+  const rail = (u, ue, v, y) => {
+    box(F, lists.metal, u, ue + 0.01, v - 0.03, v + 0.03, y + RAIL - 0.05, y + RAIL);
+    box(F, lists.metal, u, ue + 0.01, v - 0.015, v + 0.015, y + 0.1, y + 0.13);
+    for (let k = 0; k < 6; k++) { const uu = u + (k + 0.5) * (ue - u) / 6; box(F, lists.metal, uu - 0.008, uu + 0.008, v - 0.008, v + 0.008, y, y + RAIL - 0.04); }
+    box(F, lists.metal, u - 0.025, u + 0.025, v - 0.025, v + 0.025, y - 0.05, y + RAIL);
+  };
+  // 북쪽 옹벽: 1m 토막마다 바깥 그려진 땅 + 갓돌, 흰 난간. 입구 자리는 문턱 높이
+  const cuts = [...new Set([...Array.from({ length: Math.ceil(F.len) }, (_, i) => i), e0, e1, F.len])].sort((a, b) => a - b);
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const u = cuts[i], ue = cuts[i + 1], um = (u + ue) / 2;
+    if (ue - u < 1e-3) continue;
+    let out = -Infinity;
+    for (const uu of [u, um, ue]) for (const dv of [0.01, 0.15, 0.32, 0.7]) out = Math.max(out, MH(...F.P(uu, S - COPE - dv)));
+    if (um > e0 && um < e1) { box(F, lists.cope, u, ue, S - COPE, S + 0.04, low, Math.max(out, F.top) + 0.03); continue; }
+    box(F, lists.wall, u, ue + 0.01, S - COPE, S, low, out + 0.03);
+    box(F, lists.panel, u, ue + 0.01, S - COPE - 0.03, S + 0.03, out + 0.03, out + 0.14);
+    rail(u, ue, S - COPE / 2, out + 0.14);
+    // 마당 쪽 면: 아래층 유리문 줄(2.9m), 띠 틀, 위 밝은 유리 (흰 살 2m)
+    const top = out - 0.05;
+    box(F, lists.glass, u, ue + 0.01, S, S + 0.04, fl, fl + 2.9);
+    box(F, lists.frame, u, ue + 0.01, S, S + 0.07, fl + 2.9, fl + 3.08);
+    if (top > fl + 3.2) box(F, lists.lite, u, ue + 0.01, S, S + 0.04, fl + 3.08, top);
+    if (Number.isInteger(u) && u % 2 === 0) { box(F, lists.frame, u - 0.03, u + 0.03, S, S + 0.08, fl, fl + 2.9); if (top > fl + 3.2) box(F, lists.panel, u - 0.03, u + 0.03, S, S + 0.07, fl + 3.08, top); }
+  }
+  col(F.rect(0, e0, S - COPE, S + 0.02), F.rimY + RAIL + 0.6);
+  col(F.rect(e1, F.len, S - COPE, S + 0.02), F.rimY + RAIL + 0.6);
+  // 입구 작은 지붕 (…7951): 입구 높이 + 2.8m 판, 바깥쪽 두 기둥
+  { const [A, B, C, D] = F.porch, y = F.top + 2.8, g = new THREE.BoxGeometry(1, 1, 1), pa = g.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      const lu = pa.getX(i) + 0.5, lv = pa.getZ(i) + 0.5, w = [(1 - lu) * (1 - lv), lu * (1 - lv), lu * lv, (1 - lu) * lv];
+      pa.setXYZ(i, w[0] * A[0] + w[1] * B[0] + w[2] * C[0] + w[3] * D[0], pa.getY(i) > 0 ? y + 0.2 : y, w[0] * A[1] + w[1] * B[1] + w[2] * C[1] + w[3] * D[1]);
+    }
+    g.computeVertexNormals(); lists.panel.push(g);
+    for (const [x, z] of [C, D]) {
+      const p = new THREE.BoxGeometry(0.14, y - F.top + 0.3, 0.14); p.translate(x, (y + F.top - 0.3) / 2, z); lists.frame.push(p);
+      col([[x - 0.12, z - 0.12], [x + 0.12, z - 0.12], [x + 0.12, z + 0.12], [x - 0.12, z + 0.12]], y + 0.2);
+    } }
+  // 경사로 (밝은 콘크리트): 입구 단, 위 비탈, 층계참, 아래 비탈을 윗면이 기운 덩어리로. 걷는 높이는 wellHeights 의 yAt.
+  // 마당 쪽 가와 입구 단 동쪽 끝에 쇠 난간과 충돌 띠 (옆에서 올라타거나 떨어지지 않게)
+  const wedge = (u0, u1, v0, v1, yb, ya, yc) => {
+    const g = new THREE.BoxGeometry(1, 1, 1), pa = g.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      const lu = pa.getX(i) + 0.5, top = pa.getY(i) > 0, lv = pa.getZ(i) + 0.5, u = u0 + (u1 - u0) * lu, [x, z] = F.P(u, v0 + (v1 - v0) * lv);
+      pa.setXYZ(i, x, top ? ya + (yc - ya) * lu : yb, z);
+    }
+    g.computeVertexNormals(); lists.step.push(g);
+  };
+  const ends = [R.bot, R.land[0], R.land[1], R.top, e1];
+  for (let i = 0; i < ends.length - 1; i++) wedge(ends[i], ends[i + 1], S + 0.04, S + R.w, low, F.rampY(ends[i]), F.rampY(ends[i + 1]));
+  for (let u = R.bot + 1; u < e1 - 1e-6; u += 1.5) {
+    const ue = Math.min(e1, u + 1.5), y = Math.min(F.rampY(u), F.rampY(ue));
+    rail(u, ue, S + R.w - 0.05, y);
+    col(F.rect(u, ue, S + R.w - 0.1, S + R.w + 0.02), Math.max(F.rampY(u), F.rampY(ue)) + RAIL);
+  }
+  box(F, lists.metal, e1 - 0.08, e1 - 0.02, S + 0.04, S + R.w, F.top + RAIL - 0.05, F.top + RAIL);
+  box(F, lists.metal, e1 - 0.07, e1 - 0.03, S + 0.04, S + R.w, F.top + 0.1, F.top + 0.13);
+  for (const v of [S + 0.1, S + R.w / 2, S + R.w - 0.05]) box(F, lists.metal, e1 - 0.075, e1 - 0.025, v - 0.025, v + 0.025, F.top - 0.05, F.top + RAIL);
+  col(F.rect(e1 - 0.12, e1 + 0.02, S, S + R.w), F.top + RAIL);
+  // 남쪽 (법학관 북쪽 벽 앞): 아래층 유리 벽 (1.8m 살), 그 앞 긴 평지붕 차양 (무벽건물 …7953, 폭 1.5m, 바닥 + 3.8m), 6m 마다 가는 기둥
+  const CN = F.canopy;
+  for (let u = 0; u < F.len - 1e-6; u += 1) {
+    const ue = Math.min(F.len, u + 1), v = F.sv((u + ue) / 2);
+    box(F, lists.glass, u, ue + 0.01, v - 0.06, v - 0.02, fl, fl + 3.3);
+    if (Math.round(u * 10) % 18 === 0) box(F, lists.frame, u - 0.03, u + 0.03, v - 0.09, v - 0.02, fl, fl + 3.3);
+    box(F, lists.panel, u, ue + 0.01, v - CN.gap - CN.w, v - CN.gap, fl + CN.h, fl + CN.h + 0.22);
+  }
+  for (let u = 3; u < F.len - 1; u += 6) {
+    const v = F.sv(u) - CN.gap - CN.w + 0.15, [x, z] = F.P(u, v);
+    box(F, lists.frame, u - 0.06, u + 0.06, v - 0.06, v + 0.06, fl, fl + CN.h);
+    col([[x - 0.1, z - 0.1], [x + 0.1, z - 0.1], [x + 0.1, z + 0.1], [x - 0.1, z + 0.1]], fl + CN.h);
+  }
 }
