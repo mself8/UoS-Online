@@ -289,7 +289,7 @@ function paintGround(data, rect, size) {
       }
       case 'leisure=playground': fill(a.pts, '#c7a26b'); break;
       case 'leisure=sports_centre': fill(a.pts, '#b9b2a3', 'slab'); break;
-      case 'area:paved': fill(a.pts, '#c3beb4', 'slab'); break; // 건물 앞 포장 마당 (sunken.js)
+      case 'area:paved': fill(a.pts, a.color || '#c3beb4', a.mat || 'slab'); break; // 건물 앞 포장 마당 (sunken.js, rest.js). color/mat: 다른 빛 띠. stripes 는 paths.js 가 판으로
       case 'area:dirt': fill(a.pts, '#a39275', 'none'); break; // 공터 흙바닥 (없어진 농구장 자리)
       case 'area:mulch': { // 검은 덮개 흙 화단 (POND_GARDEN_BED), 사이사이 낮은 풀포기 (연두, 초록, 마른 풀빛)
         fill(a.pts, '#3a342d', 'none');

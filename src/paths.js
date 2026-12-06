@@ -434,7 +434,7 @@ export function clipConvex(poly, clip) {
   }
   return out;
 }
-const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094, lineB: 0.1 };
+const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, stripe: 0.036, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094, lineB: 0.1 };
 // 주차 칸 줄용: 거의 곧은 꼭짓점(꺾임 12° 미만, 줄에서 0.8m 안)을 빼서 칸이 마디마다 새로 시작해 어긋나지 않게
 function straighten(P, closed, deg = 12, tol = 0.8) {
   let Q = P.map((p) => p.slice()), changed = true;
@@ -611,6 +611,23 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     else if (r.paving === 'brick') base.polygon(r.pts, LIFT.plazaBrick, C.brick, BRICK);
     else if (r.sidewalk) base.polygon(r.pts, LIFT.side, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB, 2.5, lotHoles());
     else base.polygon(r.pts, LIFT.plaza, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
+  }
+  // 줄무늬 포장 (data.areas 의 stripes, rest.js GATE_STRIPES): 마당 땅 그림은 보도·출입구 판에 덮여 안 보이므로 짙은 띠를 판으로 따로 깐다.
+  // 점 = o + u·(cos, -sin) + t·(sin, cos), 띠 가운데 u = u0 + k·P, 폭 w. parts: 마당을 나눈 볼록 조각들, holes: 띠를 비울 볼록 면 (붉은 띠 등)
+  for (const a of data.areas) {
+    const S = a.stripes;
+    if (!S) continue;
+    const r = S.a * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), col = lin(S.color);
+    const at = (q, t) => [S.o[0] + q * cs + t * sn, S.o[1] - q * sn + t * cs];
+    const HS = (S.holes || []).map((pts) => ({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])) }));
+    for (const part of S.parts) {
+      const us = part.map(([x, z]) => (x - S.o[0]) * cs - (z - S.o[1]) * sn), ts = part.map(([x, z]) => (x - S.o[0]) * sn + (z - S.o[1]) * cs);
+      const t0 = Math.min(...ts) - 1, t1 = Math.max(...ts) + 1, umax = Math.max(...us);
+      for (let u = S.u0 + Math.floor((Math.min(...us) - S.u0) / S.P) * S.P; u - S.w / 2 < umax; u += S.P) {
+        const q = clipConvex([at(u - S.w / 2, t0), at(u + S.w / 2, t0), at(u + S.w / 2, t1), at(u - S.w / 2, t1)], part);
+        if (q.length >= 3) base.polygon(q, LIFT.stripe, col, SLAB, 2.5, HS);
+      }
+    }
   }
   // 주차장 바닥
   for (const a of lots) base.polygon(a.pts, LIFT.lot, a.pave === 'concrete' ? C.yard : C.lot, ASPH); // pave: 밝은 콘크리트 마당 (lots.js)
