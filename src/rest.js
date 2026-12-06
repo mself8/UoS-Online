@@ -310,6 +310,38 @@ export function buildRest(data, terrain, opts = {}) {
     parts.push(colored(new THREE.CircleGeometry(R - rim, 32).rotateX(-Math.PI / 2), '#8a8781').translate(x, gy + 0.12, z));
     colliders.push({ pts: circle(x, z, R, 16), minx: x - R, maxx: x + R, minz: z - R, maxz: z + R, top: gy + h, name: '인문학관 정원 돌 테두리' });
   }
+  // 5) 시대인재관 동쪽 끝 초록 유리 벽 창고: 수치지형도 무벽건물 …7875 (world.js 가 지붕 판과 모서리 기둥을 그린다)인데,
+  //    위키미디어 '서울시립대학교_시대인재관(구.언무관).jpg'(2026-05-28, 남서쪽 건널목에서)는 얇은 콘크리트 지붕 밑을 짙은 틀의 초록 유리 판이 막고 있다
+  //    (주차 줄 끝 서쪽 면과 길 쪽 남쪽 면. 북쪽은 시대인재관 벽에 붙고, 동쪽 면은 같은 판으로 본다). 판은 지붕 끝보다 0.3m 안쪽, 틀은 1.6m 안쪽 간격
+  {
+    const SH = data.buildings.find((b) => b.canopy && pip(123.6, -196.2, b.pts));
+    if (SH) {
+      let P = SH.pts.map((q) => q.slice());
+      const sa = P.reduce((s, q, i) => { const r = P[(i + 1) % P.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0);
+      if (sa < 0) P = P.reverse(); // 반시계(x 동, z 남 기준 넓이 +)로 맞춰 안쪽 법선을 한 식으로
+      const n = P.length, cx = P.reduce((s, q) => s + q[0], 0) / n, cz = P.reduce((s, q) => s + q[1], 0) / n;
+      const roofUnder = (x, z) => H(x, z) + SH.h - 0.28, IN = 0.3, glassC = '#3e6e5e', postC = '#34383b';
+      const walls = data.buildings.filter((b) => !b.canopy && b.campus && b.pts.length >= 3);
+      for (let i = 0; i < n; i++) {
+        const a = P[i], b = P[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+        let nx = -uz, nz = ux; if ((cx - a[0]) * nx + (cz - a[1]) * nz < 0) { nx = -nx; nz = -nz; } // 안쪽
+        const mx = (a[0] + b[0]) / 2 - nx * 0.6, mz = (a[1] + b[1]) / 2 - nz * 0.6;
+        if (walls.some((w) => pip(mx, mz, w.pts))) continue; // 건물 벽에 붙은 변
+        const x0 = a[0] + nx * IN + ux * IN, z0 = a[1] + nz * IN + uz * IN, len = L - IN * 2, k = Math.max(1, Math.ceil(len / 1.6)), rot = Math.atan2(ux, uz);
+        for (let j = 0; j <= k; j++) {
+          const x = x0 + ux * len * j / k, z = z0 + uz * len * j / k, g = H(x, z) - 0.05, t = roofUnder(x, z);
+          parts.push(colored(box(0.07, t - g, 0.07, x, (g + t) / 2, z), postC));
+          if (j === k) break;
+          const xm = x0 + ux * len * (j + 0.5) / k, zm = z0 + uz * len * (j + 0.5) / k, gm = Math.min(H(x, z), H(x + ux * len / k, z + uz * len / k)) - 0.05, tm = roofUnder(xm, zm);
+          parts.push(place(colored(box(0.04, tm - gm, len / k - 0.07, 0, 0, 0), glassC), xm, (gm + tm) / 2, zm, rot));
+          parts.push(place(colored(box(0.06, 0.06, len / k, 0, 0, 0), postC), xm, gm + 0.08, zm, rot)); // 밑틀
+        }
+      }
+      const C = P.map(([x, z]) => { const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1; return [x + dx / d * IN * 1.4, z + dz / d * IN * 1.4]; });
+      const xs = C.map((q) => q[0]), zs = C.map((q) => q[1]);
+      colliders.push({ pts: C, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: Math.max(...C.map((q) => H(...q))) + SH.h, name: '시대인재관 창고' });
+    }
+  }
   if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설');
   return { group, props, colliders, update };
 }
