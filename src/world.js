@@ -411,8 +411,10 @@ function gableShape(pts, top, opt = {}) {
     if (!best || area < best.area) best = { area, ax, az, a0, a1, n0, n1 };
   }
   // 용마루와 수직인 방향 q 로 잰 거리
+  // opt.along: 외쪽 지붕을 opt.shed 방향 축을 따라 기울인다 (긴 축을 따라 오르는 비탈도). 없으면 짧은 축을 따라
   let qx, qz, d0, d1;
-  if (best.a1 - best.a0 >= best.n1 - best.n0) { qx = -best.az; qz = best.ax; d0 = best.n0; d1 = best.n1; }
+  const across = opt.shed && opt.along ? Math.abs(best.ax * opt.shed[0] + best.az * opt.shed[1]) < Math.abs(-best.az * opt.shed[0] + best.ax * opt.shed[1]) : best.a1 - best.a0 >= best.n1 - best.n0;
+  if (across) { qx = -best.az; qz = best.ax; d0 = best.n0; d1 = best.n1; }
   else { qx = best.ax; qz = best.az; d0 = best.a0; d1 = best.a1; }
   // opt.shed [x, z]: 외쪽 지붕. 용마루를 그 방향 끝 변에 두고 반대쪽으로만 내린다
   const shedSide = opt.shed ? (qx * opt.shed[0] + qz * opt.shed[1] >= 0 ? 1 : -1) : 0;
@@ -910,7 +912,7 @@ function buildBuildings(data, terrain, opts) {
     let ring = pts, H = () => top, rise = 0, gable = null;
     if (roofType === 'gable' || roofType === 'shed' || roofType === 'vault') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다. vault: 둥근 볼트
       const sd = roofType === 'shed' ? ({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })[b.shed || 'N'] : null;
-      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, vault: roofType === 'vault' ? 12 : 0 }); ring = gable.ring; H = gable.H; rise = gable.rise;
+      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, along: !!b.shedAlong, vault: roofType === 'vault' ? 12 : 0 }); ring = gable.ring; H = gable.H; rise = gable.rise;
     }
     let mans = null;
     if (roofType === 'mansard') {
