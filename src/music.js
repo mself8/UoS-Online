@@ -213,7 +213,7 @@ export function buildMusic(plan, terrain, opts) {
   let gmin = Infinity;
   for (const [x, z] of plan.outline) gmin = Math.min(gmin, terrain.heightAt(x, z));
   const bottom = Math.min(gmin, B) - 2;
-  const lists = { stone: [], dark: [], lobby: [], lobbyHi: [], south: [], glass: [], metal: [], fin: [], soffit: [], fence: [] };
+  const lists = { stone: [], dark: [], lobby: [], lobbyHi: [], south: [], glass: [], metal: [], fin: [], soffit: [], fence: [], rooftop: [], pv: [], pvLight: [], pvEdge: [], roofBox: [] };
   // 벽 한 장: (s,d) 두 점, y0~y1, 무늬 좌표는 미터 (u: 벽 따라 / uw, v: (y - v0) / vh). y1 이 [a 쪽, c 쪽] 이면 윗변이 기운다
   const wall = (key, a, c, y0, y1, uw, v0, vh, uStart = 0, out = 0) => {
     const [ax, az] = W(...a), [cx, cz] = W(...c), L = Math.hypot(cx - ax, cz - az);
@@ -318,13 +318,14 @@ export function buildMusic(plan, terrain, opts) {
   }
   // 지붕판: 1.2m 내밀고, 윗면과 밑면 모두 s = VALLEY 에서 꺾인 V (남쪽이 높다)
   {
-    const pts = [], idx = [];
+    const pts = [], idx = [], tp = [], ti = [];
     const v = (s, d, y) => { const [x, z] = W(s, d); pts.push(x, y, z); return pts.length / 3 - 1; };
+    const vt = (s, d, y) => { const [x, z] = W(s, d); tp.push(x, y, z); return tp.length / 3 - 1; };
     const quad = (a, c2, d2, e) => idx.push(a, c2, d2, a, d2, e);
     const s0 = -OVER, s1 = plan.L + OVER, d0 = -OVER, d1 = D + OVER;
     for (const [sa, sb] of [[s0, VALLEY], [VALLEY, s1]]) {
-      // 윗면
-      quad(v(sa, d0, hAt(sa)), v(sb, d0, hAt(sb)), v(sb, d1, hAt(sb)), v(sa, d1, hAt(sa)));
+      // 윗면 (밝은 회색 막, 따로 rooftop)
+      { const a = vt(sa, d0, hAt(sa)), c2 = vt(sb, d0, hAt(sb)), d2 = vt(sb, d1, hAt(sb)), e = vt(sa, d1, hAt(sa)); ti.push(a, c2, d2, a, d2, e); }
       // 앞뒤 옆면
       quad(v(sa, d0, rbAt(sa)), v(sb, d0, rbAt(sb)), v(sb, d0, hAt(sb)), v(sa, d0, hAt(sa)));
       quad(v(sb, d1, rbAt(sb)), v(sa, d1, rbAt(sa)), v(sa, d1, hAt(sa)), v(sb, d1, hAt(sb)));
@@ -338,6 +339,39 @@ export function buildMusic(plan, terrain, opts) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((pts.length / 3) * 2).fill(0), 2));
     g.setIndex(idx); g.computeVertexNormals();
     lists.roof = [g];
+    const gt = new THREE.BufferGeometry();
+    gt.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+    gt.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((tp.length / 3) * 2).fill(0), 2));
+    gt.setIndex(ti); gt.computeVertexNormals();
+    lists.rooftop.push(gt);
+  }
+  // 옥상 (V-World 항공사진. 항공사진 지붕 네 모서리를 이 윤곽 + 지붕판 내민 길이에 맞추면 4m 북쪽으로 옮겨진다): 윗면은 밝은 회색 막.
+  // 정면에서 d 16.5 안쪽(서쪽) 지붕은 비었고, 동쪽 반에 태양광 판 줄(북쪽 끝 짙은 두 줄, 가운데 s 7.5 ~ 16 다섯 줄, 남쪽 끝 두 줄)과
+  // 짙은 천창·설비 상자. 높이는 그 자리 지붕(hAt)을 따른다 (어느 것도 골 s = VALLEY 를 넘지 않는다)
+  {
+    const slab = (key, sa, sb, da, db, lo, hi) => {
+      const pts = [];
+      const P = (s, d, y) => { const [x, z] = W(s, d); return [x, y, z]; };
+      const c = [[sa, da], [sb, da], [sb, db], [sa, db]];
+      const L0 = c.map(([s, d]) => P(s, d, hAt(s) + lo)), H0 = c.map(([s, d]) => P(s, d, hAt(s) + hi));
+      const tri = (a, b2, c2) => pts.push(...a, ...b2, ...c2);
+      tri(H0[0], H0[2], H0[1]); tri(H0[0], H0[3], H0[2]);
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(L0[i], L0[j], H0[j]); tri(L0[i], H0[j], H0[i]); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      g.computeVertexNormals();
+      lists[key].push(g);
+    };
+    const rows = (key, sa, n, step, depth, da, db) => {
+      for (let k = 0; k < n; k++) { const a = sa + k * step; slab(key, a, a + depth, da, db, 0.05, 0.5); slab('pvEdge', a + depth - 0.12, a + depth, da, db, 0.05, 0.56); }
+    };
+    rows('pv', 0.0, 2, 1.5, 1.1, 20.6, 36.5);        // 북쪽 끝 짙은 판 두 줄
+    rows('pvLight', 7.5, 5, 1.8, 1.2, 17.0, 38.0);   // 가운데 다섯 줄 (항공사진에서 하늘이 비쳐 밝은 판)
+    rows('pvLight', 28.8, 2, 2.0, 1.2, 17.0, 38.6);  // 남쪽 끝 두 줄
+    slab('roofBox', 4.5, 6.1, 16.8, 37.8, 0, 0.5);   // 긴 짙은 띠 (천창)
+    slab('roofBox', 23.7, 26.5, 17.0, 24.4, 0, 0.7); // 짙은 네모 둘 (천창)
+    slab('roofBox', 22.3, 25.2, 26.0, 32.6, 0, 0.7);
+    slab('roofBox', 26.8, 28.2, 25.6, 37.8, 0, 0.4); // 짧은 짙은 띠
   }
 
   // 붉은 갈색 나무 울타리 (사진: 금속판 덩어리 앞 잔디 끝에서 남쪽 끝 너머까지, 사람 허리 높이 세로 판자, 2m 마다 기둥)
@@ -374,6 +408,11 @@ export function buildMusic(plan, terrain, opts) {
     soffit: new THREE.MeshStandardMaterial({ color: '#5a5c60', roughness: 0.7 }),
     fin: new THREE.MeshStandardMaterial({ color: '#eef0f0', roughness: 0.5 }),
     roof: new THREE.MeshStandardMaterial({ color: '#6a6c70', roughness: 0.55, metalness: 0, side: THREE.DoubleSide }),
+    rooftop: new THREE.MeshStandardMaterial({ color: '#c6c9c7', roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), // 항공사진의 밝은 지붕 (색은 눈으로)
+    pv: new THREE.MeshStandardMaterial({ color: '#2d3a4d', roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide }),
+    pvLight: new THREE.MeshStandardMaterial({ color: '#7e8892', roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide }),
+    pvEdge: new THREE.MeshStandardMaterial({ color: '#d4d6d7', roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }),
+    roofBox: new THREE.MeshStandardMaterial({ color: '#3d4347', roughness: 0.5, metalness: 0.2, side: THREE.DoubleSide }),
   };
   // 밤: 유리 상자는 하늘빛 대신 안쪽 불빛 (낮 emissive 를 밤 무늬로 바꿔 섞는다), 석재 창과 로비도 켜짐
   const night = { value: 0 }, nightMap = { value: glassNightTexture(gH) };
