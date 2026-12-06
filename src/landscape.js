@@ -209,6 +209,19 @@ function plan(data, terrain, isBlocked, opts) {
     }
   }
 
+  // 1-1) 정원 길가 낮은 볼라드 등: 하늘못 동쪽 정원 사진(서울시 미디어허브 2026-04)에 경계석 밝은 길 가 덮개 흙 화단에 무릎 높이 검은 기둥, 삿갓 머리.
+  //   정원 길(world.js ROAD_FIX look 'white', 'stones')을 따라 9m 마다 양옆 번갈아 (사진에 보이는 건 하나라 간격은 어림)
+  for (const rd of data.roads) {
+    if (rd.look !== 'white' && rd.look !== 'stones') continue;
+    const w = roadW(rd) || 2;
+    let k = 0;
+    for (const s of along(rd.pts, 9, 3)) {
+      const side = k++ % 2 ? 1 : -1, off = w / 2 + 0.45, x = s.x + s.nx * off * side, z = s.z + s.nz * off * side;
+      if (mask.on(x, z, 0, false) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 0.6)) continue;
+      lamps.push({ x, z, type: 'bollard' }); sp.add(x, z, 0.6);
+    }
+  }
+
   // 2) 상징물 자리 비워 두기
   sp.add(L.uosTower.x, L.uosTower.z, 6); sp.add(L.alumniTower.x, L.alumniTower.z, 4);
   // 2-1) 하늘못 물가: 섬 철쭉, 물가 철쭉 무더기, 수양버들, 메타세쿼이아 (다른 나무보다 먼저 자리를 잡는다)
@@ -513,7 +526,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
 
   // 가로등
-  const globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type !== 'globe');
+  const globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard');
   const globePole = mergeGeometries([colored(cyl(0.16, 0.13, 0.6, 8), '#33373b'), colored(cyl(0.065, 0.055, 3.7, 8, 0.6), '#3a3e43'), colored(cyl(0.1, 0.12, 0.18, 8, 4.25), '#2c3034')]);
   const globeGeo = new THREE.SphereGeometry(0.27, 16, 10); globeGeo.translate(0, 4.68, 0);
   const tallPole = mergeGeometries([colored(cyl(0.13, 0.09, 7.5, 8), '#7d8288'), colored(box(0.08, 0.08, 1.6, 0, 7.4, 0.75), '#7d8288'), colored(box(0.32, 0.12, 0.6, 0, 7.36, 1.55), '#5e6267')]);
@@ -524,12 +537,17 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const globes = instanced(globeGeo, lampMat, globeLamps, terrain, opts); globes.castShadow = false; group.add(globes);
   group.add(instanced(tallPole, solid, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })));
   const heads = instanced(tallHead, lampMat, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })); heads.castShadow = false; group.add(heads);
+  // 볼라드 등: 검은 기둥 0.7m, 그 위 짧은 등 통(밤에 빛남), 검은 삿갓
+  const bollardGeo = mergeGeometries([colored(cyl(0.07, 0.06, 0.7, 10), '#1e2023'), colored(cyl(0.035, 0.035, 0.1, 6, 0.7), '#1e2023'), colored(cyl(0.17, 0.02, 0.12, 12, 0.8), '#1e2023')]);
+  const bollardLit = new THREE.CylinderGeometry(0.065, 0.065, 0.1, 10); bollardLit.translate(0, 0.75, 0);
+  group.add(instanced(bollardGeo, solid, bollards, terrain, opts));
+  const blit = instanced(bollardLit, lampMat, bollards, terrain, opts); blit.castShadow = false; group.add(blit);
   // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
   const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'globe' ? 9 : 13, dy: 0.08 }));
+  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' || l.type === 'bollard' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' || l.type === 'bollard' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'bollard' ? 3 : l.type === 'globe' ? 9 : 13, dy: 0.08 }));
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
-  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: 0.25 });
+  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' ? 0.15 : 0.25 });
 
   // 벤치: 나무 판 + 콘크리트 다리
   const benchGeo = mergeGeometries([
