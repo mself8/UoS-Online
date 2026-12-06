@@ -183,6 +183,8 @@ function plan(data, terrain, isBlocked, opts) {
   const lampAdd = (x, z, big) => { const k = Math.floor(x / LG) * 7919 + Math.floor(z / LG); if (!lampGrid.has(k)) lampGrid.set(k, []); lampGrid.get(k).push({ x, z, big }); };
   // 교차로 모서리 호(paths.js 가 길 격자 밖에 따로 깐 아스팔트) 위에는 가로등을 세우지 않는다 (정문 사거리 남동 모서리 가로등이 차도 위에 섰다)
   const onFillet = (x, z) => !!opts.fillets && [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([dx, dz]) => opts.fillets.on(x + dx, z + dz));
+  // 1-0) 자리를 잰 가로등 (opts.fixedLamps, rest.js: 전농관 앞 광장 높은 등). 큰 등으로 쳐서 다른 등이 바로 옆에 서지 않게
+  for (const l of opts.fixedLamps || []) { lamps.push({ ...l }); sp.add(l.x, l.z, 1); lampAdd(l.x, l.z, true); }
   // 1) 가로등
   for (const rd of data.roads) {
     if (rd.area) continue;
@@ -544,7 +546,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
 
   // 가로등
-  const globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard');
+  const mastLamps = P.lamps.filter((l) => l.type === 'mast'), globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard');
   const globePole = mergeGeometries([colored(cyl(0.16, 0.13, 0.6, 8), '#33373b'), colored(cyl(0.065, 0.055, 3.7, 8, 0.6), '#3a3e43'), colored(cyl(0.1, 0.12, 0.18, 8, 4.25), '#2c3034')]);
   const globeGeo = new THREE.SphereGeometry(0.27, 16, 10); globeGeo.translate(0, 4.68, 0);
   const tallPole = mergeGeometries([colored(cyl(0.13, 0.09, 7.5, 8), '#7d8288'), colored(box(0.08, 0.08, 1.6, 0, 7.4, 0.75), '#7d8288'), colored(box(0.32, 0.12, 0.6, 0, 7.36, 1.55), '#5e6267')]);
@@ -555,6 +557,13 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const globes = instanced(globeGeo, lampMat, globeLamps, terrain, opts); globes.castShadow = false; group.add(globes);
   group.add(instanced(tallPole, solid, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })));
   const heads = instanced(tallHead, lampMat, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })); heads.castShadow = false; group.add(heads);
+  // 광장 높은 등 (mast, 12.5m): 회색 기둥, 위에 둥근 삿갓 등 머리 (밑면이 밤에 빛남)
+  if (mastLamps.length) {
+    const mastPole = mergeGeometries([colored(cyl(0.3, 0.3, 0.5, 10), '#6f7378'), colored(cyl(0.2, 0.12, 12.0, 10, 0.5), '#8a8f94'), colored(cyl(0.6, 0.3, 0.28, 16, 12.42), '#5a5e63')]);
+    const mastHead = new THREE.CylinderGeometry(0.55, 0.55, 0.05, 16); mastHead.translate(0, 12.4, 0);
+    group.add(instanced(mastPole, solid, mastLamps, terrain, opts));
+    const mh = instanced(mastHead, lampMat, mastLamps, terrain, opts); mh.castShadow = false; group.add(mh);
+  }
   // 볼라드 등: 검은 기둥 0.7m, 그 위 짧은 등 통(밤에 빛남), 검은 삿갓
   const bollardGeo = mergeGeometries([colored(cyl(0.07, 0.06, 0.7, 10), '#1e2023'), colored(cyl(0.035, 0.035, 0.1, 6, 0.7), '#1e2023'), colored(cyl(0.17, 0.02, 0.12, 12, 0.8), '#1e2023')]);
   const bollardLit = new THREE.CylinderGeometry(0.065, 0.065, 0.1, 10); bollardLit.translate(0, 0.75, 0);
@@ -563,9 +572,9 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
   const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' || l.type === 'bollard' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' || l.type === 'bollard' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'bollard' ? 3 : l.type === 'globe' ? 9 : 13, dy: 0.08 }));
+  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' || l.type === 'bollard' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' || l.type === 'bollard' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'bollard' ? 3 : l.type === 'globe' ? 9 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
-  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' ? 0.15 : 0.25 });
+  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' ? 0.15 : l.type === 'mast' ? 0.3 : 0.25 });
 
   // 철망 공 화분 (opts.wireBalls: [x, z, 반지름]): 검은 쇠살 공(세로 고리 넷, 가로 고리 셋) 안에 둥근 풀포기 (하늘못 동쪽 정원 사진)
   for (const [bx, bz, r] of opts.wireBalls || []) {
