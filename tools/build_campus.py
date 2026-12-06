@@ -748,7 +748,7 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
                 cell.setdefault((cx, cz), []).append(i)
     nlv = 0
     for k, b in enumerate(buildings):
-        if b['campus'] or has_levels(b):
+        if b['campus'] or has_levels(b) or b.get('canopy'):
             continue
         c = b['c']
         for i in cell.get((int(c[0] // 20), int(c[1] // 20)), []):
@@ -1067,6 +1067,11 @@ def main():
                         lv = int(float(t['building:levels']))
                     except ValueError:
                         pass
+                if kind == 'roof':
+                    # OSM building=roof: 벽 없는 지붕 (승강장 지붕, 차고·택시 승강장 차양, 둥근 통로 지붕). 높이를 몰라 6 ~ 18m 통짜 건물로 서 있었다.
+                    # 수치지형도 무벽건물(아래 ngii_buildings 3)처럼 기둥 위 판으로. 높이: height 태그, 없으면 100㎡ 넘으면 4.5, 작으면 3m
+                    buildings.append(make_building(e['id'], ring, name, kind, campus, part={'canopy': True, 'height': h or (4.5 if abs(a) >= 100 else 3.0)}))
+                    continue
                 buildings.append(make_building(e['id'], ring, name, kind, campus, h, lv))
         elif e['type'] == 'way' and 'highway' in t:
             hw = t['highway']
