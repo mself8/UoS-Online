@@ -61,6 +61,13 @@ const JAJU_WEST = [[-108.5, -126.0], [-94.0, -126.0], [-94.0, -114.0], [-108.5, 
 // 100주년기념관 북쪽 뒷마당: 서쪽 담 옹벽(수치지형도 …961 상단, 높이 1.5m), 본관 북쪽 벽, 남쪽 동 서쪽 벽 사이 세모꼴.
 // V-World 항공사진: 이음 없는 밝은 콘크리트 판 (남쪽 z -180 ~ -173 은 본관 그늘이지만 같은 판). 게임은 잔디에 나무였다
 const C100_BACK = [[-338.0, -192.2], [-345.7, -177.1], [-348.2, -172.2], [-334.2, -173.1], [-334.3, -174.2], [-331.2, -174.4], [-332.0, -189.1]];
+// 박물관 북쪽·동쪽 광장. 북쪽 가는 수치지형도 도로경계 …7567 (숲 가 화단 띠 앞 z -24), 동쪽 끝과 남쪽 가는 V-World 항공사진의 밝은 판석이 끝나는 자리
+// (열마다 밝은 무채색 범위를 잼). 게임은 보행로 띠 북쪽이 잔디·숲, 동쪽은 잔디였다. 동쪽 벽 앞은 붉은 벽돌 마당 (항공사진: 벽에서 x -189 까지,
+// 아침 사진이라 동쪽 숲 그늘이 서쪽으로 드리워 남쪽 반은 어둡다). 광장 가운데 큰 나무 하나 (항공사진 둥근 갓 지름 약 10m)
+const MUS_PLAZA = [[-221.0, -24.0], [-201.5, -24.2], [-192.5, -21.2], [-180.3, -19.1], [-175.2, -16.5], [-175.0, -14.4], [-177.0, -12.3], [-181.5, -11.5],
+  [-184.0, -8.8], [-188.5, -9.4], [-197.6, -12.3], [-197.6, -13.3], [-221.0, -13.3]];
+const MUS_BRICK = [[-197.6, -12.3], [-188.5, -9.4], [-189.0, 1.5], [-197.6, 1.5]];
+const MUS_TREES = [[-194.5, -17.0, 'zelkova']];
 // 서쪽 가는 수치지형도 도로경계 …7539 (석축 …799/800 아래 끝 바로 동쪽, 항공사진 판석과 축대·화단 띠의 경계), 북쪽 띠는 가동 서쪽 벽(x -358.4)까지
 const GATE_FORE = [[-366.3, -92.0], [-358.4, -92.0], [-358.4, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0],
   [-363.9, -57.6], [-362.6, -58.5], [-361.4, -60.7], [-360.8, -62.3], [-360.1, -65.7], [-360.1, -66.8], [-360.9, -73.9], [-362.0, -82.7], [-363.5, -87.4], [-365.6, -90.9]];
@@ -106,6 +113,8 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
   data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: MUS_BRICK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9c6a58', mat: 'brick' }); keep.push(MUS_BRICK.map((q) => q.slice()));
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {
@@ -120,6 +129,7 @@ export function planRest(data) {
   YARD_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.95 + (i % 2) * 0.1 }));
   GATE_TREES.forEach(([x, z], i) => trees.push({ sp: 'zelkova', x, z, s: 0.62 + (i % 3) * 0.05 })); // 정문 마당 길가 어린 가로수
   ISLE_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
+  MUS_TREES.forEach(([x, z, sp]) => trees.push({ sp, x, z, s: 1.15 }));
   return { keep, trees };
 }
 
