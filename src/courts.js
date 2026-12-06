@@ -124,6 +124,8 @@ export function buildCourts(data, terrain, opts) {
   const group = new THREE.Group(), colliders = [], surfaces = [], frames = [], sports = []; // sports: 농구, 족구 코트 틀 (sports.js)
   const surround = new Builder(H, terrain), court = new Builder(H, terrain), lines = new Builder(H, terrain);
   const col = (h) => new THREE.Color(h);
+  // 테니스장 둘레 빛을 코트마다 (V-World 항공사진): 중앙도서관 서쪽 테니스장 가운데 남쪽 코트 (171, -177) 는 둘레까지 연초록 한 빛이다 (북쪽 두 코트는 갈색 둘레 + 초록 코트)
+  const SURROUND = [{ near: [171.2, -176.8], color: '#5e8a66' }];
   const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea'),
     turf: col('#5e8a5f'), dark: col('#4e5d52'), rim: col('#a8a69e') };
   const NONE = [0, 0, 0];
@@ -168,7 +170,8 @@ export function buildCourts(data, terrain, opts) {
       }
     };
     const tn = a.sport === 'tennis', jk = a.sport === 'jokgu', pal = a.palette;
-    surround.polygon(a.pts, 0.1, tn ? C.clay : pal ? col(pal.surround) : jk ? C.rim : C.bball, NONE);
+    const sf = tn && SURROUND.find((f) => Math.hypot(a.c[0] - f.near[0], a.c[1] - f.near[1]) < 4);
+    surround.polygon(a.pts, 0.1, sf ? col(sf.color) : tn ? C.clay : pal ? col(pal.surround) : jk ? C.rim : C.bball, NONE);
 
     if (tn) {
       // 규격: 23.77 x 10.97 (단식 8.23), 서비스 라인은 네트에서 6.40
