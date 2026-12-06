@@ -215,9 +215,21 @@ function subtractConvex(p, h) {
   return out;
 }
 
+// 늘어나는 Float32 배열: 길 정점이 백만 개를 넘어 보통 배열(숫자 하나 8바이트, 늘릴 때마다 복사)로 쌓으면
+// 불러오는 동안 메모리가 순간 1GB 가까이 올라가 아이폰 사파리가 탭을 다시 띄웠다. push(x, y, z) 와 length 만 쓴다
+class F32 {
+  constructor() { this.a = new Float32Array(1 << 12); this.length = 0; }
+  push(x, y, z) {
+    if (this.length + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
+    const a = this.a, n = this.length;
+    a[n] = x; a[n + 1] = y; a[n + 2] = z; this.length = n + 3;
+  }
+  take() { const r = this.a.slice(0, this.length); this.a = new Float32Array(0); return r; } // 다 쓴 뒤 한 번: 딱 맞는 배열을 주고 속 배열은 놓는다
+}
+
 export class Builder {
   constructor(H, terrain) {
-    this.H = H; this.pos = []; this.nor = []; this.col = []; this.pat = []; this.e = 2.0;
+    this.H = H; this.pos = new F32(); this.nor = new F32(); this.col = new F32(); this.pat = new F32(); this.e = 2.0;
     this.G = { x0: terrain.x0, z0: terrain.z0, step: terrain.step, nx: terrain.nx, nz: terrain.nz };
     // 지형 밖으로 나간 길은 깔지 않는다 (허공에 뜬다)
     const m = 1;
@@ -371,10 +383,10 @@ export class Builder {
   }
   geometry() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('pat', new THREE.Float32BufferAttribute(this.pat, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.take(), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.take(), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.take(), 3));
+    g.setAttribute('pat', new THREE.BufferAttribute(this.pat.take(), 3));
     g.computeBoundingSphere();
     return g;
   }

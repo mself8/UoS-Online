@@ -287,6 +287,22 @@ async function boot() {
   window.__uos = { game, world, player, camera, scene, renderer, data, mapMode,
     checkGround: async (o) => (await import('./groundcheck.js')).checkGround(world, o) }; // 바닥 겹침 검사 (tools/check_ground.py)
 
+  // 휴대폰: 화면(GPU)에 올린 큰 도형은 자바스크립트 쪽 복사본을 버린다. 아이폰 사파리는 메모리가 넘치면 탭을 다시 띄운다 (게이지가 찼다가 처음부터).
+  // 실행 중에 다시 쓰는 도형(입자, 인스턴스)은 빼고, 경계 구·상자는 미리 계산해 둔다. 바닥 검사 도구(gfx=high)는 그대로 둔다
+  if (low) {
+    const drop = function () { this.array = null; };
+    const seen = new Set();
+    world.scene.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || seen.has(o.geometry)) return;
+      const g = o.geometry; seen.add(g);
+      const big = [...Object.values(g.attributes), g.index].filter((a) => a && a.isBufferAttribute && !a.isInstancedBufferAttribute
+        && a.usage === THREE.StaticDrawUsage && a.array?.byteLength >= 256 * 1024);
+      if (!big.length) return;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (!g.boundingBox) g.computeBoundingBox();
+      for (const a of big) a.onUpload(drop);
+    });
+  }
   let last = performance.now();
   let titleT = 1.25, fpsAcc = 0, fpsN = 0; // 남동쪽에서 캠퍼스와 배봉산을 보며 시작
   const TITLE_HOUR = 10.6; // 시작 화면: 맑은 늦은 아침

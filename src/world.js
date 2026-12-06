@@ -1248,6 +1248,10 @@ function buildBuildings(data, terrain, opts) {
     if (!o) byName.set(l.name, { ...l });
     else { if (l.y > o.y) Object.assign(o, { x: l.x, y: l.y, z: l.z }); o.area = Math.max(o.area, l.area); }
   }
+  // 지붕 재질의 onBeforeCompile 함수가 이 함수의 변수 묶음을 계속 붙잡아, 다 쓴 정점 배열(150MB 넘게)이 남아 있었다.
+  // 아이폰 사파리가 메모리 초과로 탭을 다시 띄우던 큰 원인이라 여기서 비운다
+  for (const k of Object.keys(parts)) delete parts[k];
+  roof.pos = roof.nor = roof.col = null;
   return { group, colliders, labels: [...byName.values()] };
 }
 
