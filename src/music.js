@@ -410,9 +410,11 @@ export function buildMusic(plan, terrain, opts) {
 // 사진(위키미디어 '서울시립대 음악관.jpg' 2026-05, 남서쪽 아래 잔디에서): 화강석 턱을 두른 넓은 잔디 단이 여러 켜, 단 위에 흰 공 조명.
 // 수치지형도 계단 면(C039 …439, …440)과 항공사진의 호: 단은 건물 앞이 아니라 서쪽 길 건너, 북서쪽 둥근 마당 (192.5, -64) 을
 // 가운데로 한 동심 호(반지름 25.3 ~ 43.2m, 방위 동쪽에서 남쪽으로 9 ~ 91°). 가운데(북서) 쪽이 낮다: 등고선 35m 가 반지름 29m,
-// 40m 가 반지름 53m 언저리. 방위 50.6° 에 곧은 계단(수치지형도 …439 와 …440 사이 틈, 폭 2.4m)이 둥근 마당에서 단 위까지.
+// 40m 가 반지름 53m 언저리. 방위 50.6° 의 틈(수치지형도 …439 와 …440 사이, 폭 2.5m)은 계단이 아니라 층층 물길:
+// 위키미디어 '서울시립대학교 노천극장.jpg'(2011-04) 는 단 가운데를 흰 돌 테두리 칸이 단마다 한 칸씩 내려오고 칸 안에 물이 고였다.
+// V-World 항공사진도 같은 자리 (202.5, -51) → (221, -30) 에 흰 테두리 네모 칸이 2.5m 마다 줄지어 있다 (둘레길 바깥 끝부터 맨 위 턱 2m 너머까지).
 // 지형(2.5m 격자)으로는 3m 폭 단을 못 만들어서, 단마다 평평한 잔디 판(걸을 수 있는 면)을 깔고 그 밑 땅을 낮춘다.
-const T = { C: [192.5, -64.0], rIn: 25.3, rOut: 43.2, n: 6, a0: 9.0 * Math.PI / 180, a1: 91.0 * Math.PI / 180, stair: 50.6 * Math.PI / 180, stairW: 2.4, cap: 0.35, blend: 10, edge: 4 };
+const T = { C: [192.5, -64.0], rIn: 25.3, rOut: 43.2, n: 6, a0: 9.0 * Math.PI / 180, a1: 91.0 * Math.PI / 180, chan: 50.6 * Math.PI / 180, chanW: 2.5, cap: 0.35, blend: 10, edge: 4 };
 
 // 하늘못 물가 돌계단: 수치지형도 옹벽(F004, 못 쪽 노란 선)과 도로 경계(A001), 항공사진의 회색 부채꼴(희미한 동심 줄)이 잔디 계단과
 // 같은 가운데 둘레에 반지름 6.5(못 가 옹벽) ~ 14.3m, 방위 9 ~ 96°. 둘레길(약 20.3m)에서 못(16.9m) 가까이까지 앉음 단 여섯으로 내려간다
@@ -525,42 +527,62 @@ export function buildMusicLawn(lawn, terrain, opts) {
     surfaces.push({ e: { x: cx, z: cz, tx: -oz, tz: ox, nx: ox, nz: oz }, u0: -half, u1: half, v0: -(r1 - r0) / 2, v1: (r1 - r0) / 2, y,
       minx: Math.min(...cs.map((p) => p[0])) - 1, maxx: Math.max(...cs.map((p) => p[0])) + 1, minz: Math.min(...cs.map((p) => p[2])) - 1, maxz: Math.max(...cs.map((p) => p[2])) + 1 });
   };
-  // 호를 약 2m 토막으로. 계단 자리(방위 stair ± 폭/2, 반지름마다 각이 다르니 바깥 둘레 기준)는 따로
-  const SW = T.stairW / 2 / T.rOut, n0 = Math.ceil((T.a1 - T.a0) * T.rOut / 2.0);
-  const angs = [...new Set([...[...Array(n0 + 1)].map((_, k) => T.a0 + (T.a1 - T.a0) * k / n0).filter((a) => Math.abs(a - T.stair) > SW), T.stair - SW, T.stair + SW].map((v) => +v.toFixed(6)))].sort((p, q) => p - q);
-  const inStair = (a0, a1) => Math.abs((a0 + a1) / 2 - T.stair) < SW;
+  // 호를 약 2m 토막으로. 물길 자리(방위 chan ± 폭/2, 반지름마다 각이 다르니 바깥 둘레 기준)는 비운다 (안쪽 단에서 물길보다 좁은 틈은 물길 돌이 덮는다)
+  const SW = T.chanW / 2 / T.rOut, n0 = Math.ceil((T.a1 - T.a0) * T.rOut / 2.0);
+  const angs = [...new Set([...[...Array(n0 + 1)].map((_, k) => T.a0 + (T.a1 - T.a0) * k / n0).filter((a) => Math.abs(a - T.chan) > SW), T.chan - SW, T.chan + SW].map((v) => +v.toFixed(6)))].sort((p, q) => p - q);
+  const inChan = (a0, a1) => Math.abs((a0 + a1) / 2 - T.chan) < SW;
   // 턱: 단 안쪽 끝마다 (가운데를 바라보는 앞면). 맨 바깥 턱은 위 평지(Yt) 끝
   const edges = treads.map((t) => ({ r: t.r0, yTop: t.y, yBot: t.k === 0 ? Yb : treads[t.k - 1].y }));
   edges.push({ r: T.rOut, yTop: Yt, yBot: treads[treads.length - 1].y });
   for (let s = 0; s + 1 < angs.length; s++) {
-    const a0 = angs[s], a1 = angs[s + 1], st = inStair(a0, a1);
+    const a0 = angs[s], a1 = angs[s + 1];
+    if (inChan(a0, a1)) continue;
     for (const t of treads) {
-      // 판: 턱 윗돌 바깥부터 다음 턱까지. 계단 자리는 돌 층계참
-      quad(st ? stone : grass, P3(t.r0 + T.cap, a0, t.y), P3(t.r0 + T.cap, a1, t.y), P3(t.r1, a1, t.y), P3(t.r1, a0, t.y));
+      // 판: 턱 윗돌 바깥부터 다음 턱까지
+      quad(grass, P3(t.r0 + T.cap, a0, t.y), P3(t.r0 + T.cap, a1, t.y), P3(t.r1, a1, t.y), P3(t.r1, a0, t.y));
       rect(t.r0, t.r1, a0, a1, t.y);
     }
     for (const E of edges) {
       const top = E.yTop + 0.04;
       quad(stone, P3(E.r, a0, top), P3(E.r, a1, top), P3(E.r + T.cap, a1, top), P3(E.r + T.cap, a0, top)); // 윗돌 (폭 0.35m)
-      if (st) continue; // 계단 자리는 앞면 대신 층계
       quad(stone, P3(E.r, a0, top), P3(E.r, a1, top), P3(E.r, a1, E.yBot - 0.15), P3(E.r, a0, E.yBot - 0.15));
     }
   }
-  // 곧은 계단: 턱마다 단 높이를 약 16cm 씩, 턱 안쪽(아래 단)으로 내려선다
-  const stairG = [];
-  const [sx, sz] = [Math.cos(T.stair), Math.sin(T.stair)];
-  for (const E of edges) {
-    const m = Math.max(2, Math.round((E.yTop - E.yBot) / 0.16)), rise = (E.yTop + 0.04 - E.yBot) / m;
-    for (let q = 1; q < m; q++) {
-      const r = E.r - (q - 0.5) * 0.32, y = E.yTop + 0.04 - q * rise, [x, z] = at(r, T.stair);
-      const g = new THREE.BoxGeometry(T.stairW, Math.max(0.1, y - E.yBot + 0.3), 0.32);
-      g.translate(0, (y + E.yBot - 0.3) / 2, 0);
-      g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(sx, sz)));
-      g.translate(x, 0, z);
-      stairG.push(g);
-      surfaces.push({ e: { x, z, tx: -sz, tz: sx, nx: sx, nz: sz }, u0: -T.stairW / 2, u1: T.stairW / 2, v0: -0.16, v1: 0.16, y, minx: x - 2, maxx: x + 2, minz: z - 2, maxz: z + 2 });
+  // 층층 물길: 칸마다 양옆 테두리(위 0.3m), 아래쪽 끝 넘침턱(0.17m), 어두운 돌 바닥, 물. 칸 = 둘레길 바깥 끝 ~ 첫 턱 사이 평지 셋, 단마다 하나, 맨 위 턱 너머 하나.
+  // 평지 칸은 둥근 마당 쪽으로 0.1m 씩 낮게, 맨 위 칸은 뒤 땅 높이에 맞춘다 (턱 뒤 땅이 맨 위 턱보다 낮다)
+  const CW = T.chanW / 2, RIM = 0.35, [sx, sz] = [Math.cos(T.chan), Math.sin(T.chan)], rotY = Math.atan2(sx, sz);
+  const cells = [], flat0 = PS.ring, flatN = 3, fl = (T.rIn - flat0) / flatN;
+  // 평지 칸 바닥은 칸 밑 땅(격자 보간이라 몇 cm 들쭉날쭉) 가장 높은 곳보다 위에. 위 칸보다 높지 않게
+  const under = (ra, rb) => { let m = -Infinity; for (let r = ra; r <= rb + 1e-6; r += 0.5) for (let u = -CW; u <= CW + 1e-6; u += CW / 3) m = Math.max(m, terrain.heightAt(lawn.C[0] + sx * r - sz * u, lawn.C[1] + sz * r + sx * u)); return m; };
+  for (let k = 0; k < flatN; k++) cells.push({ ra: flat0 + k * fl, rb: flat0 + (k + 1) * fl, y: Math.max(Yb - 0.1 * (flatN - 1 - k), under(flat0 + k * fl, flat0 + (k + 1) * fl) + 0.08) });
+  for (let k = flatN - 2; k >= 0; k--) cells[k].y = Math.min(cells[k].y, cells[k + 1].y);
+  for (const t of treads) cells.push({ ra: t.r0, rb: t.r1, y: t.y });
+  const topEnd = T.rOut + 1.9;
+  cells.push({ ra: T.rOut, rb: topEnd, y: Math.min(Yt, terrain.heightAt(...at(topEnd, T.chan)) + 0.05) });
+  const rimG = [], bedG = [], waterG = [], fallG = [];
+  const box = (L, ra, rb, u0, u1, y0, y1) => {
+    const g = new THREE.BoxGeometry(u1 - u0, y1 - y0, rb - ra), rc = (ra + rb) / 2, uc = (u0 + u1) / 2;
+    g.applyMatrix4(new THREE.Matrix4().makeRotationY(rotY));
+    g.translate(lawn.C[0] + sx * rc - sz * uc, (y0 + y1) / 2, lawn.C[1] + sz * rc + sx * uc);
+    L.push(g);
+  };
+  const walk = (ra, rb, u0, u1, y) => {
+    const rc = (ra + rb) / 2, x = lawn.C[0] + sx * rc, z = lawn.C[1] + sz * rc;
+    surfaces.push({ e: { x, z, tx: -sz, tz: sx, nx: sx, nz: sz }, u0, u1, v0: ra - rc, v1: rb - rc, y, minx: x - 3, maxx: x + 3, minz: z - 3, maxz: z + 3 });
+  };
+  cells.forEach((c, k) => {
+    const prev = cells[k - 1], base = Math.min(c.y, prev ? prev.y : c.y) - 0.5, w = c.y + 0.15;
+    for (const sg of [-1, 1]) { box(rimG, c.ra, c.rb, sg > 0 ? CW - RIM : -CW, sg > 0 ? CW : -CW + RIM, base, c.y + 0.3); walk(c.ra, c.rb, sg > 0 ? CW - RIM : -CW, sg > 0 ? CW : -CW + RIM, c.y + 0.3); }
+    const wr = prev ? 0.17 : 0.3; // 맨 아래 칸 끝은 막는 턱
+    box(rimG, c.ra - 0.05, c.ra + 0.3, -CW, CW, base, c.y + wr); walk(c.ra - 0.05, c.ra + 0.3, -CW, CW, c.y + wr);
+    box(bedG, c.ra + 0.3, c.rb, -CW + RIM, CW - RIM, base, c.y + 0.03); walk(c.ra + 0.3, c.rb, -CW + RIM, CW - RIM, c.y + 0.03);
+    { const g = new THREE.PlaneGeometry(2 * (CW - RIM), c.rb - c.ra - 0.3); g.rotateX(-Math.PI / 2); g.applyMatrix4(new THREE.Matrix4().makeRotationY(rotY)); const rc = (c.ra + 0.3 + c.rb) / 2; g.translate(lawn.C[0] + sx * rc, w, lawn.C[1] + sz * rc); waterG.push(g); }
+    if (prev && c.y + wr - (prev.y + 0.15) > 0.05) { // 넘침턱 아래쪽 면을 타고 아래 칸 물로 떨어지는 물막
+      const y0 = prev.y + 0.15, y1 = c.y + wr, g = new THREE.PlaneGeometry(2 * (CW - RIM) - 0.1, y1 - y0);
+      g.applyMatrix4(new THREE.Matrix4().makeRotationY(rotY)); g.translate(lawn.C[0] + sx * (c.ra - 0.07), (y0 + y1) / 2, lawn.C[1] + sz * (c.ra - 0.07)); fallG.push(g);
     }
-  }
+  });
+  { const c = cells[cells.length - 1]; box(rimG, c.rb - 0.05, c.rb + 0.3, -CW, CW, c.y - 0.5, c.y + 0.3); walk(c.rb - 0.05, c.rb + 0.3, -CW, CW, c.y + 0.3); } // 맨 위 끝 막음
   // 옆 마감: 단 양 끝 돌 벽 (땅이 판보다 낮은 만큼만 내려온다)
   const low = (r, a, y) => { const [x, z] = at(r, a); return Math.min(y - 0.1, terrain.heightAt(x, z) - 0.25); };
   for (const a of [T.a0, T.a1]) for (const t of treads) {
@@ -576,14 +598,27 @@ export function buildMusicLawn(lawn, terrain, opts) {
   mk(grass, lawnGrassMaterial(opts));
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#c9c5bb', roughness: 0.85, side: THREE.DoubleSide });
   mk(stone, stoneMat);
-  if (stairG.length) { const m = new THREE.Mesh(mergeGeometries(stairG, false), stoneMat); m.castShadow = m.receiveShadow = opts.shadows; group.add(m); }
+  {
+    const rim = new THREE.Mesh(mergeGeometries(rimG, false), new THREE.MeshStandardMaterial({ color: '#d8d5cd', roughness: 0.7 }));
+    rim.castShadow = rim.receiveShadow = opts.shadows; rim.name = '물길 테두리'; group.add(rim);
+    const bed = new THREE.Mesh(mergeGeometries(bedG, false), new THREE.MeshStandardMaterial({ color: '#3f4a4e', roughness: 0.9 }));
+    bed.receiveShadow = opts.shadows; bed.name = '물길 바닥'; group.add(bed);
+    const wm = new THREE.Mesh(mergeGeometries(waterG, false), new THREE.MeshStandardMaterial({ color: '#5b8e98', roughness: 0.04, metalness: 0.35, transparent: true, opacity: 0.8 }));
+    wm.receiveShadow = opts.shadows; wm.name = '물길 물'; wm.userData.noGroundCheck = true; group.add(wm);
+    const [fc, fg] = canvas(16, 32);
+    fg.fillStyle = 'rgba(235,245,250,0.5)'; fg.fillRect(0, 0, 16, 32);
+    for (let i = 0; i < 10; i++) { fg.fillStyle = `rgba(255,255,255,${0.35 + (i % 3) * 0.2})`; fg.fillRect((i * 5) % 16, (i * 11) % 32, 2, 10); }
+    const ft = tex(fc); ft.repeat.set(3, 1);
+    const fm = new THREE.Mesh(mergeGeometries(fallG, false), new THREE.MeshStandardMaterial({ map: ft, transparent: true, opacity: 0.85, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+    fm.name = '물길 물막'; fm.userData.noGroundCheck = true; group.add(fm);
+  }
   // 흰 공 조명: 단마다 몇 m 걸러 하나씩 (계단 자리 비움)
   const ballG = new THREE.SphereGeometry(0.32, 16, 10), ballM = new THREE.MeshStandardMaterial({ color: '#f4f3ee', roughness: 0.4, emissive: '#fff4d6', emissiveIntensity: 0.12 });
   const rnd = rng(9), balls = [];
   for (const t of treads) {
     const rm = (t.r0 + t.r1) / 2;
     for (let a = T.a0 + (2 + rnd() * 3) / rm; a < T.a1 - 1.5 / rm; a += (6 + rnd() * 6) / rm) {
-      if (Math.abs(a - T.stair) < (T.stairW / 2 + 1.2) / rm) continue;
+      if (Math.abs(a - T.chan) < (T.chanW / 2 + 1.2) / rm) continue;
       const r = t.r0 + T.cap + 0.7 + rnd() * (dep - T.cap - 1.4), [x, z] = at(r, a);
       balls.push([x, t.y + 0.26, z]);
       colliders.push({ x, z, r: 0.32, h: 0.6 });
