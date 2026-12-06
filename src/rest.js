@@ -23,6 +23,8 @@
 // 8) 건축구조실험동 남쪽 작업 마당: 실험동 남쪽 벽(수치지형도 …12119), 재활용품집하장 동쪽 벽(…18119) 사이. 게임은 잔디에 큰 나무 여섯 그루였는데
 //    V-World 항공사진은 자재·컨테이너가 놓인 밝은 포장 마당 (x -163 ~ -141, z 99 ~ 121). 나무는 동쪽 숲 띠(x -141 너머)와 남쪽 띠(z 122 너머)에만
 // 9) 자주터 앞마당 서쪽 (대로 광장 남쪽 가, x -108.5 ~ -94): 게임은 잔디 섬에 큰 나무 두 그루, 항공사진은 광장과 같은 밝은 포장에 작은 것 몇 개뿐
+// 10) 정문 회전교차로 북쪽 100주년 기념관 앞마당: V-World 항공사진은 건물 남쪽부터 길까지 줄무늬 포장 마당(둥근 화분 하나, 나무 없음)과
+//     건물 서쪽 벽을 따라 폭 5m 포장 보도 (x -365 ~ -360). 게임은 서쪽 보도 자리가 잔디, 마당 서쪽에 큰 나무 줄이 서 있었다. 그 서쪽 정원(나무)은 그대로
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
@@ -52,6 +54,7 @@ const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.
 const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-240.8, -121.9], [-241.0, -117.6], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const LAB_YARD = [[-163.6, 98.9], [-154.5, 98.4], [-139.8, 99.9], [-141.0, 112.0], [-142.5, 121.5], [-163.9, 121.5]];
 const JAJU_WEST = [[-108.5, -126.0], [-94.0, -126.0], [-94.0, -114.0], [-108.5, -114.0]];
+const GATE_FORE = [[-365.0, -92.0], [-360.0, -92.0], [-360.0, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0]];
 const JAJU_YARD = [[-91.1, -110.8], [-77.2, -110.0], [-77.3, -106.5], [-76.6, -104.8], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]];
 //    계단 위(북쪽)는 대로 광장이 x -94 ~ -76.5 에서 계단 끝(z -113)까지 내려온 포장 앞마당 (항공사진 밝은 판석, 도로경계 …7266 서쪽 가 x -94 ~ -91, …7606 동쪽 가 x -76.4).
 //    게임은 대로 띠 남쪽 가(z -122) 아래가 잔디와 나무였다. 계단 자체는 게임 땅이 z -110 까지 광장 높이로 평평해 단이 생기지 않아 아직 안 놓는다
@@ -77,7 +80,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
-  for (const P of [LAB_YARD, JAJU_WEST]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
+  for (const P of [LAB_YARD, JAJU_WEST, GATE_FORE]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   for (const b of data.buildings) {
     if (!b.canopy || !pip(...PERGOLA_NEAR, b.pts)) continue;
