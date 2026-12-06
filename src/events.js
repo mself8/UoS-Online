@@ -11,7 +11,7 @@ import { makeCharacter, animateWalk } from './player.js';
 import { randomLook } from './figure.js';
 import { roadW } from './landscape.js';
 import { pointInPoly } from './world.js';
-import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, BUSKING_LINES, FESTIVAL_LINES, FESTIVAL_NIGHT_LINES, ITEMS, QUIZ } from './content.js';
+import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, CLUB_BRANCHES, CLUB_PERKS, BUSKING_LINES, FESTIVAL_LINES, FESTIVAL_NIGHT_LINES, ITEMS, QUIZ } from './content.js';
 
 const eul = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를'); // 받침 따라 을/를
 const won = (n) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
@@ -427,10 +427,10 @@ export class Fun {
       if (F.found !== day) setTimeout(() => this.g.toast(`🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요${outfit ? ` (${eul(OUTFIT_LABEL[outfit])} 했대요)` : ''}`), 3000);
     }
   }
-  // 천막 여러 동 (동아리 박람회는 동아리마다, 플리마켓은 def.stalls 마다 한 동). 첫 천막은 마당 둘레, 나머지는 그 곁(16m 안)에서 서로 떨어지게, 저마다 옆 길 쪽을 본다
+  // 천막 여러 동 (동아리 박람회는 분과마다, 플리마켓은 def.stalls 마다 한 동). 첫 천막은 마당 둘레, 나머지는 그 곁(16m 안)에서 서로 떨어지게, 저마다 옆 길 쪽을 본다
   fairTents(key, def, EP, r, day) {
     const w = this.g.world, g = new THREE.Group(), out = [], a0 = r() * Math.PI * 2, R = PROP_R.tent;
-    for (const c of def.stalls || CLUBS) {
+    for (const c of def.stalls === 'branches' ? CLUB_BRANCHES : def.stalls) {
       const Q = out.length ? { ...EP, spot: [out[0].x, out[0].z] } : EP;
       const sp = this.propSpot(Q, out.length ? 4 : 6, out.length ? 16 : 30, a0 + out.length * 1.3, R, { avoid: out.map((t) => [t.x, t.z, R + 0.8]) });
       if (!sp) continue;
@@ -573,18 +573,22 @@ export class Fun {
   // 행사 소품까지 거리 (천막 여러 동이면 가장 가까운 것)
   evDist(x, z) { const e = this.ev; return e ? Math.min(...(e.tents || [e]).map((t) => Math.hypot(t.x - x, t.z - z))) : Infinity; }
   club() { return CLUBS.find((c) => c.id === this.F.club) || null; }
+  buff() { return this.club()?.buff; } // 동아리 혜택 종류 (CLUB_PERKS)
   // 상호작용 후보 (game.checkZones)
   offers(x, z, offer) {
     if (!this.s) return;
     const im = this.irumae;
     if (im.group.visible) offer(Math.hypot(im.x - x, im.z - z), 2.6, { kind: 'fun', ref: { type: 'irumae' }, text: this.F.found === this.day ? '이루매에게 인사하기' : '앗, 이루매다!' });
     for (const l of this.lost) if (l.obj.visible) offer(Math.hypot(l.x - x, l.z - z), 1.8, { kind: 'fun', ref: { type: 'lost', l }, text: `${ITEMS[l.id].name.replace('주운 ', '')} 줍기` });
-    if (this.ev && this.evOpen()) offer(this.evDist(x, z), 5, { kind: 'fun', ref: { type: 'event' }, text: `${this.ev.def.icon} ${this.ev.def.name}` });
+    if (this.ev && this.evOpen()) offer(this.evDist(x, z), 5, { kind: 'fun', ref: { type: 'event', x, z }, text: `${this.ev.def.icon} ${this.ev.def.name}` });
   }
   interact(ref) {
     if (ref.type === 'irumae') this.foundIrumae();
     else if (ref.type === 'lost') this.pickLost(ref.l);
-    else if (ref.type === 'event') this.eventMenu();
+    else if (ref.type === 'event') { // 박람회는 가장 가까운 천막의 분과부터 보여 준다
+      const t = this.ev.tents?.reduce((a, b) => (Math.hypot(a.x - ref.x, a.z - ref.z) < Math.hypot(b.x - ref.x, b.z - ref.z) ? a : b));
+      this.eventMenu(this.ev.key === 'clubfair' ? t?.club.id : undefined);
+    }
   }
 
   // ---------------------------------------------------------- 이루매
@@ -595,7 +599,7 @@ export class Fun {
     F.found = this.day;
     const fresh = !F.stickers[st.place];
     if (fresh) F.stickers[st.place] = this.day + 1;
-    const n = Object.keys(F.stickers).length, xp = (fresh ? 40 : 15) + (F.club === 'photo' ? 20 : 0);
+    const n = Object.keys(F.stickers).length, xp = (fresh ? 40 : 15) + (this.buff() === 'photo' ? 20 : 0);
     let html = `<div class="irumae-find"><div class="ico">${st.icon}</div><p><span class="speaker">이루매</span>${esc(st.line)}</p></div>`;
     html += fresh ? `<p style="text-align:center">스티커 획득! <b>${esc(st.name)}</b> (${n}/${IRUMAE_STICKERS.length}) · 경험치 +${xp}</p>`
       : `<p style="text-align:center" class="muted">이미 가진 스티커예요. 경험치 +${xp}</p>`;
@@ -635,10 +639,10 @@ export class Fun {
   lostHeld() { return LOST.reduce((n, id) => n + (this.s.inv[id] || 0), 0); }
   lostButton() {
     const s = this.s, n = this.lostHeld();
-    return { label: '분실물 센터에 맡기기', sub: n ? `주운 물건 ${n}개 · 하나에 ${won(3000)}, 경험치 ${this.F.club === 'volunteer' ? `40 (${this.club().name})` : 20}` : '주운 물건이 없어요. 반짝이는 물건을 찾아보세요', disabled: !n, onClick: () => {
+    return { label: '분실물 센터에 맡기기', sub: n ? `주운 물건 ${n}개 · 하나에 ${won(3000)}, 경험치 ${this.buff() === 'volunteer' ? `40 (${this.club().name})` : 20}` : '주운 물건이 없어요. 반짝이는 물건을 찾아보세요', disabled: !n, onClick: () => {
       const names = [];
       for (const id of LOST) if (s.inv[id]) { names.push(`${ITEMS[id].icon}×${s.inv[id]}`); s.inv[id] = 0; }
-      this.F.returned += n; s.money += 3000 * n; this.g.gainXP((this.F.club === 'volunteer' ? 40 : 20) * n);
+      this.F.returned += n; s.money += 3000 * n; this.g.gainXP((this.buff() === 'volunteer' ? 40 : 20) * n);
       this.g.toast(`🙏 ${names.join(' ')} 맡김. 주인에게 연락이 갔어요! ${won(3000 * n)} 사례`, 'gold');
       // 10개를 돌려주면 업적 '착한 시립대생' (achievements.js)
       this.g.emit('action', { type: 'lostfound', place: 'hq' });
@@ -647,14 +651,14 @@ export class Fun {
   }
 
   // ---------------------------------------------------------- 하루 행사
-  eventMenu() {
+  eventMenu(branch) {
     const g = this.g, s = this.s, e = this.ev, def = e.def, done = this.F.ev.done;
     const buy = (m) => ({ label: `${m.icon} ${m.name}`, sub: `${won(m.price)} · 체력 +${m.energy}`, disabled: s.money < m.price, onClick: () => {
       s.money -= m.price; s.energy = Math.min(s.maxEnergy, s.energy + m.energy); g.advance(10);
       g.toast(`${m.icon} ${m.name} 냠냠! 체력 +${m.energy}`);
     } });
     // 밴드 동아리면 공연 보기 경험치 2배
-    const watch = (lines, xp0, min, xp = xp0 * (this.F.club === 'band' ? 2 : 1)) => ({ label: '공연 보기', sub: done.watch ? `${min}분 · 오늘은 이미 봤어요` : `${min}분 · 경험치 +${xp}, 체력 +5`, onClick: () => {
+    const watch = (lines, xp0, min, xp = xp0 * (this.buff() === 'band' ? 2 : 1)) => ({ label: '공연 보기', sub: done.watch ? `${min}분 · 오늘은 이미 봤어요` : `${min}분 · 경험치 +${xp}, 체력 +5`, onClick: () => {
       g.advance(min); s.energy = Math.min(s.maxEnergy, s.energy + 5);
       if (!done.watch) { done.watch = true; g.gainXP(xp); }
       g.toast(lines[Math.floor(Math.random() * lines.length)].replace('{at}', e.P.name));
@@ -673,7 +677,7 @@ export class Fun {
         s.money -= o.price; s.inv[o.id] = (s.inv[o.id] || 0) + 1; g.toast(`${ITEMS[o.id].name}을(를) 싸게 샀다!`); this.eventMenu();
       } })));
     } else if (e.key === 'quiz') {
-      btns.push({ label: '퀴즈 풀기', sub: done.quiz ? '오늘은 이미 풀었어요' : `맞히면 ${won(this.F.club === 'coding' ? 10000 : 5000)}${this.F.club === 'coding' ? ` (${this.club().name})` : ''}, 경험치 +20`, disabled: !!done.quiz, keep: true, onClick: () => this.quiz() });
+      btns.push({ label: '퀴즈 풀기', sub: done.quiz ? '오늘은 이미 풀었어요' : `맞히면 ${won(this.buff() === 'coding' ? 10000 : 5000)}${this.buff() === 'coding' ? ` (${this.club().name})` : ''}, 경험치 +20`, disabled: !!done.quiz, keep: true, onClick: () => this.quiz() });
     } else if (e.key === 'snack') {
       btns.push({ label: '간식 받기', sub: done.snack ? '오늘은 이미 받았어요' : '하루 한 번, 공짜', disabled: !!done.snack, onClick: () => {
         done.snack = true;
@@ -682,13 +686,19 @@ export class Fun {
         g.toast(`${ITEMS[id].icon} ${ITEMS[id].name}을(를) 받았다. 시험 잘 봐요!`, 'good');
       } });
     } else if (e.key === 'clubfair') {
-      const mine = this.club();
-      body += `<p class="muted small">천막마다 동아리 하나. 한 곳에 들면 혜택이 있어요 (다음 학기 박람회 때 바꿀 수 있어요).${mine ? ` 지금: ${mine.icon} ${esc(mine.name)}` : ''}</p>`;
-      btns.push(...CLUBS.map((c) => ({ label: `${c.icon} ${c.name} · ${c.kind}`, sub: this.F.club === c.id ? `가입한 동아리 · ${c.perk}` : c.perk, disabled: this.F.club === c.id, onClick: () => {
+      const mine = this.club(), B = CLUB_BRANCHES.find((b) => b.id === branch);
+      body += `<p class="muted small">시립대 중앙동아리 ${CLUBS.length}곳이 분과마다 천막을 냈어요. 한 곳에 들면 혜택이 있어요 (다음 학기 박람회 때 바꿀 수 있어요).${mine ? ` 지금: ${mine.icon} ${esc(mine.name)}` : ''}</p>`;
+      if (!B) btns.push(...CLUB_BRANCHES.map((b) => ({ label: `${b.icon} ${b.name} · ${CLUBS.filter((c) => c.branch === b.id).length}곳`, sub: CLUB_PERKS[b.buff], keep: true, onClick: () => this.eventMenu(b.id) })));
+      else {
+        body += `<p class="small"><b>${B.icon} ${B.name}</b> · 혜택: ${esc(CLUB_PERKS[B.buff])}</p>`;
+        btns.push({ label: '← 다른 분과 보기', keep: true, onClick: () => this.eventMenu() });
+      }
+      if (B) btns.push(...CLUBS.filter((c) => c.branch === B.id).map((c) => ({ label: `${c.icon} ${c.name}`, sub: this.F.club === c.id ? `가입한 동아리 · ${c.kind}` : `${c.kind}${c.buff !== B.buff ? ` · ${c.perk}` : ''}`, disabled: this.F.club === c.id, onClick: () => {
         const first = !this.F.club;
         this.F.club = c.id; this.F.clubDay = this.day;
         if (first) g.gainXP(30);
-        g.toast(`${c.icon} ${c.name}에 ${first ? '가입했다' : '옮겼다'}! "${c.line}"${first ? ' · 경험치 +30' : ''}`, 'good');
+        const line = c.line || `동아리방은 ${c.room}이에요. 놀러 오세요!`;
+        g.toast(`${c.icon} ${c.name}에 ${first ? '가입했다' : '옮겼다'}! "${line}"${first ? ' · 경험치 +30' : ''}`, 'good');
         g.emit('action', { type: 'club', place: e.P.id });
         g.save();
       } })));
@@ -707,7 +717,7 @@ export class Fun {
     g.modal(`${def.icon} ${def.name}`, body, btns);
   }
   quiz() {
-    const g = this.g, s = this.s, q = QUIZ.uos[Math.floor(Math.random() * QUIZ.uos.length)], prize = this.F.club === 'coding' ? 10000 : 5000;
+    const g = this.g, s = this.s, q = QUIZ.uos[Math.floor(Math.random() * QUIZ.uos.length)], prize = this.buff() === 'coding' ? 10000 : 5000;
     this.F.ev.done.quiz = true;
     const order = q.a.map((t, i) => ({ t, ok: i === q.c })).sort(() => Math.random() - 0.5);
     g.modal('❓ 이루매 깜짝 퀴즈', `<p><span class="speaker">이루매</span>시립대 문제 하나! 맞히면 상금이 있매!</p><div class="quiz-q">${esc(q.q)}</div>`, order.map((o, i) => ({

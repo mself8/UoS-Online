@@ -341,7 +341,7 @@ export const CAMPUS_EVENTS = {
   founding: { name: '개교기념일 축하 부스', icon: '🎂', place: 'hq', hours: [9, 18], prop: 'tent', color: '#1d3a6b',
     news: '오늘은 개교기념일(5월 1일)! 대학본부 앞에서 떡과 기념 배지를 나눠 줘요' },
   clubfair: { name: '동아리 박람회', icon: '🎪', place: 'jajuteo', hours: [11, 17], prop: 'tents', color: '#3f9a5b',
-    news: '새 학기 동아리 박람회! 자주터에 동아리 천막이 줄지어 섰어요' },
+    news: '새 학기 동아리 박람회! 자주터에 분과별 동아리 천막이 줄지어 섰어요', stalls: 'branches' },
   blossom: { name: '벚꽃 주말', icon: '🌸', place: 'pond', hours: [10, 20], prop: 'tent', color: '#e58fb0',
     news: '벚꽃 주말! 하늘못 앞에서 벚꽃 음료와 사진 부스가 열려요',
     menu: [{ name: '벚꽃 라테', icon: '🌸', price: 3500, energy: 18 }, { name: '딸기 찹쌀떡', icon: '🍓', price: 2500, energy: 14 }] },
@@ -350,14 +350,74 @@ export const CAMPUS_EVENTS = {
     menu: [{ name: '떡볶이', icon: '🌶️', price: 3000, energy: 22 }, { name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '슬러시', icon: '🧊', price: 2000, energy: 10 }] },
 };
 // 동아리 박람회 (학기 둘째 주 평일, 자주터): 천막마다 동아리 하나. 한 곳에 들면 혜택이 있고, 다음 박람회 때 바꿀 수 있다
-// 실제 시립대 중앙동아리 (2026 가을 에브리타임 모집 글에서). id 는 혜택 코드(events.js, game.js)가 쓰는 예전 이름 그대로 둔다
-export const CLUBS = [
-  { id: 'band', name: '미지림', kind: '클래식 기타', icon: '🎸', color: '#2f6fb3', perk: '버스킹·대동제 공연 보기 경험치 2배', line: '서른여덟 해째 이어 온 클래식 기타 동아리예요. 매 학기 정기연주회 해요!' },
-  { id: 'photo', name: '하늘시', kind: '국궁', icon: '🏹', color: '#c0563a', perk: '이루매를 찾으면 경험치 +20', line: '활 쏘는 데는 눈이 좋아야죠. 숨은 이루매도 금방 찾아요!' },
-  { id: 'hiking', name: '산악부 AMI', kind: '산악', icon: '⛰️', color: '#3f7f4a', perk: '배봉산 정상에서 서울을 내려다보면 체력 +30', line: '배봉산은 우리 뒷마당이죠. 주말마다 올라가요.' },
-  { id: 'volunteer', name: '지실', kind: '교육봉사', icon: '📚', color: '#d9862b', perk: '분실물을 돌려주면 경험치 2배', line: '아이들 공부를 함께 봐 주는 교육봉사 동아리예요. 작은 친절이 캠퍼스를 바꿔요.' },
-  { id: 'coding', name: '아발론', kind: '보드게임', icon: '🎲', color: '#5b4aa8', perk: '이루매 깜짝 퀴즈 상금 2배', line: '보드게임이라면 밤새도 좋아요. 머리 쓰는 건 자신 있죠!' },
+// 동아리 혜택: 가입한 동아리의 buff 로 정해진다 (기본은 분과마다, 봉사 동아리는 volunteer)
+export const CLUB_PERKS = {
+  band: '버스킹·대동제 공연 보기 경험치 2배',
+  photo: '이루매를 찾으면 경험치 +20',
+  hiking: '배봉산 정상에서 서울을 내려다보면 체력 +30',
+  volunteer: '분실물을 돌려주면 경험치 2배',
+  coding: '이루매 깜짝 퀴즈 상금 2배',
+};
+// 분과: 동아리 박람회 천막 한 동씩
+export const CLUB_BRANCHES = [
+  { id: 'perform', name: '공연분과', icon: '🎤', color: '#2f6fb3', buff: 'band' },
+  { id: 'sports', name: '체육분과', icon: '⚽', color: '#3f7f4a', buff: 'hiking' },
+  { id: 'culture', name: '교양분과', icon: '🎨', color: '#c0563a', buff: 'photo' },
+  { id: 'humanities', name: '학술인문분과', icon: '🔬', color: '#5b4aa8', buff: 'coding' },
+  { id: 'society', name: '학술사회분과', icon: '📊', color: '#7a4fa0', buff: 'coding' },
+  { id: 'religion', name: '종교분과', icon: '🕊️', color: '#d9862b', buff: 'volunteer' },
 ];
+// 서울시립대 중앙동아리 46곳: 학교 누리집 캠퍼스 생활 > 동아리 현황 (분과, 소개, 동아리방 위치. 2026-12 확인).
+// 한마디(line)는 2026 가을 에브리타임 모집 글에서. id 가운데 band·photo·hiking·volunteer·coding 은 예전 가상 동아리 id 라 옛 저장이 뜻 맞는 동아리로 이어진다
+export const CLUBS = [
+  { id: 'amicus', name: 'AMICUS', kind: '서울시립대학교 응원단', branch: 'perform', room: '학생회관 B124호', icon: '📣' },
+  { id: 'mulink', name: 'MU:LINK', kind: '디제잉&문화기획 동아리', branch: 'perform', room: '학생회관 344호', icon: '🎧' },
+  { id: 'rah', name: 'R.A.H', kind: '스트릿 댄스 동아리', branch: 'perform', room: '학생회관 B109호', icon: '🕺' },
+  { id: 'band', name: 'Thrash AL', kind: '중앙 락 밴드 동아리', branch: 'perform', room: '학생회관 B122호', icon: '🎸' },
+  { id: 'truhz', name: 'Tru-Hz', kind: '중앙 흑인음악 동아리', branch: 'perform', room: '학생회관 B107호', icon: '🎤' },
+  { id: 'zephaniah', name: 'ZEPHANIAH', kind: '중앙 락 밴드 동아리', branch: 'perform', room: '학생회관 B123호', icon: '🤘' },
+  { id: 'geukyeon', name: '극예술연구회', kind: '연극을 통한 인간관 확립', branch: 'perform', room: '학생회관 327호', icon: '🎭' },
+  { id: 'mijirim', name: '미지림', kind: '클래식 기타 동아리', branch: 'perform', room: '학생회관 326호', icon: '🎼', line: '서른여덟 해째 이어 온 클래식 기타 동아리예요. 매 학기 정기연주회 해요!' },
+  { id: 'saebyeok', name: '새벽을알리는소리', kind: '중앙 합창 동아리', branch: 'perform', room: '학생회관 B124호', icon: '🎶' },
+  { id: 'eolssigu', name: '얼씨구', kind: '중앙풍물굿패', branch: 'perform', room: '학생회관 353호', icon: '🥁' },
+  { id: 'cantabile', name: '칸타빌레', kind: '아마추어 오케스트라 동아리', branch: 'perform', room: '학생회관 351호', icon: '🎻' },
+  { id: 'hansorae', name: '한소래', kind: '중앙노래패', branch: 'perform', room: '학생회관 330호', icon: '🎙️' },
+  { id: 'avalon', name: 'AVALON', kind: '보드게임 동아리', branch: 'culture', room: '학생회관 336호', icon: '🎲', line: '보드게임이라면 밤새도 좋아요!' },
+  { id: 'movementary', name: 'Movementary', kind: '중앙영상제작&영화감상 동아리', branch: 'culture', room: '학생회관 333호', icon: '🎬' },
+  { id: 'grimnuri', name: '그림누리', kind: '서브컬처 전반 동아리', branch: 'culture', room: '학생회관 338호', icon: '✏️' },
+  { id: 'photo', name: '눈동자', kind: '디지털&아날로그 사진 동아리', branch: 'culture', room: '학생회관 B103호', icon: '📷' },
+  { id: 'yeonmuk', name: '연묵회', kind: '붓글씨와 캘리그라피 연구', branch: 'culture', room: '학생회관 329호', icon: '🖌️' },
+  { id: 'uostar', name: 'UOStar', kind: '중앙 천체관측 및 천문학 동아리', branch: 'culture', room: '학생회관 337호', icon: '🔭' },
+  { id: 'siripgo', name: '시립GO', kind: '바둑동아리', branch: 'culture', room: '학생회관 334호', icon: '⚫' },
+  { id: 'ccc', name: 'C.C.C', kind: '캠퍼스 복음화', branch: 'religion', room: '학생회관 352호', icon: '✝️' },
+  { id: 'ivf', name: 'IVF', kind: '성경연구와 대학복음화', branch: 'religion', room: '학생회관 347호', icon: '📖' },
+  { id: 'hiking', name: 'AMI', kind: '산악부', branch: 'sports', room: '학생회관 339호', icon: '⛰️', line: '배봉산은 우리 뒷마당이죠. 주말마다 올라가요.' },
+  { id: 'bust', name: 'BUST', kind: '중앙 스쿼시 동아리', branch: 'sports', room: '미래관 B211호', icon: '🥎' },
+  { id: 'flyingfish', name: 'Flying Fish', kind: '스쿠버 다이빙 동아리', branch: 'sports', room: '미래관 B210호', icon: '🤿' },
+  { id: 'levelup', name: 'Level Up', kind: '중앙 게임&E-스포츠 동아리', branch: 'sports', room: '학생회관 354호', icon: '🎮' },
+  { id: 'jump', name: 'JUMP', kind: '중앙 배구 동아리', branch: 'sports', room: '학생회관 B110호', icon: '🏐' },
+  { id: 'scuba', name: 'SCUBA', kind: '중앙 농구 동아리', branch: 'sports', room: '미래관 B208호', icon: '🏀' },
+  { id: 'scutta', name: 'SCUTTA', kind: '중앙 탁구 동아리', branch: 'sports', room: '학생회관 331호', icon: '🏓' },
+  { id: 'smash', name: 'SMASH', kind: '중앙 배드민턴 동아리', branch: 'sports', room: '학생회관 349호', icon: '🏸' },
+  { id: 'tube', name: 'TUBE', kind: '미래를 지향하는 자전거 동아리', branch: 'sports', room: '미래관 B212호', icon: '🚴' },
+  { id: 'falcons', name: 'UOS FALCONS', kind: '야구를 통한 심신단련', branch: 'sports', room: '학생회관 332호', icon: '⚾' },
+  { id: 'uostc', name: 'UOSTC', kind: '중앙 테니스 동아리', branch: 'sports', room: '학생회관 356호', icon: '🎾' },
+  { id: 'kendo', name: '검도부', kind: '검도를 통한 심신단련', branch: 'sports', room: '미래관 B209호', icon: '🤺' },
+  { id: 'shooting', name: '사격회', kind: '사격을 통한 심신단련', branch: 'sports', room: '학생회관 B207호', icon: '🎯' },
+  { id: 'soccer', name: '아마축구부', kind: '중앙 축구 동아리', branch: 'sports', room: '미래관 B207호', icon: '⚽' },
+  { id: 'jiho', name: '지호', kind: '유도부', branch: 'sports', room: '건설공학관 B101호', icon: '🥋' },
+  { id: 'haneulsi', name: '하늘시', kind: '한국의 전통 활쏘기, 국궁 동아리', branch: 'sports', room: '학생회관 341호', icon: '🏹', line: '우리 전통 활쏘기, 국궁이에요. 활 한번 당겨 보러 오세요!' },
+  { id: 'hoeori', name: '회오리', kind: '태권도부', branch: 'sports', room: '학생회관 B106호', icon: '👊' },
+  { id: 'gaia', name: 'GAIA', kind: '야생조류 연구회', branch: 'humanities', room: '학생회관 350호', icon: '🐦' },
+  { id: 'coding', name: 'QUIPU', kind: 'IT 학술 동아리', branch: 'humanities', room: '학생회관 342호', icon: '💻' },
+  { id: 'volunteer', name: 'YES UOS', kind: '중앙봉사 동아리', branch: 'humanities', room: '학생회관 340호', icon: '🤝', buff: 'volunteer' },
+  { id: 'zetin', name: 'ZETIN', kind: '마이크로 로봇 연구', branch: 'humanities', room: '학생회관 348호', icon: '🤖' },
+  { id: 'enactus', name: '인액터스', kind: '실전창업학회', branch: 'society', room: '학생회관 346호', icon: '💡' },
+  { id: 'stock', name: '증권연구회', kind: '증권 학습 및 가치투자문화 정착', branch: 'society', room: '학생회관 355호', icon: '📈' },
+  { id: 'jisil', name: '지실', kind: '사회봉사를 통한 정의 구현', branch: 'society', room: '학생회관 345호', icon: '📚', buff: 'volunteer', line: '아이들 공부를 함께 봐 주는 교육봉사 동아리예요.' },
+  { id: 'uoslife', name: 'UOS LIFE', kind: 'IT 앱 개발&운영 동아리', branch: 'society', room: '학생회관 343호', icon: '📱' },
+];
+for (const c of CLUBS) { c.buff ||= CLUB_BRANCHES.find((b) => b.id === c.branch).buff; c.perk = CLUB_PERKS[c.buff]; c.color = CLUB_BRANCHES.find((b) => b.id === c.branch).color; }
 export const BUSKING_LINES = [
   '어쿠스틱 기타 소리가 {at} 둘레로 잔잔히 퍼진다. 다 같이 박수!',
   '밴드 동아리가 신곡을 처음 공개했다. 생각보다 훨씬 좋다.',

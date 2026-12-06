@@ -674,7 +674,7 @@ export class Game {
         const done = s.flags.viewDay === this.day;
         return { label: a.label, sub: done ? '오늘은 이미 봤어요' : '', onClick: () => {
           if (!done) { s.flags.viewDay = this.day; this.gainXP(30); }
-          if (!done && s.fun?.club === 'hiking') { s.energy = Math.min(s.maxEnergy, s.energy + 30); setTimeout(() => this.toast('⛰️ 산악부답게 숨 한번 크게! 체력 +30', 'good'), 1200); }
+          if (!done && this.fun.buff() === 'hiking') { s.energy = Math.min(s.maxEnergy, s.energy + 30); setTimeout(() => this.toast(`⛰️ ${this.fun.club().name} 체력이면 정상쯤이야! 체력 +30`, 'good'), 1200); }
           this.toast(pick(VIEW_LINES));
           this.emit('action', { type: 'view', place: P.id });
         } };
