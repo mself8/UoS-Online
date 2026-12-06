@@ -32,6 +32,9 @@ const ROOF = { u0: -46.4, u1: -38.6, v0: -19.2, v1: 16.7, clear: 3.0, t: 0.3, ma
 // 지붕 밑 좌석 (28번 사진: 지붕 밑 가운데만 짙은 회색 의자 줄, 통로로 나뉜 블록 셋, 그 양옆 흰 상자 사이). 맨 윗단은 난간 앞 걷는 단으로 비운다.
 // 블록 자리는 사진 비율 어림 (지붕 길이의 가운데 56%)
 const SEATS = { blocks: [[-11.25, -5.38], [-4.18, 1.69], [2.89, 8.76]], pitch: 0.5, rows: 7 };
+// 의자 블록 양 끝 흰 상자 둘 (28번 사진: 아래 단 서너 개 높이, 앞이 트이고 속이 어둡다, 오른쪽 것 안에 앉은 사람들 = 선수 벤치).
+// 아래 단 네 개(u -43.3 ~ -40.7)를 그 v 구간에서 비우고 바닥을 트랙 높이로. 폭은 사진 비율 어림
+const DUG = { u0: -43.3, u1: -40.7, spans: [[8.85, 12.85], [-15.35, -11.35]], steps: 4 };
 const BLUE = '#3f6cbf', GRAY = '#a3a6a9';
 
 function pointInPoly(x, z, pts) {
@@ -65,6 +68,7 @@ export function planStadium(data, terrain) {
     return hi;
   });
   terrain.grade(rect(FLOOR), level, 4);
+  for (const [v0, v1] of DUG.spans) terrain.grade(rect({ u0: DUG.u0 - 0.2, u1: DUG.u1 + 0.2, v0: v0 - 0.2, v1: v1 + 0.2 }), level, 1);
   // 농구장은 위성사진에서 잰 자리(OSM 윤곽과 1m 안)로 맞추고 새단장 색을 준다
   const court = data.areas.find((a) => a.t === 'leisure=pitch' && a.sport === 'basketball' && pointInPoly(...W(0, -61), a.pts));
   if (court) { court.pts = rect(COURT); court.palette = { surround: '#6f8fb4', east: '#2a9fdf', west: '#2d5cc4', stripe: 0.12 }; }
@@ -240,8 +244,18 @@ export function buildStadium(S, terrain, opts) {
         : { u0: st.u0, u1: st.u1, v0: st.v1 - b, v1: st.v1 - a };
       const top = Math.max(prev + 0.2, L + (k + 1) * rise, maxAlong(r.u0, r.u1, r.v0, r.v1) + 0.15);
       prev = top; stepTops[si].push({ ...r, top });
-      solid.push(tint(boxUV(r.u0, r.u1, r.v0, r.v1, Math.min(L, minAlong(r.u0, r.u1, r.v0, r.v1)) - 0.6, top), '#dcdad4', '#b4b3ae'));
-      surfaces.push({ e, ...r, y: top });
+      // 서쪽 스탠드 아래 단은 벤치 상자(DUG) 자리를 비운다
+      const holes = si === 0 && k < DUG.steps ? DUG.spans : [];
+      let va = r.v0;
+      for (const [h0, h1] of [...holes].sort((p, q) => p[0] - q[0]).concat([[r.v1, r.v1]])) {
+        const vb = Math.min(h0, r.v1);
+        if (vb - va > 0.05) {
+          const rr = { ...r, v0: va, v1: vb };
+          solid.push(tint(boxUV(rr.u0, rr.u1, rr.v0, rr.v1, Math.min(L, minAlong(rr.u0, rr.u1, rr.v0, rr.v1)) - 0.6, top), '#dcdad4', '#b4b3ae'));
+          surfaces.push({ e, ...rr, y: top });
+        }
+        va = Math.max(va, h1);
+      }
       // 맨 윗단 뒤 난간
       if (k === st.n - 1) {
         const ru0 = across ? (st.up[0] < 0 ? r.u0 + 0.1 : r.u1 - 0.1) : r.u0, ru1 = across ? ru0 : r.u1;
@@ -270,6 +284,20 @@ export function buildStadium(S, terrain, opts) {
       roofParts.push(stay.applyMatrix4(local));
       const [x, z] = W(ROOF.mastU, v); colliders.push({ x, z, r: 0.25, h: top - terrain.heightAt(x, z) });
     }
+  }
+  // 벤치 상자: 바닥, 흰 옆벽과 지붕, 어두운 뒷벽, 긴 의자. 충돌체는 높이를 가리지 않아 지붕 위는 걷지 않는 장애물로 둔다
+  const dug = [], dugDark = [];
+  for (const [v0, v1] of DUG.spans) {
+    const roofY = Math.max(L + 2.35, stepTops[0][DUG.steps - 1].top);
+    solid.push(tint(boxUV(DUG.u0, DUG.u1, v0, v1, L - 0.4, Y0 + 0.025), '#bdbab3', '#bdbab3')); // 땅 위 풀 그림(9cm 안)을 덮게 조금 높게
+    surfaces.push({ e, u0: DUG.u0, u1: DUG.u1, v0, v1, y: Y0 + 0.025 });
+    for (const [a, b] of [[v0, v0 + 0.2], [v1 - 0.2, v1]]) dug.push(boxUV(DUG.u0, DUG.u1 + 0.12, a, b, L - 0.1, roofY));
+    dug.push(boxUV(DUG.u0, DUG.u1 + 0.12, v0, v1, roofY - 0.25, roofY));
+    dugDark.push(boxUV(DUG.u0, DUG.u0 + 0.2, v0 + 0.2, v1 - 0.2, L - 0.1, roofY - 0.25));
+    dugDark.push(boxUV(DUG.u0 + 0.25, DUG.u0 + 0.7, v0 + 0.4, v1 - 0.4, L + 0.4, L + 0.47), boxUV(DUG.u0 + 0.2, DUG.u0 + 0.27, v0 + 0.4, v1 - 0.4, L + 0.47, L + 0.9));
+    const wall = (u, v) => { const [x, z] = W(u, v); colliders.push({ x, z, r: 0.18, h: roofY - terrain.heightAt(x, z) }); };
+    for (let u = DUG.u0 + 0.2; u <= DUG.u1 + 0.05; u += 0.45) { wall(u, v0 + 0.1); wall(u, v1 - 0.1); }
+    for (let v = v0 + 0.5; v < v1 - 0.3; v += 0.45) wall(DUG.u0 + 0.15, v);
   }
   const seats = [];
   for (const st of stepTops[0].slice(0, SEATS.rows)) { // 서쪽 스탠드 단마다 (뒤쪽 = 작은 u)
@@ -331,6 +359,8 @@ export function buildStadium(S, terrain, opts) {
   add(goal, new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.4 }));
   add(roofParts, new THREE.MeshStandardMaterial({ color: '#e9ecec', roughness: 0.5 }));
   add(seats, new THREE.MeshStandardMaterial({ color: '#4c5259', roughness: 0.6 }));
+  add(dug, new THREE.MeshStandardMaterial({ color: '#eceeed', roughness: 0.6 }));
+  add(dugDark, new THREE.MeshStandardMaterial({ color: '#45494d', roughness: 0.8 }));
   const nt = netTexture();
   add(nets, new THREE.MeshStandardMaterial({ map: nt, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
   add(gnet, new THREE.MeshStandardMaterial({ map: nt, color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
