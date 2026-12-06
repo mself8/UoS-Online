@@ -14,6 +14,10 @@ const WILLOWS = [[168, -116], [169, -97.5], [165.5, -76], [199.5, -66]];
 const CHERRIES = [['wcherry', [[165.5, -87]]], ['cherry', [[165, -63]]]];
 // 물 위 흰 원반 (사진마다 보이는 작은 부유물)
 const FLOATS = [[186, -111], [182, -74]];
+// 북쪽 끝 물가 돌벽: 서울시 미디어허브 2026년 4월 사진(벚꽃, 섬 남쪽 끝에서 북쪽을 봄)에서 왼쪽 먼 물가는 둥근 돌 줄이 아니라
+// 납작하게 다듬은 자연석을 두세 켜 쌓은 벽(물 위 0.5 ~ 0.8m)이고 위에 관목. 오른쪽 섬 옆 좁은 물길 가는 흙 비탈.
+// 둘레 중 이 자리(z < zMax, x0 ~ x1)의 큰 돌 줄을 쌓은 벽으로 바꾼다. 벽 높이는 뒤 땅(물가에서 1.2m)에 맞춰 두 켜나 세 켜
+const NWALL = { zMax: -125.0, x0: 172.0, x1: 196.5 };
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -118,6 +122,21 @@ export function buildPond(water, terrain, opts) {
   // 물가 돌계단 옹벽 자리(opts.pondSkip)에는 돌을 두지 않는다
   const inPoly = (x, z, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[i][0]) * (z - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
   for (let k = rocks.length - 1; k >= 0; k--) if ((opts.pondSkip || []).some((q) => inPoly(rocks[k].x, rocks[k].z, q))) rocks.splice(k, 1);
+  const inWall = (x, z) => z < NWALL.zMax && x > NWALL.x0 && x < NWALL.x1;
+  for (let k = rocks.length - 1; k >= 0; k--) if (inWall(rocks[k].x, rocks[k].z)) rocks.splice(k, 1);
+  // 쌓은 돌: 켜마다 반 장씩 엇갈려 놓는다 (따로 난수: 다른 돌 자리·빛은 그대로)
+  const wr = rng(4242), stones = [];
+  for (const p of rim(water.pts, 0.85)) {
+    if (!inWall(p.x, p.z) || (opts.pondSkip || []).some((q) => inPoly(p.x, p.z, q))) continue;
+    const back = terrain.heightAt(p.x + p.nx * 1.2, p.z + p.nz * 1.2);
+    const H = Math.min(0.8, Math.max(0.45, back - L + 0.08)), n = H > 0.62 ? 3 : 2, ch = (H + 0.12) / n;
+    const tx = -p.nz, tz = p.nx, rot = Math.atan2(p.nx, p.nz);
+    for (let k = 0; k < n; k++) {
+      const off = (k % 2) * 0.42 - 0.21 + (wr() - 0.5) * 0.08;
+      stones.push({ x: p.x + tx * off - p.nx * 0.08, z: p.z + tz * off - p.nz * 0.08, y: L - 0.12 + k * ch + ch / 2,
+        sx: 0.8 + wr() * 0.18, sy: ch * (0.9 + wr() * 0.06), sz: 0.5 + wr() * 0.12, rot: rot + (wr() - 0.5) * 0.06 });
+    }
+  }
 
   // 섬 둘레 돌 (사진: 납작한 돌을 한두 켜 쌓았다)
   const isl = islandPts();
@@ -140,6 +159,24 @@ export function buildPond(water, terrain, opts) {
     mesh.castShadow = mesh.receiveShadow = opts.shadows;
     group.add(mesh);
   });
+  // 쌓은 돌벽: 모서리를 조금 흐트린 상자, 밝은 화강석 회색
+  if (stones.length) {
+    const sg = new THREE.BoxGeometry(1, 1, 1, 2, 1, 1), sp = sg.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), hh = Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5453, j = (hh - Math.floor(hh)) - 0.5;
+      sp.setXYZ(i, x * (1 - 0.06 * Math.abs(j)), y * (1 + 0.08 * j), z + (z > 0 ? 0.05 * j : 0));
+    }
+    sg.computeVertexNormals();
+    const sm = new THREE.InstancedMesh(sg, mat, stones.length);
+    stones.forEach((o, i) => {
+      q.setFromAxisAngle(up, o.rot); sc.set(o.sx, o.sy, o.sz); pv.set(o.x, o.y, o.z);
+      m4.compose(pv, q, sc); sm.setMatrixAt(i, m4);
+      const v = 0.24 + wr() * 0.1, warm = wr() * 0.03, moss = wr() < 0.15 ? 0.02 : 0;
+      col.setRGB(v + warm, v + warm * 0.75 + moss, v - 0.01); sm.setColorAt(i, col);
+    });
+    sm.castShadow = sm.receiveShadow = opts.shadows;
+    group.add(sm);
+  }
   // 물 위 흰 원반
   const fl = new THREE.CylinderGeometry(0.5, 0.56, 0.16, 20);
   const flMat = new THREE.MeshStandardMaterial({ color: '#f2f1ec', roughness: 0.5 });
