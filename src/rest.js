@@ -68,6 +68,11 @@ const MUS_PLAZA = [[-221.0, -24.0], [-201.5, -24.2], [-192.5, -21.2], [-180.3, -
   [-184.0, -8.8], [-188.5, -9.4], [-197.6, -12.3], [-197.6, -13.3], [-221.0, -13.3]];
 const MUS_BRICK = [[-197.6, -12.3], [-188.5, -9.4], [-189.0, 1.5], [-197.6, 1.5]];
 const MUS_TREES = [[-194.5, -17.0, 'zelkova']];
+// 온실 남쪽 숲: V-World 항공사진은 온실 줄 남쪽 끝(z 86 ~ 96)에서 캠퍼스 북쪽 경계까지 빽빽한 나무 (게임은 트인 잔디에 나무 몇 그루).
+// 북쪽 가는 온실 윤곽 2m 밖, 남쪽 가는 캠퍼스 경계 1m 안. 자동화온실 남쪽 흙길 자리(x 113 ~ 127, z 97 북쪽)는 뺀다
+const GH_WOOD = [[71, 92.5], [99, 92.5], [101, 87], [113, 87], [115, 97], [127, 99], [137, 98.5], [141, 95.5], [143, 89], [150, 89], [154, 91], [163, 91],
+  [163, 103.5], [160, 106.6], [157.6, 108.8], [147.6, 108.8], [138.5, 107.2], [131, 106.7], [130.6, 113.1], [124.3, 112.7], [114.8, 113.2], [112.2, 112.6],
+  [104, 109.8], [98.5, 109.0], [94.5, 108.0], [81.9, 103.2], [78.3, 101.9], [71, 96.2]];
 // 서쪽 가는 수치지형도 도로경계 …7539 (석축 …799/800 아래 끝 바로 동쪽, 항공사진 판석과 축대·화단 띠의 경계), 북쪽 띠는 가동 서쪽 벽(x -358.4)까지
 const GATE_FORE = [[-366.3, -92.0], [-358.4, -92.0], [-358.4, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0],
   [-363.9, -57.6], [-362.6, -58.5], [-361.4, -60.7], [-360.8, -62.3], [-360.1, -65.7], [-360.1, -66.8], [-360.9, -73.9], [-362.0, -82.7], [-363.5, -87.4], [-365.6, -90.9]];
@@ -115,6 +120,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_BRICK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9c6a58', mat: 'brick' }); keep.push(MUS_BRICK.map((q) => q.slice()));
+  data.areas.push({ t: 'natural=wood', pts: GH_WOOD.map((q) => q.slice()), campus: true, c: [117, 101] });
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {
