@@ -25,6 +25,10 @@ const STANDS = [
   { u0: -45.9, u1: 45.1, v0: -78.3, v1: -73.5, up: [0, -1], n: 8 },  // 북쪽
   { u0: 40.3, u1: 47.2, v0: -73.5, v1: 40.8, up: [1, 0], n: 7, rise: 0.55, walk: 2.3 },  // 동쪽 (뒤는 옹벽)
 ];
+// 서쪽 스탠드 지붕. 근거: 캠퍼스맵 28번 '운동장' 사진(동남쪽 높은 곳에서): 가운데 좌석 위 얇은 흰 평지붕, 뒤쪽 흰 기둥 여덟 개가 지붕 위로 솟고
+//   기둥 머리에서 지붕 앞쪽으로 사선 줄. V-World 항공사진: 흰 지붕 u -47.5 ~ -39.4, v -18.3 ~ 17.6, 그림자는 동북쪽 땅으로.
+//   높은 것이 남서쪽으로 기울어 찍히는 만큼(조형관 2.9m 에서 높이 비로 약 1m) 동북쪽으로 옮겨 잡는다. 지붕 밑 높이는 사진 어림 (맨 윗단 위 3m)
+const ROOF = { u0: -46.4, u1: -38.6, v0: -19.2, v1: 16.7, clear: 3.0, t: 0.3, mastU: -45.55, masts: 8, mastUp: 1.4, stayU: -41.2 };
 const BLUE = '#3f6cbf', GRAY = '#a3a6a9';
 
 function pointInPoly(x, z, pts) {
@@ -218,6 +222,7 @@ export function buildStadium(S, terrain, opts) {
     return hi;
   };
   const e = { x: F.cx, z: F.cz, tx: F.ux, tz: F.uz, nx: F.vx, nz: F.vz };
+  const standTop = [];
   STANDS.forEach((st, si) => {
     const across = st.up[0] !== 0, walk = st.walk || 0, D = (across ? st.u1 - st.u0 : st.v1 - st.v0) - walk, t = D / st.n;
     // 뒤 땅이 높으면 단을 높여 닿게 (0.42~0.6m). 단 높이를 정한 스탠드(옹벽 높이에 맞춘 동쪽)는 그대로
@@ -246,7 +251,22 @@ export function buildStadium(S, terrain, opts) {
         }
       }
     }
+    standTop[si] = prev;
   });
+  // 서쪽 스탠드 지붕 (ROOF): 평지붕 판, 맨 윗단 위에 선 기둥, 기둥 머리에서 지붕 앞쪽으로 내려오는 사선 줄
+  const roofParts = [];
+  {
+    const y0 = standTop[0] + ROOF.clear, y1 = y0 + ROOF.t, top = y1 + ROOF.mastUp;
+    solid.push(tint(boxUV(ROOF.u0, ROOF.u1, ROOF.v0, ROOF.v1, y0, y1), '#eef0ee', '#cfd2d1'));
+    const du = ROOF.stayU - ROOF.mastU, dy = y1 - top, len = Math.hypot(du, dy);
+    for (let i = 0; i < ROOF.masts; i++) {
+      const v = ROOF.v0 + 0.6 + (ROOF.v1 - ROOF.v0 - 1.2) * i / (ROOF.masts - 1);
+      roofParts.push(boxUV(ROOF.mastU - 0.13, ROOF.mastU + 0.13, v - 0.13, v + 0.13, standTop[0], top));
+      const stay = new THREE.BoxGeometry(0.07, len, 0.07).rotateZ(Math.atan2(-du, dy)).translate((ROOF.mastU + ROOF.stayU) / 2, (top + y1) / 2, v);
+      roofParts.push(stay.applyMatrix4(local));
+      const [x, z] = W(ROOF.mastU, v); colliders.push({ x, z, r: 0.25, h: top - terrain.heightAt(x, z) });
+    }
+  }
 
   // 골대 뒤 그물 울타리 (농구장과 사이, 아래는 어두운 판), 남쪽 끝도 낮게
   const panels = [], nets = [], poles = [];
@@ -294,6 +314,7 @@ export function buildStadium(S, terrain, opts) {
   add([...rails, ...posts, ...poles], metal);
   add(panels, new THREE.MeshStandardMaterial({ color: '#3a3e43', roughness: 0.7 }));
   add(goal, new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.4 }));
+  add(roofParts, new THREE.MeshStandardMaterial({ color: '#e9ecec', roughness: 0.5 }));
   const nt = netTexture();
   add(nets, new THREE.MeshStandardMaterial({ map: nt, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
   add(gnet, new THREE.MeshStandardMaterial({ map: nt, color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
