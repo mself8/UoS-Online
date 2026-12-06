@@ -420,7 +420,7 @@ export function buildLevels(G, terrain, opts = {}) {
 
 // 붉은 벽돌 바른 쌓기 무늬 (1.2m 한 장 = 240px: 벽돌 20x10cm, 줄눈 1cm)
 let brickTex = null;
-function brickTexture() {
+export function brickTexture() {
   if (brickTex) return brickTex;
   const N = 240, c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d');

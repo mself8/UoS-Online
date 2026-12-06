@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight, Builder } from './paths.js';
+import { brickTexture } from './levels.js';
 
 function pointInPoly(x, z, pts) {
   let inside = false;
@@ -89,6 +90,9 @@ export function planCourts(data, terrain) {
 // 출입문 자리를 정한 테니스장: near 에 가장 가까운 울타리 변의 그 자리에 계단 없이 문 (같은 단의 붙은 코트는 문 없음).
 // 시대인재관 옆 테니스장: 서쪽 오르막길 위 끝에서 들어간다 (사용자 2026-12, levels.js '테니스장 서쪽 문 앞')
 const GATE_FIX = [{ near: [131.53, -224.6] }];
+// 단 옹벽을 붉은 벽돌로 쌓은 테니스장 (near 가 울타리 1.5m 안인 단). 위키미디어 '서울시립대학교_시대인재관(구.언무관).jpg'(2026-05-28, 남서쪽 건널목):
+// 시대인재관 동쪽 끝 창고 너머로 테니스장 단 남서 모서리 옹벽이 붉은 벽돌(흰 문 하나, 위 갓돌 너머 개나리와 초록 바람막이), 오르막길 쪽 벽도 같은 벽돌
+const BRICK_WALL = [{ near: [131.53, -224.6] }];
 const nearEdge = (pts, x, z) => {
   let best = null;
   for (let i = 0; i < pts.length; i++) {
@@ -325,12 +329,13 @@ export function buildCourts(data, terrain, opts) {
   }
 
   // 단: 걸을 수 있는 면, 낮은 쪽 옹벽(위에 갓돌), 출입문 앞 계단
-  const wallQ = [];
+  const wallQ = [], wallB = [];
+  let Q = wallQ; // 지금 단의 옹벽 면을 모으는 곳 (BRICK_WALL 단은 wallB)
   // 네 점 면: 법선이 nrm 쪽을 보도록 감는다 (앞면만 그려 그림자 얼룩이 없게)
   const quadG = (a, b, c, d, nrm) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const dot = (uy * vz - uz * vy) * nrm[0] + (uz * vx - ux * vz) * nrm[1] + (ux * vy - uy * vx) * nrm[2];
-    if (dot >= 0) wallQ.push(a, b, c, a, c, d); else wallQ.push(a, c, b, a, d, c);
+    if (dot >= 0) Q.push(a, b, c, a, c, d); else Q.push(a, c, b, a, d, c);
   };
   const UP = [0, 1, 0];
   const boxY = (cx, cz, ux, uz, hu, hv, y0, y1) => {
@@ -344,6 +349,7 @@ export function buildCourts(data, terrain, opts) {
   const bounds = (s, P) => { s.minx = Math.min(...P.map((p) => p[0])) - 1; s.maxx = Math.max(...P.map((p) => p[0])) + 1; s.minz = Math.min(...P.map((p) => p[1])) - 1; s.maxz = Math.max(...P.map((p) => p[1])) + 1; return s; };
   for (const a of plats) {
     const R = orientedRect(a.pts), top = a.level + 0.1, O = 0.3;
+    Q = BRICK_WALL.some((f) => pointInPoly(f.near[0], f.near[1], a.pts) || distToPoly(f.near[0], f.near[1], a.pts) < 1.5) ? wallB : wallQ;
     const e = { x: R.cx, z: R.cz, tx: R.ux, tz: R.uz, nx: R.vx, nz: R.vz };
     surfaces.push(bounds({ e, u0: -R.hu, u1: R.hu, v0: -R.hv, v1: R.hv, y: top }, [[-R.hu, -R.hv], [R.hu, -R.hv], [R.hu, R.hv], [-R.hu, R.hv]].map(([u, v]) => [R.cx + R.ux * u + R.vx * v, R.cz + R.uz * u + R.vz * v])));
     let pts = a.pts, ar = 0;
@@ -387,6 +393,16 @@ export function buildCourts(data, terrain, opts) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(wallQ.flat(), 3));
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#a8a49b', roughness: 0.92 }));
+    m.castShadow = opts.shadows; m.receiveShadow = opts.shadows; group.add(m);
+  }
+  if (wallB.length) { // 벽돌 옹벽: 벽 면은 (가로 거리, 높이 x2), 갓돌 윗면은 (x, z) 로 무늬 (levels.js 벽돌, 1.2m 한 판)
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(wallB.flat(), 3));
+    g.computeVertexNormals();
+    const p = g.attributes.position, nm = g.attributes.normal, uv = [];
+    for (let k = 0; k < p.count; k++) { const up = Math.abs(nm.getY(k)) > 0.5; uv.push((up || Math.abs(nm.getX(k)) < 0.5 ? p.getX(k) : p.getZ(k)) / 1.2, (up ? p.getZ(k) : p.getY(k) * 2) / 1.2); }
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }));
     m.castShadow = opts.shadows; m.receiveShadow = opts.shadows; group.add(m);
   }
 
