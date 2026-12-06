@@ -18,6 +18,7 @@ const JOHYEONG_SHRUBS = [
 ];
 import { POND, planPond, buildPond } from './pond.js';
 import { nearEmblem } from './emblem.js';
+import { brickTexture } from './levels.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -57,6 +58,11 @@ export const LANDMARKS = {
   uosTower: { x: -503.2, z: -52.6, rot: 0.31, len: 4.2, dep: 2.8 },
   // 정문 안쪽 원형 화단: OSM 로터리 차도 고리(중심 -362.9, -40.1, 반지름 9.35m)에 맞춘 원. 반지름은 차도 안쪽 경계석까지 (9.35 - 2.3 - 0.18)
   gateCircle: { x: -362.9, z: -40.1, r: 6.85 },
+  // '갤러리 빨간벽돌' 담 (경농관 가운데 현관 동쪽): 낮은 붉은 벽돌 담 위에 앉은 두 아이 청동상, 앞면에 쇠 글자.
+  // 위키미디어 '서울시립대학교 경농관.jpg'(2011, 북동쪽에서: 현관 계단 동쪽, 앞은 포장 마당, 뒤는 잔디와 본동), 내 손안에 서울 2020-05 기사
+  // ('경농관 측면에 자리 잡은 동상', 담 위 두 아이 가까이), 수치지형도 경농관 주기 '갤러리빨간벽돌'. 담 길이·높이는 사진의 벽돌 줄 수로 어림.
+  // 자리는 사진의 현관 계단과 잔디 가로 어림 (항공사진에는 담이 안 보인다)
+  galleryWall: { x0: -246.2, x1: -241.0, z: 2.0, h: 1.15, t: 0.4 }, // 앞면이 동서 벽돌길 남쪽 가에 붙는다
   alumniTower: { x: -184.4, z: -150.6 },             // 동문탑 (장산곶매): 대학본부 앞 주차장 입구 경계석 섬 위 (hqplaza.js HQ_JUNCTION). 근거는 아래 동문탑 만드는 곳
   // (예전 '노천극장' 돌 턱 넷은 하늘못 북쪽 길가에 두었는데 항공사진엔 못 물이 길 남쪽 잔디 띠까지 오고 수치지형도 계단도 없다.
   //  위키미디어 '서울시립대학교 노천극장.jpg'(2011) 의 잔디 계단과 물길은 못 남동쪽 음악관 앞 잔디 계단(music.js)이라 지웠다)
@@ -157,7 +163,8 @@ function plan(data, terrain, isBlocked, opts) {
   const lamps = [], trees = [], shrubs = [], benches = [], signs = [];
   const L = LANDMARKS;
   const nearLandmark = (x, z) => nearEmblem(x, z) || Math.hypot(x - L.gateCircle.x, z - L.gateCircle.z) < L.gateCircle.r + 1.5
-    || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6;
+    || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6
+    || (x > L.galleryWall.x0 - 1 && x < L.galleryWall.x1 + 1 && Math.abs(z - L.galleryWall.z) < 1.3);
   const freeSpot = (x, z, pad, rad, side = true) => inWorld(x, z) && !mask.on(x, z, pad, side) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
 
   // 1) 가로등. 두 길이 만나거나 나란한 곳에서 길마다 세운 가로등이 몇 m 거리로 겹쳐 서지 않게 가로등끼리 거리를 둔다
@@ -722,6 +729,43 @@ function buildLandmarks(terrain, opts, colliders) {
     g.add(a);
     colliders.push({ x: t.x, z: t.z, r: 1.0, h: 10 });
     { const c = Math.cos(a.rotation.y), sn = Math.sin(a.rotation.y); colliders.push({ x: t.x + 0.75 * c + 1.55 * sn, z: t.z - 0.75 * sn + 1.55 * c, r: 0.6, h: 1 }); } // 머릿돌
+  }
+  // '갤러리 빨간벽돌' 담: 앞(북쪽)에서 보아 왼쪽(동쪽) 2/5 에 두 아이가 담 위에 앉아 다리를 앞으로 늘어뜨린다 (큰 아이는 내려다보고 작은 아이는 올려다본다)
+  {
+    const W = L.galleryWall, len = W.x1 - W.x0, cx = (W.x0 + W.x1) / 2, front = W.z - W.t / 2;
+    const gy = [W.x0, cx, W.x1].map((x) => terrain.heightAt(x, W.z)), base = Math.min(...gy) - 0.3, top = Math.max(...gy) + W.h;
+    const box = new THREE.BoxGeometry(len, top - base, W.t), uv = box.attributes.uv;
+    const dims = [[W.t, top - base], [W.t, top - base], [len, W.t], [len, W.t], [len, top - base], [len, top - base]]; // +x -x +y -y +z -z
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 1.2, uv.getY(i) * dims[f][1] / 1.2); }
+    const wall = shadow(new THREE.Mesh(box, new THREE.MeshStandardMaterial({ map: brickTexture(), color: new THREE.Color().setRGB(1.25, 1.18, 1.12), roughness: 0.9 }))); // 사진의 밝은 주황 벽돌
+    wall.position.set(cx, (top + base) / 2, W.z); g.add(wall);
+    for (let s = 0.2; s < len; s += 0.45) colliders.push({ x: W.x0 + s, z: W.z, r: 0.28, h: top - base });
+    // 쇠 글자: 앞면 오른쪽 가운데
+    {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+      const x2 = c.getContext('2d'); x2.fillStyle = '#3a2f27'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.font = 'bold 44px sans-serif';
+      x2.fillText('갤러리 빨간벽돌', 256, 34);
+      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.15), new THREE.MeshStandardMaterial({ map: tx, transparent: true, roughness: 0.6, metalness: 0.3, depthWrite: false }));
+      lab.rotation.y = Math.PI; lab.position.set(W.x1 - 0.64 * len, top - 0.36, front - 0.006); g.add(lab);
+    }
+    const patina = new THREE.MeshStandardMaterial({ color: '#8f927e', roughness: 0.55, metalness: 0.15 }); // 녹청 든 옷
+    const skin = new THREE.MeshStandardMaterial({ color: '#937454', roughness: 0.5, metalness: 0.15 });
+    const limb = (r, l, m, x, y, z, rx = 0, rz = 0) => { const q = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 8), m); q.position.set(x, y, z); q.rotation.set(rx, 0, rz); return shadow(q); };
+    const child = (x, s, up) => {
+      const k = new THREE.Group(), zc = W.z - 0.02;
+      k.add(limb(0.12 * s, 0.26 * s, patina, 0, top + 0.31 * s, zc + 0.02, up ? -0.12 : 0.18));              // 몸통 (셔츠)
+      const head = shadow(new THREE.Mesh(new THREE.SphereGeometry(0.1 * s, 12, 10), skin));
+      head.position.set(0, top + 0.63 * s, zc + (up ? 0.03 : -0.05)); k.add(head);
+      for (const sd of [-1, 1]) {
+        k.add(limb(0.058 * s, 0.24 * s, patina, sd * 0.07 * s, top + 0.07 * s, zc - 0.14 * s, Math.PI / 2));  // 넓적다리 (반바지)
+        k.add(limb(0.045 * s, 0.3 * s, skin, sd * 0.075 * s, top - 0.17 * s, front - 0.06));                 // 정강이: 담 앞으로 늘어뜨림
+        k.add(limb(0.035 * s, 0.3 * s, skin, sd * 0.17 * s, top + 0.2 * s, zc - 0.02, 0, sd * 0.12));       // 팔: 담 위를 짚는다
+      }
+      k.position.x = x; g.add(k);
+    };
+    child(W.x1 - 0.2 * len, 1.0, false);
+    child(W.x1 - 0.33 * len, 0.85, true);
   }
   return g;
 }
