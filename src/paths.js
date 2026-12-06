@@ -613,14 +613,16 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     else base.polygon(r.pts, LIFT.plaza, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
   // 줄무늬 포장 (data.areas 의 stripes, rest.js GATE_STRIPES): 마당 땅 그림은 보도·출입구 판에 덮여 안 보이므로 짙은 띠를 판으로 따로 깐다.
-  // 점 = o + u·(cos, -sin) + t·(sin, cos), 띠 가운데 u = u0 + k·P, 폭 w. parts: 마당을 나눈 볼록 조각들, holes: 띠를 비울 볼록 면 (붉은 띠 등)
+  // 점 = o + u·(cos, -sin) + t·(sin, cos), 띠 가운데 u = u0 + k·P, 폭 w. holes: 띠를 비울 볼록 면 (붉은 띠 등). 같은 S 를 쓰는 면끼리 줄이 이어진다
   for (const a of data.areas) {
     const S = a.stripes;
     if (!S) continue;
     const r = S.a * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), col = lin(S.color);
     const at = (q, t) => [S.o[0] + q * cs + t * sn, S.o[1] - q * sn + t * cs];
     const HS = (S.holes || []).map((pts) => ({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])) }));
-    for (const part of S.parts) {
+    let tr; // 면을 세모로 나눠 세모마다 띠를 자른다 (면이 오목해도)
+    try { tr = THREE.ShapeUtils.triangulateShape(a.pts.map(([x, z]) => new THREE.Vector2(x, z)), []); } catch (e) { continue; }
+    for (const part of tr.map((t) => t.map((k) => a.pts[k]))) {
       const us = part.map(([x, z]) => (x - S.o[0]) * cs - (z - S.o[1]) * sn), ts = part.map(([x, z]) => (x - S.o[0]) * sn + (z - S.o[1]) * cs);
       const t0 = Math.min(...ts) - 1, t1 = Math.max(...ts) + 1, umax = Math.max(...us);
       for (let u = S.u0 + Math.floor((Math.min(...us) - S.u0) / S.P) * S.P; u - S.w / 2 < umax; u += S.P) {
