@@ -1636,6 +1636,8 @@ const POND_GARDEN_BED = [[211.6, -68.0], [219.4, -67.4], [221.0, -69.8], [221.3,
   [224.5, -92.8], [224.2, -96.3], [223.4, -98.4], [221.9, -100.2], [220.4, -102.0], [218.3, -109.2], [217.2, -109.2], [212.1, -109.0], [209.3, -108.5],
   [207.8, -107.7], [206.6, -106.4], [205.2, -104.0], [204.4, -101.5], [204.0, -98.4], [204.0, -93.5], [205.5, -90.5], [207.4, -87.1], [207.5, -85.2],
   [207.5, -82.2], [211.5, -79.6]];
+// 그 화단의 철망 공 화분 둘 (사진: 징검돌 길 굽이 옆 화단에 허리 높이 하나, 더 안쪽에 하나). 자리는 사진으로 어림 [x, z, 반지름]
+const POND_GARDEN_BALLS = [[210.6, -84.5, 0.5], [214.5, -96.0, 0.42]];
 const OPEN_LAWNS = [[[-75.5, -97.5], [-36.5, -98.0], [-36.5, -80.5], [-75.5, -80.0]],
   [[-86.0, -65.3], [-47.0, -65.5], [-46.0, -58.8], [-34.5, -58.5], [-34.5, -50.5], [-86.0, -50.5]]];
 
@@ -2048,7 +2050,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES], beds: [POND_GARDEN_BED], noTree: MLP ? [MLP.noTree] : [], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES], beds: [POND_GARDEN_BED], wireBalls: POND_GARDEN_BALLS, noTree: MLP ? [MLP.noTree] : [], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
   L.group.name = '조경'; scene.add(L.group);
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다

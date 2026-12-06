@@ -549,6 +549,17 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
   for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' ? 0.15 : 0.25 });
 
+  // 철망 공 화분 (opts.wireBalls: [x, z, 반지름]): 검은 쇠살 공(세로 고리 넷, 가로 고리 셋) 안에 둥근 풀포기 (하늘못 동쪽 정원 사진)
+  for (const [bx, bz, r] of opts.wireBalls || []) {
+    const parts = [];
+    for (let k = 0; k < 4; k++) { const t = new THREE.TorusGeometry(r, 0.014, 4, 28); t.rotateY(k * Math.PI / 4); parts.push(colored(t, '#26282a')); }
+    for (const lat of [-0.55, 0, 0.55]) { const t = new THREE.TorusGeometry(r * Math.cos(lat), 0.014, 4, 28); t.rotateX(Math.PI / 2); t.translate(0, r * Math.sin(lat), 0); parts.push(colored(t, '#26282a')); }
+    const leaf = new THREE.IcosahedronGeometry(r * 0.72, 1); leaf.translate(0, -r * 0.12, 0); parts.push(colored(leaf, '#5d7d36'));
+    const g = mergeGeometries(parts); g.translate(bx, terrain.heightAt(bx, bz) + r * 0.92, bz);
+    const m = new THREE.Mesh(g, solid); m.castShadow = !!opts.shadows; m.receiveShadow = true; group.add(m);
+    colliders.push({ x: bx, z: bz, r });
+  }
+
   // 벤치: 나무 판 + 콘크리트 다리
   const benchGeo = mergeGeometries([
     colored(box(1.8, 0.06, 0.12, 0, 0.45, -0.18), '#8a5b3a'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0), '#94633f'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0.18), '#8a5b3a'),
