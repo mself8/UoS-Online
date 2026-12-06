@@ -77,6 +77,10 @@ const GH_WOOD = [[71, 92.5], [99, 92.5], [101, 87], [113, 87], [115, 97], [127, 
 // V-World 항공사진은 길 동쪽 가부터 빽빽한 나무 (벚나무 무리 (170 ~ 185, -40 ~ -28), (195 ~ 210, -28 ~ -15)). 길·보도 위는 나무 심기가 피한다
 const IT_EAST_WOOD = [[163, -50], [178, -50], [180, -44], [182.3, -33.2], [185.7, -22.0], [196.4, -17.9], [223.4, -15.2], [231.5, -16.0], [240.6, -19.1],
   [241.1, -5.0], [169.2, -13.0], [170.1, 35.4], [165, 45], [159, 45], [158.5, 20], [158.5, -25]];
+// 대학본부 앞 광장 동쪽 (시대융합관 서쪽 흰 포장 마당과의 사이) 띠 x -137 ~ -122.5: V-World 항공사진은 대학본부 남쪽 나무 줄(z -177)부터
+// OSM 숲(z -160)까지 빽빽한 나무, 게임은 잔디. 광장 동쪽 계단 둘(hqplaza.js eastSteps)과 벽돌길이 촘촘히 지나 길 가 여유를 0.5m 로 줄이고 빽빽하게.
+// 두 계단 사이(x -137 ~ -127, z -172 ~ -162)는 뺀다
+const HQ_EAST_WOOD = [[-137, -177], [-122.5, -177], [-122.5, -159], [-137, -159], [-137, -162], [-127, -162], [-127, -172], [-137, -172]];
 // 서쪽 가는 수치지형도 도로경계 …7539 (석축 …799/800 아래 끝 바로 동쪽, 항공사진 판석과 축대·화단 띠의 경계), 북쪽 띠는 가동 서쪽 벽(x -358.4)까지
 const GATE_FORE = [[-366.3, -92.0], [-358.4, -92.0], [-358.4, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0],
   [-363.9, -57.6], [-362.6, -58.5], [-361.4, -60.7], [-360.8, -62.3], [-360.1, -65.7], [-360.1, -66.8], [-360.9, -73.9], [-362.0, -82.7], [-363.5, -87.4], [-365.6, -90.9]];
@@ -126,6 +130,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: MUS_BRICK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9c6a58', mat: 'brick' }); keep.push(MUS_BRICK.map((q) => q.slice()));
   data.areas.push({ t: 'natural=wood', pts: GH_WOOD.map((q) => q.slice()), campus: true, c: [117, 101] });
   data.areas.push({ t: 'natural=wood', pts: IT_EAST_WOOD.map((q) => q.slice()), campus: true, c: [180, -10] });
+  data.areas.push({ t: 'natural=wood', pts: HQ_EAST_WOOD.map((q) => q.slice()), campus: true, c: [-124, -168], per: 14, pad: 0.5 });
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {

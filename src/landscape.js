@@ -301,7 +301,8 @@ function plan(data, terrain, isBlocked, opts) {
   const fillAreas = (types) => {
     for (const a of data.areas) {
       if (!types.includes(a.t)) continue;
-      const K = kinds[a.t], b = bounds(a.pts), r = seed(a.t, key(a.pts)), full = Math.abs(polyArea(a.pts)) / K.per;
+      // a.per: 면마다 따로 정한 밀도 (나무 한 그루당 ㎡, 항공사진에서 빽빽한 작은 숲 띠), a.pad: 길 가와 띄울 거리 (길이 촘촘히 지나는 숲 띠는 줄인다)
+      const K = kinds[a.t], b = bounds(a.pts), r = seed(a.t, key(a.pts)), full = Math.abs(polyArea(a.pts)) / (a.per || K.per);
       let n = Math.min(full, 1500), skipCampus = false;
       // 1500 그루 끝에 걸리는 큰 숲(배봉산 natural=wood 32만㎡): 그대로 뿌리면 캠퍼스 안 숲도 110㎡에 한 그루로 성겼다 (항공사진은 빽빽한 숲, 음악관 동쪽).
       // 캠퍼스 안 부분부터 제 밀도(per)로 채우고, 남은 수만 캠퍼스 밖에 뿌린다
@@ -321,7 +322,7 @@ function plan(data, terrain, isBlocked, opts) {
       }
       for (let k = 0, made = 0; k < n * 2.2 && made < n; k++) {
         const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-        if (pointInPoly(x, z, a.pts) && !(skipCampus && inCampus(x, z)) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, 1.2, 0.5)) made++;
+        if (pointInPoly(x, z, a.pts) && !(skipCampus && inCampus(x, z)) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, a.pad || 1.2, 0.5)) made++;
       }
     }
   };
