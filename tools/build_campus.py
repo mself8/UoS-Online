@@ -1142,7 +1142,8 @@ def main():
                 names.add(fa['area'])
     for i, ad in enumerate(ov.get('add', [])):
         ring = [tuple(p) for p in ad['pts']]
-        b = make_building(-100000 - i, ring, ad.get('name'), 'yes', inside(centroid(ring), uni_ring), part=ad)
+        # campus/kind: 캠퍼스 경계선(OSM)이 담 밖 집까지 덮은 곳은 "campus": false 로 동네 집처럼 (외관은 kind 로 고른다)
+        b = make_building(-100000 - i, ring, ad.get('name'), ad.get('kind', 'yes'), ad['campus'] if 'campus' in ad else inside(centroid(ring), uni_ring), part=ad)
         buildings.append(b)
 
     # 한 건물을 여러 덩어리로: OSM 윤곽은 base(낮은 받침)로 두고 그 위에 blocks 를 세운다.
