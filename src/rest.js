@@ -89,6 +89,10 @@ const HQ_EAST_WOOD = [[-137, -177], [-122.5, -177], [-122.5, -159], [-137, -159]
 // 북쪽 가는 캠퍼스 경계 2m 남쪽, 동쪽 가는 OSM 숲 가 (275.6, 76) → (215.2, 188.7) → (197.4, 307.1), 놀이터 자리는 뺀다. 길·건물 위는 나무 심기가 피한다
 const APT_WOOD = [[140, 116], [158, 111.5], [163, 101], [172, 95.5], [187, 88], [208, 79.5], [215, 79.5], [216, 86], [231, 80], [243, 76.5], [252, 70],
   [263, 72], [270, 73], [275.6, 76], [253.1, 118], [246, 120], [225, 120], [225, 147.5], [237.2, 147.5], [215.16, 188.71], [202.2, 275], [140, 275]];
+// 같은 단지의 서쪽(101 ~ 107동 쪽, 캠퍼스 남쪽 담 밑)과 남쪽(단지 안 길 남쪽 끝까지): 항공사진은 동 사이가 모두 빽빽한 나무 갓.
+// 서쪽 가 x 68 (그 서쪽은 전농중 운동장과 코트), 남쪽 가는 단지 남쪽 두 길 (141, 303) → (84, 360), (240, 369) → (120, 413) 언저리. 놀이터는 나무 막음(landscape.js)
+const APT_WOOD_W = [[66.5, 95], [78, 105], [94, 111], [103, 115.5], [112, 115.8], [140, 116], [140, 275], [202.2, 275], [197.37, 307.13], [172, 376.5],
+  [150, 386.5], [125, 401], [105, 380], [86, 362], [68, 350]];
 const MUSIC_NORTH_WOOD = [[252, -74], [262, -66.5], [275, -64.5], [285, -63], [306, -58.5], [319, -57], [319, -113], [308, -105.5], [300, -106.8], [262, -116.8], [247, -118], [247, -104], [249, -92], [250.5, -84]];
 // 국제학사 본관 동쪽 숲: 본관 동쪽 면(3m 밖)과 OSM 배봉산 숲 경계((321.6,-97.1) → (380.7,-159.6)) 사이 띠, 생활관 남쪽 면(z -172.7) 앞까지.
 // V-World 항공사진은 본관 동쪽 면부터 빽빽한 숲(본관 지붕은 7층이라 10m 남짓 서쪽으로 기울어 찍힘), 게임은 잔디에 나무 몇 그루
@@ -165,7 +169,8 @@ export function planRest(data) {
   data.areas.push({ t: 'natural=wood', pts: HQ_EAST_WOOD.map((q) => q.slice()), campus: true, c: [-124, -168], per: 14, pad: 0.5 });
   data.areas.push({ t: 'natural=wood', pts: MUSIC_NORTH_WOOD.map((q) => q.slice()), campus: true, c: [278, -88] });
   data.areas.push({ t: 'natural=wood', pts: DORM_EAST_WOOD.map((q) => q.slice()), campus: true, c: [345, -135] });
-  data.areas.push({ t: 'natural=wood', pts: APT_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [200, 180], per: 16, pad: 0.8 }); // 맨 끝: 캠퍼스 숲 나무는 그대로
+  data.areas.push({ t: 'natural=wood', pts: APT_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [200, 180], per: 16, pad: 0.8 });
+  data.areas.push({ t: 'natural=wood', pts: APT_WOOD_W.map((q) => q.slice()), campus: false, outOnly: true, c: [120, 250], per: 18, pad: 0.8 }); // 맨 끝: 캠퍼스 숲 나무는 그대로
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {

@@ -156,8 +156,8 @@ function plan(data, terrain, isBlocked, opts) {
   const key = (pts) => pts[0].join(',') + '>' + pts[pts.length - 1].join(',');
   const mask = new RoadMask(terrain, data.roads);
   for (const I of data.islands || []) { mask.fillPoly(I.pts); for (const f of I.flares || []) mask.fillPoly(f.pts); } // 차로 사이 섬과 틈 채움도 차도
-  // 운동장, 코트, 주차장에는 나무와 시설을 두지 않는다
-  for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'leisure=stadium' || a.t === 'amenity=parking') mask.fillPoly(a.pts);
+  // 운동장, 코트, 주차장, 놀이터(모두 캠퍼스 밖)에는 나무와 시설을 두지 않는다
+  for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'leisure=stadium' || a.t === 'amenity=parking' || a.t === 'leisure=playground') mask.fillPoly(a.pts);
   for (const p of opts.keepOut || []) mask.fillPoly(p); // 음악관 앞 잔디 계단 등
   { const g = opts.gapCells || []; for (let k = 0; k + 1 < g.length; k += 2) mask.disc(g[k], g[k + 1], 0.5, mask.s); } // 잔디 틈을 메운 포장 (관목은 피하고 가로수, 가로등은 설 수 있다)
   const sp = new Spacing();
