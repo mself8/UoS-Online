@@ -2020,7 +2020,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   BR.group.name = '다리'; scene.add(BR.group);
   for (const c of BR.walls) { B.colliders.push(c); grid.add(c, c); }
   // 철도: 선로, 승강장(단은 충돌체), 전차선
-  const RL = buildRails(RP, data, terrain, opts);
+  const RL = buildRails(RP, data, terrain, { ...opts, deckBottom: DK.bottomAt });
   RL.group.name = '철도'; scene.add(RL.group);
   for (const c of RL.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 음악관 앞 잔디 계단 (판은 걸을 수 있는 면)
