@@ -428,7 +428,9 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 const NO_ZEBRA = [[-177.4, -148.0, 3]];
 // 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w): 차도 선 없이 주차장 면만 있는 입구를
 // 길 가 보도가 가로지르는 곳. 창의혁신관 서쪽 주차장 입구: V-World 항공사진 북쪽 길 남쪽 가 줄무늬 x -55.1 ~ -42.7 (14줄), z -222.5 ~ -220.6 (양옆 보도 A003 …440/…441 이 끊긴 자리)
-const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 }];
+const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 },
+  // 21세기관 남쪽 길가 주차장 두 입구를 가로지르는 횡단보도 (V-World 항공사진: 세로 흰 줄 다섯, 길 남쪽 가를 따라 걷는 자리. 수치지형도 입구 사이 섬 …7564)
+  { x: -94.5, z: 35.8, dx: 0, dz: 1, half: 1.2, w: 5.4 }, { x: -78.2, z: 36.9, dx: -0.066, dz: 0.998, half: 1.4, w: 5.0 }];
 // 볼록 다각형 clip 으로 poly 를 자른다 (둘 다 [x, z] 꼭짓점, 방향은 아무쪽이나)
 export function clipConvex(poly, clip) {
   let ar = 0; for (let i = 0; i < clip.length; i++) { const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length]; ar += ax * bz - bx * az; }
