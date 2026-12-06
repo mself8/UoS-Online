@@ -330,7 +330,7 @@ function plan(data, terrain, isBlocked, opts) {
       }
       for (let k = 0, made = 0; k < n * 2.2 && made < n; k++) {
         const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-        if (pointInPoly(x, z, a.pts) && !(skipCampus && inCampus(x, z)) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, a.pad || 1.2, 0.5)) made++;
+        if (pointInPoly(x, z, a.pts) && !((skipCampus || a.outOnly) && inCampus(x, z)) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, a.pad || 1.2, 0.5)) made++; // outOnly: 캠퍼스 밖에만 (경계에 붙은 밖 숲 면)
       }
       // 큰 숲의 캠퍼스 밖 (배봉산 32만㎡): 위 1500 그루 끝 때문에 캠퍼스 밖은 300 그루 남짓으로 거의 맨 잔디였다 (항공사진은 산 전체가 숲).
       // 데스크톱에서만 큰 나무(1.3 ~ 1.9 배)를 FAR_PER ㎡에 한 그루로 더 뿌린다: 큰 갓 하나가 보통 나무 셋 자리를 덮어 나무 수를 아낀다
