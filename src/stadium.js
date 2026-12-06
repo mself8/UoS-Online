@@ -29,6 +29,9 @@ const STANDS = [
 //   기둥 머리에서 지붕 앞쪽으로 사선 줄. V-World 항공사진: 흰 지붕 u -47.5 ~ -39.4, v -18.3 ~ 17.6, 그림자는 동북쪽 땅으로.
 //   높은 것이 남서쪽으로 기울어 찍히는 만큼(조형관 2.9m 에서 높이 비로 약 1m) 동북쪽으로 옮겨 잡는다. 지붕 밑 높이는 사진 어림 (맨 윗단 위 3m)
 const ROOF = { u0: -46.4, u1: -38.6, v0: -19.2, v1: 16.7, clear: 3.0, t: 0.3, mastU: -45.55, masts: 8, mastUp: 1.4, stayU: -41.2 };
+// 지붕 밑 좌석 (28번 사진: 지붕 밑 가운데만 짙은 회색 의자 줄, 통로로 나뉜 블록 셋, 그 양옆 흰 상자 사이). 맨 윗단은 난간 앞 걷는 단으로 비운다.
+// 블록 자리는 사진 비율 어림 (지붕 길이의 가운데 56%)
+const SEATS = { blocks: [[-11.25, -5.38], [-4.18, 1.69], [2.89, 8.76]], pitch: 0.5, rows: 7 };
 const BLUE = '#3f6cbf', GRAY = '#a3a6a9';
 
 function pointInPoly(x, z, pts) {
@@ -222,8 +225,9 @@ export function buildStadium(S, terrain, opts) {
     return hi;
   };
   const e = { x: F.cx, z: F.cz, tx: F.ux, tz: F.uz, nx: F.vx, nz: F.vz };
-  const standTop = [];
+  const standTop = [], stepTops = [];
   STANDS.forEach((st, si) => {
+    stepTops[si] = [];
     const across = st.up[0] !== 0, walk = st.walk || 0, D = (across ? st.u1 - st.u0 : st.v1 - st.v0) - walk, t = D / st.n;
     // 뒤 땅이 높으면 단을 높여 닿게 (0.42~0.6m). 단 높이를 정한 스탠드(옹벽 높이에 맞춘 동쪽)는 그대로
     const rise = st.rise ?? Math.min(0.6, Math.max(0.42, (S.backs[si] + 0.3 - L) / st.n));
@@ -235,7 +239,7 @@ export function buildStadium(S, terrain, opts) {
         ? (st.up[0] < 0 ? { u0: st.u1 - b, u1: st.u1 - a, v0: st.v0, v1: st.v1 } : { u0: st.u0 + a, u1: st.u0 + b, v0: st.v0, v1: st.v1 })
         : { u0: st.u0, u1: st.u1, v0: st.v1 - b, v1: st.v1 - a };
       const top = Math.max(prev + 0.2, L + (k + 1) * rise, maxAlong(r.u0, r.u1, r.v0, r.v1) + 0.15);
-      prev = top;
+      prev = top; stepTops[si].push({ ...r, top });
       solid.push(tint(boxUV(r.u0, r.u1, r.v0, r.v1, Math.min(L, minAlong(r.u0, r.u1, r.v0, r.v1)) - 0.6, top), '#dcdad4', '#b4b3ae'));
       surfaces.push({ e, ...r, y: top });
       // 맨 윗단 뒤 난간
@@ -265,6 +269,17 @@ export function buildStadium(S, terrain, opts) {
       const stay = new THREE.BoxGeometry(0.07, len, 0.07).rotateZ(Math.atan2(-du, dy)).translate((ROOF.mastU + ROOF.stayU) / 2, (top + y1) / 2, v);
       roofParts.push(stay.applyMatrix4(local));
       const [x, z] = W(ROOF.mastU, v); colliders.push({ x, z, r: 0.25, h: top - terrain.heightAt(x, z) });
+    }
+  }
+  const seats = [];
+  for (const st of stepTops[0].slice(0, SEATS.rows)) { // 서쪽 스탠드 단마다 (뒤쪽 = 작은 u)
+    for (const [b0, b1] of SEATS.blocks) {
+      const n = Math.floor((b1 - b0) / SEATS.pitch);
+      for (let i = 0; i < n; i++) {
+        const v = b0 + (b1 - b0 - n * SEATS.pitch) / 2 + (i + 0.5) * SEATS.pitch;
+        seats.push(boxUV(st.u0 + 0.05, st.u0 + 0.12, v - 0.21, v + 0.21, st.top + 0.12, st.top + 0.78)); // 등받이
+        seats.push(boxUV(st.u0 + 0.12, st.u0 + 0.5, v - 0.21, v + 0.21, st.top + 0.36, st.top + 0.45)); // 앉는 판
+      }
     }
   }
 
@@ -315,6 +330,7 @@ export function buildStadium(S, terrain, opts) {
   add(panels, new THREE.MeshStandardMaterial({ color: '#3a3e43', roughness: 0.7 }));
   add(goal, new THREE.MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.4 }));
   add(roofParts, new THREE.MeshStandardMaterial({ color: '#e9ecec', roughness: 0.5 }));
+  add(seats, new THREE.MeshStandardMaterial({ color: '#4c5259', roughness: 0.6 }));
   const nt = netTexture();
   add(nets, new THREE.MeshStandardMaterial({ map: nt, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
   add(gnet, new THREE.MeshStandardMaterial({ map: nt, color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
