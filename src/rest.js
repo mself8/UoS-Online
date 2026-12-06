@@ -32,6 +32,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
+import { lawnGrassMaterial } from './music.js';
 
 const PERGOLA_NEAR = [-29.4, -83.5];
 // 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
@@ -110,6 +111,10 @@ const alongEdge = (P, s, off) => { // 꺾은선 P 위 거리 s, 북쪽(왼쪽) o
     s -= L;
   }
 };
+// 전농관 앞 광장 판석 속 잔디 (캠퍼스맵 1번 사진 2: 광장 앞쪽 바닥에 큰 잔디 네모 하나와 그 둘레 판석 한 장만 한 잔디 조각들이 바닥과 같은 높이로 박혀 있다).
+//   V-World 항공사진 z19 (park/c_jn3.jpg): 같은 무늬 셋 = 가운데 네모(한 변 약 3.6m, 4월이라 갈색·초록) + 지름 6.4m 둘레에 작은 조각 열여섯 남짓 (0.6 x 0.3m, 판석 줄 방향).
+//   가운데는 둘레 조각들의 가운데로 잼: (-344.25, -27.0), (-332.35, -27.1), (-324.8, -42.4)
+const JN_LAWNS = { centers: [[-344.25, -27.0], [-332.35, -27.1], [-324.8, -42.4]], half: 1.8, ring: 3.2, n: 16, piece: [0.6, 0.3] };
 const JN_STRIP_TREES = [3, 10, 17, 24, 31, 38, 45, 52].map((s) => alongEdge(JN_EDGE, s, 1.4));
 const JAJU_YARD = [[-91.1, -110.8], [-77.2, -110.0], [-77.3, -106.5], [-76.6, -104.8], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]];
 //    계단 위(북쪽)는 대로 광장이 x -94 ~ -76.5 에서 계단 끝(z -113)까지 내려온 포장 앞마당 (항공사진 밝은 판석, 도로경계 …7266 서쪽 가 x -94 ~ -91, …7606 동쪽 가 x -76.4).
@@ -370,6 +375,32 @@ export function buildRest(data, terrain, opts = {}) {
         parts.push(colored(box(w - 0.14, 0.08, sl - 0.08, 0, 0.002, 0), grate).applyMatrix4(M));
       }
     }
+  }
+  // 3-1) 전농관 앞 광장 판석 속 잔디 (JN_LAWNS): 그린 바닥(광장 판 0.024m 위) 위 0.04m, 0.5m 칸마다 땅을 따라
+  {
+    const MH = meshHeight(terrain), P = [], UV = [], I = [];
+    const rect = (x0, x1, z0, z1) => {
+      const nx = Math.max(1, Math.ceil((x1 - x0) / 0.5)), nz = Math.max(1, Math.ceil((z1 - z0) / 0.5)), b = P.length / 3;
+      for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+        const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz;
+        P.push(x, MH(x, z) + 0.04, z); UV.push(x / 3, z / 3);
+      }
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = b + j * (nx + 1) + i; I.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2); }
+    };
+    const { half, ring, n, piece: [pl, pw] } = JN_LAWNS;
+    for (const [cx, cz] of JN_LAWNS.centers) {
+      rect(cx - half, cx + half, cz - half, cz + half);
+      for (let k = 0; k < n; k++) {
+        const a = (k + 0.5) * Math.PI * 2 / n, dx = Math.cos(a) * ring, dz = Math.sin(a) * ring;
+        const [hx, hz] = Math.abs(dz) >= Math.abs(dx) ? [pl / 2, pw / 2] : [pw / 2, pl / 2]; // 위아래 줄은 동서로 길게, 옆 줄은 남북으로
+        rect(cx + dx - hx, cx + dx + hx, cz + dz - hz, cz + dz + hz);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals();
+    const lm = lawnGrassMaterial(opts); // 광장 판('면')은 polygonOffset(-1, -1) 로 앞당겨 그려 비스듬히 보면 얇은 잔디를 덮는다 → 더 앞당김
+    Object.assign(lm, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
+    mesh(g, lm, '광장 잔디', false);
   }
   // 4) 인문학관 서쪽 정원 돌 테두리 원: 밝은 화강석 둘레, 안은 회색 바닥 (항공사진)
   {
