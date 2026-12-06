@@ -1,4 +1,4 @@
-// 이야기 퀘스트 2장 '선배와 밥약': 동아리에 든 뒤 도윤 선배가 후문 맛집에서 밥을 사 주고 맛집 수첩을 건넨다.
+// 이야기 퀘스트 2장 '선배와 밥약': 동아리에 든 뒤 송윤 선배가 후문 맛집에서 밥을 사 주고 맛집 수첩을 건넨다.
 // 단계 항목은 story_freshman.js 머리말과 같다. 인물(CAST)도 거기 것을 쓴다. done 은 단계를 마칠 때 한 번 부르는 함수
 //
 // 출처: 맛집 이름·메뉴·값·한 줄은 content.js FOOD_SPOTS (에브리타임 '서울시립대학교 맛집' 게시판, 2025-04~2026-12).
@@ -18,7 +18,7 @@ export const CHAPTER = {
     {
       id: 'meet', title: '후문 전주식당에서 밥약',
       phone: { from: 'senior', text: ({ name }) => `${name}, 동아리 들었다며? 축하해! 밥약 하자. 후문 전주식당 앞에서 볼까?` },
-      goal: '[후문 전주식당] 앞에서 도윤 선배를 만나세요',
+      goal: '[후문 전주식당] 앞에서 송윤 선배를 만나세요',
       cast: { senior: `food_${FIRST}` }, target: 'npc:senior', on: { talk: 'senior' }, reward: { xp: 30 },
       talk: { senior: [
         { who: 'senior', text: '왔어? 여기 백반이 집밥 같아서 자주 와.' },

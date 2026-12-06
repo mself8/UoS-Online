@@ -11,6 +11,9 @@ import { Game, hasSave } from './game.js';
 import { COLLEGES, CATS, PEOPLE, addFoodPois } from './content.js';
 import { MapMode } from './mapmode.js';
 import { openChangelog, changelogBadge } from './changelog.js';
+import { SeoulNight } from './seoulview.js';
+import { Ducks } from './ducks.js';
+import { Starlight } from './starlight.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -54,6 +57,9 @@ async function boot() {
   scene.add(world.scene);
   const sky = makeSky();
   scene.add(sky);
+  // 밤 풍경과 하늘못 오리: 배봉산에서 보는 서울 불빛(seoulview.js), 오리(ducks.js), 음악관 앞 모임·별빛 영화제(starlight.js)
+  const seoul = new SeoulNight(world, scene), ducks = new Ducks(world), starlight = new Starlight(world, scene, { low });
+  scene.add(ducks.group);
   scene.fog = new THREE.Fog('#cfe3f5', low ? 180 : 260, low ? 650 : 1100);
 
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 4000);
@@ -285,7 +291,7 @@ async function boot() {
   });
 
   // 디버그와 테스트용 손잡이
-  window.__uos = { game, world, player, camera, scene, renderer, data, mapMode,
+  window.__uos = { game, world, player, camera, scene, renderer, data, mapMode, starlight, seoul, ducks,
     checkGround: async (o) => (await import('./groundcheck.js')).checkGround(world, o) }; // 바닥 겹침 검사 (tools/check_ground.py)
 
   let last = performance.now();
@@ -338,9 +344,11 @@ async function boot() {
       tennis.update(dt, camera.position, game.hour);
       sports.update(dt, camera.position, game.hour);
       game.update(dt);
-      lighting(game.hour, player.pos);
+      lighting(game.viewHour ?? game.hour, player.pos); // viewHour: 배봉산 야경 연출 중 밤 (seoulview.js)
       input.endFrame();
     }
+    const hourNow = mode === 'title' ? TITLE_HOUR : mode === 'map' ? mapMode.hour : (game.viewHour ?? game.hour);
+    seoul.update(hourNow, camera); ducks.update(dt, camera); starlight.update(dt, hourNow, camera, renderer);
     sky.position.copy(camera.position);
     sky.material.uniforms.time.value = now / 1000;
     updateLabels(mode === 'map' ? mapMode : null);

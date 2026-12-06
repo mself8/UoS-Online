@@ -24,6 +24,7 @@ export class Story {
     this.busy = false;       // 대화나 화면이 진행 중
     this.cine = null;        // 지금 대화: { line, shown, done, resolve, choice }
     this.shot = null;        // 카메라 목표 { pos, look }
+    this.scene = null;       // 정해진 카메라 연출 함수 (dt) — 배봉산 야경(seoulview.js)처럼 사람을 비추지 않는 장면
     this.camPos = new THREE.Vector3();
     this.camLook = new THREE.Vector3();
     this.buildDOM();
@@ -315,7 +316,8 @@ export class Story {
     if (this.g.cineOpen) {
       if (c?.choice) { for (let i = 1; i <= c.choice; i++) if (inp.consume(String(i))) $('st-choices').children[i - 1]?.click(); }
       else if (inp.consume('e') || inp.consume('ㄷ') || inp.consume(' ') || inp.consume('enter')) this.advance();
-      if (this.shot) {
+      if (this.scene) this.scene(dt);
+      else if (this.shot) {
         const k = 1 - Math.exp(-dt * 3.5);
         this.camPos.lerp(this.shot.pos, k);
         this.camLook.lerp(this.shot.look, k);

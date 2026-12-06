@@ -9,6 +9,7 @@ import { Router, RouteLine, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
 import { Story } from './story.js';
+import { PeakView } from './seoulview.js';
 import { checkAchievements, currentTitle, achievementsHTML } from './achievements.js';
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
@@ -59,6 +60,7 @@ export class Game {
     this.bindUI();
     this.cineOpen = false; // 이야기 대화, 장 시작·완료 화면 (story.js)
     this.story = new Story(this);
+    this.peakView = new PeakView(this); // 배봉산 정상 야경 연출 (seoulview.js)
   }
   mainQuest() { return this.s ? MAIN_QUESTS[this.s.quest] : null; }
   deptName() { return deptOf(this.s).name; }
@@ -391,6 +393,7 @@ export class Game {
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) { this.saveTimer = 20; this.save(); }
     this.story.update(dt);
+    this.peakView.update();
   }
 
   checkZones() {
@@ -694,6 +697,7 @@ export class Game {
       case 'view': {
         const done = s.flags.viewDay === this.day;
         return { label: a.label, sub: done ? '오늘은 이미 봤어요' : '', onClick: () => {
+          if (!done && this.peakView.pending()) return this.peakView.play(); // 퀘스트 중 처음이면 야경 연출부터
           if (!done) { s.flags.viewDay = this.day; this.gainXP(30); }
           if (!done && this.fun.buff() === 'hiking') { s.energy = Math.min(s.maxEnergy, s.energy + 30); setTimeout(() => this.toast(`⛰️ ${this.fun.club().name} 체력이면 정상쯤이야! 체력 +30`, 'good'), 1200); }
           this.toast(pick(VIEW_LINES));

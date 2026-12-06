@@ -47,6 +47,10 @@ body:has(#st-bars:not(.off)) #labels { opacity: 0; }
 #st-choices .btn:hover, #st-choices .btn:focus-visible { background: #f5f5f5; color: #000; outline: none; }
 #st-choices .btn:hover kbd { background: #000; color: #fff; }
 
+/* 화면 넘김 (배봉산 야경): 검게 덮었다가 걷는다 */
+#st-fade { position: fixed; inset: 0; z-index: 36; background: #000; opacity: 0; transition: opacity .85s ease; pointer-events: none !important; }
+#st-fade.on { opacity: 1; }
+
 /* 처음 만난 인물: 왼쪽에 큰 이름 */
 #st-intro { position: fixed; left: 6vw; top: calc(var(--bar) + 5vh); z-index: 33; padding-left: 16px; border-left: 5px solid var(--gold);
   text-shadow: var(--shadow); animation: st-slide .45s cubic-bezier(.2,.8,.2,1); transition: opacity .5s, transform .5s; }

@@ -37,10 +37,10 @@ function mealHint({ g }) {
 const fmt = (h) => `${Math.floor(h)}시${h % 1 ? ` ${Math.round((h % 1) * 60)}분` : ''}`;
 
 export const CAST = {
-  senior: { name: '도윤 선배', role: '오리엔테이션 도우미', intro: '3학년 · 새내기 도우미', color: '#1d3a6b', tint: '#7cc2ff',
+  senior: { name: '송윤 선배', role: '오리엔테이션 도우미', intro: '3학년 · 새내기 도우미', color: '#1d3a6b', tint: '#7cc2ff',
     idle: '모르는 거 있으면 언제든 물어봐!' },
-  harin: { name: '하린', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#d9577a', tint: '#ff94b6',
-    look: { shirt: '#f3d9e0', pants: '#3b4a6b', hair: '#3a2a22', hairStyle: 2, outer: 1, inner: '#ffffff', bag: '#c9a27a', skirt: false },
+  harin: { name: '명석', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#c9772f', tint: '#ffb36b', // id 는 옛 저장과 맞추려 그대로 (2026-12 하린 → 명석, 남자)
+    look: { shirt: '#3f5f8a', pants: '#2a2f38', hair: '#1d1a19', hairStyle: 0, outer: 1, inner: '#ffffff', bag: '#20262e', skirt: false },
     idle: '같이 다니니까 덜 떨린다. 다음엔 어디 가?' },
   junseo: { name: '준서', role: '같은 수업 수강생', intro: '새내기 · 팀플 조원', color: '#2f8f6b', tint: '#74e0aa',
     look: { shirt: '#2f8f6b', pants: '#2a2f38', hair: '#1f1a17', hairStyle: 1, outer: 2, inner: '#e8e8e4', bag: '#20262e', sling: true },
@@ -56,10 +56,10 @@ export const CHAPTER = {
   steps: [
     {
       id: 'gate', title: '정문에서 만난 선배',
-      goal: '정문 앞 [도윤 선배]에게 말을 걸어 보세요',
+      goal: '정문 앞 [송윤 선배]에게 말을 걸어 보세요',
       target: 'npc:senior', on: { talk: 'senior' }, reward: { xp: 20 },
       talk: { senior: [
-        { who: 'senior', text: ({ name }) => `어서 와! ${name} 맞지? 나는 새내기 도우미 도윤이야.` },
+        { who: 'senior', text: ({ name }) => `어서 와! ${name} 맞지? 나는 새내기 도우미 송윤이야.` },
         { who: 'senior', text: '시립대는 1918년에 경성공립농업학교로 시작했어. 백 년이 넘은 학교지.' },
         { choice: [
           { label: '백 년이요? 생각보다 오래됐네요', lines: [{ who: 'senior', text: '그치? 캠퍼스에 그때 지은 건물도 아직 남아 있어. 나중에 찾아봐.' }] },
@@ -79,7 +79,7 @@ export const CHAPTER = {
       idle: { harin: '너도 학생증 받으러 왔어? 대학본부 안에서 받으면 돼.' },
       after: [
         { who: 'harin', text: '어? 너도 방금 학생증 받았구나!' },
-        { who: 'harin', text: ({ dept }) => `나는 하린이야. ${dept} 새내기! 혹시 너도?` },
+        { who: 'harin', text: ({ dept }) => `나는 명석이야. ${dept} 새내기! 혹시 너도?` },
         { choice: [
           { label: '응, 나도 같은 과야. 반가워!', set: { harinFriend: 2 }, lines: [{ who: 'harin', text: '진짜? 다행이다, 아는 사람이 하나도 없어서 떨렸거든.' }] },
           { label: '(어색하게) 아… 응, 안녕', set: { harinFriend: 1 }, lines: [{ who: 'harin', text: '하하, 나도 엄청 떨려. 앞으로 같이 다니자!' }] },
@@ -90,8 +90,8 @@ export const CHAPTER = {
       learn: { text: '실제 학생증은 우리WON뱅킹 앱으로 신청하고, 모바일ID 앱의 QR로 건물 출입과 식권에 써요 (2025년 학교 안내).' },
     },
     {
-      id: 'meal', title: '하린과 첫 학식',
-      goal: '[학생회관] 학생식당에서 하린과 첫 학식을 먹어 보세요',
+      id: 'meal', title: '명석과 첫 학식',
+      goal: '[학생회관] 학생식당에서 명석과 첫 학식을 먹어 보세요',
       cast: { harin: SC }, target: 'place:sc', on: { action: 'eat', place: SC }, reward: { xp: 30 },
       talk: { harin: [
         { who: 'harin', text: '여기가 학생회관이야. 1층은 학생식당, 2층은 경양식 아느칸이래.' },
@@ -126,19 +126,19 @@ export const CHAPTER = {
       phone: { from: 'harin', text: '수업 어땠어? 교수님이 팀플 조 짜 오래! 강의실 앞에 있는 준서도 같은 수업이래. 말 걸어 봐!' },
       talk: { junseo: [
         { who: 'junseo', text: '어, 같은 수업 듣지? 나 준서야. 혹시 팀플 조 정했어?' },
-        { who: 'me', text: '아직! 하린이랑 둘이야. 같이 할래?' },
+        { who: 'me', text: '아직! 명석이랑 둘이야. 같이 할래?' },
         { who: 'junseo', text: '좋아! 그럼 역할부터 나눠 볼까? 너는 뭐 맡을래?' },
         { choice: [
           { label: '자료 조사할게', set: { teamRole: '자료 조사' }, lines: [{ who: 'junseo', text: '오, 든든하다. 그럼 나는 발표 자료 만들게.' }] },
           { label: '발표는 내가 할게', set: { teamRole: '발표' }, lines: [{ who: 'junseo', text: '와, 발표 맡아 주는 사람 진짜 귀한데! 고마워.' }] },
           { label: '발표 자료 만들게', set: { teamRole: '발표 자료' }, lines: [{ who: 'junseo', text: '좋아, 그럼 나는 자료 조사할게.' }] },
         ] },
-        { who: 'junseo', text: '하린이도 불러서 중앙도서관에서 모이자. 다들 그냥 "중도"라고 부르더라.' },
+        { who: 'junseo', text: '명석이도 불러서 중앙도서관에서 모이자. 다들 그냥 "중도"라고 부르더라.' },
       ] },
     },
     {
       id: 'library', title: '중도에서 팀플 준비',
-      goal: '[중앙도서관]에서 하린, 준서와 팀플을 준비하세요 (공부하기)',
+      goal: '[중앙도서관]에서 명석, 준서와 팀플을 준비하세요 (공부하기)',
       cast: { harin: 'lib', junseo: 'lib' }, target: 'place:lib', on: { action: 'study', place: 'lib' }, reward: { xp: 40 },
       idle: {
         harin: '왔어? 안에 들어가서 같이 공부하자.',
@@ -147,13 +147,13 @@ export const CHAPTER = {
       after: [
         { who: 'junseo', text: ({ flags }) => `오늘 꽤 많이 했다. ${flags.teamRole ? `${flags.teamRole} 맡아 줘서 고마워!` : '고생했어!'}` },
         { who: 'harin', text: '3층에 노트북열람실이랑 스터디룸이 있어서 팀플하기 좋더라.' },
-        { who: 'harin', text: '아, 도윤 선배가 하늘못에서 보자고 연락 왔어. 같이 가자!' },
+        { who: 'harin', text: '아, 송윤 선배가 하늘못에서 보자고 연락 왔어. 같이 가자!' },
       ],
       learn: { text: '중앙도서관은 줄여서 "중도"라고 불러요. 3층에 노트북열람실과 스터디룸이 있어요.' },
     },
     {
       id: 'pond', title: '하늘못에서 돌아보는 첫 주',
-      goal: '[하늘못]에서 도윤 선배와 하린을 만나세요',
+      goal: '[하늘못]에서 송윤 선배와 명석을 만나세요',
       cast: { senior: 'pond', harin: 'pond' }, target: 'npc:senior', on: { talk: 'senior' }, reward: { xp: 20 },
       idle: { harin: '선배한테 먼저 인사하자!' },
       talk: { senior: [
