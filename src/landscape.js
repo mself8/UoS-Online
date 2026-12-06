@@ -230,7 +230,9 @@ function plan(data, terrain, isBlocked, opts) {
   // 2-2) 광장 화단 안 나무 (rest.js): 포장 광장 위라 길 면 검사 없이 그 자리에
   for (const t of opts.fixedTrees || []) { trees.push({ ...t }); sp.add(t.x, t.z, SPECIES_R[t.sp] * 0.55); }
 
-  const maxTrees = opts.low ? 1900 : 4800;
+  // FAR_MAX: 캠퍼스 밖 큰 숲(배봉산)에만 따로 쓰는 몫 (데스크톱만). 다른 나무 몫(4800)은 그대로라 캠퍼스 나무 배치는 바뀌지 않는다
+  const FAR_MAX = opts.low ? 0 : 2400, FAR_PER = 120;
+  const maxTrees = (opts.low ? 1900 : 4800) + FAR_MAX;
   const pick = (table, r) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
   // 하늘못 북쪽 물가: 길(수치지형도 도로경계 …6286, z -135)과 물 사이 좁은 돌 띠. 항공사진에 나뭇가지 그림자가 없다 (서쪽 끝 x 171 에는 있다)
   const POND_BANK_N = [[172, -139], [201, -139], [201, -131], [192, -131.5], [180, -131], [174, -128.5], [170, -128.5]];
@@ -298,6 +300,7 @@ function plan(data, terrain, isBlocked, opts) {
     'landuse=forest': { per: 42, table: [['oak', 55], ['conifer', 25], ['pine', 20]] },
     'natural=wood': { per: 42, table: [['oak', 55], ['conifer', 25], ['pine', 20]] },
   };
+  let farLeft = FAR_MAX;
   const fillAreas = (types) => {
     for (const a of data.areas) {
       if (!types.includes(a.t)) continue;
@@ -323,6 +326,17 @@ function plan(data, terrain, isBlocked, opts) {
       for (let k = 0, made = 0; k < n * 2.2 && made < n; k++) {
         const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
         if (pointInPoly(x, z, a.pts) && !(skipCampus && inCampus(x, z)) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, a.pad || 1.2, 0.5)) made++;
+      }
+      // 큰 숲의 캠퍼스 밖 (배봉산 32만㎡): 위 1500 그루 끝 때문에 캠퍼스 밖은 300 그루 남짓으로 거의 맨 잔디였다 (항공사진은 산 전체가 숲).
+      // 데스크톱에서만 큰 나무(1.3 ~ 1.9 배)를 FAR_PER ㎡에 한 그루로 더 뿌린다: 큰 갓 하나가 보통 나무 셋 자리를 덮어 나무 수를 아낀다
+      if (skipCampus && farLeft > 0) {
+        const rf = seed(a.t + ':far', key(a.pts)), want = Math.min(farLeft, Math.abs(polyArea(a.pts)) / FAR_PER);
+        let made = 0;
+        for (let k = 0; k < want * 3 && made < want; k++) {
+          const x = b.minx + rf() * (b.maxx - b.minx), z = b.minz + rf() * (b.maxz - b.minz);
+          if (pointInPoly(x, z, a.pts) && !inCampus(x, z) && addTree(pick(K.table, rf), x, z, 1.3 + rf() * 0.6, 1.2, 0.5)) made++;
+        }
+        farLeft -= made;
       }
     }
   };
