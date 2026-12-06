@@ -63,8 +63,12 @@ const GATE_FORE = [[-365.0, -92.0], [-360.0, -92.0], [-360.0, -69.5], [-328.0, -
 //   2.0m 마다 되풀이, 남쪽으로 갈수록 동쪽으로 5.3도 기운다. 짙은 띠 가운데는 (-350, -60) 에서 u = 1.4 + 2k. 짙은 띠 빛은 사진을 보고 눈으로.
 //   본동 남쪽 면 앞 x -356 ~ -348, z -66.9 ~ -65.2 붉은 벽돌 띠 (항공사진 붉은 갈색, 사진에서 가동 밑 붉은 바닥)
 const GATE_RED = [[-356.1, -66.9], [-347.9, -66.9], [-347.9, -65.2], [-356.1, -65.2]];
+// 본동 서쪽 마당 (나동 서쪽 면 ~ 석축 …799/800 2.5m, z -110.6 ~ -92): 수치지형도 도로경계 …7539 가 두른 포장 면(북쪽 끝 z -108.5), 항공사진도 앞마당과 같은 줄무늬 판석이 북쪽 동 남쪽 면(z -110.7)까지.
+//   게임은 잔디에 나무였다. 서쪽 가 (-369.2,-96.8) ~ (-370.9,-105.2) 사이 오목한 곳(…7539 가 안쪽으로 들어감)은 비운다
+const GATE_WEST = [[-371.1, -110.6], [-359.3, -111.0], [-358.4, -100.0], [-358.2, -92.0], [-365.0, -92.0], [-369.2, -96.8], [-366.7, -100.0], [-370.9, -105.2]];
 const GATE_STRIPES = { a: 5.3, o: [-350, -60], u0: 1.4, P: 2.0, w: 0.6, color: '#98958e', holes: [GATE_RED], // parts: GATE_FORE 를 볼록 조각 둘로 (서쪽 벽 옆 띠, 앞마당), holes: 띠를 비울 곳
-  parts: [[[-365.0, -92.0], [-360.0, -92.0], [-360.0, -69.5], [-365.0, -69.5]], [[-365.0, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0]]] };
+  parts: [[[-365.0, -92.0], [-360.0, -92.0], [-360.0, -69.5], [-365.0, -69.5]], [[-365.0, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0]],
+    [[-371.1, -110.6], [-359.3, -111.0], [-358.4, -100.0], [-366.7, -100.0], [-370.9, -105.2]], [[-366.7, -100.0], [-358.4, -100.0], [-358.2, -92.0], [-365.0, -92.0], [-369.2, -96.8]]] }; // 뒤 둘: GATE_WEST
 const GATE_TREES = [[-356.6, -53.6], [-348.6, -53.4], [-342.3, -56.5], [-336.1, -59.6], [-329.8, -62.8]];
 const JAJU_YARD = [[-91.1, -110.8], [-77.2, -110.0], [-77.3, -106.5], [-76.6, -104.8], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]];
 //    계단 위(북쪽)는 대로 광장이 x -94 ~ -76.5 에서 계단 끝(z -113)까지 내려온 포장 앞마당 (항공사진 밝은 판석, 도로경계 …7266 서쪽 가 x -94 ~ -91, …7606 동쪽 가 x -76.4).
@@ -96,6 +100,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
   for (const P of [LAB_YARD, JAJU_WEST]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:paved', pts: GATE_FORE.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_FORE.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(GATE_WEST.map((q) => q.slice())); // 줄무늬는 GATE_STRIPES.parts 에
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
