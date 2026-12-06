@@ -247,7 +247,7 @@ export class Game {
       credits: 0, gp: 0, gc: 0, t: 8 * 60 + 30,
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
-      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 2,
+      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 3,
     };
     const gate = this.placeById.gate;
     this.player.setLook(this.s.look);
@@ -674,7 +674,7 @@ export class Game {
         const done = s.flags.viewDay === this.day;
         return { label: a.label, sub: done ? '오늘은 이미 봤어요' : '', onClick: () => {
           if (!done) { s.flags.viewDay = this.day; this.gainXP(30); }
-          if (!done && s.fun?.club === 'hiking') { s.energy = Math.min(s.maxEnergy, s.energy + 30); setTimeout(() => this.toast('⛰️ 산악 동아리답게 숨 한번 크게! 체력 +30', 'good'), 1200); }
+          if (!done && s.fun?.club === 'hiking') { s.energy = Math.min(s.maxEnergy, s.energy + 30); setTimeout(() => this.toast('⛰️ 산악부답게 숨 한번 크게! 체력 +30', 'good'), 1200); }
           this.toast(pick(VIEW_LINES));
           this.emit('action', { type: 'view', place: P.id });
         } };
@@ -893,12 +893,14 @@ export class Game {
     if (!q) return;
     const g = q.goal;
     if ((g.stamps && Object.keys(s.stamps).length >= g.stamps) || (g.credits && s.credits >= g.credits)
-      || (g.year && this.catalog.yearOf(s) >= g.year) || (g.grad && s.credits >= this.catalog.gradCredits(s))) this.completeQuest();
+      || (g.year && this.catalog.yearOf(s) >= g.year) || (g.grad && s.credits >= this.catalog.gradCredits(s))
+      || (g.club && s.fun?.club)) this.completeQuest(); // 이미 동아리에 든 사람은 '동아리 가입하기'를 바로 넘긴다
   }
   completeQuest() {
     const s = this.s, q = MAIN_QUESTS[s.quest];
     const r = q.reward || {};
     s.quest++;
+    if (MAIN_QUESTS[s.quest]?.goal.club) this.fun.reroll();
     if (r.money) s.money += r.money;
     const parts = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
     setTimeout(() => {
@@ -1641,6 +1643,8 @@ function migrate(s) {
     else s.quest = 0;
     s.qv = 2;
   }
+  // 2026-12: '하늘못의 소원' 다음에 '동아리 가입하기'를 끼웠다. 그 뒤 퀘스트에 있던 저장은 한 칸 밀어 하던 퀘스트를 그대로 잇는다
+  if (s.qv < 3) { if (s.quest >= 2) s.quest += 1; s.qv = 3; }
   s.tt ||= { term: Math.floor(Math.floor(s.t / 1440) / TERM_DAYS), list: [], prev: null, hist: [] };
   return s;
 }

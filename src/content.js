@@ -350,12 +350,13 @@ export const CAMPUS_EVENTS = {
     menu: [{ name: '떡볶이', icon: '🌶️', price: 3000, energy: 22 }, { name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '슬러시', icon: '🧊', price: 2000, energy: 10 }] },
 };
 // 동아리 박람회 (학기 둘째 주 평일, 자주터): 천막마다 동아리 하나. 한 곳에 들면 혜택이 있고, 다음 박람회 때 바꿀 수 있다
+// 실제 시립대 중앙동아리 (2026 가을 에브리타임 모집 글에서). id 는 혜택 코드(events.js, game.js)가 쓰는 예전 이름 그대로 둔다
 export const CLUBS = [
-  { id: 'band', name: '밴드 동아리', icon: '🎸', color: '#2f6fb3', perk: '버스킹·대동제 공연 보기 경험치 2배', line: '공연 보러 오면 맨 앞자리 맡아 줄게요!' },
-  { id: 'photo', name: '사진 동아리', icon: '📷', color: '#c0563a', perk: '이루매를 찾으면 경험치 +20', line: '캠퍼스 구석구석 찍으러 다녀요. 이루매도 자주 찍혀요!' },
-  { id: 'hiking', name: '산악 동아리', icon: '⛰️', color: '#3f7f4a', perk: '배봉산 정상에서 서울을 내려다보면 체력 +30', line: '배봉산은 우리 뒷마당이죠. 주말마다 올라가요.' },
-  { id: 'volunteer', name: '봉사 동아리', icon: '🤝', color: '#d9862b', perk: '분실물을 돌려주면 경험치 2배', line: '작은 친절이 캠퍼스를 바꿔요.' },
-  { id: 'coding', name: '코딩 동아리', icon: '💻', color: '#5b4aa8', perk: '이루매 깜짝 퀴즈 상금 2배', line: '밤새 해커톤, 같이 해요!' },
+  { id: 'band', name: '미지림', kind: '클래식 기타', icon: '🎸', color: '#2f6fb3', perk: '버스킹·대동제 공연 보기 경험치 2배', line: '서른여덟 해째 이어 온 클래식 기타 동아리예요. 매 학기 정기연주회 해요!' },
+  { id: 'photo', name: '하늘시', kind: '국궁', icon: '🏹', color: '#c0563a', perk: '이루매를 찾으면 경험치 +20', line: '활 쏘는 데는 눈이 좋아야죠. 숨은 이루매도 금방 찾아요!' },
+  { id: 'hiking', name: '산악부 AMI', kind: '산악', icon: '⛰️', color: '#3f7f4a', perk: '배봉산 정상에서 서울을 내려다보면 체력 +30', line: '배봉산은 우리 뒷마당이죠. 주말마다 올라가요.' },
+  { id: 'volunteer', name: '지실', kind: '교육봉사', icon: '📚', color: '#d9862b', perk: '분실물을 돌려주면 경험치 2배', line: '아이들 공부를 함께 봐 주는 교육봉사 동아리예요. 작은 친절이 캠퍼스를 바꿔요.' },
+  { id: 'coding', name: '아발론', kind: '보드게임', icon: '🎲', color: '#5b4aa8', perk: '이루매 깜짝 퀴즈 상금 2배', line: '보드게임이라면 밤새도 좋아요. 머리 쓰는 건 자신 있죠!' },
 ];
 export const BUSKING_LINES = [
   '어쿠스틱 기타 소리가 {at} 둘레로 잔잔히 퍼진다. 다 같이 박수!',
@@ -429,6 +430,7 @@ export const MAIN_QUESTS = [
   // 단계와 대사는 src/story_freshman.js, 연출은 src/story.js
   { id: 'story1', title: '신입생 첫 주', desc: '선배, 동기와 함께 시립대에서의 첫 주를 보내 보세요', goal: { story: 'freshman' }, target: 'story', reward: {} },
   { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
+  { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회(평일 11~17시) 천막에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
   { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
   // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)

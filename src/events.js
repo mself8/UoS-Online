@@ -351,6 +351,8 @@ export class Fun {
   }
 
   // 새 날: 이루매 자리, 분실물, 행사
+  // 오늘 행사를 다시 고른다 ('동아리 가입하기'가 막 시작돼 박람회가 필요할 때). 같은 날이라 분실물·이루매 자리는 그대로
+  reroll() { this.day = null; this.roll(false); }
   roll(announce = true) {
     if (!this.s) return;
     const day = this.g.day;
@@ -390,7 +392,11 @@ export class Fun {
     if (this.ev) this.group.remove(this.ev.obj);
     this.ev = null;
     if (F.ev.day !== day) F.ev = { day, done: {} };
-    const snowing = seasonState(day).snowing, key = eventOf(day, snowing), def = CAMPUS_EVENTS[key];
+    const snowing = seasonState(day).snowing;
+    let key = eventOf(day, snowing);
+    // 본 퀘스트가 '동아리 가입하기'인데 아직 동아리가 없으면 평일마다 박람회를 연다 (학기 둘째 주를 놓쳐도 막히지 않게)
+    if (!F.club && this.g.mainQuest()?.goal.club && day % 7 < 5 && key !== 'founding' && key !== 'festival') key = 'clubfair';
+    const def = CAMPUS_EVENTS[key];
     const EP = def && this.g.placeById[def.places ? pickR(r, def.places) : def.place];
     if (EP && def.prop === 'tents') this.ev = this.fairTents(key, def, EP, r, day);
     else if (EP) {
@@ -629,7 +635,7 @@ export class Fun {
   lostHeld() { return LOST.reduce((n, id) => n + (this.s.inv[id] || 0), 0); }
   lostButton() {
     const s = this.s, n = this.lostHeld();
-    return { label: '분실물 센터에 맡기기', sub: n ? `주운 물건 ${n}개 · 하나에 ${won(3000)}, 경험치 ${this.F.club === 'volunteer' ? '40 (봉사 동아리)' : 20}` : '주운 물건이 없어요. 반짝이는 물건을 찾아보세요', disabled: !n, onClick: () => {
+    return { label: '분실물 센터에 맡기기', sub: n ? `주운 물건 ${n}개 · 하나에 ${won(3000)}, 경험치 ${this.F.club === 'volunteer' ? `40 (${this.club().name})` : 20}` : '주운 물건이 없어요. 반짝이는 물건을 찾아보세요', disabled: !n, onClick: () => {
       const names = [];
       for (const id of LOST) if (s.inv[id]) { names.push(`${ITEMS[id].icon}×${s.inv[id]}`); s.inv[id] = 0; }
       this.F.returned += n; s.money += 3000 * n; this.g.gainXP((this.F.club === 'volunteer' ? 40 : 20) * n);
@@ -667,7 +673,7 @@ export class Fun {
         s.money -= o.price; s.inv[o.id] = (s.inv[o.id] || 0) + 1; g.toast(`${ITEMS[o.id].name}을(를) 싸게 샀다!`); this.eventMenu();
       } })));
     } else if (e.key === 'quiz') {
-      btns.push({ label: '퀴즈 풀기', sub: done.quiz ? '오늘은 이미 풀었어요' : `맞히면 ${won(this.F.club === 'coding' ? 10000 : 5000)}${this.F.club === 'coding' ? ' (코딩 동아리)' : ''}, 경험치 +20`, disabled: !!done.quiz, keep: true, onClick: () => this.quiz() });
+      btns.push({ label: '퀴즈 풀기', sub: done.quiz ? '오늘은 이미 풀었어요' : `맞히면 ${won(this.F.club === 'coding' ? 10000 : 5000)}${this.F.club === 'coding' ? ` (${this.club().name})` : ''}, 경험치 +20`, disabled: !!done.quiz, keep: true, onClick: () => this.quiz() });
     } else if (e.key === 'snack') {
       btns.push({ label: '간식 받기', sub: done.snack ? '오늘은 이미 받았어요' : '하루 한 번, 공짜', disabled: !!done.snack, onClick: () => {
         done.snack = true;
@@ -678,7 +684,7 @@ export class Fun {
     } else if (e.key === 'clubfair') {
       const mine = this.club();
       body += `<p class="muted small">천막마다 동아리 하나. 한 곳에 들면 혜택이 있어요 (다음 학기 박람회 때 바꿀 수 있어요).${mine ? ` 지금: ${mine.icon} ${esc(mine.name)}` : ''}</p>`;
-      btns.push(...CLUBS.map((c) => ({ label: `${c.icon} ${c.name}`, sub: this.F.club === c.id ? `가입한 동아리 · ${c.perk}` : c.perk, disabled: this.F.club === c.id, onClick: () => {
+      btns.push(...CLUBS.map((c) => ({ label: `${c.icon} ${c.name} · ${c.kind}`, sub: this.F.club === c.id ? `가입한 동아리 · ${c.perk}` : c.perk, disabled: this.F.club === c.id, onClick: () => {
         const first = !this.F.club;
         this.F.club = c.id; this.F.clubDay = this.day;
         if (first) g.gainXP(30);
