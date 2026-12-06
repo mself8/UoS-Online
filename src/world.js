@@ -552,7 +552,7 @@ function gradeSites(data, terrain, waters) {
     const hs = perimeterHeights(b, terrain);
     if (!hs.length) continue;
     const med = hs[Math.floor(hs.length / 2)];
-    b.ground = med;                                   // 둘레 땅 (다진 높이)
+    b.ground = b.fixGround ?? med;                    // 둘레 땅 (다진 높이; fixGround: levels.js building.ground)
     b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
     b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
@@ -1482,7 +1482,7 @@ const ROAD_FIX = [
   // 인문학관 안뜰 길: 건물(수치지형도 윤곽, building_overrides)과 함께 OSM 이 남쪽으로 5m 밀리고 5° 기울었다.
   // 항공사진: 서쪽 큰 보도에서 곧게 동쪽으로 z -88.5 의 밝은 띠, 주출입구 앞 붉은 벽돌 마당까지.
   // 폭: 수치지형도 도로경계 …7713(북쪽 가 z -89 ~ -90.8)과 …7699(남쪽 가 z -85.1 ~ -86) 사이 4m 남짓, 항공사진 밝은 띠 z -91 ~ -86 (예전 2.6m)
-  { ends: [[89.71, -82.4], [124.63, -80.21]], pts: [[92.3, -88.5], [129.4, -88.5]], w: 4.2 },
+  { ends: [[89.71, -82.4], [124.63, -80.21]], pts: [[92.3, -87.75], [129.4, -87.75]], w: 4.0 }, // 계단 …133/…138 가운데 줄 (levels.js 인문학관 서쪽 정문 길)
   // 학생회관과 인문학관 사이 남북 벽돌길: OSM 선이 수치지형도 도로경계(폭 6m, 서쪽 가 x 87.3→90.6, 동쪽 가 x 93→96.8) 서쪽 가를 따라
   // 2m 서쪽으로 치우쳤다. 띠 가운데로. 인문학관 안뜰 길과 학생회관 동쪽 출입구 길은 마주 보는 z -88.5 에서 만난다
   // (항공사진: 출입구 앞 밝은 판석 마당이 안뜰 길 맞은편)
