@@ -58,6 +58,9 @@ const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.
 const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-242.0, -121.7], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const LAB_YARD = [[-163.6, 100.6], [-154.6, 100.6], [-154.5, 98.4], [-139.8, 99.9], [-141.0, 112.0], [-142.5, 121.5], [-163.9, 121.5]];
 const JAJU_WEST = [[-108.5, -126.0], [-94.0, -126.0], [-94.0, -114.0], [-108.5, -114.0]];
+// 100주년기념관 북쪽 뒷마당: 서쪽 담 옹벽(수치지형도 …961 상단, 높이 1.5m), 본관 북쪽 벽, 남쪽 동 서쪽 벽 사이 세모꼴.
+// V-World 항공사진: 이음 없는 밝은 콘크리트 판 (남쪽 z -180 ~ -173 은 본관 그늘이지만 같은 판). 게임은 잔디에 나무였다
+const C100_BACK = [[-338.0, -192.2], [-345.7, -177.1], [-348.2, -172.2], [-334.2, -173.1], [-334.3, -174.2], [-331.2, -174.4], [-332.0, -189.1]];
 // 서쪽 가는 수치지형도 도로경계 …7539 (석축 …799/800 아래 끝 바로 동쪽, 항공사진 판석과 축대·화단 띠의 경계), 북쪽 띠는 가동 서쪽 벽(x -358.4)까지
 const GATE_FORE = [[-366.3, -92.0], [-358.4, -92.0], [-358.4, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0],
   [-363.9, -57.6], [-362.6, -58.5], [-361.4, -60.7], [-360.8, -62.3], [-360.1, -65.7], [-360.1, -66.8], [-360.9, -73.9], [-362.0, -82.7], [-363.5, -87.4], [-365.6, -90.9]];
@@ -102,6 +105,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: GATE_FORE.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
+  data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {
