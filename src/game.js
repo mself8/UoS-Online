@@ -13,7 +13,7 @@ import { checkAchievements, currentTitle, achievementsHTML } from './achievement
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
-  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, foodEnergy,
+  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, foodEnergy,
 } from './content.js';
 
 const SAVE_KEY = 'uos-online-save-v1';
@@ -529,7 +529,7 @@ export class Game {
     }))];
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
     const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
-    const food = f ? `<p>💬 ${esc(f.why)}</p><p class="muted small">📍 ${esc(f.area)} · ${esc(f.kind)} · 에타 맛집 게시판에서 학생들이 꼽은 곳<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
+    const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
     this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${food}<p class="muted small">${desc} ${this.timeText()}, 체력 ${Math.round(this.s.energy)}, 가진 돈 ${won(this.s.money)}</p>`, btns);
   }
 
@@ -538,11 +538,11 @@ export class Game {
     const s = this.s, f = FOOD_SPOTS.find((o) => o.id === id), m = f.menu.find((o) => o.name === dish) || f.menu[0], e = foodEnergy(m);
     if (!treat) s.money -= m.price;
     s.energy = Math.min(s.maxEnergy, s.energy + e);
-    this.advance(f.cat === 'cafe' ? 20 : 40);
+    this.advance(f.type === 'cafe' ? 20 : f.type === 'bar' ? 60 : 40);
     s.food ||= {};
     const first = !s.food[id];
     if (first) s.food[id] = this.day + 1;
-    this.toast(`${m.icon} ${m.name} 냠냠! 체력 +${e}${treat ? ' (선배가 샀다)' : ''}`);
+    this.toast(`${m.icon || f.icon} ${m.name} ${f.type === 'bar' ? '짠!' : '냠냠!'} 체력 +${e}${treat ? ' (선배가 샀다)' : ''}`);
     if (first) { this.gainXP(15); setTimeout(() => this.toast(`📒 맛집 수첩에 ${f.name} 적음 (${Object.keys(s.food).length}/${FOOD_SPOTS.length}) · 경험치 +15`, 'gold'), 900); }
     this.emit('eat', 1); this.emit('food', 1); this.emit('action', { type: 'food', place: `food_${id}` });
     this.save();
@@ -627,8 +627,8 @@ export class Game {
         } };
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
-        const m = FOOD_SPOTS.find((o) => o.id === a.spot).menu.find((o) => o.name === a.dish);
-        return { label: `${m.icon} ${m.name}`, sub: `${won(m.price)}, 체력 +${foodEnergy(m)}`, disabled: s.money < m.price, onClick: () => this.eatFood(a.spot, a.dish) };
+        const f = FOOD_SPOTS.find((o) => o.id === a.spot), m = f.menu.find((o) => o.name === a.dish);
+        return { label: `${m.icon || f.icon} ${m.name}`, sub: `${won(m.price)}, 체력 +${foodEnergy(m)}`, disabled: s.money < m.price, onClick: () => this.eatFood(a.spot, a.dish) };
       }
       case 'lostfound':
         return this.fun.lostButton();
@@ -1209,7 +1209,7 @@ export class Game {
       return `<div class="stamp ${m?.met ? 'got' : ''}"><div class="ico">🐱</div>${m?.met ? esc(c.name) : '???'}</div>`;
     }).join('');
     this.modal(`🏅 도장판 ${got}/${st.length}`, `<div class="grid">${st.map((p) => `<div class="stamp ${s.stamps[p.id] ? 'got' : ''}"><div class="ico">${p.icon}</div>${esc(p.name)}</div>`).join('')}</div>
-      <p style="margin-top:16px"><b>📒 맛집 수첩</b> <span class="muted small">${Object.keys(s.food || {}).length}/${FOOD_SPOTS.length} · 에타 맛집 게시판에서 꼽힌 동네 맛집</span></p><div class="grid">${FOOD_SPOTS.map((f) => `<div class="stamp ${s.food?.[f.id] ? 'got' : ''}"><div class="ico">${f.icon}</div>${esc(f.name)}<br><small class="muted">${esc(f.area)}</small></div>`).join('')}</div>
+      <p style="margin-top:16px"><b>📒 맛집 수첩</b> <span class="muted small">${Object.keys(s.food || {}).length}/${FOOD_SPOTS.length} · 처음 먹은 집을 적어요</span></p>${Object.entries(FOOD_TYPES).map(([t, label]) => { const L = FOOD_SPOTS.filter((f) => f.type === t); return `<p class="small" style="margin:10px 0 6px">${label} <span class="muted">${L.filter((f) => s.food?.[f.id]).length}/${L.length}</span></p><div class="grid">${L.map((f) => `<div class="stamp ${s.food?.[f.id] ? 'got' : ''}"><div class="ico">${f.icon}</div>${esc(f.name)}<br><small class="muted">${esc(f.area)}</small></div>`).join('')}</div>`; }).join('')}
       <p style="margin-top:16px"><b>고양이 도감</b> <span class="muted small">${Object.values(s.cats).filter((c) => c.met).length}/${CATS.length}</span></p><div class="grid">${cats}</div>${this.fun.stickerHTML()}${achievementsHTML(s, esc)}`, []);
   }
   openBag() {

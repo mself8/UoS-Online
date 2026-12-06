@@ -8,7 +8,7 @@ import { Sports } from './sports.js';
 import { Tennis } from './tennis.js';
 import { Population } from './population.js';
 import { Game, hasSave } from './game.js';
-import { COLLEGES, CATS, PEOPLE } from './content.js';
+import { COLLEGES, CATS, PEOPLE, addFoodPois } from './content.js';
 import { MapMode } from './mapmode.js';
 import { openChangelog, changelogBadge } from './changelog.js';
 
@@ -40,6 +40,7 @@ async function boot() {
   const [res, menus, courses] = await Promise.all([fetch('./data/campus.json'), side('./data/menus.json'), side('./data/courses.json')]);
   if (!res.ok) throw new Error(`campus.json ${res.status}`);
   const data = await res.json();
+  addFoodPois(data); // 지도에 간판이 없는 맛집 (content.js)
   progress(0.25, '지형을 다지는 중…');
 
   const opts = {
