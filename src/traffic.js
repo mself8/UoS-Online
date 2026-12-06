@@ -24,7 +24,8 @@ function rng(seed) {
 
 // 차도 토막 그물
 function network(data) {
-  const roads = [...data.roads.filter((r) => !r.area && !r.noCars && CAR_T[r.t] && r.pts.length > 1 && (r.sv !== 'parking_aisle' || r.ramp)),
+  // 동네 골목 (수치지형도 도로폭으로 4m 아래, build_campus.py ngii_alleys): 마주 오는 차가 비켜 갈 수 없어 달리는 차는 다니지 않는다
+  const roads = [...data.roads.filter((r) => !r.area && !r.noCars && CAR_T[r.t] && r.pts.length > 1 && (r.sv !== 'parking_aisle' || r.ramp) && !(r.w && r.w < 4 && !pointInPoly(r.pts[0][0], r.pts[0][1], data.campus))),
     ...(data.tunnels || []).filter((r) => CAR_T[r.t] && r.pts.length > 1).map((r) => ({ ...r, under: true }))];
   const key = (p) => `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`;
   const kp = (r, i) => (r.keys && r.keys[i]) || r.pts[i]; // 옮긴 짝 차도(lanes.js placePairs)는 옛 자리로 잇는다
