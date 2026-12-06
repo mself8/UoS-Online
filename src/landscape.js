@@ -4,7 +4,7 @@
 // - 건물 앞에는 둥근 회양목, 철쭉, 구름 모양 향나무
 // - 배봉산 숲은 참나무, 잣나무, 소나무
 // - 가로등은 짙은 회색 기둥에 흰 공 모양 등 (캠퍼스), 큰길은 높은 가로등
-// - 상징물: 정문 앞 시립대학교탑(흰 Λ 모양), 동문탑(독수리를 얹은 흰 기둥), 노천극장(잔디 계단과 물길)
+// - 상징물: 정문 앞 시립대학교탑(흰 Λ 모양), 동문탑(독수리를 얹은 흰 기둥). 노천극장(잔디 계단과 층층 물길)은 하늘못 남동쪽, music.js
 // - 하늘못 물가는 pond.js (자연석 물가, 철쭉 섬, 철쭉 무더기, 수양버들)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
@@ -52,8 +52,8 @@ export const LANDMARKS = {
   // 정문 안쪽 원형 화단: OSM 로터리 차도 고리(중심 -362.9, -40.1, 반지름 9.35m)에 맞춘 원. 반지름은 차도 안쪽 경계석까지 (9.35 - 2.3 - 0.18)
   gateCircle: { x: -362.9, z: -40.1, r: 6.85 },
   alumniTower: { x: -184.4, z: -150.6 },             // 동문탑 (장산곶매): 대학본부 앞 주차장 입구 경계석 섬 위 (hqplaza.js HQ_JUNCTION). 근거는 아래 동문탑 만드는 곳
-  // 노천극장 (하늘못 북쪽 돌 계단): Esri z19 항공사진에 원을 맞춘 값. 객석 4단, 2.5m 간격, 바깥 둘레를 서비스 도로가 돈다
-  amphitheater: { x: 192, z: -108, r0: 23.5, r1: 31, dr: 2.5, a0: -2.6, a1: -0.5 },
+  // (예전 '노천극장' 돌 턱 넷은 하늘못 북쪽 길가에 두었는데 항공사진엔 못 물이 길 남쪽 잔디 띠까지 오고 수치지형도 계단도 없다.
+  //  위키미디어 '서울시립대학교 노천극장.jpg'(2011) 의 잔디 계단과 물길은 못 남동쪽 음악관 앞 잔디 계단(music.js)이라 지웠다)
 };
 
 // ---------------------------------------------------------------- 길 격자 (나무, 시설이 길 위에 서지 않게)
@@ -151,8 +151,7 @@ function plan(data, terrain, isBlocked, opts) {
   const lamps = [], trees = [], shrubs = [], benches = [], signs = [];
   const L = LANDMARKS;
   const nearLandmark = (x, z) => nearEmblem(x, z) || Math.hypot(x - L.gateCircle.x, z - L.gateCircle.z) < L.gateCircle.r + 1.5
-    || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6
-    || (() => { const d = Math.hypot(x - L.amphitheater.x, z - L.amphitheater.z); return d > L.amphitheater.r0 - 3 && d < L.amphitheater.r1 + 2 && z < L.amphitheater.z; })();
+    || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6;
   const freeSpot = (x, z, pad, rad, side = true) => inWorld(x, z) && !mask.on(x, z, pad, side) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
 
   // 1) 가로등. 두 길이 만나거나 나란한 곳에서 길마다 세운 가로등이 몇 m 거리로 겹쳐 서지 않게 가로등끼리 거리를 둔다
@@ -207,7 +206,9 @@ function plan(data, terrain, isBlocked, opts) {
 
   const maxTrees = opts.low ? 1900 : 4800;
   const pick = (table, r) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
-  const noTree = opts.noTree || []; // 나무만 두지 않는 자리 (관목, 가로등은 선다)
+  // 하늘못 북쪽 물가: 길(수치지형도 도로경계 …6286, z -135)과 물 사이 좁은 돌 띠. 항공사진에 나뭇가지 그림자가 없다 (서쪽 끝 x 171 에는 있다)
+  const POND_BANK_N = [[172, -139], [201, -139], [201, -131], [192, -131.5], [180, -131], [174, -128.5], [170, -128.5]];
+  const noTree = [...(opts.noTree || []), POND_BANK_N]; // 나무만 두지 않는 자리 (관목, 가로등은 선다)
   const addTree = (name, x, z, s, pad, radK = 0.55, side = true) => {
     const rad = SPECIES_R[name] * radK;
     if (trees.length >= maxTrees || !freeSpot(x, z, pad, rad, side) || noTree.some((p) => pointInPoly(x, z, p))) return false;
@@ -531,9 +532,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   if (pond) group.add(buildPond(pond, terrain, opts).group);
 
   // 상징물
-  const waters = data.areas.filter((a) => a.t === 'natural=water');
-  const wet = (x, z) => waters.some((a) => [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => pointInPoly(x + dx, z + dz, a.pts)));
-  group.add(buildLandmarks(terrain, opts, colliders, P.mask, wet));
+  group.add(buildLandmarks(terrain, opts, colliders));
 
   const fall = makeFalling(opts);
   group.add(fall.points);
@@ -622,7 +621,7 @@ function makeFalling(opts) {
 }
 
 // ---------------------------------------------------------------- 상징물
-function buildLandmarks(terrain, opts, colliders, mask, wet) {
+function buildLandmarks(terrain, opts, colliders) {
   const g = new THREE.Group();
   const L = LANDMARKS;
   const white = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.6 });
@@ -707,50 +706,6 @@ function buildLandmarks(terrain, opts, colliders, mask, wet) {
     g.add(a);
     colliders.push({ x: t.x, z: t.z, r: 1.0, h: 10 });
     { const c = Math.cos(a.rotation.y), sn = Math.sin(a.rotation.y); colliders.push({ x: t.x + 0.75 * c + 1.55 * sn, z: t.z - 0.75 * sn + 1.55 * c, r: 0.6, h: 1 }); } // 머릿돌
-  }
-  // 노천극장: 비탈을 따라 휘어진 돌 계단 턱, 가운데 물길
-  {
-    const A = L.amphitheater;
-    const pos = [], nor = [];
-    const quad = (p0, p1, p2, p3, n) => { for (const p of [p0, p1, p2, p0, p2, p3]) { pos.push(...p); nor.push(...n); } };
-    const gapA = -Math.PI / 2, gapW = 1.2; // 물길 자리
-    for (let rr = A.r0; rr <= A.r1 + 0.01; rr += A.dr) {
-      const segs = Math.ceil((A.a1 - A.a0) * rr / 1.2);
-      for (let k = 0; k < segs; k++) {
-        const t0 = A.a0 + (A.a1 - A.a0) * k / segs, t1 = A.a0 + (A.a1 - A.a0) * (k + 1) / segs;
-        const mid = (t0 + t1) / 2;
-        if (Math.abs((mid - gapA) * rr) < gapW) continue;
-        const mx = A.x + Math.cos(mid) * (rr + 0.2), mz = A.z + Math.sin(mid) * (rr + 0.2);
-        if (mask.on(mx, mz, 0) || wet(mx, mz)) continue; // 길이나 못이 있는 곳은 비운다
-        const pts = [t0, t1].map((t) => [A.x + Math.cos(t) * rr, A.z + Math.sin(t) * rr]);
-        const out = [t0, t1].map((t) => [A.x + Math.cos(t) * (rr + 0.45), A.z + Math.sin(t) * (rr + 0.45)]);
-        // 윗면은 안팎 땅 가운데 높은 쪽에, 앞면 밑은 낮은 쪽보다 깊게 (비탈이 가팔라도 땅이 뚫고 나오지 않게)
-        const lo = [0, 1].map((q) => Math.min(terrain.heightAt(...pts[q]), terrain.heightAt(...out[q])));
-        const [y0, y1] = [0, 1].map((q) => Math.max(terrain.heightAt(...pts[q]), terrain.heightAt(...out[q])));
-        const h = 0.42;
-        // 앞면 (안쪽, 무대를 향함)
-        const nx = -Math.cos(mid), nz = -Math.sin(mid);
-        quad([pts[0][0], lo[0] - 0.2, pts[0][1]], [pts[1][0], lo[1] - 0.2, pts[1][1]], [pts[1][0], y1 + h, pts[1][1]], [pts[0][0], y0 + h, pts[0][1]], [nx, 0, nz]);
-        // 윗면
-        quad([pts[0][0], y0 + h, pts[0][1]], [pts[1][0], y1 + h, pts[1][1]], [out[1][0], y1 + h, out[1][1]], [out[0][0], y0 + h, out[0][1]], [0, 1, 0]);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    const steps = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#c8c4ba', roughness: 0.85, side: THREE.DoubleSide }));
-    g.add(shadow(steps));
-    // 물길: 돌 테두리 + 물
-    const water = new THREE.MeshStandardMaterial({ color: '#4d86a6', roughness: 0.1, metalness: 0.2 });
-    for (let rr = A.r0 - 2; rr < A.r1 + 1; rr += 1.1) {
-      const x = A.x + Math.cos(gapA) * rr, z = A.z + Math.sin(gapA) * rr;
-      if (mask.on(x, z, 0) || wet(x, z)) continue;
-      // 돌 테두리 밑면 네 귀퉁이 가운데 높은 땅 위로 0.2m, 낮은 땅 밑까지 묻는다
-      const hs = [[-0.75, -0.6], [0.75, -0.6], [-0.75, 0.6], [0.75, 0.6]].map(([a, b]) => terrain.heightAt(x + a, z + b));
-      const y = Math.max(...hs), deep = y - Math.min(...hs) + 0.35;
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(1.5, deep, 1.15), granite); edge.position.set(x, y + 0.2 - deep / 2, z); g.add(shadow(edge));
-      const w = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 1.15), water); w.position.set(x, y + 0.21, z); g.add(w);
-    }
   }
   return g;
 }
