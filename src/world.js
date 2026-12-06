@@ -468,6 +468,56 @@ function gableShape(pts, top, opt = {}) {
   return { ring, H, rise, halves: shedSide ? [clip(shedSide)] : [clip(1), clip(-1)] };
 }
 
+// 맨사드 지붕 (b.roof 'mansard', b.mansard { w, rise, color }): 벽 위 둘레에서 w 만큼 안쪽으로 rise 오르는 금속 비탈 띠, 그 안은 평지붕.
+// 안쪽 둘레 점은 이웃한 두 변을 w 안으로 옮긴 선이 만나는 점. 안쪽 변이 바깥 변과 거꾸로 서면(좁은 턱) 두 점을 하나로 모은다.
+// open: 같은 높이 이웃 조각과 붙은 변 번호 (비탈 없이 평지붕이 그대로 이어진다). 꼬이면 null (그냥 평지붕)
+function mansardShape(pts, w, rise, open) {
+  const n = pts.length;
+  if (n < 3) return null;
+  let A = 0; for (let i = 0; i < n; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n]; A += x0 * z1 - x1 * z0; }
+  const sg = A > 0 ? 1 : -1, cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+  const E = pts.map((p, k) => { // 변 k (pts[k] → pts[k+1]) 를 안쪽으로 옮긴 선: 시작점 o, 방향 u, 길이 L
+    const q = pts[(k + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1e-9, d = open.has(k) ? 0 : w;
+    return { o: [p[0] - dz / L * sg * d, p[1] + dx / L * sg * d], u: [dx / L, dz / L], L };
+  });
+  const meet = (a, b) => { // a 로 들어와 b 로 나가는 점
+    const c = cross(a.u, b.u), ae = [a.o[0] + a.u[0] * a.L, a.o[1] + a.u[1] * a.L];
+    if (Math.abs(c) < 0.05) return a.u[0] * b.u[0] + a.u[1] * b.u[1] < 0 ? null : [(ae[0] + b.o[0]) / 2, (ae[1] + b.o[1]) / 2];
+    const t = cross([b.o[0] - a.o[0], b.o[1] - a.o[1]], b.u) / c;
+    return [a.o[0] + a.u[0] * t, a.o[1] + a.u[1] * t];
+  };
+  const G = pts.map((_, i) => [i, i]); // 안쪽 점마다 모은 바깥 점 [첫, 끝]
+  let Q;
+  for (;;) {
+    if (G.length < 3) return null;
+    Q = G.map(([s, e]) => meet(E[(s - 1 + n) % n], E[e]));
+    if (Q.some((q) => !q)) return null;
+    let worst = -1, wv = -1e-6;
+    for (let g = 0; g < G.length; g++) {
+      const a = Q[g], b = Q[(g + 1) % G.length], u = E[G[g][1]].u, v = (b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1];
+      if (v < wv) { wv = v; worst = g; }
+    }
+    if (worst < 0) break;
+    const g2 = (worst + 1) % G.length, merged = [G[worst][0], G[g2][1]];
+    if (g2 === 0) { G[0] = merged; G.pop(); } else G.splice(worst, 2, merged);
+  }
+  // 안쪽 둘레가 꼬이거나 바깥으로 나가면 포기
+  const m = Q.length;
+  let Ai = 0; for (let i = 0; i < m; i++) Ai += cross(Q[i], Q[(i + 1) % m]);
+  if (Ai * A <= 0 || Math.abs(Ai) / 2 < 4) return null;
+  const inside = ([x, z]) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  const segX = (p, q, r, s) => { const d1 = cross([q[0] - p[0], q[1] - p[1]], [r[0] - p[0], r[1] - p[1]]), d2 = cross([q[0] - p[0], q[1] - p[1]], [s[0] - p[0], s[1] - p[1]]),
+    d3 = cross([s[0] - r[0], s[1] - r[1]], [p[0] - r[0], p[1] - r[1]]), d4 = cross([s[0] - r[0], s[1] - r[1]], [q[0] - r[0], q[1] - r[1]]); return d1 * d2 < 0 && d3 * d4 < 0; };
+  for (let i = 0; i < m; i++) {
+    const c = [(Q[i][0] + Q[(i + 1) % m][0]) / 2, (Q[i][1] + Q[(i + 1) % m][1]) / 2];
+    if (!inside(c) && !open.has(G[i][1])) return null;
+    for (let j = i + 2; j < m; j++) if (!(i === 0 && j === m - 1) && segX(Q[i], Q[(i + 1) % m], Q[j], Q[(j + 1) % m])) return null;
+  }
+  const vg = new Array(n);
+  G.forEach(([s, e], g) => { for (let i = s; ; i = (i + 1) % n) { vg[i] = g; if (i === e) break; } });
+  return { inner: Q, vg, rise };
+}
+
 // 건물 터: 1층 바닥(base)은 둘레 땅 높이의 가운데값 + 입구 단 높이. 캠퍼스 건물은 둘레 땅을 그 높이로 다진다
 // (실제 캠퍼스처럼 건물 앞은 평평하다). 깎고 메우는 깊이는 1.5m 까지: 큰 비탈에 걸친 건물은 낮은 쪽에 지하층(창)이
 // 드러나고, 한 층이 안 되는 틈은 창 없는 기단이다.
@@ -821,6 +871,15 @@ function buildBuildings(data, terrain, opts) {
     }
   };
 
+  // 맨사드 지붕 조각끼리 붙은 변 (지붕 높이가 같으면 비탈 없이 잇는다): 변 양 끝 점 → 그 변을 가진 조각 지붕 높이들
+  const mansTop = (b) => Math.max((b.base ?? b.y0) + b.h, b.y1 + (b.floor || FACADES[styleOf(b)]?.floor || 3.8) * 0.9);
+  const mansKey = (p, q) => { const a = `${p[0].toFixed(2)},${p[1].toFixed(2)}`, c = `${q[0].toFixed(2)},${q[1].toFixed(2)}`; return a < c ? `${a}|${c}` : `${c}|${a}`; };
+  const mansEdges = new Map();
+  for (const b of data.buildings) if (b.roof === 'mansard' && !b.canopy) {
+    const t = mansTop(b);
+    b.pts.forEach((p, k) => { const key = mansKey(p, b.pts[(k + 1) % b.pts.length]); (mansEdges.get(key) || mansEdges.set(key, []).get(key)).push(t); });
+  }
+
   for (const b of data.buildings) {
     let pts = b.pts;
     if (polyArea(pts) < 0) pts = pts.slice().reverse();
@@ -852,6 +911,13 @@ function buildBuildings(data, terrain, opts) {
     if (roofType === 'gable' || roofType === 'shed' || roofType === 'vault') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다. vault: 둥근 볼트
       const sd = roofType === 'shed' ? ({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })[b.shed || 'N'] : null;
       gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, vault: roofType === 'vault' ? 12 : 0 }); ring = gable.ring; H = gable.H; rise = gable.rise;
+    }
+    let mans = null;
+    if (roofType === 'mansard') {
+      const open = new Set();
+      pts.forEach((p, k) => { const ts = mansEdges.get(mansKey(p, pts[(k + 1) % pts.length])) || []; if (ts.length > 1 && Math.max(...ts) - Math.min(...ts) < 0.3) open.add(k); });
+      mans = mansardShape(pts, b.mansard?.w ?? 2.2, b.mansard?.rise ?? 1.4, open);
+      if (mans) { mans.open = open; rise = mans.rise; }
     }
     const paraH = roofType === 'flat' && style !== 'glass' ? Math.min(0.9, (top - base) * 0.12) : 0;
     // 층 나누기: 기단(1층 바닥 아래, 창 없음), 1층, 보통 층(4개씩 반복), 꼭대기 층, 난간
@@ -1033,7 +1099,7 @@ function buildBuildings(data, terrain, opts) {
     if (roofType === 'dome') domes.push({ pts, top, r });
     if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
     if (b.roofProps) {
-      const rp = buildRoofProps(b, top, b.y0, opts, { liftY, groundAt: (x, z) => terrain.heightAt(x, z) });
+      const rp = buildRoofProps(b, mans ? top + mans.rise : top, b.y0, opts, { liftY, groundAt: (x, z) => terrain.heightAt(x, z) });
       arts.push(rp); colliders.push(...rp.userData.colliders);
     }
     if (gable) for (const half of gable.halves) { if (half.length >= 3) flatRoof(half, H); }
@@ -1048,6 +1114,18 @@ function buildBuildings(data, terrain, opts) {
       rise = Math.min(Math.sqrt(Math.abs(A / 2) / Math.PI) * (b.pitch ?? 0.3), 10);
       const apex = [cx, top + rise, cz];
       for (let i = 0; i < pts.length; i++) roofTri([pts[i][0], top, pts[i][1]], [pts[(i + 1) % pts.length][0], top, pts[(i + 1) % pts.length][1]], apex);
+    } else if (mans) {
+      // 둘레 비탈 띠 (금속 판 빛), 안쪽 평지붕 (roofColor)
+      const flatC = rc.clone(), n = pts.length, I = mans.inner, y1 = top + mans.rise;
+      rc.set(b.mansard?.color || S.roof || '#7d8288').multiplyScalar(0.96 + r() * 0.08);
+      for (let k = 0; k < n; k++) {
+        if (mans.open.has(k)) continue;
+        const p = pts[k], q = pts[(k + 1) % n], ga = mans.vg[k], gb = mans.vg[(k + 1) % n];
+        const P0 = [p[0], top, p[1]], P1 = [q[0], top, q[1]], A = [I[ga][0], y1, I[ga][1]], B = [I[gb][0], y1, I[gb][1]];
+        if (ga === gb) roofTri(P0, P1, A); else { roofTri(P0, P1, B); roofTri(P0, B, A); }
+      }
+      rc.copy(flatC);
+      flatRoof(I, () => y1);
     } else flatRoof(pts, () => top);
     // roofPave: 평지붕 위에 칠한 바닥 [{ pts, color, lift }] (100주년기념관 받침 옥상의 돌 광장 위 붉은 테라스와 잔디, 옥상 정원)
     if (roofType === 'flat') for (const pv of b.roofPave || []) { rc.set(pv.color); flatRoof(pv.pts, () => top + (pv.lift ?? 0.03)); }
