@@ -63,6 +63,9 @@ export const LOOKS = {
   '중앙도서관': { type: 'box', color: '#4a4c50', fascia: 0.9, depth: 5.0, extra: 7.0, text: '#dcc27a', rise: 0.6, rails: true },
   '생활관': { type: 'slab', color: '#b9bcbf', depth: 3.4, extra: 5.0, thick: 0.3, rise: 0.9, tilt: 0.06 },
   '21세기관': { type: 'box', color: '#c5ab9b', fascia: 0.9, depth: 2.8, extra: 3.0 },
+  // 자작마루 (캠퍼스맵 18번 사진 1, 3): 서쪽 박공 앞 화강석 현관. 화강석 판 붙인 굵은 기둥 둘 위에 흰 평지붕, 안에 나무 두짝문(옆창, 윗창).
+  // 크기는 수치지형도 무벽건물 …7949 (x -177.8 ~ -173.8, z 23.5 ~ 30.7: 깊이 4m, 폭 7.2m). 그 차양은 building_overrides noCanopy 로 뺀다
+  '자작마루': { type: 'box', color: '#e8e6e0', soffit: '#efeee9', fascia: 0.7, depth: 4.0, door: 2.6, extra: 4.6, piers: 'stone', pierW: 1.25, rise: 0.3 },
   '자연과학관': { type: 'slab', color: '#2f5446', depth: 2.6, extra: 2.4, thick: 0.18, tilt: -0.12 },
   // 음악관(2016): 건물은 music.js 가 따로 짓는다 (내민 유리 상자 밑 들어간 로비). 문 앞은 단과 계단만
   '음악관': { type: 'none', rise: 0.45 },
