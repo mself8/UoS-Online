@@ -13,6 +13,7 @@ import { MapMode } from './mapmode.js';
 import { openChangelog, changelogBadge } from './changelog.js';
 
 const $ = (id) => document.getElementById(id);
+window.__uosStarted = true; // 코드가 읽혔다 (index.html 의 멈춤 안내를 끈다)
 const params = new URLSearchParams(location.search);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const low = params.get('gfx') === 'low' || (isMobile && params.get('gfx') !== 'high');

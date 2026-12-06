@@ -28,6 +28,16 @@
     <p id="loadtext">캠퍼스 지도를 펼치는 중…</p>
   </div>
 </div>
+<script>
+// 게임 코드를 못 읽는 브라우저(오래된 iOS, 일부 앱 안 브라우저)에서는 불러오기 화면이 그대로 멈춘다. 그럴 때 안내를 띄운다.
+// main.js 가 읽히면 맨 먼저 window.__uosStarted 를 켜고, 그 뒤로는 main.js 가 글을 바꾼다.
+(function () {
+  var ask = ' 크롬이나 사파리 최신 버전으로 열어 주세요. 카카오톡에서 열었다면 메뉴의 "다른 브라우저로 열기"를 눌러 주세요.';
+  function stuck(why) { if (!window.__uosStarted) document.getElementById('loadtext').textContent = why + ask; }
+  if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) stuck('이 브라우저에서는 게임을 열 수 없어요.');
+  setTimeout(function () { stuck('게임이 시작되지 않았어요.'); }, 20000);
+})();
+</script>
 
 <!-- 타이틀 / 입학 -->
 <div id="title" class="screen hidden">
