@@ -1380,10 +1380,28 @@ export class Game {
     g.drawImage(this.mapBase, sx0, sz0, (this.mapBase.width / S) * k, (this.mapBase.height / S) * k);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const fs = Math.max(11, 12 * dpr);
-    // 가까이 보면 캠퍼스 건물 이름 (겹치는 이름은 뺀다)
+    // 이름표 자리 잡기: 오늘 행사 표시, 장소 아이콘을 먼저 두고, 장소 이름은 도장 장소부터 (앞서 놓인 이름·아이콘과 겹치면 이름은 빼고 아이콘만,
+    // 가까이 보면 다시 보인다). 그다음 가까이 볼 때의 캠퍼스 건물 이름도 겹치면 뺀다
     const placed = [];
-    const free = (x, y, w, h) => { if (placed.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 && Math.abs(q[1] - y) < (q[3] + h) / 2)) return false; placed.push([x, y, w, h]); return true; };
-    for (const P of this.places) { const [x, y] = toS(P.anchor[0], P.anchor[1]); placed.push([x, y + fs * 0.1, fs * 7, fs * 2.6]); }
+    const hits = (x, y, w, h) => placed.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 && Math.abs(q[1] - y) < (q[3] + h) / 2);
+    const free = (x, y, w, h) => { if (hits(x, y, w, h)) return false; placed.push([x, y, w, h]); return true; };
+    const ev = this.fun.eventDest();
+    const evLab = ev && ev.label + (ev.open ? ' · 지금' : '');
+    if (ev) {
+      const [x, y] = toS(ev.x, ev.z);
+      g.font = `600 ${fs}px sans-serif`;
+      placed.push([x, y, fs * 2.4, fs * 2.4], [x, y + fs * 1.9, g.measureText(evLab).width + 6 * dpr, fs * 1.2]);
+    }
+    const ir = this.fun.irumaeDest(), irR = ir && Math.max(45 * k, 16 * dpr), irS = ir && toS(ir.at[0], ir.at[1]);
+    if (ir) placed.push([irS[0] + irR * 0.71, irS[1] - irR * 0.71, fs * 1.5, fs * 1.5]); // 이루매 소문 원 위 매 아이콘
+    const placeLabel = (P) => P.name + (P.stamp ? (this.s.stamps[P.id] ? ' ✓' : ' ○') : '');
+    for (const P of this.places) { const [x, y] = toS(P.anchor[0], P.anchor[1]); placed.push([x, y - fs * 0.6, fs * 1.4, fs * 1.4]); }
+    const labelShown = new Set();
+    g.font = `600 ${fs}px sans-serif`;
+    for (const P of [...this.places].sort((a, b) => (b.stamp ? 1 : 0) - (a.stamp ? 1 : 0))) {
+      const [x, y] = toS(P.anchor[0], P.anchor[1]);
+      if (free(x, y + fs * 0.75, g.measureText(placeLabel(P)).width + 4 * dpr, fs * 1.15)) labelShown.add(P);
+    }
     if (k / dpr > 0.9) {
       g.font = `500 ${fs * 0.85}px sans-serif`;
       const shown = new Set(this.places.flatMap((P) => [P.name, ...[].concat(P.b || [])]));
@@ -1402,9 +1420,10 @@ export class Game {
       const stamped = this.s.stamps[P.id];
       g.font = `${fs * 1.3}px sans-serif`;
       g.fillText(P.icon, x, y - fs * 0.6);
+      if (!labelShown.has(P)) continue;
       g.font = `600 ${fs}px sans-serif`;
       g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.9)';
-      const label = P.name + (P.stamp ? (stamped ? ' ✓' : ' ○') : '');
+      const label = placeLabel(P);
       g.strokeText(label, x, y + fs * 0.75);
       g.fillStyle = P.stamp ? (stamped ? '#b8322a' : '#1d3a6b') : '#333';
       g.fillText(label, x, y + fs * 0.75);
@@ -1419,21 +1438,19 @@ export class Game {
       }
     }
     // 이루매 소문 (못 찾은 날): 장소 둘레 45m 점선 원. 오늘 행사: 흰 동그라미 아이콘과 시간 (열린 동안 진하게)
-    const ir = this.fun.irumaeDest();
     if (ir) {
-      const [x, y] = toS(ir.at[0], ir.at[1]), rr = 45 * k;
+      const [x, y] = irS;
       g.save(); g.setLineDash([6 * dpr, 5 * dpr]); g.strokeStyle = 'rgba(138,90,53,.85)'; g.lineWidth = 2.5 * dpr;
-      g.beginPath(); g.arc(x, y, Math.max(rr, 16 * dpr), 0, Math.PI * 2); g.stroke(); g.restore();
-      g.font = `${fs * 1.2}px sans-serif`; g.fillText('🦅', x + Math.max(rr, 16 * dpr) * 0.71, y - Math.max(rr, 16 * dpr) * 0.71);
+      g.beginPath(); g.arc(x, y, irR, 0, Math.PI * 2); g.stroke(); g.restore();
+      g.font = `${fs * 1.2}px sans-serif`; g.fillText('🦅', x + irR * 0.71, y - irR * 0.71);
     }
-    const ev = this.fun.eventDest();
     if (ev) {
       const [x, y] = toS(ev.x, ev.z);
       g.globalAlpha = ev.open ? 1 : 0.65;
       g.fillStyle = '#fff'; g.strokeStyle = '#c98a1a'; g.lineWidth = 2.5 * dpr;
       g.beginPath(); g.arc(x, y, fs * 1.15, 0, Math.PI * 2); g.fill(); g.stroke();
       g.font = `${fs * 1.3}px sans-serif`; g.fillStyle = '#000'; g.fillText(ev.icon, x, y + fs * 0.08);
-      const lab = ev.label + (ev.open ? ' · 지금' : '');
+      const lab = evLab;
       g.font = `600 ${fs}px sans-serif`; g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255,255,255,.9)';
       g.strokeText(lab, x, y + fs * 1.9); g.fillStyle = '#a5640c'; g.fillText(lab, x, y + fs * 1.9);
       g.globalAlpha = 1; g.fillStyle = '#000';
