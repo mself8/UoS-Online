@@ -862,7 +862,9 @@ function buildBuildings(data, terrain, opts) {
   const canopy = (b, pts) => {
     const r = rng(b.id), th = 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h;
     rc.set(b.roofColor || '#b9bec0').multiplyScalar(0.95 + r() * 0.1);
-    flatRoof(pts, hf);
+    const st = STRIPED_CANOPIES.find((c) => pointInPoly(c.at[0], c.at[1], pts));
+    if (st) stripedRoof(pts, hf, st.bands); else flatRoof(pts, hf);
+    rc.set(b.roofColor || '#b9bec0');
     for (let i = 0; i < pts.length; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
       side(x0, z0, x1, z1, hf(x0, z0) - th, hf(x1, z1) - th, hf(x0, z0), hf(x1, z1));
@@ -880,6 +882,31 @@ function buildBuildings(data, terrain, opts) {
         const c = [[cx - w, cz - w], [cx + w, cz - w], [cx + w, cz + w], [cx - w, cz + w]];
         for (let j = 0; j < 4; j++) { const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4]; side(ax, az, bx, bz, g, g, t, t); }
       }
+    }
+  };
+
+  // 줄무늬 천막 지붕: 가장 긴 변 방향으로 bands([색, 폭] 되풀이) 띠를 잘라 칠한다 (서쪽 끝부터)
+  const stripedRoof = (pts, hf, bands) => {
+    let best = 0, ux = 1, uz = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+      if (L > best) { best = L; ux = (bx - ax) / L; uz = (bz - az) / L; }
+    }
+    if (ux < 0) { ux = -ux; uz = -uz; }
+    const U = ([x, z]) => x * ux + z * uz, us = pts.map(U), u0 = Math.min(...us), u1 = Math.max(...us);
+    const clip = (P, c, sg) => { // sg * (u - c) >= 0 인 쪽만
+      const out = [];
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i], q = P[(i + 1) % P.length], dp = sg * (U(p) - c), dq = sg * (U(q) - c);
+        if (dp >= 0) out.push(p);
+        if (dp * dq < 0) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+      }
+      return out;
+    };
+    for (let u = u0, k = 0; u < u1 - 1e-3; k++) {
+      const [col, w] = bands[k % bands.length], P = clip(clip(pts, u, 1), Math.min(u1, u + w), -1);
+      if (P.length >= 3) { rc.set(col); flatRoof(P, hf); }
+      u += w;
     }
   };
 
@@ -1641,6 +1668,13 @@ const POND_GARDEN_BALLS = [[210.6, -84.5, 0.5], [214.5, -96.0, 0.42]];
 // 정원 큰 길 동쪽 수양벚나무 둘: V-World 항공사진(봄)에 흰 꽃 갓 두 무더기 (x 228 ~ 237, z -108 ~ -103 / x 235 ~ 241, z -99 ~ -94),
 // 미디어허브 2026-04 정원 사진 오른쪽(밝은 길 너머)에도 흰 꽃 핀 수양벚나무
 const POND_GARDEN_CHERRIES = [{ sp: 'wcherry', x: 232.5, z: -105.5, s: 1.0 }, { sp: 'wcherry', x: 238.0, z: -96.5, s: 0.9 }];
+// 줄무늬 천막 차양 (V-World 항공사진: 긴 변을 따라 주황·흰·노랑·흰 띠, 띠 하나 2.6m 남짓 / 연파랑 칸과 짙은 이음 띠). 색은 눈으로 고름.
+// at: 그 차양 지붕 안의 한 점. 휘경초 차양 주차장 둘, 남쪽 학교 마당 연파랑 아치 지붕, 북쪽 작은 천막
+const ORANGE_TENT = [['#df8a52', 2.6], ['#ecebe6', 2.6], ['#e3c160', 2.6], ['#ecebe6', 2.6]];
+const STRIPED_CANOPIES = [
+  { at: [-105, -249], bands: ORANGE_TENT }, { at: [-105, -237], bands: ORANGE_TENT }, { at: [-146, -350], bands: ORANGE_TENT },
+  { at: [13, 124], bands: [['#c2d2e0', 3.6], ['#53585c', 1.0]] },
+];
 const OPEN_LAWNS = [[[-75.5, -97.5], [-36.5, -98.0], [-36.5, -80.5], [-75.5, -80.0]],
   [[-86.0, -65.3], [-47.0, -65.5], [-46.0, -58.8], [-34.5, -58.5], [-34.5, -50.5], [-86.0, -50.5]]];
 
