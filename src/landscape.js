@@ -10,6 +10,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { buildTreeMeshes, SPECIES_R } from './trees.js';
 const SHRUB_SP = new Set(['boxwood', 'azalea', 'forsythia', 'juniper']);
+// [시작, 끝, 줄 (선에서 옆 거리), 포장 위에도]: 조형관 남쪽 앞마당 큰길 가 관목 띠, 본동 남쪽 벽 앞 화단 둘 (항공사진 (-262.1 ~ -255.0, -122.7 ~ -120.6), (-249.8 ~ -242.2, -123.6 ~ -121.5))
+const JOHYEONG_SHRUBS = [
+  [[-263.6, -101.9], [-234.3, -115.9], [0], false],
+  [[-261.7, -121.65], [-255.4, -121.65], [-0.5, 0.5], true],
+  [[-249.4, -122.55], [-242.6, -122.55], [-0.5, 0.5], true],
+];
 import { POND, planPond, buildPond } from './pond.js';
 import { nearEmblem } from './emblem.js';
 
@@ -355,6 +361,16 @@ function plan(data, terrain, isBlocked, opts) {
     const c = L.gateCircle;
     shrubs.push({ sp: 'juniper', x: c.x, z: c.z, s: 1.5 });
     for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; shrubs.push({ sp: 'azalea', x: c.x + Math.cos(a) * (c.r - 1.6), z: c.z + Math.sin(a) * (c.r - 1.6), s: 0.9, rot: a }); }
+  }
+  // 조형관 남쪽 앞마당 관목 (V-World 항공사진 짙은 초록 띠·네모, Esri 여름 사진은 같은 자리가 잎 무늬): 큰길 가 관목 띠 (폭 2m,
+  // 가운데 선 (-263.6,-101.9) → (-234.3,-115.9))와 본동 남쪽 벽 앞 화단 둘 (포장 마당 안, 두 줄). 0.9m 마다 회양목
+  for (const [a, b, rows, onPave] of JOHYEONG_SHRUBS) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+    for (const off of rows) for (let s = 0.4; s <= len - 0.4 + 1e-6; s += 0.9) {
+      const x = a[0] + ux * s - uz * off, z = a[1] + uz * s + ux * off;
+      if (!inWorld(x, z) || (!onPave && mask.on(x, z, 0)) || isBlocked(x, z, 0.4)) continue;
+      shrubs.push({ sp: 'boxwood', x, z, s: 0.95 }); sp.add(x, z, 0.5);
+    }
   }
   if (shrubs.length > maxShrubs) shrubs.length = maxShrubs;
 
