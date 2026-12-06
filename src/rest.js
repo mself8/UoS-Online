@@ -81,6 +81,9 @@ const IT_EAST_WOOD = [[163, -50], [178, -50], [180, -44], [182.3, -33.2], [185.7
 // OSM 숲(z -160)까지 빽빽한 나무, 게임은 잔디. 광장 동쪽 계단 둘(hqplaza.js eastSteps)과 벽돌길이 촘촘히 지나 길 가 여유를 0.5m 로 줄이고 빽빽하게.
 // 두 계단 사이(x -137 ~ -127, z -172 ~ -162)는 뺀다
 const HQ_EAST_WOOD = [[-137, -177], [-122.5, -177], [-122.5, -159], [-137, -159], [-137, -162], [-127, -162], [-127, -172], [-137, -172]];
+// 음악관 북쪽 숲: 음악관 북쪽 차도와 국제학사 남쪽 면 사이 (x 247 ~ 319). V-World 항공사진은 잎 진 나무 줄기 그림자가 빽빽한 숲, 게임은 잔디에 나무 몇 그루.
+// 서쪽 가는 남북 차도 옆 인도 3m 밖, 북쪽 가는 국제학사 남쪽 면 3m 밖. 숲 속 OSM 인도(동서)와 작은 건물은 나무 심기가 피한다
+const MUSIC_NORTH_WOOD = [[252, -74], [262, -66.5], [275, -64.5], [285, -63], [306, -58.5], [319, -57], [319, -113], [308, -105.5], [300, -106.8], [262, -116.8], [247, -118], [247, -104], [249, -92], [250.5, -84]];
 // 서쪽 가는 수치지형도 도로경계 …7539 (석축 …799/800 아래 끝 바로 동쪽, 항공사진 판석과 축대·화단 띠의 경계), 북쪽 띠는 가동 서쪽 벽(x -358.4)까지
 const GATE_FORE = [[-366.3, -92.0], [-358.4, -92.0], [-358.4, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0],
   [-363.9, -57.6], [-362.6, -58.5], [-361.4, -60.7], [-360.8, -62.3], [-360.1, -65.7], [-360.1, -66.8], [-360.9, -73.9], [-362.0, -82.7], [-363.5, -87.4], [-365.6, -90.9]];
@@ -131,6 +134,7 @@ export function planRest(data) {
   data.areas.push({ t: 'natural=wood', pts: GH_WOOD.map((q) => q.slice()), campus: true, c: [117, 101] });
   data.areas.push({ t: 'natural=wood', pts: IT_EAST_WOOD.map((q) => q.slice()), campus: true, c: [180, -10] });
   data.areas.push({ t: 'natural=wood', pts: HQ_EAST_WOOD.map((q) => q.slice()), campus: true, c: [-124, -168], per: 14, pad: 0.5 });
+  data.areas.push({ t: 'natural=wood', pts: MUSIC_NORTH_WOOD.map((q) => q.slice()), campus: true, c: [278, -88] });
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {
