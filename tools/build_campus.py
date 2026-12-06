@@ -1183,6 +1183,13 @@ def main():
 
     # 한 건물을 손으로 그린 조각들로 나누기 (21세기관: 7층 동, 3층 동, 1층을 뚫은 통로 위 다리 조각). 조각은 같은 이름과 id.
     # 여러 고리 건물(국제학사, 생활관)은 고리를 모두 빼고 조각으로 바꾼다 (같은 id 의 고리만: 이름이 같은 다른 건물이면 건너뜀)
+    # remove: OSM 에는 남았지만 수치지형도에도 항공사진에도 없는 건물 (헐린 자리). id 로 뺀다
+    gone = {r['id'] for r in ov.get('remove', [])}
+    if gone:
+        n0 = len(buildings)
+        buildings[:] = [b for b in buildings if b['id'] not in gone]
+        if n0 - len(buildings) != len(gone):
+            print('  remove: 못 찾은 건물', len(gone) - (n0 - len(buildings)))
     for sname, spec in ov.get('split', {}).items():
         idx = [i for i, b in enumerate(buildings) if b['name'] == sname]
         if not idx or len({buildings[i]['id'] for i in idx}) != 1:
