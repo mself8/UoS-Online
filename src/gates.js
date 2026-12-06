@@ -61,9 +61,13 @@ export function planGates(data) {
   items.push({ kind: 'camera', p: C(-8, -0.45), face: U, arm: neg(N) });
   items.push({ kind: 'lamp', p: C(-20, 0) }, { kind: 'lamp', p: C(-6.5, 0) });
   // 100주년기념관 동쪽 내려가는 길에는 통제기가 없다 (사용자 2026-12 바로잡음)
+  // 통제기 위 차양: 수치지형도 무벽건물 B001 …18758 (진입로 축 s -19.5 ~ -14.1, 섬 남쪽은 o 4.0 까지, 북쪽은 o -3.6 까지 s -15.25 에서 끊김 = 나가는 차단기 자리).
+  // 차도 위라 build_campus 가 무벽건물 지붕으로 넣지 않았다. V-World 항공사진: 파란 지붕 두 쪽, 북동쪽 그림자 약 2.5m → 높이 약 4m.
+  // 위키미디어 '100주년기념관.jpg'(2026-05) 왼쪽: 흰 갈빗대 친 곡면 파란 반투명 판 두 쪽, 섬 위 기둥. 판은 차로를 가로질러 둥글게 휜다
+  const canopy = { panels: [{ s0: -19.5, s1: -15.25, o0: -3.6, o1: 4.0 }, { s0: -15.25, s1: -14.1, o0: 0, o1: 4.0 }], posts: [-19.1, -16.8, -14.5], h: 3.9, rise: 0.45 };
   // 나무와 시설이 섬과 통제기 위에 서지 않게
   const keep = [island, ...items.map((it) => { const [x, z] = it.p, r = it.kind === 'lamp' ? 0.6 : 0.9; return [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]]; })];
-  return { items, keep };
+  return { items, keep, canopy };
 }
 
 export function buildGates(plan, terrain, opts) {
@@ -120,6 +124,39 @@ export function buildGates(plan, terrain, opts) {
       colliders.push({ x, z, r: 0.15, h: 6 });
     }
     group.add(g);
+  }
+  // 통제기 위 곡면 차양 (planGates canopy): 차로를 가로질러 휜 파란 반투명 판, 판 위 흰 갈빗대(1m 마다)와 가장자리 보, 섬 위 기둥과 그 위 길이 보
+  if (plan.canopy) {
+    const K = plan.canopy, [cx0, cz0] = C((K.panels[0].s0 + K.panels[0].s1) / 2, 0), gy = terrain.heightAt(cx0, cz0) + 0.2;
+    const oA = Math.min(...K.panels.map((q) => q.o0)), oB = Math.max(...K.panels.map((q) => q.o1)), oc = (oA + oB) / 2, half = (oB - oA) / 2;
+    const yAt = (o) => gy + K.h + K.rise * (1 - ((o - oc) / half) ** 2);
+    const P3 = (s, o, dy = 0) => { const [x, z] = C(s, o); return [x, yAt(o) + dy, z]; };
+    const pos = [];
+    for (const q of K.panels) {
+      const n = Math.max(2, Math.ceil((q.o1 - q.o0) / 0.5));
+      for (let i = 0; i < n; i++) {
+        const oa = q.o0 + (q.o1 - q.o0) * i / n, ob = q.o0 + (q.o1 - q.o0) * (i + 1) / n;
+        const a = P3(q.s0, oa), b = P3(q.s1, oa), c = P3(q.s1, ob), d = P3(q.s0, ob);
+        pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      }
+    }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.computeVertexNormals();
+    const panel = new THREE.Mesh(pg, M('#3f7cc8', { transparent: true, opacity: 0.78, side: THREE.DoubleSide, roughness: 0.35, depthWrite: false }));
+    panel.userData.noGroundCheck = true; group.add(panel);
+    const ribM = M('#e6eaec', { roughness: 0.5 }), beamM = M('#cfd4d7', { metalness: 0.3, roughness: 0.45 });
+    const tube = (pts, r, m) => { const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), Math.max(4, pts.length * 2), r, 6), m); t.userData.noGroundCheck = true; t.castShadow = opts.shadows; group.add(t); };
+    for (const q of K.panels) {
+      for (let s = q.s0; s <= q.s1 + 1e-6; s += Math.max(0.9, (q.s1 - q.s0) / Math.round((q.s1 - q.s0) / 1.0))) { // 갈빗대: 판을 가로지르는 호
+        const arc = []; for (let i = 0; i <= 10; i++) arc.push(P3(s, q.o0 + (q.o1 - q.o0) * i / 10, 0.03)); tube(arc, 0.035, ribM);
+      }
+      for (const o of [q.o0, q.o1]) tube([P3(q.s0, o, -0.02), P3(q.s1, o, -0.02)], 0.06, beamM); // 가장자리 보
+    }
+    tube([P3(K.panels[0].s0, 0, -0.12), P3(K.panels[1].s1, 0, -0.12)], 0.11, beamM); // 섬 위 길이 보
+    for (const s of K.posts) {
+      const [x, z] = C(s, 0), y0 = terrain.heightAt(x, z) + 0.2, y1 = yAt(0) - 0.12;
+      const post = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, y1 - y0, 12), beamM)); post.position.set(x, (y0 + y1) / 2, z); group.add(post);
+      colliders.push({ x, z, r: 0.14, h: y1 - y0 });
+    }
   }
   // 플레이어가 차단봉 가까이 오면 들어 올린다 (차가 지나가듯)
   const update = (t, who, cars = []) => {
