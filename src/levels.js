@@ -66,7 +66,12 @@ export const LEVELS = [
     ],
   },
   {
-    name: '인문학관 서쪽 정문 앞마당', level: 17.05, color: '#9c7766', wall: '#9c7766', open: true, cutPaths: true,
+    name: '인문학관 서쪽 정문 앞마당', level: 17.05, color: '#9c7766', wall: '#9c7766', open: true,
+    cutPaths: [ // 윤곽이 오목해 볼록 조각 넷으로 (paths.js 는 볼록 구멍만 뺀다): 가운데, 북쪽 동, 북서 둥근 모서리, 남쪽 띠
+      [[120.7, -91.2], [129.9, -91.2], [129.3, -81.8], [120.9, -82.8], [120.7, -85.1]],
+      [[125.0, -91.2], [130.9, -91.2], [131.3, -99.4], [125.2, -99.6]],
+      [[120.4, -91.3], [125.0, -91.2], [125.0, -94.9], [120.8, -94.8], [120.3, -94.7], [119.6, -93.8], [119.4, -92.6]],
+      [[120.9, -82.8], [134.4, -81.7], [134.3, -78.5], [120.2, -79.1], [119.6, -79.5], [119.0, -80.3], [118.9, -81.4], [119.4, -82.3], [119.9, -82.7]]],
     building: { name: '인문학관', floorUp: 0.2, ground: -0.45 }, // 둘레 터도 같이 올린다 (동쪽은 35m 등고선 쪽으로 오르는 비탈)
     // 앞마당 윤곽 = 수치지형도 도로경계 …7713 (북쪽: 둥근 모서리 x 119.4 ~ 120.8 를 돌아 z -94.9, x 125 에서 -99.8 까지) 과 …7699 (남쪽: 둥근 모서리를 돌아 z -79 선, 동쪽 건물 면 x 134.3 까지).
     // V-World 항공사진도 이 안이 한 판 포장 (북쪽 둥근 모서리에 흰 테두리 둥근 화단, x 125 ~ 131 북쪽 끝은 붉은 벽돌). 예전엔 계단 앞 9 x 8.6m 만 올리고 둘레는 땅 높이 포장이었다
@@ -278,7 +283,7 @@ export function gradeLevels(data, terrain) {
   for (const L of LEVELS) if (L.ramp || L.walk) data.roads.push({ t: 'footway', pts: (L.walk || [L.ramp.a, L.ramp.b]).map((p) => p.slice()), w: 2.6, name: L.name, hidden: true });
   // 테니스장 단 (courts.js planCourts 가 먼저 높이를 정했다): 붙은 변은 단 옹벽이 맡는다
   const platAt = (x, z) => data.areas.some((a) => a.level !== undefined && pip(x, z, a.pts));
-  return { stairs, keep, buildingAt, platAt, holes: holes.map(({ o, t, r }) => ({ o, t, r })), rawHoles: holes, pathHoles: LEVELS.filter((L) => L.cutPaths).map((L) => L.pts) };
+  return { stairs, keep, buildingAt, platAt, holes: holes.map(({ o, t, r }) => ({ o, t, r })), rawHoles: holes, pathHoles: LEVELS.filter((L) => L.cutPaths).flatMap((L) => (Array.isArray(L.cutPaths) ? L.cutPaths : [L.pts])) }; // cutPaths: true(볼록한 pts) 또는 볼록 조각 목록
 }
 
 export function buildLevels(G, terrain, opts = {}) {

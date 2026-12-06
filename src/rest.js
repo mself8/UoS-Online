@@ -71,6 +71,9 @@ const INMUN = {
   // 서쪽 출입구 앞 마당: 옹벽 830 선 남쪽, 동쪽은 항공사진 포장 끝(그 동쪽은 나무 화단)과 인문학관 북서 모서리
   plaza: [[99.3, -66.8], [101.6, -66.8], [104.8, -66.6], [105.3, -56.1], [107.5, -53.8], [107.3, -50.0], [99.0, -50.0], [99.1, -60.0]],
   ring: { x: 105.6, z: -70.2, r: 2.45, rim: 0.35, h: 0.45 }, // 돌 테두리 원 (항공사진 지름 4.8m, 서쪽 가 = …7699 둥근 홈)
+  // 정문 앞마당 북서 둥근 모서리(…7713) 안 둥근 화단: V-World 항공사진 흰 C 자 테두리(지름 4m 남짓, 남동쪽 마당 쪽으로 트임)와 그 안 짙은 흙·관목.
+  // gap: 트인 쪽 가운데 방향(동 0, 남 90도)과 폭(도)
+  planter: { x: 121.6, z: -92.9, r: 1.9, rim: 0.3, h: 0.45, gap: [45, 90] },
 };
 
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
@@ -87,6 +90,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
   for (const P of [LAB_YARD, JAJU_WEST, GATE_FORE]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
+  keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {
     if (!b.canopy || !pip(...PERGOLA_NEAR, b.pts)) continue;
     b.pergola = true;
@@ -311,6 +315,23 @@ export function buildRest(data, terrain, opts = {}) {
     parts.push(colored(ring, '#c9c4b8').translate(x, gy, z));
     parts.push(colored(new THREE.CircleGeometry(R - rim, 32).rotateX(-Math.PI / 2), '#8a8781').translate(x, gy + 0.12, z));
     colliders.push({ pts: circle(x, z, R, 16), minx: x - R, maxx: x + R, minz: z - R, maxz: z + R, top: gy + h, name: '인문학관 정원 돌 테두리' });
+  }
+  // 4-1) 인문학관 정문 앞마당 북서 둥근 화단: 흰 콘크리트 C 자 턱, 안은 짙은 흙과 낮은 관목 덩어리
+  {
+    const { x, z, r: R, rim, h, gap } = INMUN.planter;
+    const gy = H(x, z);
+    // LatheGeometry 각 phi: 0 = +z(남), 90도 = +x(동). gap 방향(동 0, 남 90) → phi = 90 - 방향
+    const mid = ((90 - gap[0]) * Math.PI) / 180, gw = (gap[1] * Math.PI) / 180, p0 = mid + gw / 2, len = Math.PI * 2 - gw;
+    const prof = [[R - rim, -0.3], [R, -0.3], [R, h], [R - rim, h], [R - rim, -0.3]].map(([rr, y]) => new THREE.Vector2(rr, y));
+    parts.push(colored(new THREE.LatheGeometry(prof, 36, p0, len), '#e3e0d8').translate(x, gy, z));
+    for (const ph of [p0, p0 + len]) { // 끝 마구리
+      const cx = x + Math.sin(ph) * (R - rim / 2), cz = z + Math.cos(ph) * (R - rim / 2);
+      parts.push(colored(box(rim, h + 0.3, 0.04, 0, 0, 0).rotateY(ph + Math.PI / 2).translate(cx, gy + (h - 0.3) / 2, cz), '#e3e0d8'));
+    }
+    parts.push(colored(new THREE.CircleGeometry(R - rim, 28).rotateX(-Math.PI / 2), '#4a4036').translate(x, gy + 0.3, z));
+    const dome = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    for (const [dx, dz, rr] of [[-0.45, -0.35, 0.75], [0.5, -0.5, 0.6], [-0.2, 0.55, 0.55]]) parts.push(colored(dome.clone().scale(rr, 0.7, rr).translate(x + dx, gy + 0.28, z + dz), '#3f5f33'));
+    colliders.push({ pts: circle(x, z, R, 16), minx: x - R, maxx: x + R, minz: z - R, maxz: z + R, top: gy + h, name: '인문학관 정문 앞 둥근 화단' });
   }
   // 5) 시대인재관 동쪽 끝 초록 유리 벽 창고: 수치지형도 무벽건물 …7875 (world.js 가 지붕 판과 모서리 기둥을 그린다)인데,
   //    위키미디어 '서울시립대학교_시대인재관(구.언무관).jpg'(2026-05-28, 남서쪽 건널목에서)는 얇은 콘크리트 지붕 밑을 짙은 틀의 초록 유리 판이 막고 있다
