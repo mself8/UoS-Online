@@ -18,6 +18,9 @@ const FLOATS = [[186, -111], [182, -74]];
 // 납작하게 다듬은 자연석을 두세 켜 쌓은 벽(물 위 0.5 ~ 0.8m)이고 위에 관목. 오른쪽 섬 옆 좁은 물길 가는 흙 비탈.
 // 둘레 중 이 자리(z < zMax, x0 ~ x1)의 큰 돌 줄을 쌓은 벽으로 바꾼다. 벽 높이는 뒤 땅(물가에서 1.2m)에 맞춰 두 켜나 세 켜
 const NWALL = { zMax: -125.0, x0: 172.0, x1: 196.5 };
+// 섬 동쪽 좁은 물길의 동쪽 가: 같은 사진(동쪽 물가 울타리 옆에서 북쪽을 봄)은 둥근 돌이 아니라 물 위로 비스듬한 밝은 콘크리트 턱(이끼),
+// 그 위는 철쭉 심은 흙 비탈과 나무 울타리. NWALL 동쪽 끝(x 196.5)부터 섬 남쪽 끝 너머(z -108)까지
+const ELIP = { x0: 196.5, z0: -125.0, z1: -108.0 };
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -123,9 +126,12 @@ export function buildPond(water, terrain, opts) {
   const inPoly = (x, z, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[i][0]) * (z - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
   for (let k = rocks.length - 1; k >= 0; k--) if ((opts.pondSkip || []).some((q) => inPoly(rocks[k].x, rocks[k].z, q))) rocks.splice(k, 1);
   const inWall = (x, z) => z < NWALL.zMax && x > NWALL.x0 && x < NWALL.x1;
-  for (let k = rocks.length - 1; k >= 0; k--) if (inWall(rocks[k].x, rocks[k].z)) rocks.splice(k, 1);
+  const inLip = (x, z) => x > ELIP.x0 && z > ELIP.z0 && z < ELIP.z1;
+  for (let k = rocks.length - 1; k >= 0; k--) if (inWall(rocks[k].x, rocks[k].z) || (inLip(rocks[k].x, rocks[k].z) && Math.hypot(rocks[k].x - ISLAND.x, rocks[k].z - ISLAND.z) > 3.4)) rocks.splice(k, 1);
   // 쌓은 돌: 켜마다 반 장씩 엇갈려 놓는다 (따로 난수: 다른 돌 자리·빛은 그대로)
   const wr = rng(4242), stones = [];
+  const lips = [];
+  for (const p of rim(water.pts, 0.8)) if (inLip(p.x, p.z)) lips.push({ x: p.x - p.nx * 0.05, z: p.z - p.nz * 0.05, rot: Math.atan2(p.nx, p.nz) });
   for (const p of rim(water.pts, 0.85)) {
     if (!inWall(p.x, p.z) || (opts.pondSkip || []).some((q) => inPoly(p.x, p.z, q))) continue;
     const back = terrain.heightAt(p.x + p.nx * 1.2, p.z + p.nz * 1.2);
@@ -176,6 +182,18 @@ export function buildPond(water, terrain, opts) {
     });
     sm.castShadow = sm.receiveShadow = opts.shadows;
     group.add(sm);
+  }
+  // 콘크리트 턱: 물 쪽으로 기운 판 (위 끝이 물 위 0.2m, 물가 흙 쪽으로 0.45m)
+  if (lips.length) {
+    const lg = new THREE.BoxGeometry(0.9, 0.08, 0.55).translate(0, 0, 0.1).rotateX(-0.42);
+    const lm = new THREE.InstancedMesh(lg, mat, lips.length);
+    lips.forEach((o, i) => {
+      q.setFromAxisAngle(up, o.rot); sc.set(1, 1, 1); pv.set(o.x, L + 0.06, o.z);
+      m4.compose(pv, q, sc); lm.setMatrixAt(i, m4);
+      const v = 0.19 + wr() * 0.04; col.setRGB(v - 0.025, v + 0.005, v - 0.045); lm.setColorAt(i, col); // 이끼 낀 회녹색
+    });
+    lm.castShadow = lm.receiveShadow = opts.shadows;
+    group.add(lm);
   }
   // 물 위 흰 원반
   const fl = new THREE.CylinderGeometry(0.5, 0.56, 0.16, 20);
