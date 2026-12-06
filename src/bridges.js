@@ -81,7 +81,7 @@ export function planBridges(data, terrain, waters) {
     if (!r.br) continue;
     const P = resample(r.pts, 1), L = P[P.length - 1].s;
     if (P.some((p) => waters.some((w) => pointInPoly(p.x, p.z, w.pts)))) continue;
-    const hA = terrain.heightAt(P[0].x, P[0].z), hB = terrain.heightAt(P[P.length - 1].x, P[P.length - 1].z);
+    const hA = terrain.heightAt(P[0].x, P[0].z), hB = r.flat ? hA : terrain.heightAt(P[P.length - 1].x, P[P.length - 1].z); // flat: 시작 끝 높이로 평평 (법학관 구름다리)
     const gap = Math.max(...P.map((p) => hA + (hB - hA) * (p.s / L) - terrain.heightAt(p.x, p.z)));
     if (gap < 2.5) r.br = 0;
   }
@@ -104,6 +104,17 @@ export function buildBridges(data, terrain, waters, opts) {
   const deckW = [], deckC = [], under = [], woodR = [], metalR = [], piers = [];
   const H = (x, z) => terrain.heightAt(x, z), HM = meshHeight(terrain);
   const waterAt = (x, z) => waters.find((w) => pointInPoly(x, z, w.pts));
+  const CAR = new Set(['service', 'residential', 'tertiary', 'secondary', 'primary', 'trunk', 'unclassified', 'living_street']);
+  const carRoads = data.roads.filter((o) => !o.area && !o.br && CAR.has(o.t) && o.pts.length > 1);
+  const onCarRoad = (x, z) => carRoads.some((o) => {
+    const hw = (o.w || 6.6) / 2 + 1.0;
+    for (let i = 1; i < o.pts.length; i++) {
+      const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+      if (Math.hypot(x - ax - ex * t, z - az - ez * t) < hw) return true;
+    }
+    return false;
+  });
 
   for (const r of data.roads) {
     if (!r.br || r.pts.length < 2) continue;
@@ -111,13 +122,13 @@ export function buildBridges(data, terrain, waters, opts) {
     if (P0[P0.length - 1].s < 2) continue;
     const overWater = P0.some((p) => waterAt(p.x, p.z));
     const wood = r.sf === 'wood' || overWater;
-    const w = wood ? 2.4 : 2.8, hw = w / 2, thick = wood ? 0.28 : 0.6;
+    const w = r.bw || (wood ? 2.4 : 2.8), hw = w / 2, thick = wood ? 0.28 : 0.6;
     // 끝 높이: 끝이 닿는 땅. 물 위 다리는 판이 수면보다 0.5m 이상 위 (물가 땅이 수면 가까이 낮아도)
     const wl = Math.max(-Infinity, ...waters.filter((wt) => P0.some((p) => pointInPoly(p.x, p.z, wt.pts))).map((wt) => wt.level + 0.5));
     const g0 = H(...r.pts[0]), g1 = H(...r.pts[r.pts.length - 1]);
-    const hA = Math.max(g0, wl) + 0.07, hB = Math.max(g1, wl) + 0.07;
-    // 끝이 땅보다 높으면 땅으로 내려오는 경사판 (기울기 1:4, 길이 3m 까지)
-    const extA = Math.min(3, (hA - 0.07 - g0) * 4), extB = Math.min(3, (hB - 0.07 - g1) * 4);
+    const hA = Math.max(g0, wl) + 0.07, hB = r.flat ? hA : Math.max(g1, wl) + 0.07;
+    // 끝이 땅보다 높으면 땅으로 내려오는 경사판 (기울기 1:4, 길이 3m 까지). flat 다리의 끝은 건물 안이라 경사판 없음
+    const extA = Math.min(3, (hA - 0.07 - g0) * 4), extB = r.flat ? 0 : Math.min(3, (hB - 0.07 - g1) * 4);
     const ext = (i, j, e) => { const [x0, z0] = r.pts[i], [x1, z1] = r.pts[j], l = Math.hypot(x0 - x1, z0 - z1) || 1; return [x0 + (x0 - x1) / l * e, z0 + (z0 - z1) / l * e]; };
     const pts = [...(extA > 0.3 ? [ext(0, 1, extA)] : []), ...r.pts, ...(extB > 0.3 ? [ext(r.pts.length - 1, r.pts.length - 2, extB)] : [])];
     const P = resample(pts, 1), L = P[P.length - 1].s;
@@ -152,7 +163,7 @@ export function buildBridges(data, terrain, waters, opts) {
       // 걸을 수 있는 면 (앞뒤로 기운 판)
       const dx = P[i + 1].x - P[i].x, dz = P[i + 1].z - P[i].z, l = Math.hypot(dx, dz);
       const e = { x: P[i].x, z: P[i].z, nx: dx / l, nz: dz / l, tx: -dz / l, tz: dx / l };
-      const s = { e, u0: -hw, u1: hw, v0: -0.05, v1: l + 0.05, y: Y[i], y1: Y[i + 1] };
+      const s = { e, u0: -hw, u1: hw, v0: -0.05, v1: l + 0.05, y: Y[i], y1: Y[i + 1], over: !!r.flat }; // over: 밑으로 길이 지나는 판 (world.js groundAt 이 아래에 있는 것은 판으로 올리지 않는다)
       const xs = [P[i].x + e.tx * hw, P[i].x - e.tx * hw, P[i + 1].x + e.tx * hw, P[i + 1].x - e.tx * hw];
       const zs = [P[i].z + e.tz * hw, P[i].z - e.tz * hw, P[i + 1].z + e.tz * hw, P[i + 1].z - e.tz * hw];
       s.minx = Math.min(...xs); s.maxx = Math.max(...xs); s.minz = Math.min(...zs); s.maxz = Math.max(...zs);
@@ -165,7 +176,7 @@ export function buildBridges(data, terrain, waters, opts) {
     (wood ? deckW : deckC).push(g);
 
     // 난간: 기둥, 손잡이, 가운데 막대 (나무는 X자 살), 그리고 막는 벽
-    const rh = wood ? 1.0 : 1.1, ps = wood ? 0.12 : 0.06, gap = wood ? 1.8 : 2.0;
+    const rh = wood ? 1.0 : 1.1, ps = wood ? 0.12 : r.rail === 'h' ? 0.07 : 0.06, gap = wood ? 1.8 : r.rail === 'h' ? 1.2 : 2.0;
     const R = wood ? woodR : metalR;
     for (const side of [-1, 1]) {
       const off = side * (hw - (wood ? 0.08 : 0.05));
@@ -175,7 +186,10 @@ export function buildBridges(data, terrain, waters, opts) {
       for (let i = 0; i < P.length - 1; i++) {
         R.push(beam(V(i, off, rh), V(i + 1, off, rh), wood ? 0.14 : 0.06, wood ? 0.08 : 0.06));
         if (wood) R.push(beam(V(i, off, 0.12), V(i + 1, off, 0.12), 0.08, 0.08));
-        if (!wood) {
+        if (!wood && r.rail === 'h') {
+          // 기둥 사이 가로대 셋 (법학관 구름다리 사진)
+          for (const dy of [0.12, 0.45, 0.78]) R.push(beam(V(i, off, dy), V(i + 1, off, dy), 0.04, 0.04));
+        } else if (!wood) {
           R.push(beam(V(i, off, 0.1), V(i + 1, off, 0.1), 0.05, 0.05));
           // 세로살 (12cm 간격)
           const seg = P[i + 1].s - P[i].s, nb = Math.max(1, Math.round(seg / 0.12));
@@ -188,7 +202,7 @@ export function buildBridges(data, terrain, waters, opts) {
         // 막는 벽 (플레이어가 판 밖으로 나가지 않게)
         const a = V(i, side * hw), b = V(i + 1, side * hw), c = V(i + 1, side * (hw + 0.12)), d = V(i, side * (hw + 0.12));
         const pts = [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]], [d[0], d[2]]];
-        walls.push({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])), top: b[1] + rh, prop: true });
+        walls.push({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])), top: b[1] + rh, prop: true, ...(r.flat ? { bottom: Math.min(a[1], b[1]) - thick - 0.15 } : {}) }); // bottom: 판 밑 길에서는 막지 않는다
       }
       if (wood) for (let k = 0; k < idx.length - 1; k++) {
         const i = idx[k], j = idx[k + 1];
@@ -209,6 +223,7 @@ export function buildBridges(data, terrain, waters, opts) {
       for (let i = 1; i < P.length - 1; i++) {
         const [x, y, z] = V(i, 0), gnd = H(x, z);
         if (y - thick - gnd < 1.5 || P[i].s - last < 8 || P[i].s < 3 || L - P[i].s < 3) continue;
+        if (onCarRoad(x, z)) continue; // 밑을 지나는 차도 위에는 기둥을 두지 않는다 (법학관 구름다리)
         piers.push(post(x, gnd - 0.4, y - thick, z, 0.6)); last = P[i].s;
       }
     }

@@ -247,7 +247,7 @@ export class Player {
     this.running = mv.run && this.speed > 5 && !this.riding;
 
     // 점프와 중력
-    const gy = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z) : t.heightAt(this.pos.x, this.pos.z); // 출입구 단과 계단 위도 딛는다
+    const gy = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, this.pos.y) : t.heightAt(this.pos.x, this.pos.z); // 출입구 단과 계단 위도 딛는다 (발 높이: 다리 판 밑 길에서는 판으로 올라가지 않게)
     if (input.enabled && input.consume(' ') && this.onGround && !this.riding) { this.vy = 6.2; this.onGround = false; }
     this.vy -= 20 * dt;
     this.pos.y += this.vy * dt;
@@ -263,7 +263,7 @@ export class Player {
       if (this.riding) {
         const hx = Math.sin(this.heading), hz = Math.cos(this.heading);
         const f = [this.pos.x + hx * 0.68, this.pos.z + hz * 0.68], b = [this.pos.x - hx * 0.38, this.pos.z - hz * 0.38];
-        const yf = G(...f) + lift(...f), yb = G(...b) + lift(...b);
+        const yf = G(...f, this.pos.y) + lift(...f), yb = G(...b, this.pos.y) + lift(...b);
         pitch = Math.atan2(yf - yb, 1.06);
         want = Math.min(Math.max(yb + (yf - yb) * (0.38 / 1.06) - this.pos.y, -0.05), 0.3);
       }
@@ -289,6 +289,7 @@ export class Player {
       for (const c of this.world.grid.query(this.pos.x, this.pos.z, r + 1)) {
         const { x, z } = this.pos;
         if (x < c.minx - r || x > c.maxx + r || z < c.minz - r || z > c.maxz + r) continue;
+        if (c.bottom !== undefined && this.pos.y + 1.6 < c.bottom) continue; // 머리 위 다리 판 난간 벽 (판 밑을 지난다)
         if (c.water && this.world.groundAt && this.world.groundAt(x, z) > c.level + 0.3) continue; // 다리 위 (수면보다 높은 판)
         const inside = pointInPoly(x, z, c.pts);
         const cp = closestOnPoly(x, z, c.pts);

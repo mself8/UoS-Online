@@ -34,6 +34,7 @@ import { buildHaetae } from './haetae.js';
 import { buildParasols } from './parasols.js';
 import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
+import { cutRoads } from './roadcut.js';
 import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, setIvySeason, setWallArtNight } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
@@ -1236,6 +1237,10 @@ const ROAD_FIX = [
   { seg: [[63.4, -154.8], [61.0, -180.1]], pts: [[63.4, -154.8], [62.1, -180.1]] },
   { seg: [[61.0, -180.1], [60.9, -183.1]], pts: [[62.1, -180.1], [60.9, -183.1]] },
   { ends: [[13.8, -113.3], [8.9, -32.4]], pts: [[15.15, -97.4], [14.63, -96.5], [14.11, -81.0], [11.1, -61.3], [9.3, -37.5], [8.9, -32.4]], w: 4.5 },
+  // 법학관 구름다리 (roadcut.js 가 밑 길을 낮춘다): V-World 항공사진의 판 x -204 ~ -198.5 가운데 선으로 옮기고, 북쪽 잔디 비탈 위(z 44)에서 시작.
+  // 판 폭 5m, 평평 (북쪽 땅 높이로 법학관 2층 높이에 닿는다), 흰 난간은 기둥 사이 가로대 (캠퍼스맵 20번 사진, 2011 위키미디어 사진)
+  { ends: [[-200.7, 33.0], [-200.2, 48.8]], pts: [[-200.7, 33.0], [-201.25, 44.0]] },
+  { ends: [[-200.2, 48.8], [-199.4, 69.3]], pts: [[-201.25, 44.0], [-201.1, 69.3]], set: { bw: 5.0, flat: true, rail: 'h' } },
   // 대학본부 남서쪽 갈림목 바로 남서쪽, 미래관 쪽 대각선 길을 건너는 횡단보도 (V-World 항공사진: 줄무늬 x -198.8 ~ -193, z -137 ~ -129.8,
   // 가운데 (-196.3, -133.0)). OSM 에 건너는 길이 없어 횡단보도가 13m 남서쪽 (-216, -120) 하나뿐이었다.
   // noMask: 차도와 양옆 인도 사이 몇 칸만 덮는 선이라 나무 심기 격자(landscape.js RoadMask)는 바꾸지 않는다 (캠퍼스 나무가 통째로 뒤섞이지 않게)
@@ -1546,6 +1551,7 @@ function fixRoads(data) {
         if (f.t) { r.t = f.t; delete r.w; }
         if (f.w) r.w = f.w;
         if (f.sv) r.sv = f.sv;
+        if (f.set) Object.assign(r, f.set);
       }
       continue;
     }
@@ -1669,6 +1675,7 @@ export async function buildWorld(data, opts, progress) {
   const MR = smoothMainRoad(data, terrain); // 정문 큰길 고르기
   gradeRoads(data, terrain); // 캠퍼스 차도 가로 기울기 없애기
   raiseLots(terrain); // 주차장 면 밖에 걸친 칸 뒤끝 격자점 (lots.js raise)
+  cutRoads(terrain); // 법학관 구름다리 밑 깎인 길과 북쪽 잔디 비탈, 법학관 앞마당 (roadcut.js)
   gradeMiraePlaza(data, terrain); // 미래관 앞 세모 광장을 인도 높이로, 1층 바닥은 그 위 계단 높이
   const WLP = planWells(data, terrain); // 미래관 동쪽 선큰 마당과 남동 계단 (옆 격자점, 마당 바닥까지 내릴 건물 벽)
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
@@ -1900,9 +1907,15 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
   for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces]) surf.add(sf, sf);
-  const groundAt = (x, z) => {
+  // yRef: 지금 발 높이 (플레이어). 밑으로 길이 지나는 다리 판(over)은 발보다 1m 넘게 위면 딛지 않는다 — 판 밑 길을 걷는다.
+  // yRef 없이 부르면(차, 사람 무리, 소품) over 판은 보지 않는다
+  const groundAt = (x, z, yRef) => {
     let y = terrain.heightAt(x, z);
-    for (const sf of surf.query(x, z, 0)) y = Math.max(y, surfaceHeight(sf, x, z));
+    for (const sf of surf.query(x, z, 0)) {
+      const h = surfaceHeight(sf, x, z);
+      if (sf.over && (yRef === undefined || h > yRef + 1.0)) continue;
+      y = Math.max(y, h);
+    }
     return y;
   };
   // 큰길 횡단보도 신호등 (signals.js): 달리는 차가 빨간불에 정지선 앞에서 선다
