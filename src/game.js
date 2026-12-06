@@ -8,6 +8,7 @@ import { Catalog, clash, gridHTML, attNeed, gradeOf, hm, WEEKDAYS, EARLY, LATE }
 import { Router, RouteLine, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
+import { Story } from './story.js';
 import { checkAchievements, currentTitle, achievementsHTML } from './achievements.js';
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
@@ -56,7 +57,11 @@ export class Game {
     this.routeLine = new RouteLine(this.scene, this.world);
     this.buildDestinations();
     this.bindUI();
+    this.cineOpen = false; // 이야기 대화, 장 시작·완료 화면 (story.js)
+    this.story = new Story(this);
   }
+  mainQuest() { return this.s ? MAIN_QUESTS[this.s.quest] : null; }
+  deptName() { return deptOf(this.s).name; }
 
   // ---------------------------------------------------------- 장소 찾기
   resolvePlaces() {
@@ -242,7 +247,7 @@ export class Game {
       credits: 0, gp: 0, gc: 0, t: 8 * 60 + 30,
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
-      tt: { term: 0, list: [], prev: null, hist: [] },
+      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 2,
     };
     const gate = this.placeById.gate;
     this.player.setLook(this.s.look);
@@ -274,7 +279,8 @@ export class Game {
     this.fun.roll(true);
     this.refreshHUD();
     this.running = true;
-    if (this.s.quest === 0 && !this.s.flags.welcomed) {
+    if (this.story.begin()) this.s.flags.welcomed = true; // 이야기 퀘스트가 첫 안내를 맡는다
+    else if (this.s.quest === 0 && !this.s.flags.welcomed) {
       this.s.flags.welcomed = true;
       this.toast(`${this.s.name}님, 서울시립대에 오신 걸 환영해요!`, 'gold');
       setTimeout(() => this.toast('정문 앞 선배에게 가서 E를 눌러 말을 걸어 보세요'), 1400);
@@ -323,7 +329,7 @@ export class Game {
   update(dt) {
     if (!this.running) return;
     const s = this.s, p = this.player;
-    const paused = this.modalOpen || this.mapOpen || this.overlayOpen; // overlayOpen: 업데이트 내역 (changelog.js)
+    const paused = this.modalOpen || this.mapOpen || this.overlayOpen || this.cineOpen; // overlayOpen: 업데이트 내역 (changelog.js), cineOpen: 이야기 (story.js)
     this.achT = (this.achT || 0) + dt;
     if (this.achT > 2) { this.achT = 0; checkAchievements(this); } // 업적: 2초마다 기록 확인
     this.input.enabled = !paused;
@@ -384,6 +390,7 @@ export class Game {
     if (this.miniTimer <= 0) { this.miniTimer = 1 / 20; this.drawMinimap(); }
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) { this.saveTimer = 20; this.save(); }
+    this.story.update(dt);
   }
 
   checkZones() {
@@ -400,7 +407,7 @@ export class Game {
     }
     // 점 장소(가게 등)를 앞에, 건물을 뒤에
     this.nearPlaces = inside.sort((a, b) => (b.point ? 1 : 0) - (a.point ? 1 : 0));
-    $('where').textContent = nearD <= 18 ? `📍 ${near.name}${nearD > 0 ? ' 근처' : ''}` : '';
+    $('where').textContent = nearD <= 18 ? `${near.name}${nearD > 0 ? ' 근처' : ''}` : '';
 
     // 상호작용 대상 고르기: 인물, 지나가는 사람, 고양이, 따릉이, 장소
     // 가장 가까운 것을 고른다. 장소는 거리 2m로 친다.
@@ -415,7 +422,7 @@ export class Game {
     if (this.nearPlaces.length) offer(2, 3, { kind: 'place', ref: this.nearPlaces, text: this.nearPlaces.map((P) => P.name).join(', ') });
     this.current = cur;
     const pr = $('prompt');
-    if (cur && !this.modalOpen) {
+    if (cur && !this.modalOpen && !this.cineOpen) {
       pr.innerHTML = `<kbd>${this.input.isTouch ? '👆' : 'E'}</kbd>${esc(cur.text)}`;
       pr.classList.remove('hidden');
     } else pr.classList.add('hidden');
@@ -448,6 +455,7 @@ export class Game {
   }
 
   talkTo(pp) {
+    if (this.story.talk(pp)) return; // 이야기 퀘스트 대사 (story.js)
     let i = 0;
     const lines = pp.talk;
     const step = () => {
@@ -860,6 +868,7 @@ export class Game {
   // ---------------------------------------------------------- 퀘스트, 할 일
   emit(ev, info) {
     const s = this.s;
+    this.story.onEvent(ev, info);
     // 오늘의 할 일
     for (const t of s.daily.tasks) {
       const def = DAILY.find((d) => d.id === t.id);
@@ -911,8 +920,14 @@ export class Game {
 
   targetPos() {
     if (this.waypoint) return this.waypoint;
-    const s = this.s, q = MAIN_QUESTS[s.quest];
-    if (!q) return null;
+    const s = this.s, q0 = MAIN_QUESTS[s.quest];
+    if (!q0) return null;
+    let q = q0;
+    if (q0.target === 'story') { // 이야기 퀘스트: 지금 단계의 목표 (story.js)
+      const t = this.story.target();
+      if (!t || Array.isArray(t)) return t;
+      q = { target: t };
+    }
     const p = this.player.pos;
     if (q.target.startsWith('npc:')) { const pp = this.people.list.find((o) => o.id === q.target.slice(4)); return pp ? [pp.x, pp.z] : null; }
     if (q.target.startsWith('place:')) { const P = this.placeById[q.target.slice(6)]; return P ? P.spot : null; }
@@ -949,10 +964,13 @@ export class Game {
     $('t-gpa').textContent = `평점 ${s.gc ? (s.gp / s.gc).toFixed(2) : '-'}`;
     $('c-time').textContent = this.timeText();
     $('c-date').textContent = this.dateText();
-    const q = MAIN_QUESTS[s.quest];
-    $('q-title').textContent = this.waypoint ? `📌 ${this.dest ? (this.dest.short || this.dest.name) + '(으)로 ' : ''}길 안내 중` : q ? q.title : '모든 퀘스트 완료!';
-    $('q-desc').textContent = this.waypoint ? '바닥의 주황 화살표를 따라가요. 지도(M)에서 다른 곳을 고르거나 "길 안내 끄기"로 끝내요.'
-      : q && q.goal.action === 'class' && !s.tt.list.length ? '🗓️ 먼저 시간표(T)에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? q.desc : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
+    const q = MAIN_QUESTS[s.quest], sq = q?.target === 'story' ? this.story.hud() : null;
+    if (sq && !this.waypoint) { $('q-title').textContent = sq.title; $('q-desc').textContent = sq.desc; }
+    else {
+      $('q-title').textContent = this.waypoint ? `${this.dest ? (this.dest.short || this.dest.name) + '(으)로 ' : ''}길 안내 중` : q ? q.title : '모든 퀘스트 완료!';
+      $('q-desc').textContent = this.waypoint ? '바닥의 주황 화살표를 따라가요. 지도(M)에서 다른 곳을 고르거나 "길 안내 끄기"로 끝내요.'
+        : q && q.goal.action === 'class' && !s.tt.list.length ? '먼저 시간표(T)에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? q.desc : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
+    }
     $('q-next').textContent = this.nextClassText();
     const tg = this.targetPos();
     if (tg) {
@@ -963,7 +981,7 @@ export class Game {
     $('daily').innerHTML = s.daily.tasks.map((t) => {
       const d = DAILY.find((x) => x.id === t.id);
       const prog = d.count > 10 ? `${Math.min(d.count, Math.round(t.prog))}m` : `${Math.min(d.count, t.prog)}/${d.count}`;
-      return `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(d.text)} <span>${t.done ? '' : prog}</span></li>`;
+      return `<li class="${t.done ? 'done' : ''}">${esc(d.text)} <span>${t.done ? '' : prog}</span></li>`;
     }).join('') + this.fun.hudHTML();
   }
 
@@ -1032,12 +1050,12 @@ export class Game {
   nextClassText() {
     const s = this.s;
     if (!this.catalog.ok) return '';
-    if (!s.tt.list.length) return '🗓️ 아직 수강신청 전이에요 · 눌러서 시간표 (T)';
+    if (!s.tt.list.length) return '아직 수강신청 전이에요 · 눌러서 시간표 (T)';
     const nc = this.nextClass();
-    if (!nc) return '🗓️ 이번 학기 수업을 모두 마쳤어요';
+    if (!nc) return '이번 학기 수업을 모두 마쳤어요';
     const { e, x, off } = nc, m = this.minuteOfDay;
     const when = off === 0 ? (m >= x.s - EARLY ? '지금' : '오늘') : off === 1 ? '내일' : `${WEEKDAYS[x.d]}요일`;
-    return `🗓️ ${when} ${hm(x.s)} ${e.name} · ${e.b} ${e.room}`;
+    return `${when} ${hm(x.s)} ${e.name} · ${e.b} ${e.room}`;
   }
   offerCache(term) {
     if (this._off?.term !== term || this._off.dept !== this.s.dept) this._off = { term, dept: this.s.dept, data: this.catalog.offer(this.s, term) };
@@ -1292,10 +1310,11 @@ export class Game {
     g.drawImage(this.mapBase, (p.x - range - t.x0) * S, (p.z - range - t.z0) * S, range * 2 * S, range * 2 * S, 0, 0, W, W);
     const toMini = (x, z) => [R + (x - p.x) * k, R + (z - p.z) * k];
     // 인물 표시
-    const q = MAIN_QUESTS[this.s.quest];
+    const q = MAIN_QUESTS[this.s.quest], qt = q?.target === 'story' ? this.story.step?.target : q?.target;
     for (const pp of this.people.list) {
+      if (pp.x > 1e8) continue; // 숨어 있는 이야기 인물
       const [mx, my] = toMini(pp.x, pp.z);
-      g.fillStyle = q && q.target === `npc:${pp.id}` ? '#ff9f1c' : '#f6c453';
+      g.fillStyle = qt === `npc:${pp.id}` ? '#ff9f1c' : '#f6c453';
       g.beginPath(); g.arc(mx, my, 3.5, 0, Math.PI * 2); g.fill();
     }
     // 오늘 행사 자리
@@ -1615,6 +1634,13 @@ function menuRows(cs) {
 // 옛 저장(v1: 수업 하나 = 3학점, 평점은 수업 수로 나눔)을 v2(학점 가중 평점, 시간표)로
 function migrate(s) {
   if ((s.v || 1) < 2) { s.gp = (s.gp || 0) * 3; s.gc = (s.gc || 0) * 3; s.v = 2; }
+  // 2026-12: 본 퀘스트 1~5(선배 인사 ~ 첫 수업)를 이야기 퀘스트 '신입생 첫 주' 하나로 바꿨다 (story.js).
+  // 그걸 다 마친 저장은 이야기를 끝낸 것으로, 중간이던 저장은 이야기 처음부터 (이미 받은 학생증, 담은 수업은 건너뛴다)
+  if (!s.qv) {
+    if (s.quest >= 5) { s.quest -= 4; s.story = { ch: 'freshman', step: 0, learned: [], flags: {}, started: true, done: true }; }
+    else s.quest = 0;
+    s.qv = 2;
+  }
   s.tt ||= { term: Math.floor(Math.floor(s.t / 1440) / TERM_DAYS), list: [], prev: null, hist: [] };
   return s;
 }

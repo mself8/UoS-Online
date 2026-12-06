@@ -717,10 +717,10 @@ export class Fun {
   hudHTML() {
     if (!this.s || !this.hidePlace) return '';
     const F = this.F, ok = F.found === this.day;
-    let h = `<li class="fun ${ok ? 'done' : 'go'}"${ok ? '' : ' data-go="irumae" title="누르면 길 안내"'}>${ok ? '✓' : '🦅'} 이루매 찾기 · ${esc(this.hidePlace.name)} 근처${ok ? '' : ' <b class="go">📍</b>'}</li>`;
-    if (this.ev) h += `<li class="fun go" data-go="event" title="누르면 길 안내">${this.ev.def.icon} ${esc(this.ev.def.name)} · ${esc(this.ev.P.name)} ${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시${this.evOpen() ? ' <b>지금</b>' : ''} <b class="go">📍</b></li>`;
+    let h = `<li class="fun ${ok ? 'done' : 'go'}"${ok ? '' : ' data-go="irumae" title="누르면 길 안내"'}>이루매 찾기 · ${esc(this.hidePlace.name)} 근처${ok ? '' : ' <b class="go">길 안내</b>'}</li>`;
+    if (this.ev) h += `<li class="fun go" data-go="event" title="누르면 길 안내">${esc(this.ev.def.name)} · ${esc(this.ev.P.name)} ${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시${this.evOpen() ? ' <b>지금</b>' : ''} <b class="go">길 안내</b></li>`;
     const left = this.lost.filter((l) => l.obj.visible).length;
-    if (left) h += `<li class="fun">✨ 캠퍼스 어딘가에 반짝이는 분실물 ${left}개</li>`;
+    if (left) h += `<li class="fun">캠퍼스 어딘가에 반짝이는 분실물 ${left}개</li>`;
     return h;
   }
   // 길 안내 대상: 오늘 행사 자리, 이루매 소문 장소 (못 찾은 날만). 지도 검색, 큰 지도, 할 일 목록 누르기에서 쓴다

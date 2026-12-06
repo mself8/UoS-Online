@@ -425,11 +425,9 @@ export const PEOPLE = [
 ];
 
 export const MAIN_QUESTS = [
-  { id: 'q1', title: '입학을 환영해요', desc: '정문 앞 도윤 선배에게 말을 걸어 보세요', goal: { talk: 'senior' }, target: 'npc:senior', reward: { xp: 20 } },
-  { id: 'q2', title: '학생증 받기', desc: '대학본부에서 학생증을 받으세요', goal: { action: 'idcard' }, target: 'place:hq', reward: { xp: 30, money: 10000 } },
-  { id: 'q3', title: '첫 학식', desc: '학생회관 학생식당에서 밥을 먹어 보세요', goal: { action: 'eat', place: 'sc' }, target: 'place:sc', reward: { xp: 30 } },
-  { id: 'q4', title: '도서관 탐방', desc: '중앙도서관에서 한 번 공부해 보세요', goal: { action: 'study' }, target: 'place:lib', reward: { xp: 40 } },
-  { id: 'q5', title: '첫 수업', desc: '시간표(T)에서 수강신청을 하고, 수업 시간에 강의 건물에서 출석해 보세요', goal: { action: 'class' }, target: 'college', reward: { xp: 40 } },
+  // 1~5번(선배 인사, 학생증, 첫 학식, 도서관, 첫 수업)은 2026-12에 이야기 퀘스트 '신입생 첫 주' 한 장으로 묶었다.
+  // 단계와 대사는 src/story_freshman.js, 연출은 src/story.js
+  { id: 'story1', title: '신입생 첫 주', desc: '선배, 동기와 함께 시립대에서의 첫 주를 보내 보세요', goal: { story: 'freshman' }, target: 'story', reward: {} },
   { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
   { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },

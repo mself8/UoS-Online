@@ -112,6 +112,7 @@ async function boot() {
   };
   for (const l of world.labels) addLabel(l.name, l.kind === 'area' ? 'area' : 'bld', () => [l.x, l.y, l.z], l.kind === 'area' ? 200 : 280);
   for (const p of people.list) addLabel(p.name, 'npc', () => [p.x, world.terrain.heightAt(p.x, p.z) + 2.25, p.z], 45);
+  game.story.attach(people, addLabel); // 이야기 퀘스트 인물 (동기, 조원)과 이름표 (story.js)
   for (const c of cats.list) addLabel(c.name, 'cat', () => [c.x, world.terrain.heightAt(c.x, c.z) + 0.85, c.z], 16);
   // 이루매(숨바꼭질이라 가까이 와야 이름이 보인다), 오늘 행사 (events.js)
   addLabel('이루매', 'cat', () => game.fun.irumaeLabelPos(), 12);
@@ -141,7 +142,7 @@ async function boot() {
       L.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
       L.el.style.opacity = Math.min(1, (maxD - d) / (maxD * 0.35)).toFixed(2);
     }
-    if (q !== updateLabels.q) {
+    if (q !== updateLabels.q && !game.story.active()) { // 이야기 퀘스트 중엔 story.js 가 이름표 강조를 맡는다
       updateLabels.q = q;
       labels.filter((L) => L.kind === 'npc').forEach((L, i) => L.el.classList.toggle('quest', q === 0 && people.list[i].id === 'senior'));
     }
