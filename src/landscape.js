@@ -379,6 +379,18 @@ function plan(data, terrain, isBlocked, opts) {
       shrubs.push({ sp: 'boxwood', x, z, s: 0.95 }); sp.add(x, z, 0.5);
     }
   }
+  // 덮개 흙 화단 (opts.beds, world.js POND_GARDEN_BED): 사진처럼 작은 향나무, 둥근 회양목, 연두 잎 관목을 띄엄띄엄 (길·지붕 둘레 빼고)
+  for (const bed of opts.beds || []) {
+    const r = seed('bed', bed.length, bed[0][0]);
+    let mnx = Infinity, mxx = -Infinity, mnz = Infinity, mxz = -Infinity;
+    for (const [x, z] of bed) { mnx = Math.min(mnx, x); mxx = Math.max(mxx, x); mnz = Math.min(mnz, z); mxz = Math.max(mxz, z); }
+    for (let i = 0; i < 260; i++) {
+      const x = mnx + r() * (mxx - mnx), z = mnz + r() * (mxz - mnz), k = r();
+      if (!pointInPoly(x, z, bed) || mask.on(x, z, 0.5) || isBlocked(x, z, 0.6) || !sp.ok(x, z, 1.5)) continue;
+      const kind = k < 0.35 ? 'juniper' : k < 0.65 ? 'boxwood' : 'forsythia'; // 향나무는 사람 허리 ~ 가슴 높이 (사진)
+      shrubs.push({ sp: kind, x, z, s: kind === 'juniper' ? 0.38 + r() * 0.15 : 0.5 + r() * 0.25 }); sp.add(x, z, 1.1);
+    }
+  }
   if (shrubs.length > maxShrubs) shrubs.length = maxShrubs;
 
   // 6) 벤치: 캠퍼스 보행로와 공원 길가

@@ -268,7 +268,7 @@ function paintGround(data, rect, size) {
   const order = {
     'landuse=forest': 1, 'natural=wood': 1, 'natural=scrub': 1, 'leisure=park': 2, 'leisure=garden': 3,
     'landuse=grass': 3, 'landuse=meadow': 3, 'landuse=flowerbed': 4, 'leisure=playground': 5,
-    'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
+    'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'area:mulch': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
   };
   const areas = data.areas.filter((a) => order[a.t]).sort((a, b) => order[a.t] - order[b.t]);
   for (const a of areas) {
@@ -291,6 +291,16 @@ function paintGround(data, rect, size) {
       case 'leisure=sports_centre': fill(a.pts, '#b9b2a3', 'slab'); break;
       case 'area:paved': fill(a.pts, '#c3beb4', 'slab'); break; // 건물 앞 포장 마당 (sunken.js)
       case 'area:dirt': fill(a.pts, '#a39275', 'none'); break; // 공터 흙바닥 (없어진 농구장 자리)
+      case 'area:mulch': { // 검은 덮개 흙 화단 (POND_GARDEN_BED), 사이사이 낮은 풀포기 (연두, 초록, 마른 풀빛)
+        fill(a.pts, '#3a342d', 'none');
+        const r = rng(4711), b = polyBounds(a.pts), cols = ['#9aa64a', '#6f8a3c', '#8c7a4e'];
+        for (let i = 0; i < 2500; i++) {
+          const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
+          if (!pointInPoly(x, z, a.pts)) continue;
+          g.fillStyle = cols[i % 3]; g.fillRect(X(x), Z(z), 1, 1);
+        }
+        break;
+      }
       case 'amenity=parking': fill(a.pts, '#55575a', 'asphalt'); break;
       case 'leisure=pitch': {
         const nm = a.name || '';
@@ -1620,6 +1630,12 @@ const ROAD_DROP = new Set(['platform', 'services', 'construction', 'proposed', '
 const EXTRA_WOODS = [[[181.0, 43.0], [215.1, 66.7], [214.7, 77.6], [208.6, 77.5], [192.7, 83.7], [187.8, 85.8], [173.2, 93.1], [169.8, 94.7], [168.5, 94.5], [168.5, 66.5], [181.0, 66.0]]];
 // 나무를 두지 않는 자리: 하늘못 동쪽 정원 가운데 무벽 지붕(OSM, x 213 ~ 217, z -107 ~ -102) 둘레 — 항공사진은 지붕 네모가 그대로 보이고 나무 갓이 없다
 const NO_TREES = [[[210.5, -109.7], [219.4, -109.7], [219.4, -99.8], [210.5, -99.8]]];
+// 하늘못 동쪽 정원 길 사이 화단: 잔디가 아니라 검은 덮개 흙에 낮은 풀포기와 작은 향나무 (서울시 미디어허브 2026-04 사진: 징검돌 길 양옆,
+// V-World 항공사진: 길 그물 안쪽이 모두 짙은 흙빛). 둘레는 바깥 길 선(큰 길 ROAD_FIX pts, 서쪽 고리, 징검돌 길 남쪽 토막) — 길 띠가 가장자리를 덮는다
+const POND_GARDEN_BED = [[211.6, -68.0], [219.4, -67.4], [221.0, -69.8], [221.3, -73.5], [221.2, -76.7], [220.0, -79.6], [219.8, -83.0], [223.0, -87.6],
+  [224.5, -92.8], [224.2, -96.3], [223.4, -98.4], [221.9, -100.2], [220.4, -102.0], [218.3, -109.2], [217.2, -109.2], [212.1, -109.0], [209.3, -108.5],
+  [207.8, -107.7], [206.6, -106.4], [205.2, -104.0], [204.4, -101.5], [204.0, -98.4], [204.0, -93.5], [205.5, -90.5], [207.4, -87.1], [207.5, -85.2],
+  [207.5, -82.2], [211.5, -79.6]];
 const OPEN_LAWNS = [[[-75.5, -97.5], [-36.5, -98.0], [-36.5, -80.5], [-75.5, -80.0]],
   [[-86.0, -65.3], [-47.0, -65.5], [-46.0, -58.8], [-34.5, -58.5], [-34.5, -50.5], [-86.0, -50.5]]];
 
@@ -1785,6 +1801,7 @@ export async function buildWorld(data, opts, progress) {
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면
   for (const P of EXTRA_WOODS) data.areas.push({ t: 'natural=wood', pts: P.map((q) => q.slice()), synthetic: true });
+  data.areas.push({ t: 'area:mulch', pts: POND_GARDEN_BED.map((q) => q.slice()), campus: true });
   const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
   const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
@@ -2031,7 +2048,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES], noTree: MLP ? [MLP.noTree] : [], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES], beds: [POND_GARDEN_BED], noTree: MLP ? [MLP.noTree] : [], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
   L.group.name = '조경'; scene.add(L.group);
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다
