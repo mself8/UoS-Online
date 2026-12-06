@@ -17,6 +17,14 @@ import { meshHeight } from './paths.js';
 export const WELLS = [
   { name: '미래관 동쪽 선큰 마당', building: '미래관', o: [-198.25, -145.55], t: [-0.0762, -0.9971], stair: 7.2, len: 23.4,
     v0: -1.95, v1: 2.0, face: [-1.37, -1.26], corner: 7.68, depth: 3.0, door: 10.4, windows: [12.6, 22.6] },
+  // 조형관 L자 안쪽 (서쪽 동 동쪽 면과 본동 남쪽 면 사이) 선큰 마당. 근거: 수치지형도 37705063
+  //   옹벽 F004 …000803 (콘크리트, 높이 5.0m, 상단선) (-270.1,-105.0)(-270.7,-114.1)(-271.4,-124.1): 동쪽 광장 높이에서 5m 내려간 마당의 동쪽 벽
+  //   계단 C039 …000141 (폭 1.8m) x -273.4 ~ -270.6, z -105.1 ~ -120.0: 옹벽 안쪽을 따라 남쪽 끝(광장 높이)에서 북쪽으로 내려간다
+  //   조형관 건물(7층) 고리의 L자 안쪽 = 마당 서쪽은 서쪽 동 동쪽 면, 북쪽 끝은 본동 남쪽 면
+  //   V-World 항공사진: x -277 ~ -270, z -124 ~ -103 짙은 그늘 띠 (게임은 잔디와 나무였다)
+  // stairV: 계단은 v stairV ~ v1(옹벽) 만, 그 서쪽(건물 쪽)은 처음부터 마당 바닥 (남쪽 끝은 벽 + 난간). 마당 쪽 건물 면 문·창은 사진이 없어 짐작
+  { name: '조형관 동쪽 선큰 마당', building: '조형관', o: [-271.5, -105.15], t: [-0.067, -0.998], stair: 14.9, len: 20.3,
+    v0: -5.4, v1: 1.4, stairV: -0.9, face: [-5.14, -4.92], corner: 0, depth: 5.0, door: 17.4, windows: [1.5, 13.5] },
 ];
 const RISE = 0.155, RAIL = 1.05, COPE = 0.3;
 
@@ -124,16 +132,16 @@ export function wellHeights(WP, terrain) {
   }
   for (const F of WP.wells) {
     F.MH = MH;
-    F.top = MH(...F.P(0, (F.v0 + F.v1) / 2)); // 계단 위 끝 광장 (그려진 지형 높이)
+    F.top = MH(...F.P(0, ((F.stairV ?? F.v0) + F.v1) / 2)); // 계단 위 끝 광장 (그려진 지형 높이)
     F.steps = Math.max(2, Math.round((F.top - F.floor) / RISE));
     F.rise = (F.top - F.floor) / F.steps;
     F.tread = F.stair / F.steps;
-    F.yAt = (u) => (u >= F.stair ? F.floor : Math.max(F.floor, F.top - F.rise * Math.max(1, Math.ceil(u / F.tread - 1e-6))));
+    F.yAt = (u, v) => (u >= F.stair || (F.stairV !== undefined && v < F.stairV) ? F.floor : Math.max(F.floor, F.top - F.rise * Math.max(1, Math.ceil(u / F.tread - 1e-6))));
   }
   terrain.heightAt = (x, z) => {
     for (const F of WP.wells) {
       const [u, v] = F.local(x, z);
-      if (u > 0 && u < F.len && v > F.v0 && v < F.v1) return F.yAt(u);
+      if (u > 0 && u < F.len && v > F.v0 && v < F.v1) return F.yAt(u, v);
     }
     for (const F of WP.courts) {
       const [u, v] = F.local(x, z);
@@ -173,10 +181,11 @@ export function buildWells(WP, opts = {}) {
   for (const F of WP.wells) {
     const MH = F.MH, low = F.floor - 0.3;
     // 마당 바닥 (밝은 콘크리트 블록), 계단 단 (화강석)
-    box(F, lists.floor, F.stair - F.tread - 0.02, F.len + 0.2, F.v0, F.v1, low, F.floor + 0.02); // 계단 마지막 단(바닥 높이)부터, 건물 밑까지
-    for (let k = 1; k < F.steps; k++) box(F, lists.step, (k - 1) * F.tread, k * F.tread + 0.02, F.v0, F.v1, low, F.top - F.rise * k);
+    const sv0 = F.stairV ?? F.v0; // 계단 서쪽 가
+    box(F, lists.floor, F.stairV !== undefined ? 0 : F.stair - F.tread - 0.02, F.len + 0.2, F.v0, F.v1, low, F.floor + 0.02); // 계단 마지막 단(바닥 높이)부터, 건물 밑까지 (stairV: 건물 쪽 띠는 남쪽 끝부터)
+    for (let k = 1; k < F.steps; k++) box(F, lists.step, (k - 1) * F.tread, k * F.tread + 0.02, sv0, F.v1, low, F.top - F.rise * k);
     // 계단 위 끝 화강석 턱 (광장 지형, 포장 가장자리를 덮는다): 0.5m 토막마다 바로 앞 광장 높이 + 6cm
-    for (let v = F.v0; v < F.v1 - 1e-6; v += 0.5) {
+    for (let v = sv0; v < F.v1 - 1e-6; v += 0.5) {
       const ve = Math.min(F.v1, v + 0.5);
       let y = -Infinity; for (const vv of [v, (v + ve) / 2, ve]) for (const u of [-COPE - 0.05, -0.15, -0.01]) y = Math.max(y, MH(...F.P(u, vv)));
       box(F, lists.cope, -COPE, 0.0, v - 0.01, ve + 0.01, low, y + 0.06);
@@ -198,6 +207,24 @@ export function buildWells(WP, opts = {}) {
     side(F.v1, F.v1 + COPE, F.v1 + COPE + 0.4, -COPE, F.len);
     // 계단 서쪽은 1m 두께 덩어리 (사진: 광장 모서리의 흰 덩어리). 옆 격자점을 인도 높이로 내려 건물 모서리 앞 지형이 꺼진 세모도 덮는다
     side(F.v0 - 1.0, F.v0, F.v0 - 1.4, -COPE, F.corner);
+    // stairV: 건물 쪽 바닥 띠의 남쪽 끝 벽 (광장 높이까지, 갓돌, 난간), 계단 서쪽 가 난간 (단이 바닥보다 0.45m 넘게 높은 곳)
+    if (F.stairV !== undefined) {
+      let out = -Infinity;
+      for (let v = F.v0; v <= sv0 + 1e-6; v += 0.5) for (const u of [-COPE - 0.35, -COPE - 0.05]) out = Math.max(out, MH(...F.P(u, v)));
+      box(F, lists.wall, -COPE, 0.01, F.v0, sv0, low, out + 0.03);
+      box(F, lists.cope, -COPE - 0.03, 0.03, F.v0, sv0 + 0.03, out + 0.03, out + 0.12);
+      const y = out + 0.12, um = -COPE / 2;
+      box(F, lists.metal, um - 0.03, um + 0.03, F.v0, sv0, y + RAIL - 0.05, y + RAIL);
+      box(F, lists.metal, um - 0.015, um + 0.015, F.v0, sv0, y + 0.08, y + 0.11);
+      for (let v = F.v0 + 0.1; v < sv0; v += 0.15) box(F, lists.metal, um - 0.008, um + 0.008, v - 0.008, v + 0.008, y, y + RAIL - 0.04);
+      strip(F, -COPE, 0.02, F.v0, sv0 + 0.05, F.floor + F.depth + RAIL + 0.3);
+      for (let u = F.tread; u < F.stair - 1e-6; u += 1) {
+        const ue = Math.min(F.stair, u + 1), y0 = F.yAt(ue, sv0 + 0.01), y1 = F.yAt(u, sv0 + 0.01);
+        if (y1 - F.floor < 0.45) continue;
+        rail.push({ u, ue, v: sv0 + 0.15, y: Math.min(y0, y1) + 0.02, stairEdge: true });
+        strip(F, u, ue, sv0 - 0.02, sv0 + 0.2, y1 + RAIL);
+      }
+    }
     // 쇠 난간 (사진: 가는 세로 살, 위 손잡이, 1.5m 마다 기둥)
     for (const R of rail) {
       box(F, lists.metal, R.u, R.ue + 0.01, R.v - 0.03, R.v + 0.03, R.y + RAIL - 0.05, R.y + RAIL);
