@@ -485,12 +485,51 @@ export const PEOPLE = [
   },
 ];
 
+// 동네 맛집 (맛집 수첩): 에브리타임 '서울시립대학교 맛집' 게시판 글 200개(2025-04~2026-12)에서 학생들이 많이 꼽은 곳 가운데
+// 지도(OSM)에 간판이 있는 15곳. poi 는 data/campus.json 의 가게 이름, why 는 글을 요약한 한 줄 (원문 아님).
+// price 는 에타 글에 나온 값, est 가 붙은 메뉴는 글에 값이 없어 게임용으로 어림잡은 값. 체력은 값에 비례 (foodEnergy)
+export const FOOD_SPOTS = [
+  { id: 'kimbapae', poi: '김밥애빠지다', name: '김밥애 빠지다', kind: '분식·찜', area: '정문', icon: '🍙', why: '가성비가 좋고, 사장님이 학생 손님을 반겨요',
+    menu: [{ name: '매운돼지갈비찜', icon: '🍖', price: 10000 }, { name: '삼겹수육', icon: '🥩', price: 10000 }] },
+  { id: 'fourhands', poi: '포핸즈', name: '포핸즈', kind: '돈카츠', area: '정문', icon: '🍱', why: '줄 서서 먹던 단골 돈카츠집',
+    menu: [{ name: '치킨카츠 텐동', icon: '🍤', price: 7900 }, { name: '특상로스카츠', icon: '🍱', price: 13000, est: true }] },
+  { id: 'jokbo', poi: '더위대한족보', name: '위대한 족보', kind: '족발·보쌈', area: '정문', icon: '🐷', why: '족발·보쌈 무한리필',
+    menu: [{ name: '족발·보쌈 무한리필', icon: '🍖', price: 17900 }] },
+  { id: 'jeyuk', poi: '제육볶음나라', name: '제육볶음나라', kind: '제육', area: '정문', icon: '🔥', why: "'제육 원탑'을 다툴 때 꼭 나오는 집",
+    menu: [{ name: '직화 제육볶음', icon: '🔥', price: 9000, est: true }] },
+  { id: 'daebok', poi: '대복칼국수', name: '대복칼국수', kind: '칼국수', area: '학교 근처', icon: '🍜', why: '양이 아주 많은 칼국수집',
+    menu: [{ name: '칼국수', icon: '🍜', price: 9000, est: true }] },
+  { id: 'achieve', poi: '어치브먼트(ACH!EVEMENT)', cat: 'cafe', name: '어치브먼트', kind: '카페·디저트', area: '후문', icon: '🥧', why: '후문 카페 1등으로 꼽히고, 신메뉴가 자주 나와요',
+    menu: [{ name: '에그타르트', icon: '🥧', price: 3000, est: true }, { name: '딸기 생크림 케이크', icon: '🍰', price: 6500, est: true }] },
+  { id: 'jeonju', poi: '전주식당', name: '전주식당', kind: '백반', area: '후문', icon: '🍚', why: '집밥 같은 백반, 조용히 먹기 좋아요',
+    menu: [{ name: '백반', icon: '🍚', price: 9000 }, { name: '콩불 (2인분)', icon: '🥘', price: 17000 }] },
+  { id: 'sushimaru', poi: '스시마루', name: '스시마루', kind: '초밥·우동', area: '후문', icon: '🍣', why: '혼밥하기 좋은 곳으로 자주 꼽혀요',
+    menu: [{ name: '초밥 10피스', icon: '🍣', price: 13000 }, { name: '우동', icon: '🍜', price: 8000, est: true }] },
+  { id: 'ogwang', poi: '오광수산', name: '오광수산', kind: '백반', area: '회기역 쪽', icon: '🐟', why: '반찬이 여러 가지에 국이 푸짐한 점심 백반',
+    menu: [{ name: '점심 백반', icon: '🍚', price: 9000 }] },
+  { id: 'gachiroa', poi: '가치로아', name: '가치로아', kind: '돈카츠·사케동', area: '회기역', icon: '🍱', why: '매장이 넓고, 학생 할인이 있어요',
+    menu: [{ name: '돈카츠', icon: '🍱', price: 14000, est: true }, { name: '연어사케동', icon: '🐟', price: 14000, est: true }] },
+  { id: 'chunha', poi: '춘하추우동', name: '춘하추우동', kind: '우동·카레', area: '회기역', icon: '🍛', why: '카레·가츠동은 밥이 무한리필',
+    menu: [{ name: '치킨카츠카레', icon: '🍛', price: 9500, est: true }, { name: '우동', icon: '🍜', price: 8000, est: true }] },
+  { id: 'green', poi: '그린김밥', name: '그린김밥', kind: '김밥', area: '회기역 쪽', icon: '🥬', why: '보통 김밥보다 크고 알차요',
+    menu: [{ name: '그린김밥', icon: '🍙', price: 5500 }, { name: '제육김밥', icon: '🍙', price: 7000 }] },
+  { id: 'maengja', poi: '맹자네떡볶이', name: '맹자네 떡볶이', kind: '떡볶이·튀김', area: '학교 근처', icon: '🌶️', why: '튀김이 크고 맛있어요',
+    menu: [{ name: '떡볶이 + 튀김', icon: '🍢', price: 7000, est: true }] },
+  { id: 'juya', poi: '주야식탁', name: '주야식탁', kind: '한식', area: '쪽문', icon: '🥘', why: '매장에서 먹으면 1천 원 더 깎아 줘요',
+    menu: [{ name: '제육 정식', icon: '🍚', price: 8000, est: true }] },
+  { id: 'mara', poi: '마라대국 전농점', name: '마라대국', kind: '마라탕', area: '전농동', icon: '🍲', why: '근처 마라탕 가운데 가장 만족스럽다는 평',
+    menu: [{ name: '마라탕', icon: '🍲', price: 10000, est: true }] },
+];
+export const foodEnergy = (m) => Math.min(60, Math.round(m.price / 250));
+PLACES.push(...FOOD_SPOTS.map((f) => ({ id: `food_${f.id}`, name: f.name, icon: f.icon, poi: { cat: f.cat || 'restaurant', name: f.poi }, r: 7, food: f.id, actions: f.menu.map((m) => ({ type: 'food', spot: f.id, dish: m.name })) })));
+
 export const MAIN_QUESTS = [
   // 1~5번(선배 인사, 학생증, 첫 학식, 도서관, 첫 수업)은 2026-12에 이야기 퀘스트 '신입생 첫 주' 한 장으로 묶었다.
   // 단계와 대사는 src/story_freshman.js, 연출은 src/story.js
   { id: 'story1', title: '신입생 첫 주', desc: '선배, 동기와 함께 시립대에서의 첫 주를 보내 보세요', goal: { story: 'freshman' }, target: 'story', reward: {} },
   { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
   { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회(평일 11~17시) 천막에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
+  { id: 'bobyak', title: '선배와 밥약', desc: '도윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },
   { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
   // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)
@@ -507,6 +546,7 @@ export const DAILY = [
   { id: 'bike', text: '따릉이로 500m 달리기', count: 500, ev: 'bike' },
   { id: 'visit', text: '명소 3곳 들르기', count: 3, ev: 'visit' },
   { id: 'ex', text: '운동 한 번 하기', count: 1, ev: 'exercise' },
+  { id: 'food', text: '동네 맛집에서 밥 먹기', count: 1, ev: 'food' },
 ];
 
 export const WISHES = [

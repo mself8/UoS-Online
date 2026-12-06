@@ -16,6 +16,8 @@ export const ACHIEVEMENTS = [
   { id: 'kind', icon: '🙏', name: '착한 시립대생', desc: '분실물 10개 돌려주기', ok: (s) => (s.fun?.returned || 0) >= 10 },
   { id: 'class30', icon: '📚', name: '개근상', desc: '수업 30번 듣기', ok: (s) => s.stats.lectures >= 30 },
   { id: 'meal30', icon: '🍚', name: '학식 마니아', desc: '학식 30번 먹기', ok: (s) => s.stats.meals >= 30 },
+  { id: 'food5', icon: '🍽️', name: '맛집 탐방러', desc: '동네 맛집 5곳에서 먹어 보기', ok: (s) => Object.keys(s.food || {}).length >= 5 },
+  { id: 'foodAll', icon: '📒', name: '시립대 미식가', desc: '맛집 수첩 모두 채우기', ok: (s, g) => Object.keys(s.food || {}).length >= g.places.filter((p) => p.food).length },
   { id: 'lv10', icon: '🎖️', name: '고학번', desc: '레벨 10 되기', ok: (s) => s.lv >= 10 },
   { id: 'scholar', icon: '💰', name: '장학생', desc: '성적 장학금 받기', ok: (s) => s.flags.scholarWeek != null },
   { id: 'club', icon: '🎪', name: '동아리 회원', desc: '동아리 박람회에서 동아리 들기', ok: (s) => !!s.fun?.club },

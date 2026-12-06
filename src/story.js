@@ -1,9 +1,13 @@
 // 이야기 퀘스트: 여러 단계로 된 장(章), 대화 연출(위아래 검은 띠, 자막, 말하는 사람을 비추는 카메라),
-// 장 시작·단계 완료·장 완료 화면, 휴대폰 메시지. 내용(인물, 단계, 대사)은 story_freshman.js 에 있다.
+// 장 시작·단계 완료·장 완료 화면, 휴대폰 메시지. 내용(인물, 단계, 대사)은 story_freshman.js(1장), story_bobyak.js(2장) 에 있다.
+// 어느 장을 돌릴지는 지금 본 퀘스트의 goal.story 로 정한다. 진행 기록(s.story)은 지금 장 하나만 갖고, 새 장이 시작되면 새로 만든다.
 // game.js 는 몇 군데에서 이 파일을 부른다: emit → onEvent, talkTo → talk, update → update, start → begin.
 import * as THREE from 'three';
 import { makeCharacter } from './player.js';
-import { CAST, CHAPTER } from './story_freshman.js';
+import { CAST, CHAPTER as FRESHMAN } from './story_freshman.js';
+import { CHAPTER as BOBYAK } from './story_bobyak.js';
+
+const CHAPTERS = { [FRESHMAN.id]: FRESHMAN, [BOBYAK.id]: BOBYAK };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,7 +20,6 @@ const TYPE_SPEED = 45; // 자막 글자 속도 (글자/초)
 export class Story {
   constructor(game) {
     this.g = game;
-    this.ch = CHAPTER;
     this.actors = new Map(); // id → people.list 항목 (x, z, ch, …)
     this.busy = false;       // 대화나 화면이 진행 중
     this.cine = null;        // 지금 대화: { line, shown, done, resolve, choice }
@@ -70,14 +73,16 @@ export class Story {
     this.label = (id) => [...document.querySelectorAll('#labels .lbl.npc')].find((el) => el.textContent === this.actors.get(id)?.name);
   }
 
+  get ch() { return CHAPTERS[this.g.s && this.g.mainQuest()?.goal.story] || FRESHMAN; }
   get st() { return this.g.s.story; }
-  get step() { return this.ch.steps[this.st?.step]; }
+  get step() { return this.st?.ch === this.ch.id ? this.ch.steps[this.st.step] : undefined; }
   active() {
     const q = this.g.s && this.g.mainQuest();
     return !!(q && q.goal.story === this.ch.id && this.st && !this.st.done);
   }
   ensureState() {
     const s = this.g.s;
+    if (s.story?.ch !== this.ch.id && CHAPTERS[this.g.mainQuest()?.goal.story]) s.story = null; // 새 장
     s.story ||= { ch: this.ch.id, step: 0, learned: [], flags: {}, started: false, done: false, walk0: 0, meals0: 0 };
   }
 
@@ -172,6 +177,7 @@ export class Story {
     if (step.learn) this.st.learned.push(step.learn.text);
     if (step.reward?.xp) this.g.gainXP(step.reward.xp);
     if (step.reward?.money) this.g.s.money += step.reward.money;
+    step.done?.(this.ctx());
     this.st.step++;
     this.g.save();
     await this.doneCard(step);
@@ -394,7 +400,7 @@ export class Story {
     const row = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
     el.innerHTML = `<div class="st-end-box">
       <small>${esc(this.ch.title)}</small><h2>${esc(this.ch.kicker)} 완료</h2>
-      <div class="st-stats">${row('걸은 거리', walked >= 1000 ? (walked / 1000).toFixed(1) + 'km' : Math.round(walked) + 'm')}${row('먹은 학식', `${meals}번`)}${row('새로 만난 사람', `${met}명`)}${row('알게 된 것', `${st.learned.length}개`)}</div>
+      <div class="st-stats">${row('걸은 거리', walked >= 1000 ? (walked / 1000).toFixed(1) + 'km' : Math.round(walked) + 'm')}${this.ch.stats ? this.ch.stats(this.ctx()).map(([k, v]) => row(k, v)).join('') : row('먹은 학식', `${meals}번`) + row('새로 만난 사람', `${met}명`)}${row('알게 된 것', `${st.learned.length}개`)}</div>
       <h3>알게 된 것</h3><ol>${st.learned.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
       <p class="st-reward"><span>보상</span><b>${[r.xp ? `+${r.xp} XP` : '', r.money ? `₩${r.money.toLocaleString('ko-KR')}` : ''].filter(Boolean).join(' · ')}</b></p>
       <button id="st-end-ok"><kbd>E</kbd>계속하기</button></div>`;

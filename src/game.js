@@ -13,7 +13,7 @@ import { checkAchievements, currentTitle, achievementsHTML } from './achievement
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
-  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES,
+  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, foodEnergy,
 } from './content.js';
 
 const SAVE_KEY = 'uos-online-save-v1';
@@ -247,7 +247,7 @@ export class Game {
       credits: 0, gp: 0, gc: 0, t: 8 * 60 + 30,
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
-      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 3,
+      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 4,
     };
     const gate = this.placeById.gate;
     this.player.setLook(this.s.look);
@@ -528,7 +528,24 @@ export class Game {
       return b;
     }))];
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
-    this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `<p class="muted small">${desc} ${this.timeText()}, 체력 ${Math.round(this.s.energy)}</p>`, btns);
+    const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
+    const food = f ? `<p>💬 ${esc(f.why)}</p><p class="muted small">📍 ${esc(f.area)} · ${esc(f.kind)} · 에타 맛집 게시판에서 학생들이 꼽은 곳<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
+    this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${food}<p class="muted small">${desc} ${this.timeText()}, 체력 ${Math.round(this.s.energy)}, 가진 돈 ${won(this.s.money)}</p>`, btns);
+  }
+
+  // 동네 맛집에서 먹기. 처음 먹은 집은 맛집 수첩(s.food: 맛집 id → 처음 먹은 날 + 1)에 적는다. treat: 선배가 사 줌 (story_bobyak.js)
+  eatFood(id, dish, { treat = false } = {}) {
+    const s = this.s, f = FOOD_SPOTS.find((o) => o.id === id), m = f.menu.find((o) => o.name === dish) || f.menu[0], e = foodEnergy(m);
+    if (!treat) s.money -= m.price;
+    s.energy = Math.min(s.maxEnergy, s.energy + e);
+    this.advance(f.cat === 'cafe' ? 20 : 40);
+    s.food ||= {};
+    const first = !s.food[id];
+    if (first) s.food[id] = this.day + 1;
+    this.toast(`${m.icon} ${m.name} 냠냠! 체력 +${e}${treat ? ' (선배가 샀다)' : ''}`);
+    if (first) { this.gainXP(15); setTimeout(() => this.toast(`📒 맛집 수첩에 ${f.name} 적음 (${Object.keys(s.food).length}/${FOOD_SPOTS.length}) · 경험치 +15`, 'gold'), 900); }
+    this.emit('eat', 1); this.emit('food', 1); this.emit('action', { type: 'food', place: `food_${id}` });
+    this.save();
   }
 
   // 시간표 수업: 지금 이 건물에서 내 수업이 열리면 출석, 다른 건물이면 알려 준다
@@ -608,6 +625,10 @@ export class Game {
         return { label: a.label, sub: `${won(price)}${s.inv.tumbler ? ' (텀블러 할인)' : ''}, 체력 +${a.energy}`, disabled: s.money < price, onClick: () => {
           s.money -= price; s.energy = Math.min(s.maxEnergy, s.energy + a.energy); this.advance(10); this.toast('☕ 카페인 충전 완료');
         } };
+      }
+      case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
+        const m = FOOD_SPOTS.find((o) => o.id === a.spot).menu.find((o) => o.name === a.dish);
+        return { label: `${m.icon} ${m.name}`, sub: `${won(m.price)}, 체력 +${foodEnergy(m)}`, disabled: s.money < m.price, onClick: () => this.eatFood(a.spot, a.dish) };
       }
       case 'lostfound':
         return this.fun.lostButton();
@@ -901,6 +922,7 @@ export class Game {
     const r = q.reward || {};
     s.quest++;
     if (MAIN_QUESTS[s.quest]?.goal.club) this.fun.reroll();
+    if (MAIN_QUESTS[s.quest]?.goal.story) setTimeout(() => this.story.begin(), 2600); // 다음 이야기 장 (story.js)
     if (r.money) s.money += r.money;
     const parts = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
     setTimeout(() => {
@@ -1187,6 +1209,7 @@ export class Game {
       return `<div class="stamp ${m?.met ? 'got' : ''}"><div class="ico">🐱</div>${m?.met ? esc(c.name) : '???'}</div>`;
     }).join('');
     this.modal(`🏅 도장판 ${got}/${st.length}`, `<div class="grid">${st.map((p) => `<div class="stamp ${s.stamps[p.id] ? 'got' : ''}"><div class="ico">${p.icon}</div>${esc(p.name)}</div>`).join('')}</div>
+      <p style="margin-top:16px"><b>📒 맛집 수첩</b> <span class="muted small">${Object.keys(s.food || {}).length}/${FOOD_SPOTS.length} · 에타 맛집 게시판에서 꼽힌 동네 맛집</span></p><div class="grid">${FOOD_SPOTS.map((f) => `<div class="stamp ${s.food?.[f.id] ? 'got' : ''}"><div class="ico">${f.icon}</div>${esc(f.name)}<br><small class="muted">${esc(f.area)}</small></div>`).join('')}</div>
       <p style="margin-top:16px"><b>고양이 도감</b> <span class="muted small">${Object.values(s.cats).filter((c) => c.met).length}/${CATS.length}</span></p><div class="grid">${cats}</div>${this.fun.stickerHTML()}${achievementsHTML(s, esc)}`, []);
   }
   openBag() {
@@ -1645,6 +1668,8 @@ function migrate(s) {
   }
   // 2026-12: '하늘못의 소원' 다음에 '동아리 가입하기'를 끼웠다. 그 뒤 퀘스트에 있던 저장은 한 칸 밀어 하던 퀘스트를 그대로 잇는다
   if (s.qv < 3) { if (s.quest >= 2) s.quest += 1; s.qv = 3; }
+  // 2026-12: '동아리 가입하기' 다음에 이야기 2장 '선배와 밥약'을 끼웠다. 그 뒤 퀘스트에 있던 저장은 한 칸 밀고 2장은 건너뛴다
+  if (s.qv < 4) { if (s.quest >= 3) s.quest += 1; s.qv = 4; }
   s.tt ||= { term: Math.floor(Math.floor(s.t / 1440) / TERM_DAYS), list: [], prev: null, hist: [] };
   return s;
 }
