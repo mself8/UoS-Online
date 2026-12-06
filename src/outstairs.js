@@ -26,6 +26,14 @@ export const OUT_STAIRS = [
     deck: [[251.92, -39.14], [245.97, -41.2], [248.93, -49.76], [254.88, -47.69]], // 뒤 남 → 앞 남 → 앞 북 → 뒤 북
     deckRails: [[[245.97, -41.2], [248.41, -48.24]]], deckGlass: true, deckCols: false, deckColor: '#4f5256', deckTh: 0.9,
   },
+  {
+    // 법학관 구름다리 서쪽 잔디 비탈의 벽돌 계단 (캠퍼스맵 20번 사진 1, 위키미디어 '서울시립대학교 법학관.jpg' 2011): 다리 머리 옆에서
+    // 다리 서쪽 난간 바로 바깥을 따라 남쪽으로, 다리 밑 깎인 길(roadcut.js)로 내려간다. 붉은 벽돌 디딤판, 서쪽은 잔디.
+    // 항공사진에는 나무 그늘에 가려 보이지 않아 자리는 사진(다리 난간 바로 옆, 다리 머리에서 길까지)으로 둔 것
+    name: '법학관 구름다리 서쪽 계단', topGround: true,
+    a: [-205.3, 51.4], b: [-205.3, 44.0], w: 2.4, wall: -1, landing: 0.6, rail: false,
+    treadColor: '#ad6f5c',
+  },
 ];
 
 const RISE = 0.165;
@@ -34,8 +42,9 @@ export function planOutStairs(data, terrain, roofTop) {
   const out = [];
   for (const S of OUT_STAIRS) {
     // rise: 위 끝 = 건물 1층 바닥 + rise (받침 지붕이 아니라 2층 테라스로 오르는 계단)
+    // topGround: 위 끝 = b 의 땅 (비탈 위아래를 잇는 계단)
     const bb = S.rise != null ? data.buildings.find((o) => o.name === S.building && o.campus) : null;
-    const y1 = S.rise != null ? (bb ? (bb.base ?? bb.y0) + S.rise : NaN) : roofTop(S.building);
+    const y1 = S.topGround ? terrain.heightAt(...S.b) : S.rise != null ? (bb ? (bb.base ?? bb.y0) + S.rise : NaN) : roofTop(S.building);
     if (!Number.isFinite(y1)) continue;
     const [ax, az] = S.a, [bx, bz] = S.b, L = Math.hypot(bx - ax, bz - az);
     const d = [(bx - ax) / L, (bz - az) / L], n = [-d[1], d[0]]; // 오르는 방향, 오른쪽
@@ -68,6 +77,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
     const run = (L - S.landing) / (steps - 1);
     const pos = { stone: [], white: [], conc: [], metal: [], deck: [] };
     const wallM = S.wallColor ? new THREE.MeshStandardMaterial({ color: S.wallColor, roughness: 0.75 }) : white, wh = S.wallH ?? 0.15;
+    const treadM = S.treadColor ? new THREE.MeshStandardMaterial({ color: S.treadColor, roughness: 0.85 }) : stone;
     const deckM = S.deckColor ? new THREE.MeshStandardMaterial({ color: S.deckColor, roughness: 0.75 }) : conc;
     const tri = (arr, a, b, c) => arr.push(...a, ...b, ...c);
     const quad = (arr, a, b, c, e) => { tri(arr, a, b, c); tri(arr, a, c, e); };
@@ -156,7 +166,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       const xs = D.map((p) => p[0]), zs = D.map((p) => p[1]);
       surfaces.push({ e: { x: D[0][0], z: D[0][1], tx: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tx, tz: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tz, nx: ux / ul, nz: uz / ul }, u0: 0, u1: wid, v0: 0, v1: ul, y: top, minx: Math.min(...xs) - 0.5, maxx: Math.max(...xs) + 0.5, minz: Math.min(...zs) - 0.5, maxz: Math.max(...zs) + 0.5 });
     }
-    for (const [k, mat] of [['stone', stone], ['white', wallM], ['conc', conc], ['deck', deckM]]) {
+    for (const [k, mat] of [['stone', treadM], ['white', wallM], ['conc', conc], ['deck', deckM]]) {
       if (!pos[k].length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos[k], 3));
