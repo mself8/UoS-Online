@@ -853,6 +853,7 @@ function buildBuildings(data, terrain, opts) {
 
   const glassFrames = [];
   const glassBands = {}; // 유리 온실 밑 불투명 띠 (색마다 삼각형 점)
+  const seamBars = {}; // 금속 지붕 줄눈 살 (색마다)
   const beam = (a, b, w) => { // a 에서 b 까지 굵기 w 네모 막대
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz) || 1e-3;
     const g = new THREE.BoxGeometry(w, w, len);
@@ -1214,6 +1215,27 @@ function buildBuildings(data, terrain, opts) {
     rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
     if (roofType === 'dome') domes.push({ pts, top, r });
     if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
+    if (gable && b.seams) { // 금속 지붕 세운 줄눈 { gap, color }: 비탈마다 처마에서 용마루로 gap(m) 마다 가는 살 (자작마루 캠퍼스맵 18번 사진 2)
+      const gap = b.seams.gap ?? 0.45, L = (seamBars[b.seams.color || '#9a9ea1'] ||= []);
+      for (const half of gable.halves) {
+        if (half.length < 3) continue;
+        const cx = half.reduce((a, q) => a + q[0], 0) / half.length, cz = half.reduce((a, q) => a + q[1], 0) / half.length;
+        let gx = H(cx + 0.5, cz) - H(cx - 0.5, cz), gz = H(cx, cz + 0.5) - H(cx, cz - 0.5); const gl = Math.hypot(gx, gz);
+        if (gl < 1e-4) continue;
+        gx /= gl; gz /= gl; const tx = -gz, tz = gx;
+        const ds = half.map(([x, z]) => (x - cx) * tx + (z - cz) * tz), d0 = Math.min(...ds), d1 = Math.max(...ds);
+        for (let d = d0 + gap * 0.5; d < d1 - 0.1; d += gap) {
+          const hits = [];
+          for (let i = 0; i < half.length; i++) {
+            const j = (i + 1) % half.length, a = ds[i] - d, c = ds[j] - d;
+            if ((a < 0) !== (c < 0)) { const t = a / (a - c); hits.push([half[i][0] + (half[j][0] - half[i][0]) * t, half[i][1] + (half[j][1] - half[i][1]) * t]); }
+          }
+          if (hits.length < 2) continue;
+          const [p, q] = hits;
+          L.push(beam([p[0], H(p[0], p[1]) + 0.03, p[1]], [q[0], H(q[0], q[1]) + 0.03, q[1]], 0.05));
+        }
+      }
+    }
     if (b.roofProps) {
       const rp = buildRoofProps(b, mans ? top + mans.rise : top, b.y0, opts, { liftY, groundAt: (x, z) => terrain.heightAt(x, z) });
       arts.push(rp); colliders.push(...rp.userData.colliders);
@@ -1263,6 +1285,12 @@ function buildBuildings(data, terrain, opts) {
     const gm = new THREE.Mesh(mergeGeometries(glassFrames.map((g) => { g.deleteAttribute('uv'); return g; })), new THREE.MeshStandardMaterial({ color: '#e6e8e6', roughness: 0.5, metalness: 0.3 }));
     gm.castShadow = gm.receiveShadow = !!opts.shadows; gm.name = '온실 틀'; gm.userData.noGroundCheck = true; // 기둥 밑동은 일부러 땅에 묻는다
     arts.push(gm);
+  }
+  for (const [col, list] of Object.entries(seamBars)) {
+    if (!list.length) continue;
+    const m = new THREE.Mesh(mergeGeometries(list.map((g) => { g.deleteAttribute('uv'); return g; })), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, metalness: 0.35 }));
+    m.castShadow = false; m.receiveShadow = !!opts.shadows; m.name = '지붕 줄눈'; m.userData.noGroundCheck = true;
+    arts.push(m);
   }
   for (const [col, P] of Object.entries(glassBands)) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
