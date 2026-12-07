@@ -93,6 +93,10 @@ const SIDAE_TREES = [[108.2, -197.5, 'zelkova', 0.5], [115.4, -198.05, 'zelkova'
 // 자리는 사진으로 어림 (벽에서 2.3 ~ 5m, 서쪽 차도·북서쪽 붉은 보도에서 비켜). 크기 s 는 사진의 층 높이로 어림
 const SIDAE_WEST_TREES = [[91.0, -201.6, 'conifer', 0.6], [91.8, -207.6, 'conifer', 0.85], [94.8, -211.8, 'conifer', 0.7], [90.1, -205.2, 'conifer', 1.0],
   [89.0, -209.8, 'boxwood', 1.6], [87.2, -208.0, 'boxwood', 1.4], [90.8, -211.8, 'boxwood', 1.3]];
+// 중앙도서관 서쪽 동 남쪽 정원: 동서 벽돌 길 북쪽 가를 따라 둥글게 다듬은 늘푸른 떨기나무 셋 (지름 2m 쯤).
+// 근거: V-World 항공사진(이른 봄, 잎 진 나무 사이 짙은 둥근 갓) (192.3,-180.8) (197.1,-179.2) (203.2,-178.6), 셋 다 길 북쪽 가에 붙어 있다.
+// 이곳 항공사진은 길과 벽이 게임보다 1m 남짓 북쪽이라, 길 가·건물 벽과의 사이를 맞춰 남쪽으로 0.8 ~ 1.1m 옮겼다
+const LIB_GARDEN_SHRUBS = [[192.3, -179.7, 'boxwood', 1.2], [197.1, -178.4, 'boxwood', 1.25], [203.2, -177.8, 'boxwood', 1.2]];
 // 그 침엽수 밑은 잔디가 아니라 연석 두른 흙 화단 (캠퍼스맵 13번 사진 3 확대: 남서 모서리 실외기 옆에서 길 쪽 연석이 비스듬히 북서쪽으로, 안은 맨흙에 드문 떨기나무).
 // 길 쪽 가 = 수치지형도 도로경계 …7552 (건물 남서 모서리) ~ …7704 (x 89.1, z -203 에서 북쪽으로). V-World 항공사진: 이 띠(x 88.5 ~ 94, z -216 ~ -200)가 짙은 상록수 갓.
 // 볼록 조각 셋 (paths.js 구멍은 볼록만), 벽 쪽 꼭짓점은 건물 안으로 조금 넣었다
@@ -262,7 +266,7 @@ export function planRest(data) {
   ISLE_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
   MUS_TREES.forEach(([x, z, sp]) => trees.push({ sp, x, z, s: 1.15 }));
   JN_STRIP_TREES.forEach(([x, z], i) => trees.push({ sp: 'zelkova', x, z, s: 0.66 + (i % 3) * 0.05 })); // 위키미디어 '100주년기념관.jpg'(2026-05): 길 건너 정문 마당 가로수(GATE_TREES)만 한 어린 나무 (갓 4 ~ 5m)
-  [...SIDAE_TREES, ...SIDAE_WEST_TREES].forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
+  [...SIDAE_TREES, ...SIDAE_WEST_TREES, ...LIB_GARDEN_SHRUBS].forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
   const walls21 = data.buildings.filter((b) => !b.canopy && b.pts.length >= 3 && b.pts.some(([x, z]) => x > -100 && x < -35 && z > -45 && z < 25));
   for (const P of SEC21_BEDS) { // 21세기관 안뜰 화단 회양목: 가장자리에서 0.45m 안쪽 0.9m 격자
     const xs = P.map((q) => q[0]), zs = P.map((q) => q[1]);
