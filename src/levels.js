@@ -47,7 +47,8 @@ export const LEVELS = [
     // 위키미디어 사진(서울시립대학교 학생회관.jpg): 학생회관 남서쪽 벽돌 광장, 돌 놓인 화단, 왼쪽 뒤로 넓은 계단이 올라간다
     name: '학생회관 서쪽 벽돌길', level: 14.35, color: '#9c7766', open: true,
     // 서쪽 가는 수치지형도 도로경계 …7285 (정원 블록 동쪽 선). walk: OSM 보행로가 마당 위를 비스듬히 지나며 붉은 띠를 한 겹 더 깔았다 → 마당 안은 걷는 길 그물에만
-    pts: [[10.2, -59.8], [17.1, -59.6], [17.3, -46.0], [18.0, -40.0], [6.8, -40.0], [7.4, -46.1], [9.9, -46.2]],
+    pts: [[10.2, -59.8], [17.1, -59.8], [17.3, -46.0], // 북쪽 가는 계단 아래 끝(C039 …183, z -59.8)에 맞춰 곧게: 동쪽 끝이 계단보다 0.2m 남쪽이라 그 틈으로 하늘이 보였다
+      [18.0, -40.0], [6.8, -40.0], [7.4, -46.1], [9.9, -46.2]],
     walk: [[13.65, -59.75], [13.2, -46.0], [12.4, -40.0]],
     stairs: [{ a: [13.65, -59.75], b: [13.6, -63.6], w: 6.8, name: '학생회관 서쪽 계단' }],
     reroute: [[[11, -61], [13.6, -66.2]]], // OSM 보행로 두 길이 만나는 점(벽돌길보다 3m 서쪽, 비탈 중간)을 계단 위 끝으로
@@ -306,10 +307,12 @@ export function buildLevels(G, terrain, opts = {}) {
     const c = [[ax, az], [bx, bz], [bx + nx * w, bz + nz * w], [ax + nx * w, az + nz * w]];
     colliders.push({ pts: c, ...bbox(c), top });
   };
-  // 계단 위 끝이 닿는 가장자리 자리 (관목, 충돌 벽을 비운다)
-  const opening = (x, z) => G.stairs.some((s) => {
+  // 계단 위 끝이 닿는 가장자리 자리 (관목, 충돌 벽을 비운다). 계단 방향을 가로지르는 가장자리(t)만: 계단 폭이 마당 폭과 거의 같으면
+  // 옆 가장자리 첫 토막도 입구 띠(폭 +0.15, 안쪽 1m) 안에 들어 옹벽 면이 빠지고 그 틈으로 땅 밑 하늘이 보였다 (학생회관 서쪽 계단 양 끝)
+  const opening = (x, z, tx, tz) => G.stairs.some((s) => {
     const dx = x - s.S.a[0], dz = z - s.S.a[1], u = dx * s.d[0] + dz * s.d[1];
-    return Math.abs(dx * s.n[0] + dz * s.n[1]) < s.S.w / 2 + 0.15 && u > -1 && u < s.len + 1;
+    const r = Math.abs(dx * s.n[0] + dz * s.n[1]) < s.S.w / 2 + 0.15 && u > -1 && u < s.len + 1;
+    return r && Math.abs(tx * s.d[0] + tz * s.d[1]) < 0.7;
   });
   for (const L of LEVELS) {
     const wallL = L.wall ? (walls[L.wall] ||= []) : wall; // L.wall: 옹벽 면 색 (#9c7766 이면 벽돌 무늬)
@@ -354,18 +357,18 @@ export function buildLevels(G, terrain, opts = {}) {
         }
         if (L.sunken) {
           // 낮은 마당: 바깥이 높으면 바깥 쪽에 떨어지지 않게 충돌 띠 (옹벽 면은 지형 비탈이 대신)
-          if (lo > L.level + 0.6 && !opening(pm[0], pm[1])) strip(p0[0], p0[1], p1[0], p1[1], ox, oz, 0.3, lo + 1);
+          if (lo > L.level + 0.6 && !opening(pm[0], pm[1], tx, tz)) strip(p0[0], p0[1], p1[0], p1[1], ox, oz, 0.3, lo + 1);
           continue;
         }
         // 바깥이 더 높은 곳 (지형 구멍 가장자리): 판 윗면에서 바깥 땅까지 세운 면
         const e0 = H(p0[0] + ox * 0.05, p0[1] + oz * 0.05), e1 = H(p1[0] + ox * 0.05, p1[1] + oz * 0.05);
         if (Math.max(e0, e1) > top + 0.03) {
-          if (!opening(pm[0], pm[1])) quad(wallL, [p0[0], top - 0.05, p0[1]], [p1[0], top - 0.05, p1[1]], [p1[0], Math.max(e1, top), p1[1]], [p0[0], Math.max(e0, top), p0[1]]);
+          if (!opening(pm[0], pm[1], tx, tz)) quad(wallL, [p0[0], top - 0.05, p0[1]], [p1[0], top - 0.05, p1[1]], [p1[0], Math.max(e1, top), p1[1]], [p0[0], Math.max(e0, top), p0[1]]);
           continue;
         }
         // 옹벽 면: 판 윗면에서 바깥 땅 밑까지 (낮은 턱도: 안쪽 지형 구멍 사이로 판 밑이 비치지 않게)
         if (lo < top - 0.01) quad(wallL, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
-        if (L.open || lo > L.level - 0.4 || opening(pm[0], pm[1])) continue;
+        if (L.open || lo > L.level - 0.4 || opening(pm[0], pm[1], tx, tz)) continue;
         // 벽 위 관목 띠 (안쪽 0.15~0.85m) 와 충돌 띠
         const hx0 = p0[0] - ox * 0.5, hz0 = p0[1] - oz * 0.5, hx1 = p1[0] - ox * 0.5, hz1 = p1[1] - oz * 0.5;
         boxAt(hedge, (hx0 + hx1) / 2, (hz0 + hz1) / 2, tx, tz, 0.7, s1 - s0 + 0.02, top - 0.12, top + 0.55); // 밑면은 판 밑에 묻는다
