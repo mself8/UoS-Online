@@ -10,6 +10,7 @@ import { FOOD_SPOTS } from './food_spots.js';
 import { examOf, heldOf } from './exam.js';
 import { dateOfDay } from './season.js';
 import { openRooms } from './story_room.js';
+import { openVacation } from './story_end.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
@@ -27,8 +28,9 @@ export function openLife(g) {
   g.modal('📱 학교생활', `<p class="muted small">${esc(g.termText())} ${w}주차 · UOStory 마일리지 ${s.uostory || 0}점${s.dorm?.in ? ` · 생활관 벌점 ${s.dorm.pen || 0}점` : ''}</p>`, [
     { label: '🎓 졸업사정', sub: '졸업 요건을 지금 얼마나 채웠나', onClick: () => openAudit(g) },
     { label: '🧾 등록금 고지서', sub: '이번 학기 등록금과 장학금', onClick: () => openBill(g) },
-    { label: '💰 국가장학금 신청 (한국장학재단)', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.save(); openLife(g); } },
+    { label: '💰 국가장학금 신청 (한국장학재단)', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.emit('action', { type: 'nscholar' }); g.save(); openLife(g); } },
     { label: '🎓 복수전공 · 부전공 · 전과', sub: s.major2 ? `${s.major2.type}: ${s.major2.dept}` : '조건과 신청 기간 보기', onClick: () => openMajor(g) },
+    ...(g.mainQuest()?.id === 'vacation' && !(s.vac?.done?.length > 0) && g.term > 0 ? [{ label: '🏖️ 지난 방학 돌아보기', sub: '주 퀘스트 · 방학에 할 일 하나 (계절학기·여행·알바 등)', disabled: g.cineOpen, onClick: () => openVacation(g, { late: true }) }] : []),
     { label: '🏠 자취방 구하기', sub: s.home ? `지금: ${s.home.area} 원룸` : '동네 셋 비교 · 하자 찾기 · 계약 상식', disabled: g.cineOpen, onClick: () => openRooms(g) },
     { label: '📝 출석인정 신청 (이루넷)', sub: '유고결석·공결 · 증빙 서류를 붙여 종강 전까지', onClick: () => openExcuse(g) },
     { label: '🍽️ 공강 맛집 추천', sub: '다음 수업 전에 갔다 오기 좋은 곳 · 맛집 전체 가성비 표', onClick: () => openFood(g) },
@@ -76,6 +78,7 @@ function openExcuse(g) {
 
 // ------------------------------------------------------------ 졸업사정 (11-1 · 11-2 · 11-3 · 2-11) + 우주공강 + 조교 한마디
 export function openAudit(g) {
+  g.emit('action', { type: 'audit' }); // 주 퀘스트 '2학기 준비'
   const s = g.s, C = g.catalog, hist = s.tt.hist.filter((h) => !h.re && h.grade !== 'F');
   const total = s.credits, need = C.gradCredits(s);
   const genCap = ['biz', 'hum'].includes(s.college) ? 51 : 48;
@@ -132,6 +135,7 @@ export function scholarOf(g) {
   return { out, warn };
 }
 export function openBill(g) {
+  g.emit('action', { type: 'bill' }); // 주 퀘스트 '장학금·등록금 챙기기'
   const s = g.s, { out, warn } = scholarOf(g);
   const sum = out.reduce((a, [, v]) => a + v, 0), pay = Math.max(0, TUITION - sum);
   if (pay === 0 && !s.flags.tuition0) { s.flags.tuition0 = true; g.toast('🏆 실질 등록금 0원!', 'gold'); }
@@ -143,10 +147,12 @@ export function openBill(g) {
     ${warn ? '<p class="pt-warn">지난 학기 학사경고라 교내장학을 받을 수 없어요.</p>' : ''}
     <p class="muted small">· 교내장학은 한 학기에 하나만, 고지서에서 미리 빠져요. 성적장학은 신청 없이 뽑혀요.<br>· 국가장학금은 한국장학재단에 따로 신청해야 해요. 안 하면 교내 경제지원장학에서도 빠져요.<br>· 납부는 우리은행 가상계좌나 카드 (신입생은 카드 안 됨). 재학생은 4번 나눠 낼 수 있어요.<br>· 게임에선 등록금이 가진 돈에서 빠지지 않아요.</p>`, [{ label: '확인', cls: 'primary next' }], { wide: true });
 }
-const kosafOpen = (g) => { const w = week(g.day); return w >= 11 && w <= 13; };
+// 주 퀘스트 '장학금·등록금 챙기기' 차례면 기간과 상관없이 신청 연습을 할 수 있다 (주 퀘스트는 놓침 없이)
+const kosafOpen = (g) => { const w = week(g.day); return (w >= 11 && w <= 13) || g.mainQuest()?.id === 'money'; };
 
 // ------------------------------------------------------------ 복수전공·부전공·전과 (8-1 · 8-2 · 8-3)
 function openMajor(g) {
+  g.emit('action', { type: 'major' }); // 주 퀘스트 '2학기 준비'
   const s = g.s, gpa = s.gc ? s.gp / s.gc : 0, terms = new Set(s.tt.hist.filter((h) => !h.season).map((h) => h.term)).size;
   const w = week(g.day), fall = g.term % 2 === 1;
   const win = { 복수전공: w >= 10 && w <= 11, 부전공: (fall ? w >= 12 && w <= 13 : w >= 13 && w <= 14), 전과: fall && w >= 11 && w <= 12 };
@@ -322,6 +328,7 @@ export function lifeAction(g, P, a) {
       return { label: a.label, sub: !open ? '평일 09~18시 (점심 12~13시 쉼)' : F.clinic === g.day ? '오늘은 이미 진료받았어요' : '학생증만 있으면 무료 · 체력 +25 · 30분', disabled: !open || F.clinic === g.day,
         onClick: () => {
           F.clinic = g.day; s.energy = Math.min(s.maxEnergy, s.energy + 25); g.advance(30);
+          g.emit('action', { type: 'clinic', place: P.id }); // 주 퀘스트 '새내기 행정 투어'
           if (!F.healthCert) F.healthCert = true;
           (s.proofs ||= []).push({ day: g.day, kind: 'clinic', name: '보건소 진료확인서' });
           g.modal('🏥 보건소', `<p>진료를 받고 감기약을 받았어요. 체력 +25</p><p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
@@ -329,10 +336,10 @@ export function lifeAction(g, P, a) {
     }
     case 'career': { // 대학일자리플러스센터: 학생회관 2층 205호 (15-1), 교환학생 (15-4)
       const open = weekday && h >= 9 && h < 18;
-      return { label: a.label, sub: open ? '자소서 · 면접 연습, 교환학생 안내 · UOStory 마일리지' : '평일 09~18시', disabled: !open, onClick: () => careerMenu(g) };
+      return { label: a.label, sub: open ? '자소서 · 면접 연습, 교환학생 안내 · UOStory 마일리지' : '평일 09~18시', disabled: !open, onClick: () => { g.emit('action', { type: 'career', place: P.id }); careerMenu(g); } }; // 주 퀘스트 '2학기 준비'
     }
     case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기
-      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy, onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.toast('🛋️ 라운지에서 잠깐 쉬었다. 체력 +10', 'good'); } };
+      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy, onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.emit('action', { type: 'lounge', place: P.id }); g.toast('🛋️ 라운지에서 잠깐 쉬었다. 체력 +10', 'good'); } };
     case 'dormlife': return { label: a.label, sub: s.dorm?.in ? `벌점 ${s.dorm.pen || 0} / 10점` : s.dorm?.out ? '퇴거됐어요 (다음 학기에 다시 신청)' : '입사 신청 (건강진단서 필요)', onClick: () => dormMenu(g) };
     case 'snackline': { // 시험기간 학생회 야식사업: 중간·기말 주 저녁 8~10시. 줄 서기 → 학생증 확인 → 간식 (해마다 학생회 공지라 시간은 게임 값, 20장 10번)
       const ex = examOf(g.day), open = ex && h >= 20 && h < 22;

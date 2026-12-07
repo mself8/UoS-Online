@@ -290,8 +290,8 @@ export const PLACES = [
   // 아워에라 서울시립대본점 (셀프 사진관, 전농로36나길 4 · 네이버 플레이스 37.5849946, 127.0528810 → 게임 좌표). 네 컷은 photobooth.js
   { id: 'ourera', name: '아워에라 (시대네컷)', icon: '📸', point: [-584.0, -209.5], r: 7, actions: [{ type: 'photobooth', label: '📸 동기들과 시대네컷 찍기' }] },
   // 통학 역 (OSM 역 노드 옆 출입구 앞): 청량리역은 역사 북쪽 왕산로 쪽, 회기역은 캠퍼스 쪽 남쪽 출입구
-  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'mt', label: '🎒 총MT 출발 (대성리 1박 2일)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
-  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [{ type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [{ type: 'mt', label: '🎒 총MT 출발 (상봉역에서 경춘선 · 대성리 1박 2일)' }, { type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
 ];
 
 export const SHOPS = {
@@ -556,38 +556,87 @@ export function addFoodPois(data) {
   for (const f of FOOD_SPOTS) if (f.p && !data.pois.some((o) => o.name === f.poi && o.cat === f.cat)) data.pois.push({ cat: f.cat, name: f.poi, p: f.p, campus: false, cuisine: null });
 }
 
+// 주 퀘스트 판정에 쓰는 작은 함수 (g = game)
+const termWeek = (g) => Math.floor((g.day % 112) / 7) + 1;
+const ttDone = (g, k) => g.s.tt.list.length > 0 && g.s.tt.list.every((e) => e.done || (k && e[k] != null));
+const did = (type) => (g) => g.s.did?.[type] != null;
+
 export const MAIN_QUESTS = [
-  // 본 퀘스트 = 학교생활 정보를 알려 주는 이야기 (사용자 2026-12-06: 정보 위주는 본, 놀거리는 서브). 순서를 바꾸면 game.js migrate 도 고친다
+  // 주 퀘스트 = 학교생활 정보 + 시간 흐름. 순서대로 모두 해야 하고 놓쳐서 막히는 단계가 없다
+  //   (사용자 2026-12-07: "정보 제공 + 시간 흐름 잇는 건 주 퀘스트, 언제든 하는 놀거리는 서브", "놓치는 거 없이 순서대로").
+  // ev: 날짜 행사. 그 단계에 닿으면 날을 잡고, 놓치면 다음 같은 요일로 (schedule.js). 시험만 학사 달력을 따른다.
+  // tour: [행동, 장소] 여럿을 순서 없이 (game.js tourHit), at = 길 안내할 장소. parts: [이름, 다 했나(g), 길 안내] 여럿.
+  // 순서를 바꾸면 game.js migrate 도 고친다
   { id: 'ceremony', title: '입학식', desc: '대강당 앞 부스를 둘러보고 입학식에 참석해 보세요', goal: { story: 'ceremony' }, target: 'story', reward: {} },
   // 1~5번(선배 인사, 학생증, 첫 학식, 도서관, 첫 수업)은 2026-12에 이야기 퀘스트 '신입생 첫 주' 한 장으로 묶었다.
   // 단계와 대사는 src/story_freshman.js, 연출은 src/story.js
   { id: 'story1', title: '신입생 첫 주', desc: '선배, 동기와 함께 시립대에서의 첫 주를 보내 보세요', goal: { story: 'freshman' }, target: 'story', reward: {} },
+  // 교내 심부름 (구현계획 E '새내기 행정 투어'): 학교 시설을 직접 써 본다. 옛 저장의 진행은 s.tour (앞 셋)
+  { id: 'admin', title: '새내기 행정 투어', desc: '학교 시설을 직접 써 봐요',
+    goal: { tour: [['libseat'], ['print'], ['cafe', 'irum'], ['clinic'], ['lounge']], names: ['중앙도서관 좌석 발권기', '학생회관 지하 복사실 출력', '전농관 카페 이룸', '학생회관 2층 보건소', '21세기관 학생라운지'], at: ['lib', 'print', 'irum', 'sc', 'c21'] },
+    target: 'tour', reward: { xp: 60, money: 3000 } },
   { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회(평일 11~17시) 천막에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
   { id: 'bobyak', title: '선배와 밥약', desc: '정송윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },
+  // 교내 심부름 2 (errands.js) + 학사 (uoslife.js 국가장학금·등록금 고지서). 옛 저장의 진행은 s.tours.scholar (앞 셋)
+  { id: 'money', title: '장학금·등록금 챙기기', desc: '장학금 서류를 내고, 국가장학금과 등록금 고지서를 알아봐요',
+    goal: { tour: [['cert'], ['post'], ['scholar'], ['nscholar'], ['bill']], names: ['무인 발급기에서 재학증명서 떼기', '자연과학관 우편취급국에서 등기 부치기', '학생회관 2층 장학 창구에 신청서 내기', '국가장학금 신청 (가방 → 📱 학교생활)', '등록금 고지서 보기 (가방 → 📱 학교생활)'],
+      at: ['sc', 'natb', 'sc', null, null], key: 'scholar', label: '장학금·등록금' }, target: 'tour', reward: { xp: 60, money: 5000 } },
+  // 총MT (story_mt.js)
+  { id: 'mt', title: '새내기 총MT', desc: '회기역에서 경의중앙선을 타고 상봉역 경춘선 승강장에 모여 대성리로 1박 2일', ev: 'mt', goal: { action: 'mt' }, target: 'place:hoegi', reward: { xp: 40 } },
+  // 팀플 (story_team.js): 스터디룸 회의 → 정한 날 수업 시간에 발표. 발표 날을 놓치면 다음 수업 날로 (game.js rollDaily)
+  { id: 'teampt', title: '팀플', desc: '1장에서 짠 팀플 조와 중앙도서관 3층 스터디룸에서 회의하고, 정한 날 그 수업 시간에 발표해요',
+    goal: { tour: [['teammeet'], ['teampt']], names: ['중앙도서관 스터디룸 회의', '정한 날 수업 시간에 발표'], at: ['lib', 'team'], key: 'teampt', label: '팀플' }, target: 'tour', reward: { xp: 40 } },
+  // 중간고사 (exam.js): 8주차 수업 시간. 시험은 다시 볼 수 없어 시험 주가 끝나면 넘어간다 (사용자 2026-12-07 동의)
+  { id: 'midterm', title: '중간고사', desc: '8주차, 수업 시간에 그 강의실에서 시험을 봐요. 시험 주가 끝나면 다음 단계로 넘어가요',
+    goal: { test: (g) => g.term > 0 || termWeek(g) >= 9 || ttDone(g, 'mid') }, target: 'college', reward: { xp: 30 } },
+  // 전농체전 (story_sports.js), 대동제 마지막 밤 (story_fest.js), 트로이카 (story_troika.js)
+  { id: 'jeonnong', title: '전농체전 축구', desc: '학과 대항 체육대회! 대운동장에서 우리 과 축구팀으로 뛰어요', ev: 'jeonnong', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
+  { id: 'fest', title: '대동제 마지막 밤', desc: '대강당 앞 특설무대에서 초대 가수 공연을 봐요', ev: 'fest', goal: { action: 'fest' }, target: 'place:hall', reward: { xp: 30 } },
+  { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 밤 행사! 회기역 앞 거리', ev: 'troika', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
+  // 종강 (story_end.js): 마지막 기말고사 → 포털 성적 → 종강총회 (놓치면 다음 날 다시 부른다)
+  { id: 'termend', title: '기말고사와 종강', desc: '16주차 기말고사를 보고, 포털에서 성적을 확인하고, 종강총회에 가요',
+    goal: { parts: [['기말고사 보기', (g) => g.term > 0 || ttDone(g)], ['포털 성적 조회 (시간표 T)', (g) => g.term > 0 || g.s.did?.portal != null], ['종강총회 (단톡방 번개)', did('meet_jong'), 'jong']] }, target: 'parts', reward: { xp: 60 } },
+  // 방학 (story_end.js openVacation) + 자취방 구하기 (story_room.js)
+  { id: 'vacation', title: '방학 보내기', desc: '방학에 할 일을 하나 이상 하고, 2학기에 살 자취방을 구해요',
+    goal: { parts: [['방학 활동 하나 (시간표 T → 방학 보내기)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (가방 → 📱 학교생활)', (g) => !!g.s.home]] }, target: 'parts', reward: { xp: 50 } },
+  { id: 'sem2', title: '2학기 준비', desc: '자취방에서 첫 밤을 보내고, 2학기 수강신청과 졸업·진로를 알아봐요',
+    goal: { parts: [['자취방에서 첫 밤 (역에서 집에 가기)', (g) => g.s.flags.living != null, 'station'], ['2학기 수강신청 (정문 앞 PC방)', (g) => g.s.tt.term >= 1 && g.s.tt.list.length > 0, 'pcbang'],
+      ['졸업사정 보기 (시간표 T)', did('audit')], ['복수전공·부전공·전과 알아보기 (가방 → 📱 학교생활)', did('major')], ['학생회관 대학일자리플러스센터', did('career'), 'sc']] }, target: 'parts', reward: { xp: 60 } },
   // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)
   { id: 'q9', title: '1학년 수료', desc: '졸업 학점의 4분의 1을 채워 2학년이 되어 보세요', goal: { year: 2 }, target: 'college', reward: { xp: 150 } },
   { id: 'q10', title: '졸업까지 달리기', desc: '졸업 학점(130학점, 건축학전공 158학점)을 채우면 졸업이에요', goal: { grad: true }, target: 'college', reward: { xp: 500 } },
 ];
 
-// 서브 퀘스트: 정보보다 놀거리라 본 퀘스트에서 옮겼다 (사용자 2026-12-06). 순서 없이 언제든, 끝내면 s.side[id] 에 그날을 적는다
+// 서브 퀘스트 = 언제든 하는 놀거리 (사용자 2026-12-07). 순서 없이, 끝내면 s.side[id] 에 그날을 적는다.
+// did: 그 행동을 한 적이 있나 (game.js emit 이 s.did 에 적는다, 번개는 meet_<종류>), test: 다 했나, now: 지금 할 수 있나 (왼쪽 칸에 먼저 보인다)
+const inv = (g, kind) => { const v = g.chat?.invite?.(); return !!v && v.kind === kind && (v.st === 'open' || v.st === 'go'); };
 export const SIDE_QUESTS = [
-  { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
-  { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
+  // 혼자 언제든
+  { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 동전을 던지고 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
+  { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 서울을 내려다봐요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
-  // 교내 심부름 (구현계획 E '새내기 행정 투어'): 학교 시설을 직접 써 본다. tour = [행동, 장소] 셋을 순서 없이
-  { id: 'q9', title: '새내기 행정 투어', desc: '학교 시설 써 보기: 중앙도서관 좌석 발권기로 자리 잡기 · 학생회관 지하 복사실에서 출력하기 · 전농관 카페 이룸에서 커피 사기 (이루매 굿즈도 구경)',
-    goal: { tour: [['libseat'], ['print'], ['cafe', 'irum']], names: ['도서관 좌석 발권', '복사실 출력', '카페 이룸'] }, target: 'place:lib', reward: { xp: 60, money: 3000 } },
-  // 팀플 (story_team.js): 스터디룸 회의 → 정한 날 수업 시간에 발표
-  { id: 'teampt', title: '팀플 발표', desc: '1장에서 짠 팀플 조와 중앙도서관 스터디룸에서 회의하고(3~7주차), 정한 날 그 수업 시간에 강의실에서 발표해요', goal: { tour: [['teammeet'], ['teampt']], names: ['스터디룸 회의', '발표'], key: 'teampt', label: '팀플' }, target: 'place:lib', reward: { xp: 40 } },
-  // 트로이카 (story_troika.js): 봄 학기 12주차 금요일 저녁 7시 회기역
-  { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 밤 행사! 12주차 금요일 저녁 7시 회기역 앞 거리 (단톡방 공지)', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
-  // 전농체전 (story_sports.js): 봄 학기 10주차 목요일 오후 2시 대운동장
-  { id: 'jeonnong', title: '전농체전 축구', desc: '5월 학과 대항 체육대회 전농체전! 10주차 목요일 오후 2시, 대운동장에서 우리 과 축구팀으로 뛰어요 (단톡방 공지)', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
-  // 총MT (story_mt.js): 봄 학기 4주차 금요일 오후 3시 청량리역
-  { id: 'mt', title: '새내기 총MT', desc: '3월 넷째 주 금요일 오후 3시, 청량리역에 모여 경춘선을 타고 대성리로 1박 2일 MT를 떠나요 (단톡방 공지)', goal: { action: 'mt' }, target: 'place:cheongnyangni', reward: { xp: 40 } },
-  // 교내 심부름 2 (errands.js): 무인 증명서 발급기 → 우편취급국 → 학생서비스센터 장학 창구
-  { id: 'q11', title: '장학 서류 심부름', desc: '외부 장학금 서류 준비: 무인 증명서 발급기(학생회관 2층·미래관 1층)에서 재학증명서 떼기 · 자연과학관 1층 우편취급국에서 등기로 부치기 · 학생회관 2층 장학 창구에 신청서 내기',
-    goal: { tour: [['cert'], ['post'], ['scholar']], names: ['증명서 발급', '우편취급국', '장학 창구'], key: 'scholar', label: '장학 서류 심부름' }, target: 'place:mirae', reward: { xp: 60, money: 5000 } },
+  { id: 'food', title: '맛집 수첩 10곳', desc: '동네 맛집 10곳에서 먹어 맛집 수첩을 채워요', goal: { test: (g) => Object.keys(g.s.food || {}).length >= 10 }, reward: { xp: 60 } },
+  { id: 'dungeon', title: '후문던전', desc: '미니맵 없이 후문에서 강의실까지 4분 안에 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:backgate', reward: { xp: 40 } },
+  { id: 'gym', title: '땀 흘리기', desc: '법학관 웰니스센터나 운동장에서 운동해요', goal: { test: (g) => g.s.flags.exDay != null }, target: 'place:wellness', reward: { xp: 20 } },
+  // 동기들과 (단톡방 번개에 콜!)
+  { id: 'ilgu', title: '19에서 삼겹살', desc: '단톡방 번개에 콜하고 일구19고깃집에서 동기들과 삼겹살', goal: { did: 'meet_ilgu' }, now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },
+  { id: 'pajeon', title: '파전골목 막걸리', desc: '단톡방 번개에 콜하고 회기 파전골목에서 파전에 막걸리', goal: { did: 'meet_pajeon' }, now: (g) => inv(g, 'pajeon'), reward: { xp: 20 } },
+  { id: 'bonggu', title: '봉구비어 뿅맥', desc: '단톡방 번개에 콜하고 봉구비어에서 뿅맥', goal: { did: 'meet_bonggu' }, now: (g) => inv(g, 'bonggu'), reward: { xp: 20 } },
+  { id: 'gongsa', title: '공사판에서 한잔', desc: '단톡방 번개에 콜하고 정문 술집 공사판으로', goal: { did: 'meet_gongsa' }, now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
+  { id: 'jjajang', title: '데크에서 짜장면', desc: '하늘못 나무 데크에서 동기들과 짜장면 시켜 먹기', goal: { test: (g) => (g.s.flags.jjajang || 0) >= 1 }, target: 'place:deck', reward: { xp: 20 } },
+  { id: 'pool', title: '당구 내기', desc: '정문 앞 프라자당구장에서 동기와 4구 한 판', goal: { action: 'pool' }, target: 'place:billiards', reward: { xp: 20 } },
+  { id: 'booth', title: '시대네컷', desc: '아워에라에서 동기들과 네 컷 사진', goal: { action: 'photobooth' }, target: 'place:ourera', reward: { xp: 20 } },
+  // 정해진 날의 놀거리
+  { id: 'hangang', title: '수업 째고 한강', desc: '벚꽃 철(봄 학기 6주차 수요일) 단톡방 번개에 콜하고 뚝섬한강공원으로', goal: { did: 'meet_hangang' }, now: (g) => inv(g, 'hangang'), reward: { xp: 30 } },
+  { id: 'bday', title: '내 생일', desc: '내 생일 저녁, 동기들의 깜짝 파티', goal: { did: 'meet_bday' }, now: (g) => inv(g, 'bday'), reward: { xp: 30 } },
+  { id: 'starlight', title: '별빛 영화제', desc: '밤 7시 반~10시 반, 하늘못 나무 데크 앞 잔디 계단에서 야외 영화 보기', goal: { test: (g) => g.hour >= 19.5 && g.hour < 22.5 && Math.hypot(g.player.pos.x - 192.5, g.player.pos.z + 64) < 45 },
+    now: (g) => g.hour >= 19 && g.hour < 22.5, target: 'place:deck', reward: { xp: 20 } },
+  // 골라서
+  { id: 'cc', title: '씨씨', desc: '가방(I)에서 마음에 드는 동기를 고르고, 친해지면 오는 연락에 세 번 나가 봐요', goal: { test: (g) => (g.s.cc?.seen || 0) >= 3 }, reward: { xp: 60 } },
+  { id: 'volley', title: '동아리 배구', desc: '배구 동아리 JUMP에 들면 수요일 저녁 100주년기념관 체육관에서 정기 운동', goal: { action: 'volley' }, target: 'place:centennial', reward: { xp: 20 } },
+  { id: 'jobs', title: '첫 알바', desc: 'GS25 휘경럭키점이나 학생회관 서점에서 아르바이트', goal: { test: (g) => !!g.s.flags.conv || g.s.did?.job != null }, target: 'place:gs25', reward: { xp: 20 } },
+  { id: 'dorm', title: '생활관 생활', desc: '생활관(기숙사)에 들어가 살아 보기 · 외박 신청을 잊으면 벌점', goal: { test: (g) => !!g.s.dorm }, target: 'place:dorm', reward: { xp: 20 } },
+  { id: 'army', title: '군대와 복학', desc: '방학에 입대 → 복학 → 학생예비군 훈련까지', goal: { test: (g) => !!g.s.army?.drill?.done }, reward: { xp: 100 } },
 ];
 
 export const WISHES = [

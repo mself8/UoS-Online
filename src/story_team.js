@@ -27,13 +27,24 @@ function ptDayOf(e, day) {
   for (let d = day + 5; d < day + 21; d++) if (Math.floor(d / TERM) === Math.floor(day / TERM) && !examOf(d) && e.days.some((x) => x.d === d % 7)) return d;
   return null;
 }
+// 주 퀘스트 '팀플' 중 발표 날을 놓쳤으면 (game.js rollDaily) 그 과목의 다음 수업 날로. 이번 학기에 남은 날이 없거나 과목이 없으면 회의부터 다시
+export function reschedulePT(g) {
+  const s = g.s, T = s.flags?.team;
+  if (!T || T.done || T.day >= g.day) return;
+  const e = (s.tt?.list || []).find((o) => o.name === T.course && !o.done);
+  let d = null;
+  if (e) for (let k = g.day; k < g.day + 21; k++) if (Math.floor(k / TERM) === Math.floor(g.day / TERM) && !examOf(k) && e.days.some((x) => x.d === k % 7)) { d = k; break; }
+  if (d == null) { s.flags.team = null; if (s.tours?.teampt) delete s.tours.teampt[0]; return; } // 회의부터 다시 (퀘스트 칸도)
+  T.day = d;
+  if (s.chat) g.chat?.queue(g.s.t + 2, 'junseo', `지난번 발표 못 해서 교수님이 ${md(d)} ${T.course} 시간에 하래! 이번엔 꼭 와 🙏`, { keep: true });
+}
 // 회의를 열 수 있나: { ok, why }
 export function meetState(g) {
   const s = g.s, f = s.flags || {}, w = termWeek(g.day), e = teamCourse(s);
   if (f.team) return { ok: false, why: f.team.done ? '팀플 발표를 마쳤어요' : `발표 날: ${md(f.team.day)} ${f.team.course} 수업 시간` };
   if (!f.teamRole) return { ok: false, why: "1장 '팀플 조원 구하기'를 마치면 열려요" };
   if (!e) return { ok: false, why: '시간표에 수업이 있어야 해요' };
-  if (w < 3 || w > 7) return { ok: false, why: '3~7주차에 모여요' };
+  if ((w < 3 || w > 7) && g.mainQuest()?.id !== 'teampt') return { ok: false, why: '3~7주차에 모여요' }; // 주 퀘스트 '팀플' 차례면 언제든 (순서대로, 놓침 없이)
   if (g.hour < 10 || g.hour >= 21) return { ok: false, why: '오전 10시~오후 9시에 모여요' };
   if (!ptDayOf(e, g.day)) return { ok: false, why: '이번 학기엔 발표할 수업 날이 남지 않았어요' };
   return { ok: true, e };

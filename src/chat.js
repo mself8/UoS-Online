@@ -7,11 +7,9 @@
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf, runMeetup } from './meetup.js';
 import { dateOfDay } from './season.js';
-import { mtDay } from './story_mt.js';
+import { eventDay } from './schedule.js';
 import { hangangDay, runHangang } from './story_hangang.js';
 import { runBirthday } from './story_bday.js';
-import { jeonnongDay } from './story_sports.js';
-import { troikaDay } from './story_troika.js';
 import { drillNotices, syncDrillAction } from './story_army.js';
 
 const $ = (id) => document.getElementById(id);
@@ -131,20 +129,20 @@ export class Chat {
     drillNotices(g, g.day); // 학생예비군 문자 (story_army.js)
     const d = g.day, base = d * 1440, dt = dateOfDay(d), key = `${dt.month}-${dt.date}`;
     for (const x of NOTICES[key] || []) this.queue(base + 8 * 60 + 20 + Math.random() * 40, 'dakyung', x, { keep: true });
-    // 총MT (story_mt.js): 열하루 전·전날·당일
-    const mt = mtDay(d), md = (k) => { const o = dateOfDay(k); return `${o.month}/${o.date}`; };
-    const mtSay = { [mt - 11]: `📢 총MT 공지! ${md(mt)}(금)~${md(mt + 1)}(토) 대성리 1박 2일 🚆 ${md(mt)} 오후 3시 청량리역 집합, 회비 4만원. MT는 공결 아니니까 금요일 오후 수업은 알아서!`,
-      [mt - 1]: '📢 내일 총MT! 오후 3시 청량리역. 늦으면 두고 간다 🚆', [mt]: '📢 오늘 총MT! 3시 청량리역에서 봐 🎒 지도에서 청량리역 찾아서 와!' }[d];
+    // 총MT·전농체전·트로이카: 날은 schedule.js (주 퀘스트 차례에 맞춰 잡거나 해마다 원래 날). 그 단계에 닿을 때 공지는 syncEvent 가 한다
+    const md = (k) => { const o = dateOfDay(k); return `${o.month}/${o.date}`; };
+    const mt = eventDay(g, 'mt', d), mtSay = mt == null ? null : { [mt - 11]: `📢 총MT 공지! ${md(mt)}~${md(mt + 1)} 대성리 1박 2일 🚆 ${md(mt)} 오후 3시 상봉역 경춘선 승강장 집합 (회기역에서 경의중앙선 두 정거장), 회비 4만원. MT는 공결 아니니까 그날 오후 수업은 알아서!`,
+      [mt - 1]: '📢 내일 총MT! 오후 3시 상봉역 경춘선 승강장. 회기역에서 같이 출발하자 🚆', [mt]: '📢 오늘 총MT! 3시 상봉역에서 봐 🎒 회기역에서 경의중앙선 타면 두 정거장!' }[d];
     if (mtSay) this.queue(base + 8 * 60 + 35, 'dakyung', mtSay, { keep: true });
     // 학사 (uoslife.js): 개강 날 등록금 고지서, 11주차 첫날 국가장학금 신청 기간
     const tday = d % 112;
     if (tday === 0) this.queue(base + 9 * 60, 'dakyung', '🧾 이번 학기 등록금 고지서 나왔대! 가방 → 📱 학교생활에서 장학금 빠진 금액 확인해 봐', { keep: true });
     if (tday === 70) this.queue(base + 9 * 60 + 5, 'dakyung', '💰 다음 학기 국가장학금 신청 기간이야 (13주차까지)! 안 하면 교내 경제지원장학도 못 받는대. 가방 → 📱 학교생활', { keep: true });
     // 전농체전 (story_sports.js): 사흘 전·당일
-    const jn = jeonnongDay(d), jnSay = { [jn - 3]: `⚽ 이번 주 목요일(${md(jn)}) 오후 2시 전농체전! 우리 과 축구팀 대운동장으로 모여~ 응원도 환영 📣`, [jn]: '⚽ 오늘 전농체전! 2시 대운동장. 선수들 1시 반까지 와!' }[d];
+    const jn = eventDay(g, 'jeonnong', d), jnSay = jn == null ? null : { [jn - 3]: `⚽ 이번 주 목요일(${md(jn)}) 오후 2시 전농체전! 우리 과 축구팀 대운동장으로 모여~ 응원도 환영 📣`, [jn]: '⚽ 오늘 전농체전! 2시 대운동장. 선수들 1시 반까지 와!' }[d];
     if (jnSay) this.queue(base + 8 * 60 + 40, 'dakyung', jnSay, { keep: true });
     // 트로이카 (story_troika.js): 이틀 전·당일
-    const tk = troikaDay(d), tkSay = { [tk - 2]: `🎉 금요일(${md(tk)}) 저녁 7시 트로이카! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 와~`, [tk]: '🎉 오늘 저녁 7시 트로이카! 회기역 앞에서 만나자 🙌' }[d];
+    const tk = eventDay(g, 'troika', d), tkSay = tk == null ? null : { [tk - 2]: `🎉 금요일(${md(tk)}) 저녁 7시 트로이카! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 와~`, [tk]: '🎉 오늘 저녁 7시 트로이카! 회기역 앞에서 만나자 🙌' }[d];
     if (tkSay) this.queue(base + 8 * 60 + 45, 'dakyung', tkSay, { keep: true });
     // 팀플 발표 날 아침 (story_team.js): 준호가 단톡방에 (팀플 조 단톡은 따로 없어서 과 단톡에)
     const T = g.s.flags?.team;
@@ -264,6 +262,7 @@ export class Chat {
     const r = await (inv.kind === 'hangang' ? runHangang(g, inv) : inv.kind === 'bday' ? runBirthday(g, inv) : runMeetup(g, inv));
     const c = this.c;
     inv.st = 'done'; c.inv = null; c.n++;
+    g.emit('action', { type: `meet_${inv.kind}` }); // 서브 퀘스트 (19에서 삼겹살 …), 주 퀘스트 종강총회
     c.q = c.q.filter((e) => e.at >= g.s.t); // 모임 동안 밀린 말은 버린다 (다음 날 아침에 어제 답장이 뒤늦게 뜨지 않게)
     // 다음 날 아침 단톡방
     const morning = (r.blackout ? g.day : g.day + 1) * 1440 + 9 * 60 + 10;

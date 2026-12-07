@@ -8,15 +8,16 @@ import { Catalog, clash, gridHTML, hm, WEEKDAYS, EARLY, LATE, COLORS } from './t
 import { EXAM, examOf, heldOf, gradeOfCourse, runExam, runAllNight } from './exam.js';
 import { openCert, openPost, postOpen, CERT_FEE } from './errands.js';
 import { openNotices } from './notices.js';
-import { MT, mtDay, runMT } from './story_mt.js';
+import { MT, runMT } from './story_mt.js';
+import { EV, eventDay, syncEvent, eventDone, mdText } from './schedule.js';
 import { runSpeaking } from './speaking.js';
-import { meetState, runTeamMeet, runTeamPT } from './story_team.js';
+import { meetState, runTeamMeet, runTeamPT, reschedulePT } from './story_team.js';
 import { openCC, ccZone, runCC, wa } from './story_cc.js';
 import { VOLLEY, runVolley } from './story_volley.js';
-import { jeonnongDay, runJeonnong } from './story_sports.js';
-import { FEST, festNight, runFest } from './story_fest.js';
-import { troikaDay, runTroika } from './story_troika.js';
-import { termDone, openPortal, runTermEnd, openVacation, jongInvite, RETAKE, dropOld } from './story_end.js';
+import { runJeonnong } from './story_sports.js';
+import { FEST, runFest } from './story_fest.js';
+import { runTroika } from './story_troika.js';
+import { termDone, openPortal, runTermEnd, openVacation, jongInvite, jongAgain, RETAKE, dropOld } from './story_end.js';
 import { CONV, convPay, runConvJob, quickConvJob } from './story_conv.js';
 import { POOL, runPool } from './story_pool.js';
 import { openLife, openAudit, lifeAction, startDungeon } from './uoslife.js';
@@ -35,6 +36,7 @@ import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
 import { openAlbum } from './photo.js';
 import { CAST } from './story_freshman.js';
+import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
 import { PeakView } from './seoulview.js';
 import { checkAchievements, currentTitle, achievementsHTML } from './achievements.js';
@@ -124,6 +126,7 @@ export class Game {
         P.bounds = polyBounds(P.polys.flat());
       } else P.anchor = P.point;
       P.spot = this.walkableNear(P);
+      if (P.b) P.spot = this.mainDoor(P) || P.spot; // 건물은 주출입구 앞
       this.places.push(P);
     }
     this.placeById = Object.fromEntries(this.places.map((p) => [p.id, p]));
@@ -139,6 +142,18 @@ export class Game {
     return Math.max(0, best - P.range);
   }
   // 장소 근처에서 걸어 다닐 수 있는 점 (인물, 고양이 자리)
+  // 건물 장소의 자리 = 주출입구 앞 (사용자 2026-12-07: "진짜 건물 입구였으면, 도서관 뒷문으로 안내하더라").
+  //   출입구 자료(entrances.js, OSM entrance=main)에서 주출입구를 먼저, 여럿이면 간판·차양이 있는 문, 그다음 자료 순서
+  mainDoor(P) {
+    const W = this.world, names = [].concat(P.b);
+    const rank = (e) => (e.main ? 4 : 0) + (e.look?.text ? 2 : 0) + (e.look?.type === 'box' || e.look?.type === 'frame' ? 1 : 0);
+    const doors = (W.entrances || []).filter((e) => names.includes(e.name)).sort((a, b) => rank(b) - rank(a));
+    for (const e of doors) for (const r of [2.5, 3.5, 5]) {
+      const x = e.x + e.nx * r, z = e.z + e.nz * r;
+      if (!W.isBlocked(x, z, 0.8) && W.terrain.inBounds(x, z, 10)) return [x, z];
+    }
+    return null;
+  }
   walkableNear(P) {
     const [ax, az] = P.anchor;
     const ok = (x, z) => !this.world.isBlocked(x, z, 0.8) && this.world.terrain.inBounds(x, z, 10);
@@ -281,7 +296,7 @@ export class Game {
       credits: 0, gp: 0, gc: 0, t: 10 * 60, // 입학식(11시) 전 부스를 둘러보는 아침 10시에 시작
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
-      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 5, side: {}, bonds: {},
+      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 6, side: {}, bonds: {},
     };
     this.player.setLook(this.s.look);
     this.player.place(SPAWN[0], SPAWN[1], SPAWN[2]); // 대강당 앞 광장 (프롤로그 입학식, story_ceremony.js)
@@ -437,7 +452,7 @@ export class Game {
     } else { this.routeLine.hide(); this.questRouteT = 0; }
 
     this.hudTimer -= dt;
-    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.refreshHUD(); }
+    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
     this.miniTimer -= dt;
     if (this.miniTimer <= 0) { this.miniTimer = 1 / 20; this.drawMinimap(); }
     this.saveTimer -= dt;
@@ -623,7 +638,8 @@ export class Game {
 
   placeMenu(list) {
     const P = list[0], multi = list.length > 1;
-    const btns = [...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
+    const qw = this.questWait(list);
+    const btns = [...(qw ? [qw] : []), ...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
       const b = this.actionButton(Q, a);
       if (multi) b.label = `${Q.icon} ${b.label}`;
       return b;
@@ -784,9 +800,9 @@ export class Game {
           this.emit('study', 1); this.emit('action', { type: 'study', place: P.id });
         } };
       }
-      case 'mt': { // 총MT (story_mt.js): 봄 학기 4주차 금요일 15시 청량리역, 14시부터 16시 반까지 모인다
-        const d = mtDay(this.day), today = d === this.day, open = today && h >= 14 && h < 16.5, dt = dateOfDay(d);
-        return { label: a.label, sub: open ? `오후 3시 집합 · 회비 ₩${MT.fee.toLocaleString('ko-KR')} · 다음 날 낮에 돌아와요` : today && h < 14 ? '오후 3시 집합 (2시부터 모여요)' : `다음 총MT: ${dt.month}월 ${dt.date}일(금) 오후 3시`,
+      case 'mt': { // 총MT (story_mt.js): 회기역에서 출발 → 상봉역 경춘선 승강장 15시, 14시부터 16시 반까지. 날은 schedule.js
+        const d = eventDay(this, 'mt'), today = d === this.day, open = today && h >= 14 && h < 16.5;
+        return { label: a.label, sub: d == null ? '주 퀘스트 차례가 오면 단톡방에 날짜가 올라와요' : open ? `오후 3시 상봉역 집합 · 회비 ₩${MT.fee.toLocaleString('ko-KR')} · 다음 날 낮에 돌아와요` : today && h < 14 ? '오후 3시 상봉역 집합 (2시부터 출발할 수 있어요)' : `다음 총MT: ${mdText(d)} 오후 3시`,
           disabled: !open || this.cineOpen, onClick: async () => { await runMT(this); this.emit('action', { type: 'mt' }); s.energy = Math.min(s.energy, s.maxEnergy * 0.3); this.refreshHUD(); this.save(); } }; // 밤샘: 레벨이 올라 체력이 차도 다시 바닥으로
       }
       case 'cert': // 무인 증명서 발급기 (errands.js): 24시간
@@ -828,19 +844,19 @@ export class Game {
         return { label: a.label, sub: !s.chat ? '동기 단톡방이 생기면 같이 칠 수 있어요' : open ? `1시간 · 지면 음료수 ${won(POOL.bet)}` : '오후 1시부터 열어요', disabled: !open || this.cineOpen || !s.chat,
           onClick: async () => { await runPool(this); this.emit('action', { type: 'pool', place: P.id }); this.refreshHUD(); this.save(); } };
       }
-      case 'troika': { // 트로이카 (story_troika.js): 봄 학기 12주차 금요일 18시 반~20시 반 회기역
-        const d = troikaDay(this.day), today = d === this.day, open = today && h >= 18.5 && h < 20.5, did = s.flags.troika === this.day, dt = dateOfDay(d);
-        return { label: a.label, sub: did ? '오늘 트로이카에 다녀왔어요' : open ? '저녁 7시 · 회기역 앞 거리 · 세 학교 응원 대결' : today && h < 18.5 ? '저녁 7시 시작 (6시 반부터 모여요)' : `다음 트로이카: ${dt.month}월 ${dt.date}일(금) 저녁 7시`,
+      case 'troika': { // 트로이카 (story_troika.js): 금요일 18시 반~20시 반 회기역. 날은 schedule.js
+        const d = eventDay(this, 'troika'), today = d === this.day, open = today && h >= 18.5 && h < 20.5, did = s.flags.troika === this.day;
+        return { label: a.label, sub: did ? '오늘 트로이카에 다녀왔어요' : d == null ? '주 퀘스트 차례가 오면 단톡방에 날짜가 올라와요' : open ? '저녁 7시 · 회기역 앞 거리 · 세 학교 응원 대결' : today && h < 18.5 ? '저녁 7시 시작 (6시 반부터 모여요)' : `다음 트로이카: ${mdText(d)} 저녁 7시`,
           disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.troika = this.day; await runTroika(this); this.emit('action', { type: 'troika', place: P.id }); this.refreshHUD(); this.save(); } };
       }
-      case 'fest': { // 대동제 마지막 밤 대강당 앞 공연 (story_fest.js): 5월 20일 20시 반~22시
-        const today = festNight(this.day), open = today && h >= 20.5 && h < 22, did = s.flags.fest === this.day;
-        return { label: a.label, sub: did ? '공연을 봤어요' : open ? `밤 9시 · 초대 가수 ${FEST.star}` : today ? '오늘 밤 9시 공연 (8시 반부터 들어가요)' : '대동제 마지막 날(5월 20일) 밤 9시',
+      case 'fest': { // 대동제 마지막 밤 대강당 앞 공연 (story_fest.js): 20시 반~22시. 날은 schedule.js (원래는 5월 20일)
+        const d = eventDay(this, 'fest'), today = d === this.day, open = today && h >= 20.5 && h < 22, did = s.flags.fest === this.day;
+        return { label: a.label, sub: did ? '공연을 봤어요' : d == null ? '주 퀘스트 차례가 오면 단톡방에 날짜가 올라와요' : open ? `밤 9시 · 초대 가수 ${FEST.star}` : today ? '오늘 밤 9시 공연 (8시 반부터 들어가요)' : `다음 공연: ${mdText(d)} 밤 9시`,
           disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.fest = this.day; await runFest(this); this.emit('action', { type: 'fest', place: P.id }); this.refreshHUD(); this.save(); } };
       }
-      case 'jeonnong': { // 전농체전 축구 (story_sports.js): 봄 학기 10주차 목요일 13시 반~15시 대운동장
-        const d = jeonnongDay(this.day), today = d === this.day, open = today && h >= 13.5 && h < 15, did = s.flags.jeonnong === this.day, dt = dateOfDay(d);
-        return { label: a.label, sub: did ? '올해 경기는 끝났어요' : open ? '오후 2시 킥오프 · 8강부터 결승까지 · 체력 30' : today && h < 13.5 ? '오후 2시 킥오프 (1시 반부터 모여요)' : `다음 전농체전: ${dt.month}월 ${dt.date}일(목) 오후 2시`,
+      case 'jeonnong': { // 전농체전 축구 (story_sports.js): 목요일 13시 반~15시 대운동장. 날은 schedule.js
+        const d = eventDay(this, 'jeonnong'), today = d === this.day, open = today && h >= 13.5 && h < 15, did = s.flags.jeonnong === this.day;
+        return { label: a.label, sub: did ? '올해 경기는 끝났어요' : d == null ? '주 퀘스트 차례가 오면 단톡방에 날짜가 올라와요' : open ? '오후 2시 킥오프 · 8강부터 결승까지 · 체력 30' : today && h < 13.5 ? '오후 2시 킥오프 (1시 반부터 모여요)' : `다음 전농체전: ${mdText(d)} 오후 2시`,
           disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.jeonnong = this.day; await runJeonnong(this); this.emit('action', { type: 'jeonnong', place: P.id }); this.refreshHUD(); this.save(); } };
       }
       case 'volley': { // 동아리 배구 (story_volley.js): JUMP 회원만, 수요일 18시 반~21시 (체육관은 주중 21시까지)
@@ -890,7 +906,7 @@ export class Game {
         return { label: a.label, sub: L ? `내 자리 ${L.room} ${L.no}번 · ${hm(L.until % 1440)}까지 · 연장 ${L.ext}/3` : '한 번 6시간, 연장 3번 · 내 자리에서 공부하면 경험치 +10', onClick: () => this.kiosk.open() };
       }
       case 'photobooth': // 아워에라 시대네컷 (photobooth.js): 친한 동기 셋과 네 컷
-        return { label: a.label, sub: `${won(BOOTH.price)} · 친한 동기 셋과 네 컷, 앨범에 저장`, disabled: s.money < BOOTH.price, onClick: () => runBooth(this) };
+        return { label: a.label, sub: `${won(BOOTH.price)} · 친한 동기 셋과 네 컷, 앨범에 저장`, disabled: s.money < BOOTH.price, onClick: async () => { await runBooth(this); this.emit('action', { type: 'photobooth', place: P.id }); } };
       case 'gohome': // 통학: 역에서 집에 가면 내일 아침 등교 길을 고른다 (commute.js)
         return { label: a.label, sub: h >= 17 || h < 4 ? '집에서 자고 내일 아침 회기역·청량리역·시립대입구 중 골라 등교' : '저녁 5시부터 집에 갈 수 있어요', disabled: !(h >= 17 || h < 4), onClick: () => goHome(this) };
       case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
@@ -916,6 +932,7 @@ export class Game {
         return { label: a.label, sub: `+${won(a.pay)}, 체력 ${a.cost}`, disabled: s.energy < a.cost || !(h >= 9 && h < 20), onClick: () => {
           s.energy -= a.cost; s.money += a.pay; this.advance(a.hours * 60); this.gainXP(15);
           this.toast(`아르바이트 끝! ${won(a.pay)} 벌었다.`, 'good');
+          this.emit('action', { type: 'job', place: P.id });
         } };
       case 'sleep':
         return { label: a.label, sub: h >= 20 || h < 5 ? '내일 아침 7시 30분까지' : '낮잠 2시간', onClick: () => {
@@ -1168,6 +1185,15 @@ export class Game {
   emit(ev, info) {
     const s = this.s;
     this.story.onEvent(ev, info);
+    if (ev === 'action' && info?.type) {
+      // 한 번이라도 한 행동은 s.did 에 첫날을 적는다 (퀘스트의 did·parts 판정, 앞으로 올 주 퀘스트)
+      const D = (s.did ||= {});
+      D[info.type] ??= this.day;
+      if (info.place) D[`${info.type}@${info.place}`] ??= this.day;
+      if (EV[info.type]) eventDone(this, info.type);
+      // 아직 차례가 안 온 주 퀘스트의 투어 칸도 미리 채운다 (그 단계에 닿으면 끝난 칸으로)
+      MAIN_QUESTS.forEach((Q, i) => { if (i > s.quest && Q.goal.tour) this.tourHit(Q.goal, info, true); });
+    }
     // 본 퀘스트, 서브 퀘스트
     const hit = (g) => (g.talk && ev === 'talk' && info === g.talk)
       || (g.action && ev === 'action' && info.type === g.action && (!g.place || info.place === g.place))
@@ -1180,7 +1206,9 @@ export class Game {
     const s = this.s;
     const met = (g) => (g.stamps && Object.keys(s.stamps).length >= g.stamps) || (g.credits && s.credits >= g.credits)
       || (g.year && this.catalog.yearOf(s) >= g.year) || (g.grad && s.credits >= this.catalog.gradCredits(s))
-      || (g.club && s.fun?.club); // 이미 동아리에 든 사람은 '동아리 가입하기'를 바로 넘긴다
+      || (g.club && s.fun?.club) // 이미 동아리에 든 사람은 '동아리 가입하기'를 바로 넘긴다
+      || (g.did && s.did?.[g.did] != null) || (g.test && g.test(this))
+      || (g.tour && g.tour.every((_, i) => this.tourState(g)[i])) || (g.parts && g.parts.every((p) => p[1](this)));
     for (const q of this.sideOpen()) if (met(q.goal)) this.completeSide(q);
     const q = MAIN_QUESTS[s.quest];
     if (q && met(q.goal)) this.completeQuest();
@@ -1192,14 +1220,22 @@ export class Game {
     c.target.set(p.x, p.y + 1.6, p.z); c.update(0, { look: { dx: 0, dy: 0 }, zoom: 0 }, p);
   }
   // 행정 투어처럼 여러 곳을 들르는 퀘스트: 들른 곳을 s.tour 에 적고, 다 들르면 true
-  tourHit(g, info) {
-    const d = g.key ? ((this.s.tours ||= {})[g.key] ||= {}) : (this.s.tour ||= {}); // 투어마다 따로 (옛 저장의 행정 투어는 s.tour)
+  tourState(g) { return g.key ? ((this.s.tours ||= {})[g.key] ||= {}) : (this.s.tour ||= {}); } // 투어마다 따로 (행정 투어는 옛 저장대로 s.tour)
+  tourHit(g, info, quiet = false) {
+    const d = this.tourState(g);
     g.tour.forEach(([type, place], i) => {
       if (d[i] || info.type !== type || (place && info.place !== place)) return;
       d[i] = 1;
-      this.toast(`📋 ${g.label || '행정 투어'} ${Object.keys(d).length}/${g.tour.length}: ${g.names[i]} 완료`, 'good');
+      if (!quiet) this.toast(`📋 ${g.label || '행정 투어'} ${g.tour.filter((_, k) => d[k]).length}/${g.tour.length}: ${g.names[i]} 완료`, 'good');
     });
     return g.tour.every((_, i) => d[i]);
+  }
+  // 주 퀘스트의 칸들 (tour, parts): [{ name, done, at }]. at = 길 안내할 곳 (장소 id 또는 college·team·jong·station)
+  questParts(q) {
+    const G = q?.goal;
+    if (G?.tour) { const d = this.tourState(G); return G.tour.map((_, i) => ({ name: G.names[i], done: !!d[i], at: G.at?.[i] || null })); }
+    if (G?.parts) return G.parts.map(([name, f, at]) => ({ name, done: !!f(this), at: at || null }));
+    return null;
   }
   // 서브 퀘스트 (content.js SIDE_QUESTS): 아직 안 끝낸 것
   sideOpen() { const d = (this.s.side ||= {}); return SIDE_QUESTS.filter((q) => d[q.id] == null); }
@@ -1218,6 +1254,7 @@ export class Game {
     const s = this.s, q = MAIN_QUESTS[s.quest];
     const r = q.reward || {};
     s.quest++;
+    syncEvent(this); // 다음 단계가 날짜 행사면 날을 잡고 단톡방에 알린다 (schedule.js)
     if (MAIN_QUESTS[s.quest]?.goal.club) this.fun.reroll();
     if (MAIN_QUESTS[s.quest]?.goal.story) setTimeout(() => this.story.begin(), 2600); // 다음 이야기 장 (story.js)
     if (r.money) s.money += r.money;
@@ -1235,7 +1272,10 @@ export class Game {
     const s = this.s;
     if (!s || s.daily.day === this.day) return;
     s.daily = { day: this.day, tasks: [], visited: [] }; // 오늘의 할 일은 없앴다 (12-07): 퀘스트는 본·서브만, 지나가다 고양이를 쓰다듬으면 보상
+    syncEvent(this); // 주 퀘스트 행사를 놓쳤으면 다음 같은 요일로 (schedule.js)
+    if (this.mainQuest()?.id === 'teampt') reschedulePT(this); // 팀플 발표 날을 놓쳤으면 다음 수업 날로 (story_team.js)
     this.chat?.daily(); // 단톡방: 오늘의 공지·수다·번개
+    jongAgain(this); // 종강총회를 놓쳤으면 다시 부른다 (story_end.js)
   }
 
   targetPos() {
@@ -1249,6 +1289,10 @@ export class Game {
       q = { target: t };
     }
     const p = this.player.pos;
+    if (q.target === 'tour' || q.target === 'parts') { // 끝나지 않은 칸 가운데 길 안내할 곳이 있는 첫 칸
+      for (const part of this.questParts(q)) { if (part.done) continue; const t = this.partPos(part.at); if (t) return t; }
+      return null;
+    }
     if (q.target.startsWith('npc:')) { const pp = this.people.list.find((o) => o.id === q.target.slice(4)); return pp ? [pp.x, pp.z] : null; }
     if (q.target.startsWith('place:')) { const P = this.placeById[q.target.slice(6)]; return P ? P.spot : null; }
     const nearest = (list) => list.sort((a, b) => Math.hypot(a.spot[0] - p.x, a.spot[1] - p.z) - Math.hypot(b.spot[0] - p.x, b.spot[1] - p.z))[0]?.spot || null;
@@ -1260,6 +1304,51 @@ export class Game {
     }
     if (q.target === 'stamp') return nearest(this.places.filter((P) => P.stamp && !s.stamps[P.id]));
     return null;
+  }
+  // 퀘스트 칸의 길 안내 자리 (questParts 의 at)
+  partPos(at) {
+    const s = this.s, p = this.player.pos;
+    if (!at) return null;
+    if (at === 'team') { // 팀플: 발표 날이 잡혔으면 그 수업 건물, 아니면 중앙도서관 스터디룸
+      const T = s.flags?.team, e = T && !T.done && s.tt.list.find((o) => o.name === T.course);
+      return (e && this.placeOfBuilding(e.b)?.spot) || this.placeById.lib?.spot || null;
+    }
+    if (at === 'jong') { const inv = this.chat?.invite(); return inv?.kind === 'jong' && inv.st === 'go' ? this.placeById[placeOf(MEETS.jong)]?.spot || null : null; }
+    if (at === 'station') return ['hoegi', 'cheongnyangni'].map((id) => this.placeById[id]?.spot).filter(Boolean).sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.z) - Math.hypot(b[0] - p.x, b[1] - p.z))[0] || null;
+    return this.placeById[at]?.spot || null;
+  }
+  // 주 퀘스트 한 줄 설명: 날짜 행사는 잡힌 날, 칸이 있으면 다음 칸과 진행
+  questDesc(q) {
+    const s = this.s;
+    if (q.ev) {
+      const d = s.ev?.[q.ev], E = EV[q.ev];
+      if (d == null) return q.desc;
+      return `${d === this.day ? '오늘' : mdText(d)} ${hm(E.at * 60)} · ${q.desc} (놓치면 다음 같은 요일)`;
+    }
+    const parts = this.questParts(q);
+    if (parts) { const next = parts.find((o) => !o.done); return next ? `다음: ${next.name} (${parts.filter((o) => o.done).length}/${parts.length})` : q.desc; }
+    return q.desc;
+  }
+  // 퀘스트 전체 (왼쪽 칸 '전체 보기'): 주 퀘스트는 순서대로, 서브는 언제든
+  openQuestList() {
+    const s = this.s;
+    const row = (icon, t, sub) => `<div class="tt-item"><div>${icon} <b>${esc(t)}</b>${sub ? `<br><small>${sub}</small>` : ''}</div></div>`;
+    const main = MAIN_QUESTS.map((q, i) => {
+      if (i !== s.quest) return row(i < s.quest ? '✅' : '⬜', q.title, '');
+      const parts = this.questParts(q);
+      return row('▶️', q.title, esc(this.questDesc(q)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : ''));
+    }).join('');
+    const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc))).join('');
+    this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요)</h4><div class="tt-list">${side}</div>`, [{ label: '닫기' }], { wide: true });
+  }
+  // 주 퀘스트 날짜 행사 자리에서 '그날까지 기다리기' (수업 기다리기와 같은 방식)
+  questWait(list) {
+    const s = this.s, k = this.mainQuest()?.ev, d = k ? s.ev?.[k] : null;
+    if (d == null) return null;
+    const E = EV[k], at = d * 1440 + E.from * 60, off = d - this.day;
+    if (at <= s.t || !list.some((P) => P.id === E.place)) return null;
+    return { label: `⏩ ${off ? `${mdText(d)} ` : ''}${hm(E.from * 60)} ${E.name}까지 기다리기`, sub: `${off ? '밤에는 잔 것으로 쳐서 체력이 다 차요' : '시간이 흘러요'}`, keep: true, disabled: this.cineOpen,
+      onClick: () => { this.player.setRiding(false); this.advance(at - s.t); if (off) s.energy = s.maxEnergy; this.save(); this.placeMenu(list); } };
   }
 
   // ---------------------------------------------------------- HUD
@@ -1289,7 +1378,7 @@ export class Game {
     else {
       $('q-title').textContent = this.waypoint ? `${this.dest ? (this.dest.short || this.dest.name) + '(으)로 ' : ''}길 안내 중` : q ? q.title : '모든 퀘스트 완료!';
       $('q-desc').textContent = this.waypoint ? '바닥의 주황 화살표를 따라가요. 지도(M)에서 다른 곳을 고르거나 "길 안내 끄기"로 끝내요.'
-        : q && q.goal.action === 'class' && !s.tt.list.length ? '먼저 정문 앞 레드포스 PC방에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? q.desc : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
+        : q && q.goal.action === 'class' && !s.tt.list.length ? '먼저 정문 앞 레드포스 PC방에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? this.questDesc(q) : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
     }
     const tg = this.targetPos();
     if (tg) {
@@ -1297,7 +1386,11 @@ export class Game {
       $('q-dist').textContent = this.waypoint && this.route ? `길 따라 ${fmtDist(this.route.len)} · 실제 걸음으로 약 ${walkMin(this.route.len)}분`
         : `목표까지 ${fmtDist(d)} · 바닥 화살표를 따라가요`;
     } else $('q-dist').textContent = '';
-    $('side').innerHTML = [this.chat?.sideLine(), this.sugang?.sideLine(), ...this.sideOpen()].filter(Boolean).map((q) => `<li title="${esc(q.desc)}">${esc(q.title)}</li>`).join('');
+    // 서브는 지금 할 수 있는 것 먼저 네 개만 (사용자 2026-12-07). 나머지는 '전체 보기' 창
+    const open = this.sideOpen(), now = open.filter((q) => q.now?.(this)), shown = [...now, ...open.filter((q) => !now.includes(q))].slice(0, 4), more = open.length - shown.length;
+    const sideHTML = [this.chat?.sideLine(), this.sugang?.sideLine(), ...shown].filter(Boolean).map((q) => `<li title="${esc(q.desc)}">${now.includes(q) ? '⚡ ' : ''}${esc(q.title)}</li>`).join('')
+      + `<li class="side-more" data-qlist="1">${more > 0 ? `＋ 서브 ${more}개 더 · 전체 보기` : '📋 퀘스트 전체 보기'}</li>`;
+    if (sideHTML !== this._sideH) { this._sideH = sideHTML; $('side').innerHTML = sideHTML; }
     const tb = this.ttBar();
     if (tb.html !== this._ttb) { this._ttb = tb.html; $('tt-bar').innerHTML = tb.html; } // 바뀔 때만 (0.25초마다 다시 쓰면 마우스 올린 설명이 깜빡인다)
     $('tt-head').textContent = tb.head;
@@ -1598,6 +1691,7 @@ export class Game {
     $('prompt').addEventListener('click', () => this.interact());
     $('minimap-wrap').addEventListener('click', () => this.openMap());
     $('tt-bar').addEventListener('click', () => { if (!this.modalOpen) this.openTimetable(); });
+    $('side').addEventListener('click', (e) => { if (e.target.closest('[data-qlist]') && !this.modalOpen && !this.cineOpen) this.openQuestList(); });
     $('q-fold').addEventListener('click', (e) => { e.stopPropagation(); this.foldQuest(); });
     this.foldQuest(localStorage.getItem('uos.questFold') ?? (this.input.isTouch ? '1' : '0')); // 휴대폰은 처음에 접어 둔다
     document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
@@ -2017,9 +2111,21 @@ function migrate(s) {
     OLD.forEach((id, i) => { if (i < s.quest && SIDE.includes(id)) s.side[id] = -1; });
     let k = s.quest;
     while (k < OLD.length && SIDE.includes(OLD[k])) k++;
-    s.quest = k >= OLD.length ? MAIN_QUESTS.length : MAIN_QUESTS.findIndex((q) => q.id === OLD[k]);
+    const OLD5 = ['ceremony', 'story1', 'club', 'bobyak', 'q9', 'q10']; // 이때의 본 퀘스트 순서 (qv 6 이 지금 순서로 옮긴다)
+    s.quest = k >= OLD.length ? OLD5.length : OLD5.indexOf(OLD[k]);
     if (s.story?.ch === 'freshman' && !s.story.done) s.story.step = Math.max(0, s.story.step - 1);
     s.qv = 5;
+  }
+  // 2026-12-07: 주 퀘스트를 '정보 + 시간 흐름' 열일곱 단계로 (행정 투어·장학 서류·총MT·팀플·전농체전·트로이카를 서브에서 옮기고
+  //   중간고사·대동제·종강·방학·2학기를 더했다). 옛 순서에서 끝낸 단계와 서브로 끝낸 것은 건너뛰고 처음 남은 단계부터.
+  //   그 뒤 단계 가운데 기록으로 이미 된 것(test·parts)은 checkQuest 가 바로 넘긴다
+  if (s.qv < 6) {
+    const OLD5 = ['ceremony', 'story1', 'club', 'bobyak', 'q9', 'q10'], side = s.side || {}, done = new Set(OLD5.slice(0, s.quest));
+    const FROM = { admin: 'q9', money: 'q11', mt: 'mt', teampt: 'teampt', jeonnong: 'jeonnong', troika: 'troika' }; // 서브였을 때 id
+    if (s.quest >= OLD5.length) s.quest = MAIN_QUESTS.length;
+    else s.quest = Math.max(0, MAIN_QUESTS.findIndex((q) => !(done.has(q.id) || (FROM[q.id] && side[FROM[q.id]] != null))));
+    if (Math.floor(s.t / 1440 / 112) > 0) { const D = (s.did ||= {}); D.portal ??= 0; D.meet_jong ??= 0; } // 첫 학기를 이미 마친 저장: 종강은 한 것으로
+    s.qv = 6;
   }
   s.tt ||= { term: Math.floor(Math.floor(s.t / 1440) / TERM_DAYS), list: [], prev: null, hist: [] };
   return s;

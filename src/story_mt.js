@@ -1,10 +1,11 @@
-// 총MT (docs/구현계획.md B '총MT', 3단계 4월): 청량리역에 모여 → 경춘선 승강장 → 기차 창밖 → 대성리 펜션
-//   (해 질 녘 바비큐 → 밤 게임(눈치 게임) → 단체 사진) → 북한강 해돋이 → 다음 날 낮 청량리역.
+// 총MT (docs/구현계획.md B '총MT', 3단계 4월): 회기역에서 출발 → 상봉역 경춘선 승강장에 모여 → 기차 창밖 → 대성리 펜션
+//   (해 질 녘 바비큐 → 밤 게임(눈치 게임) → 단체 사진) → 북한강 해돋이 → 다음 날 낮 회기역.
 // 언제: 봄 학기 4주차 금요일 오후 3시 (게임 날짜 3월 27일). 단톡방 방장이 열하루 전·전날·당일에 공지한다 (chat.js).
-//   모이는 곳은 실제로 걸어갈 수 있게 지도 안 청량리역으로 했다 (계획엔 상봉역 승강장. 경춘선은 청량리에서 출발해 상봉을 지난다).
+//   모이는 곳은 상봉역 경춘선 승강장 (사용자 2026-12-07: "엠티는 상봉역으로"). 상봉역은 게임 지도 동쪽 끝에서 1.8km 밖이라
+//   지도 안 회기역에서 출발 단추를 누르면 경의중앙선 두 정거장(회기 → 중랑 → 상봉)을 지나 상봉역 승강장 장면으로 간다.
 // 출처
 //   청량리역은 7080년대부터 대성리·청평·강촌으로 MT 가는 대학생들의 출발지, 역 시계탑이 약속 장소 (서울시 미디어허브 '청량리역' 글)
-//   경춘선 상봉→대성리 일반 전철 약 34분 (한경 2021 경춘선 기사). 청량리에서 회기·중랑·상봉을 지나 약 50분으로 잡았다
+//   경춘선 상봉→대성리 일반 전철 약 34분 (한경 2021 경춘선 기사). 상봉 다음 역은 망우
 //   대성리역 = 경기 가평군 청평면, 내려서 걸어가는 MT 명소 (같은 기사)
 //   MT는 공결(출석 인정) 사유가 아니다. 술자리 음주 강요는 인권침해로 보고 인권센터(법학관 322호)가 상담한다 (조사 파일 student_info.md)
 //   회비 4만 원은 게임 값 (어림)
@@ -60,11 +61,11 @@ export function ridges(grp, { cx = 0, cz = 0, r0 = 220, r1 = 420, h0 = 30, h1 = 
 // 글자 판 (역 이름표, 전광판, 펜션 간판)
 function signTex(w, h, draw) { return canvasTex(w, h, (x, W, H) => draw(x, W, H)); }
 
-// ------------------------------------------------------------ 세트 1: 청량리역 경춘선 승강장
+// ------------------------------------------------------------ 세트 1: 상봉역 경춘선 승강장
 // 승강장은 x 방향으로 길고 선로는 -z 쪽. 원점 = 선로 바닥 높이, 승강장 윗면 = PH
 const PH = 1.1, TZ = -5.25; // 승강장 높이, 열차 선로 가운데 z
 function buildPlatform(people) {
-  const grp = new THREE.Group(); grp.name = '청량리역 경춘선 승강장 (총MT 세트)';
+  const grp = new THREE.Group(); grp.name = '상봉역 경춘선 승강장 (총MT 세트)';
   const B = Boxes();
   const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); grp.add(o); return o; };
   // 땅, 승강장 (회색 판석 + 가장자리 노란 점형 블록), 선로 둘
@@ -82,7 +83,7 @@ function buildPlatform(people) {
   B.box(56, 0.22, 8.6, 0, PH + 3.95, 0, '#7f8b92');
   B.box(56, 0.4, 0.3, 0, PH + 3.7, -4.2, '#6d7980'); B.box(56, 0.4, 0.3, 0, PH + 3.7, 4.2, '#6d7980');
   for (const x of [-22.5, -13.5, -4.5, 4.5, 13.5, 22.5]) B.box(0.34, 3.8, 0.34, x, PH + 1.9, 0, '#5c6a72');
-  // 뒤로 보이는 청량리 큰 건물들 (선로 건너편과 승강장 뒤)
+  // 뒤로 보이는 큰 건물들 (선로 건너편과 승강장 뒤, 아파트·상가 어림)
   const pal = ['#9aa3ab', '#b4bbc2', '#8a929b', '#c3c0b8', '#a8b2ba', '#7f8992'];
   for (let i = 0; i < 46; i++) {
     const side = i % 2 ? -1 : 1, x = -170 + rnd() * 340, z = side * (30 + rnd() * 120), h = 12 + rnd() * (Math.abs(x) < 70 ? 110 : 45), w = 12 + rnd() * 22;
@@ -94,9 +95,9 @@ function buildPlatform(people) {
   // 역 이름표 (흰 판, 청록 띠, 다음 역): 선로 쪽을 향해 천장에 매단다 (양면)
   const nameT = signTex(1024, 256, (x, W, H) => {
     x.fillStyle = '#fafbfb'; x.fillRect(0, 0, W, H); x.fillStyle = LINE; x.fillRect(0, H - 46, W, 46);
-    x.fillStyle = '#16202a'; x.textAlign = 'center'; x.font = `800 112px ${FONT}`; x.fillText('청량리', W / 2, 128);
-    x.font = `600 36px ${FONT}`; x.fillStyle = '#4b5560'; x.fillText('Cheongnyangni', W / 2, 176);
-    x.fillStyle = '#fff'; x.font = `700 30px ${FONT}`; x.textAlign = 'right'; x.fillText('회기 Hoegi →', W - 30, H - 13);
+    x.fillStyle = '#16202a'; x.textAlign = 'center'; x.font = `800 112px ${FONT}`; x.fillText('상봉', W / 2, 128);
+    x.font = `600 36px ${FONT}`; x.fillStyle = '#4b5560'; x.fillText('Sangbong', W / 2, 176);
+    x.fillStyle = '#fff'; x.font = `700 30px ${FONT}`; x.textAlign = 'right'; x.fillText('망우 Mangu →', W - 30, H - 13);
     x.textAlign = 'left'; x.fillText('경춘선', 30, H - 13);
   });
   const sign = add(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshLambertMaterial({ map: nameT, side: THREE.DoubleSide }), -6, PH + 2.85, -1.6);
@@ -378,7 +379,7 @@ export async function runMT(g) {
   const world = (R, v) => v.clone().add(R.group.position);
   const place = (R) => { R.group.position.copy(base); S.heads = Object.fromEntries(Object.entries(R.heads).map(([k, v]) => [k, world(R, v)])); };
 
-  // ---------------- 1. 청량리역 승강장 (오후 3시)
+  // ---------------- 1. 상봉역 승강장 (오후 3시)
   g.player.setRiding(false);
   D.begin({ hour: 15, fog: [140, 700] });
   await D.fade(true);
@@ -389,16 +390,16 @@ export async function runMT(g) {
   S.center = world(R1, V(0.2, PH, 0.3)); S.r = 3.6; S.h = 1.9;
   talkCam();
   await D.fade(false, { ms: 1000 });
-  await D.caption('청량리역 · 경춘선 승강장', { sub: `${g.timeText()} · 새내기 총MT 출발`, ms: 2400 });
+  await D.caption('상봉역 · 경춘선 승강장', { sub: `${g.timeText()} · 회기역에서 경의중앙선 두 정거장 · 새내기 총MT 출발`, ms: 2600 });
   await say([
     { who: A, text: '다 왔지? 출석 부를게! 이름 불리면 대답해~' },
     { who: A, text: `${s.name}!` },
   ]);
   await choose([{ label: '(손 들며) 네! 왔어요!', bond: { [A]: 1 } }, { label: '저 여기요~ 회비도 가져왔어!', bond: { [A]: 1 } }]);
   await say([
-    { who: 'senior', text: '옛날엔 청량리역 시계탑 앞이 MT 약속 장소였대. 7080 선배들도 여기서 대성리 가는 기차를 탔다더라.' },
+    { who: 'senior', text: '요즘 MT는 다들 상봉역에서 경춘선 타. 옛날엔 청량리역 시계탑 앞이 약속 장소였대.' },
     { who: B, text: '대성리까지 얼마나 걸려요?' },
-    { who: 'senior', text: '경춘선 전철로 한 50분? 상봉 지나면 금방이야. 아, 그리고 MT는 공결 아니니까 금요일 수업 빠진 건 결석이다?' },
+    { who: 'senior', text: '여기서 경춘선으로 30분 남짓? 금방이야. 아, 그리고 MT는 공결 아니니까 금요일 수업 빠진 건 결석이다?' },
   ]);
   // 열차가 들어온다: 승강장 끝에서 낮게 본다
   S.fix = [world(R1, V(9, PH + 1.5, -3.0)), world(R1, V(-30, PH + 1.6, TZ))];
@@ -533,8 +534,8 @@ export async function runMT(g) {
   await wait(2500);
   await D.fade(true, { ms: 900 });
 
-  // ---------------- 끝: 다음 날 낮 청량리역
-  const home = g.placeById.cheongnyangni?.spot || [P0.x, P0.z];
+  // ---------------- 끝: 다음 날 낮 회기역
+  const home = g.placeById.hoegi?.spot || [P0.x, P0.z];
   g.advance(Math.max(60, (g.day + 1) * 1440 + 12 * 60 - s.t));
   g.player.place(home[0], home[1], g.player.heading);
   s.money -= Math.min(s.money, MT.fee);

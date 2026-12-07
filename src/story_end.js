@@ -30,6 +30,7 @@ export function retakeList(g) {
 
 // ------------------------------------------------------------ 포털 성적 조회
 export function openPortal(g, { onClose } = {}) {
+  g.emit?.('action', { type: 'portal' }); // 주 퀘스트 '기말고사와 종강'
   const s = g.s, L = s.tt.list.filter((e) => e.done);
   const gc = L.reduce((a, e) => a + e.cr, 0), gp = L.reduce((a, e) => a + e.gpts * e.cr, 0), gpa = gc ? gp / gc : 0;
   const nF = L.filter((e) => e.grade === 'F').length, warn = L.length && (gpa < 1.75 || nF >= 3);
@@ -118,25 +119,26 @@ export async function runTermEnd(g) {
   s.vac = { term: g.term, done: [] };
   openVacation(g);
 }
-export function openVacation(g) {
-  const s = g.s, term = g.term;
+// late: 방학을 건너뛰고 이미 다음 학기 (주 퀘스트 '방학 보내기'를 가방 → 학교생활에서 연다). 지난 방학으로 치고 개강 단추 대신 닫기
+export function openVacation(g, { late = false } = {}) {
+  const s = g.s, term = late ? g.term - 1 : g.term;
   if (s.vac?.term !== term) s.vac = { term, done: [] };
   const done = (k) => s.vac.done.includes(k), hot = summer(term);
-  const run = (k, f) => async () => { s.vac.done.push(k); g.save(); await f(); g.refreshHUD(); g.save(); openVacation(g); };
+  const run = (k, f) => async () => { s.vac.done.push(k); g.save(); await f(); g.refreshHUD(); g.save(); openVacation(g, { late }); };
   const re = retakeList(g);
   g.modal(`🏖️ ${hot ? '여름' : '겨울'}방학`, `<p>방학에 할 일을 골라요. 하나씩 장면으로 보고, 다 했으면 개강해요.</p><p class="muted small">가진 돈 ${won(s.money)} · 체력 ${Math.round(s.energy)}</p>`, [
     { label: '🌊 동기들과 을왕리 (바이킹·조개구이)', sub: done('beach') ? '다녀왔어요' : hot ? '1박 2일 · 회비 5만 원' : '여름방학에만', disabled: done('beach') || !hot || s.money < 50000, onClick: run('beach', () => runBeach(g)) },
     { label: '🏠 본가 평택 다녀오기', sub: done('home') ? '다녀왔어요' : '1호선 · 고등학교 친구들과 선생님', disabled: done('home'), onClick: run('home', () => runHome(g)) },
-    { label: '📚 계절학기 (재수강·교양)', sub: done('season') ? '들었어요' : `최대 ${SEASON.maxCr}학점 · 학점당 ${won(SEASON.fee)}${re.length ? ` · 재수강 가능 ${re.length}과목` : ''}`, disabled: done('season'), onClick: () => openSeason(g) },
+    { label: '📚 계절학기 (재수강·교양)', sub: done('season') ? '들었어요' : `최대 ${SEASON.maxCr}학점 · 학점당 ${won(SEASON.fee)}${re.length ? ` · 재수강 가능 ${re.length}과목` : ''}`, disabled: done('season'), onClick: () => openSeason(g, late) },
     { label: '🏪 GS25 방학 알바', sub: done('conv') ? '방학 내내 일했어요' : '휘경럭키점 · 주 2일 × 6주', disabled: done('conv'), onClick: run('conv', () => runConvJob(g, { vacation: true })) },
     ...internButtons(g, run('intern', () => runIntern(g)), done('intern')),
-    ...armyButtons(g, () => openVacation(g)),
-    { label: `🏫 개강하기`, sub: `${g.termText(term + 1)} 첫날 아침`, cls: 'primary', onClick: () => g.nextTerm() },
+    ...armyButtons(g, () => openVacation(g, { late })),
+    late ? { label: '닫기' } : { label: `🏫 개강하기`, sub: `${g.termText(term + 1)} 첫날 아침`, cls: 'primary', onClick: () => g.nextTerm() },
   ]);
 }
 
 // ------------------------------------------------------------ 계절학기
-function openSeason(g) {
+function openSeason(g, late = false) {
   const s = g.s, re = retakeList(g), year = g.catalog.yearOf(s);
   let off = [];
   try { off = g.offerCache(g.term).general.filter((c) => !g.passedCodes().has(c.code) && !(year === 1 && /글쓰기|비판적토론/.test(c.name))); } catch { off = []; }
@@ -154,9 +156,9 @@ function openSeason(g) {
       { label: '신청하고 듣기', sub: pick.length ? `${pick.length}과목 · ${won(fee)}` : '과목을 골라요', cls: 'primary', disabled: !pick.length || s.money < fee, onClick: async () => {
         g.forceCloseModal(); // 닫기 없는 창이라 직접 닫는다 (안 닫으면 시험 중 Enter·Space 가 이 단추를 또 누른다)
         s.money -= fee; s.vac.done.push('season'); g.save();
-        await runSeason(g, pick); g.refreshHUD(); g.save(); openVacation(g);
+        await runSeason(g, pick); g.refreshHUD(); g.save(); openVacation(g, { late });
       } },
-      { label: '돌아가기', onClick: () => openVacation(g) },
+      { label: '돌아가기', onClick: () => openVacation(g, { late }) },
     ], { noClose: true });
   };
   show();
@@ -193,4 +195,14 @@ export function jongInvite(g) {
   const today = g.minuteOfDay < 17.5 * 60, d = today ? g.day : g.day + 1, base = d * 1440;
   const B0 = s.bonds || {}, who = ['dakyung', ...['harin', 'jungin', 'seyeon', 'seohyun'].sort((a, b) => (B0[b] || 0) - (B0[a] || 0)).slice(0, 2)].filter((id) => CAST[id]);
   g.chat.queue(Math.max(s.t + 3, base + (today ? 0 : 10 * 60)), 'dakyung', `🎉 종강!!! ${today ? '오늘' : '내일'} 저녁 7시 19고깃집에서 종강총회 하자! 다들 와~`, { inv: { kind: 'jong', who, at: base + 19 * 60 } });
+}
+
+// 주 퀘스트 '기말고사와 종강'인데 종강총회를 놓쳤으면 (game.js rollDaily) 그날 저녁 7시로 다시 부른다 (사용자 2026-12-07: 주 퀘스트는 놓침 없이)
+export function jongAgain(g) {
+  const c = g.chat?.c, s = g.s;
+  if (!c || g.mainQuest()?.id !== 'termend' || s.did?.meet_jong != null || !(g.term > 0 || termDone(g)) || c.inv != null || c.q.some((e) => e.inv) || c.jongAgain === g.day) return;
+  c.jongAgain = g.day;
+  const base = g.day * 1440, B0 = s.bonds || {};
+  const who = ['dakyung', ...['harin', 'jungin', 'seyeon', 'seohyun'].sort((a, b) => (B0[b] || 0) - (B0[a] || 0)).slice(0, 2)].filter((id) => CAST[id]);
+  g.chat.queue(Math.max(s.t + 3, base + 10 * 60), 'dakyung', '🎉 종강총회 못 온 사람 많아서 오늘 저녁 7시 19고깃집에서 한 번 더! 이번엔 꼭 와~', { inv: { kind: 'jong', who, at: base + 19 * 60 } });
 }

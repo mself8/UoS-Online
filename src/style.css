@@ -107,6 +107,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #daily { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
 /* 시간표 막대 (사용자 2026-12-07: 오늘의 할 일 자리에 내 시간표 막대): 칸 = 수업(색은 시간표 창과 같다), 흰 세로 줄 = 지금 */
 #tt-bar { cursor: pointer; pointer-events: auto; margin-bottom: 4px; }
+/* 서브 퀘스트 '전체 보기' 줄 (사용자 2026-12-07: 서브는 네 개만, 나머지는 창으로) */
+#side .side-more { cursor: pointer; pointer-events: auto; color: #f2c75c; font-weight: 700; }
 #tt-bar p { margin: 0; }
 .ttb { position: relative; height: 30px; background: rgba(255,255,255,.1); }
 .ttb i { position: absolute; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--c) 78%, #000); border-left: 3px solid var(--c);
