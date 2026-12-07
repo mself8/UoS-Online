@@ -384,8 +384,14 @@ export const IRUMAE_HELLO = [
 
 // 하루 캠퍼스 행사 (평일·주말마다 하나, 시험 기간과 학교 기념일은 따로). place 는 PLACES id
 export const CAMPUS_EVENTS = {
-  foodtruck: { name: '푸드트럭', icon: '🚚', place: 'sc', hours: [11, 19], prop: 'cart', color: '#e0533d',
-    news: '학생회관 앞에 푸드트럭이 왔어요',
+  // 푸드트럭 세 대: 창공관과 인문학관 사이 중앙로(캠퍼스 대로) 위 at 을 가운데로 나란히 (사용자 2026-12-07), 트럭마다 파는 것이 다르다 (events.js truckRow)
+  foodtruck: { name: '푸드트럭', icon: '🚚', place: 'changgong', at: [119, -125.5], hours: [11, 19], prop: 'cart', color: '#e0533d',
+    news: '창공관과 인문학관 사이 중앙로에 푸드트럭 세 대가 왔어요',
+    trucks: [
+      { name: '닭꼬치', color: '#e0533d', menu: [{ name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }] },
+      { name: '와플', color: '#d9862b', menu: [{ name: '와플', icon: '🧇', price: 3000, energy: 18 }] },
+      { name: '회오리 감자', color: '#3f7fc0', menu: [{ name: '회오리 감자', icon: '🥔', price: 4000, energy: 30 }] },
+    ],
     menu: [{ name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '와플', icon: '🧇', price: 3000, energy: 18 }, { name: '회오리 감자', icon: '🥔', price: 4000, energy: 30 }] },
   // 버스킹은 날마다 하늘못, 자주터, 대강당 앞 중 한 곳 (places). news·BUSKING_LINES 의 {at} 은 그 장소 이름
   busking: { name: '버스킹 공연', icon: '🎸', place: 'pond', places: ['pond', 'jajuteo', 'hall'], hours: [16, 21], prop: 'stage', color: '#2f6fb3',

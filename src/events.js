@@ -404,17 +404,21 @@ export class Fun {
       this.lostGroup.add(obj);
       this.lost.push({ i, id, x: sp[0], z: sp[1], obj, P: Q });
     }
+    // 동아리 박람회: 날짜·퀘스트와 상관없이 자주터에 늘 선다 (사용자 2026-12-07 "동아리 부스는 계속 유지"). 한 번 세우면 그대로
+    if (!this.fair) this.fair = this.fairTents('clubfair', CAMPUS_EVENTS.clubfair, this.g.placeById.jajuteo, rng(20261207), 1);
+    const fairAvoid = (this.fair?.tents || []).map((t) => [t.x, t.z, PROP_R.tent + 1]);
     // 행사
     if (this.ev) { this.group.remove(this.ev.obj); drop(this.ev.obj); }
+    this.clearWatchers(this.ev);
     this.ev = null;
     if (F.ev.day !== day) F.ev = { day, done: {} };
     const snowing = seasonState(day).snowing;
     let key = eventOf(day, snowing);
-    // 본 퀘스트가 '동아리 가입하기'인데 아직 동아리가 없으면 날마다 박람회를 연다 (학기 둘째 주를 놓쳐도 막히지 않게, 주말·시간 상관없이: 사용자 2026-12-07 "동아리 부스는 계속 넣어놓자 시간대 아니더라도")
-    if (!F.club && this.g.mainQuest()?.goal.club && key !== 'founding' && key !== 'festival') key = 'clubfair';
+    if (key === 'clubfair') key = null; // 박람회는 위에서 늘 서 있다
     const def = CAMPUS_EVENTS[key];
     const EP = def && this.g.placeById[def.places ? pickR(r, def.places) : def.place];
-    if (EP && def.prop === 'tents') this.ev = this.fairTents(key, def, EP, r, day);
+    if (EP && def.prop === 'tents') this.ev = this.fairTents(key, def, EP, r, day, fairAvoid);
+    else if (EP && def.trucks) this.ev = this.truckRow(key, def, EP, day);
     else if (EP) {
       const half = def.prop === 'stage' ? (key === 'festival' ? 5 : 3) : 2.2;
       // 건물 행사는 정문 앞마당에서, 마당 행사는 마당 둘레에서 찾는다. 앞(+z, 판매 창, 무대 앞)은 옆 걷는 길 쪽 (사람이 오는 쪽).
@@ -422,7 +426,7 @@ export class Fun {
       const ent = EP.b && this.g.world.entrances?.find((o) => o.main && [].concat(EP.b).includes(o.name));
       const Q = ent ? { ...EP, spot: [ent.x + ent.nx * 10, ent.z + ent.nz * 10] } : EP, a0 = r() * Math.PI * 2, R = PROP_R[key === 'festival' ? 'festival' : def.prop];
       let face = ent ? [ent.x, ent.z] : EP.spot;
-      let sp = key === 'festival' ? null : this.propSpot(Q, ent ? 0 : 6, 30, a0, R, { paved: def.prop === 'cart', avoid: ent && [ent.x, ent.z, 4] });
+      let sp = key === 'festival' ? null : this.propSpot(Q, ent ? 0 : 6, 30, a0, R, { paved: def.prop === 'cart', avoid: [...(ent ? [[ent.x, ent.z, 4]] : []), ...fairAvoid] });
       if (sp) { face = sp.face || face; sp = [sp.x, sp.z]; }
       else sp = ent ? this.spotNear(Q, 0, 30, a0, half) : this.spotNear(EP, 8, 30, a0, half, key === 'festival');
       if (sp) {
@@ -435,7 +439,6 @@ export class Fun {
       }
     }
     this.lightProp();
-    this.clearWatchers();
     this.onEventLabel?.(this.ev ? `${this.ev.def.icon} ${this.ev.def.name}` : '');
     if (announce) {
       if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.news} (${hoursText(this.ev.def)})`, 'gold'), 1600);
@@ -444,11 +447,11 @@ export class Fun {
     }
   }
   // 천막 여러 동 (동아리 박람회는 분과마다, 플리마켓은 def.stalls 마다 한 동). 첫 천막은 마당 둘레, 나머지는 그 곁(16m 안)에서 서로 떨어지게, 저마다 옆 길 쪽을 본다
-  fairTents(key, def, EP, r, day) {
+  fairTents(key, def, EP, r, day, avoid = []) {
     const w = this.g.world, g = new THREE.Group(), out = [], a0 = r() * Math.PI * 2, R = PROP_R.tent;
     for (const c of def.stalls === 'branches' ? CLUB_BRANCHES : def.stalls) {
       const Q = out.length ? { ...EP, spot: [out[0].x, out[0].z] } : EP;
-      const sp = this.propSpot(Q, out.length ? 4 : 6, out.length ? 16 : 30, a0 + out.length * 1.3, R, { avoid: out.map((t) => [t.x, t.z, R + 0.8]) });
+      const sp = this.propSpot(Q, out.length ? 4 : 6, out.length ? 16 : 30, a0 + out.length * 1.3, R, { avoid: [...avoid, ...out.map((t) => [t.x, t.z, R + 0.8])] });
       if (!sp) continue;
       const face = sp.face || EP.spot, obj = tent(c.color, c.name);
       obj.position.set(sp.x, w.groundAt(sp.x, sp.z), sp.z);
@@ -461,27 +464,54 @@ export class Fun {
     this.group.add(g);
     return { key, def, P: EP, x: out[0].x, z: out[0].z, obj: g, tents: out, seed: day, news: def.news };
   }
+  // 푸드트럭 줄 (사용자 2026-12-07 "푸드트럭은 창공관, 인문학관 사이 중앙로에 … 한 트럭 3개 정도"): def.at 을 가운데로 중앙로(캠퍼스 대로) 위에
+  //   길 따라 나란히, 판매 창(+z)은 인문학관 쪽. 트럭마다 파는 것이 다르다 (def.trucks)
+  truckRow(key, def, EP, day) {
+    const w = this.g.world, [cx, cz] = def.at, R = PROP_R.cart, g = new THREE.Group(), out = [], n = def.trucks.length, gap = 7.5;
+    const ok = (x, z) => !w.isBlocked(x, z, R + 0.3) && !w.nearTree?.(x, z, R + 0.2) && this.onPlaza(x, z)
+      && [[R, 0], [-R, 0], [0, 1.3], [0, -1.3]].every(([dx, dz]) => this.onPlaza(x + dx, z + dz) && Math.abs(w.groundAt(x + dx, z + dz) - w.groundAt(x, z)) < 0.45);
+    def.trucks.forEach((T, i) => {
+      const x0 = cx + (i - (n - 1) / 2) * gap;
+      let sp = null;
+      for (let d = 0; d <= 3 && !sp; d += 0.5) for (const [dx, dz] of [[d, 0], [-d, 0], [0, d], [0, -d]]) if (!sp && ok(x0 + dx, cz + dz) && out.every((o) => Math.abs(o.x - x0 - dx) > 6)) sp = [x0 + dx, cz + dz];
+      if (!sp) return;
+      const obj = foodTruck(T.color);
+      obj.position.set(sp[0], w.groundAt(sp[0], sp[1]), sp[1]);
+      g.add(obj);
+      out.push({ x: sp[0], z: sp[1], rot: 0, truck: T });
+    });
+    if (!out.length) return null;
+    g.visible = false;
+    this.group.add(g);
+    const mid = out[Math.floor(out.length / 2)];
+    return { key, def, P: EP, x: mid.x, z: mid.z, obj: g, tents: out, seed: day, news: def.news };
+  }
   evOpen() { const e = this.ev; if (!e) return false; const h = this.g.hour; return h >= e.def.hours[0] && h < e.def.hours[1]; }
   // 밤 정도 (main.js lighting 의 win, 0 낮 ~ 1 밤): 행사 소품 전구와 바닥 빛
   setNight(win) { this.night = win; this.lightProp(); }
   lightProp() {
     const k = Math.max(0, Math.min(1, ((this.night || 0) - 0.15) / 0.5));
-    if (!this.ev || (this.litObj === this.ev.obj && this.litK === k)) return;
-    this.litObj = this.ev.obj; this.litK = k;
-    this.ev.obj.traverse((o) => {
-      const L = o.userData.lights;
-      if (!L) return;
-      L.bulb.emissiveIntensity = k * 2.2; L.pool.opacity = k * 0.55;
-      if (L.beam) L.beam.opacity = k * 0.07;
-      for (const m of L.pm) m.visible = k > 0.02;
-    });
+    for (const e of [this.ev, this.fair]) {
+      if (!e || e.litK === k) continue;
+      e.litK = k;
+      e.obj.traverse((o) => {
+        const L = o.userData.lights;
+        if (!L) return;
+        L.bulb.emissiveIntensity = k * 2.2; L.pool.opacity = k * 0.55;
+        if (L.beam) L.beam.opacity = k * 0.07;
+        for (const m of L.pm) m.visible = k > 0.02;
+      });
+    }
     PERF_GLOW.value = k * 0.5;
   }
 
   // ---------------------------------------------------------- 구경꾼: 행사가 열린 동안 소품 앞에 모인 사람 (가까이 갈 때 만든다)
-  clearWatchers() {
-    for (const p of this.people || []) { this.watchers.remove(p.ch.root); p.ch.root.traverse((m) => m.isMesh && m.geometry.dispose()); }
-    this.people = null;
+  // 구경꾼은 행사마다 (e.people, e.wg). e 가 없으면 아무것도 안 한다
+  clearWatchers(e) {
+    if (!e?.wg) return;
+    for (const p of e.people || []) p.ch.root.traverse((m) => m.isMesh && m.geometry.dispose());
+    this.watchers.remove(e.wg);
+    e.people = null; e.wg = null;
   }
   // 소품 기준 자리 [x, z, 보는 곳 x, z, 몸짓] (소품 앞이 +z)
   watcherSpots(e, r, A) {
@@ -491,7 +521,7 @@ export class Fun {
         out.push([Math.sin(a) * d * 1.15, cz + Math.cos(a) * d, 0, fz, act]);
       }
     };
-    if (e.tents) { out.push([0, -0.35, 0, 3, 'sell'], [-0.6, 2.0, -0.3, 0.9, 'browse']); if (r() < 0.6) out.push([0.7, 2.2, 0.4, 0.9, 'browse']); if (r() < 0.3) out.push([1.9, 2.8, 0.6, 0.9, 'wait']); }
+    if (e.tents && e.def.prop !== 'cart') { out.push([0, -0.35, 0, 3, 'sell'], [-0.6, 2.0, -0.3, 0.9, 'browse']); if (r() < 0.6) out.push([0.7, 2.2, 0.4, 0.9, 'browse']); if (r() < 0.3) out.push([1.9, 2.8, 0.6, 0.9, 'wait']); }
     else if (e.key === 'festival') { arc(26, 2.9, 3, 12, 0.85, 0.5, 'cheer'); out.push([-2.2, 0, 0, 9, 'play', 0.5], [0.4, 0.6, 0, 9, 'sing', 0.5], [2.4, -0.2, 0, 9, 'play', 0.5]); }
     else if (e.def.prop === 'stage') { arc(9, 1.6, 2.0, 4.8, 0.75, 0.4, 'cheer'); out.push([0.4, 0.15, 0.4, 6, 'play', 0.5]); }
     else if (e.def.prop === 'cart') out.push([-0.6, 2.2, -0.6, 1, 'wait'], [-1.7, 2.75, -0.6, 1, 'wait'], [-2.75, 3.2, -0.9, 1, 'wait'], [2.3, 3.7, 3.1, 3.1, 'eat'], [3.1, 3.1, 2.3, 3.7, 'eat']);
@@ -500,7 +530,7 @@ export class Fun {
   }
   makeWatchers(e) {
     const r = rng(e.seed * 977 + 5), w = this.g.world, season = seasonState(this.g.day).season;
-    this.people = [];
+    e.people = []; e.wg = new THREE.Group(); this.watchers.add(e.wg);
     for (const A of e.tents || [{ x: e.x, z: e.z, rot: e.obj.rotation.y }]) this.watchersAt(e, A, r, season);
   }
   watchersAt(e, A, r, season) {
@@ -518,18 +548,22 @@ export class Fun {
       ch.root.position.set(x, up ? y0 + up : w.groundAt(x, z), z);
       ch.root.rotation.y = Math.atan2(tx - x, tz - z);
       animateWalk(ch, 0, 0);
-      this.watchers.add(ch.root);
-      this.people.push({ ch, act, ph: r() * 6, yaw: ch.root.rotation.y, beat: 0.8 + r() * 0.5 });
+      e.wg.add(ch.root);
+      e.people.push({ ch, act, ph: r() * 6, yaw: ch.root.rotation.y, beat: 0.8 + r() * 0.5 });
     }
   }
   updateWatchers(dt, open) {
-    const e = this.ev, P = this.g.player.pos;
-    const near = open && e && this.evDist(P.x, P.z) < 140;
-    this.watchers.visible = !!near;
-    if (!near) return;
-    if (!this.people) this.makeWatchers(e);
+    const P = this.g.player.pos, list = [];
+    for (const [e, on] of [[this.ev, open], [this.fair, true]]) {
+      if (!e) continue;
+      const near = on && this.evDist(P.x, P.z, e) < 140;
+      if (e.wg) e.wg.visible = near;
+      if (!near) continue;
+      if (!e.people) this.makeWatchers(e);
+      list.push(...e.people);
+    }
     const t = this.t;
-    for (const p of this.people) {
+    for (const p of list) {
       const ch = p.ch, k = t * p.beat + p.ph;
       ch.legL.rotation.x = ch.legR.rotation.x = 0; ch.kneeL.rotation.x = ch.kneeR.rotation.x = 0.04;
       ch.armL.rotation.z = ch.armR.rotation.z = 0; ch.body.position.y = 0;
@@ -564,6 +598,7 @@ export class Fun {
     }
     const open = this.evOpen();
     if (this.ev) this.ev.obj.visible = open;
+    if (this.fair) this.fair.obj.visible = true;
     this.updateWatchers(dt, open);
     // 대동제 밤 (어두워진 뒤 무대가 열린 동안) 무대 뒤 하늘에 불꽃
     const fire = open && this.ev.key === 'festival' && (this.night || 0) > 0.45;
@@ -582,12 +617,12 @@ export class Fun {
   }
   hideAll() {
     this.group.visible = false; this.day = -1;
-    this.clearWatchers();
+    this.clearWatchers(this.ev); this.clearWatchers(this.fair);
     if (this.sportsOff) { this.g.sports?.pauseNear(this.sportsOff.x, this.sportsOff.z, 10, false); this.sportsOff = null; }
   }
 
   // 행사 소품까지 거리 (천막 여러 동이면 가장 가까운 것)
-  evDist(x, z) { const e = this.ev; return e ? Math.min(...(e.tents || [e]).map((t) => Math.hypot(t.x - x, t.z - z))) : Infinity; }
+  evDist(x, z, e = this.ev) { return e ? Math.min(...(e.tents || [e]).map((t) => Math.hypot(t.x - x, t.z - z))) : Infinity; }
   club() { return CLUBS.find((c) => c.id === this.F.club) || null; }
   buff() { return this.club()?.buff; } // 동아리 혜택 종류 (CLUB_PERKS)
   // 상호작용 후보 (game.checkZones)
@@ -596,14 +631,18 @@ export class Fun {
     const im = this.irumae;
     if (im.group.visible) offer(Math.hypot(im.x - x, im.z - z), 2.6, { kind: 'fun', ref: { type: 'irumae' }, text: this.F.found === this.day ? '이루매에게 인사하기' : '앗, 이루매다!' });
     for (const l of this.lost) if (l.obj.visible) offer(Math.hypot(l.x - x, l.z - z), 1.8, { kind: 'fun', ref: { type: 'lost', l }, text: `${ITEMS[l.id].name.replace('주운 ', '')} 줍기` });
-    if (this.ev && this.evOpen()) offer(this.evDist(x, z), 5, { kind: 'fun', ref: { type: 'event', x, z }, text: `${this.ev.def.icon} ${this.ev.def.name}` });
+    // 행사 소품 5m 안이면 그 둘레 장소(자주터, 건물)보다 먼저 (장소는 2m 로 친다): 1.5m 로 친다
+    if (this.ev && this.evOpen()) { const d = this.evDist(x, z); if (d < 5) offer(Math.min(d, 1.5), 5, { kind: 'fun', ref: { type: 'event', x, z }, text: `${this.ev.def.icon} ${this.ev.def.name}` }); }
+    if (this.fair) { const d = this.evDist(x, z, this.fair); if (d < 5) offer(Math.min(d, 1.5), 5, { kind: 'fun', ref: { type: 'event', fair: true, x, z }, text: `${this.fair.def.icon} ${this.fair.def.name}` }); }
   }
   interact(ref) {
     if (ref.type === 'irumae') this.foundIrumae();
     else if (ref.type === 'lost') this.pickLost(ref.l);
-    else if (ref.type === 'event') { // 박람회는 가장 가까운 천막의 분과부터 보여 준다
-      const t = this.ev.tents?.reduce((a, b) => (Math.hypot(a.x - ref.x, a.z - ref.z) < Math.hypot(b.x - ref.x, b.z - ref.z) ? a : b));
-      this.eventMenu(this.ev.key === 'clubfair' ? t?.club.id : undefined);
+    else if (ref.type === 'event') { // 박람회는 가장 가까운 천막의 분과부터, 푸드트럭은 가장 가까운 트럭 메뉴
+      const e = this.menuEv = ref.fair ? this.fair : this.ev;
+      const t = e.tents?.reduce((a, b) => (Math.hypot(a.x - ref.x, a.z - ref.z) < Math.hypot(b.x - ref.x, b.z - ref.z) ? a : b));
+      this.menuTruck = t?.truck || null;
+      this.eventMenu(e.key === 'clubfair' ? t?.club.id : undefined);
     }
   }
 
@@ -668,7 +707,7 @@ export class Fun {
 
   // ---------------------------------------------------------- 하루 행사
   eventMenu(branch) {
-    const g = this.g, s = this.s, e = this.ev, def = e.def, done = this.F.ev.done;
+    const g = this.g, s = this.s, e = this.menuEv || this.ev, def = e.def, done = this.F.ev.done;
     const buy = (m) => ({ label: `${m.icon} ${m.name}`, sub: `${won(m.price)} · 체력 +${m.energy}`, disabled: s.money < m.price, onClick: () => {
       s.money -= m.price; s.energy = Math.min(s.maxEnergy, s.energy + m.energy); g.advance(10);
       g.toast(`${m.icon} ${m.name} 냠냠! 체력 +${m.energy}`);
@@ -682,7 +721,7 @@ export class Fun {
     } });
     const btns = [];
     let body = `<p>${esc(e.news)}</p><p class="muted small">📍 ${esc(e.P.name)} · ${hoursText(def)} · 가진 돈 ${won(s.money)}</p>`;
-    if (e.key === 'foodtruck') btns.push(...def.menu.map(buy));
+    if (e.key === 'foodtruck') { const T = this.menuTruck; if (T) body = `<p><b>${esc(T.name)} 트럭</b></p>` + body; btns.push(...(T?.menu || def.menu).map(buy)); }
     else if (e.key === 'festival') {
       btns.push(watch((this.night || 0) > 0.45 ? FESTIVAL_NIGHT_LINES : FESTIVAL_LINES, 30, 60), ...def.menu.map(buy));
       btns.push({ label: '🎟️ 손목밴드 받기', sub: s.inv.fest ? '이미 받았어요' : '대동제 기념품', disabled: !!s.inv.fest, onClick: () => { s.inv.fest = 1; g.toast('🎟️ 대동제 손목밴드를 찼다!', 'good'); } });
@@ -758,9 +797,10 @@ export class Fun {
     const d = this.g.dests?.find((q) => q.name === P.name);
     return { ...(d || { x: P.spot[0], z: P.spot[1] }), name: `${P.name} (이루매 소문)`, icon: '🦅', kind: 'irumae', short: P.name, at: P.spot };
   }
-  mapDests() { return [this.eventDest(), this.irumaeDest()].filter(Boolean); }
+  fairDest() { const e = this.fair; return e && this.group.visible ? { name: `${e.def.name} (자주터)`, icon: e.def.icon, x: e.x, z: e.z, kind: 'event', short: e.def.name, label: e.def.name, open: true } : null; }
+  mapDests() { return [this.eventDest(), this.fairDest(), this.irumaeDest()].filter(Boolean); }
   // 작은 지도에 행사 자리
-  miniMarks() { return this.ev && this.evOpen() ? [{ x: this.ev.x, z: this.ev.z, icon: this.ev.def.icon }] : []; }
+  miniMarks() { return [this.ev && this.evOpen() && this.ev, this.fair].filter(Boolean).map((e) => ({ x: e.x, z: e.z, icon: e.def.icon })); }
   irumaeLabelPos() { const im = this.irumae; return im.group.visible && this.group.visible ? [im.x, this.g.world.groundAt(im.x, im.z) + 1.9, im.z] : [1e9, 0, 1e9]; }
   eventLabelPos() { const e = this.ev; return e && this.group.visible && this.evOpen() ? [e.x, this.g.world.groundAt(e.x, e.z) + (e.def.prop === 'stage' ? 5.5 : 3.6), e.z] : [1e9, 0, 1e9]; }
 }

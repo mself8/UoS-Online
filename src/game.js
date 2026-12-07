@@ -1402,8 +1402,8 @@ export class Game {
       const btn = (want.includes('class') || want.includes('teampt') ? this.classButtons([P]).filter((b) => b.cls === 'primary') : [])
         .concat(P.actions.filter((a) => want.includes(a.type)).map((a) => this.actionButton(P, a))).find((b) => !b.disabled);
       if (btn) { btn.onClick(); return true; }
-      const ev = this.fun.ev; // 동아리 박람회처럼 그 장소에서 열린 행사 (events.js)
-      if (ev?.P === P && this.fun.evOpen()) { this.fun.interact({ type: 'event', x: this.player.pos.x, z: this.player.pos.z }); return true; }
+      const F = this.fun, ev = [F.fair, F.evOpen() && F.ev].find((e) => e?.P === P); // 동아리 박람회처럼 그 장소에 선 행사 (events.js)
+      if (ev) { F.interact({ type: 'event', fair: ev === F.fair, x: this.player.pos.x, z: this.player.pos.z }); return true; }
     }
     if (P && (P.actions.length || this.classButtons([P]).length)) { this.placeMenu(this.nearPlaces.includes(P) ? this.nearPlaces : [P]); return true; }
     if (c?.kind === 'fun') { this.interact(); return true; } // 지도에서 고른 오늘 행사
