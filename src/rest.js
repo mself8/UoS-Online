@@ -99,7 +99,11 @@ const JN_MID = { field: [13.26, 236.92], lanes: [[-10.8, 237.7], [-7.9, 242.3], 
 // 캠퍼스 북동쪽 삼육서울병원 둘레 언덕 (망우로 동쪽, 지형 동쪽 끝까지): 게임은 길과 건물 사이가 맨 회색 땅이었다.
 // V-World 항공사진은 북쪽 고리 길 안팎과 서쪽 비탈, 의용공학실 둘레가 빽빽한 나무 갓. 남쪽 큰 주차장(z -545 남쪽)과 북서 주차장은 뺀다.
 // 캠퍼스에서 멀어 큰 나무(scale)를 성기게: 나무 수를 아낀다
-const SY_WOOD = [[300, -668], [312, -700], [330, -735], [400, -740], [445, -742], [480, -762], [488, -762], [488, -545], [338, -548], [325, -581], [315, -614]];
+// 2026-12-07 넓은 항공사진(SYA 칸 x 295 ~ 495, z -770 ~ -540)으로 다시 봄: 빽빽한 나무 갓은 고리 길 둘레(z -650 북쪽)뿐이고,
+// 그 남쪽은 마른 잔디밭에 나무 무리가 드문드문(의용공학실 둘레, 동쪽 가), 서쪽 반(x 315 ~ 400)은 포장 광장·주차장·맨땅·새 건물이다.
+// 전에는 z -545 까지 통째 숲이라 광장과 주차장 위에도 큰 나무가 빽빽했다 → 숲은 북쪽만, 남쪽 잔디밭은 성긴 공원(SY_LAWN), 나머지는 비운다
+const SY_WOOD = [[300, -668], [312, -700], [330, -735], [400, -740], [445, -742], [480, -762], [488, -762], [488, -650], [425, -648], [410, -650], [386, -656], [372, -664], [330, -668]];
+const SY_LAWN = [[418, -648], [488, -648], [488, -610], [470, -605], [452, -588], [430, -583], [400, -583], [398, -612], [418, -612]];
 // 삼육치과병원 남쪽 마당 (OSM 테니스장, 캠퍼스 밖): V-World 봄 항공사진은 코트 선도 빛도 없는 회색 콘크리트 마당 (북쪽 가 울타리, 가운데 흐린 둥근 선) → 민 콘크리트
 const SY_YARD = [348.22, -461.13];
 const MUSIC_NORTH_WOOD = [[252, -74], [262, -66.5], [275, -64.5], [285, -63], [306, -58.5], [319, -57], [319, -113], [308, -105.5], [300, -106.8], [262, -116.8], [247, -118], [247, -104], [249, -92], [250.5, -84]];
@@ -180,8 +184,8 @@ export function planRest(data) {
   data.areas.push({ t: 'natural=wood', pts: DORM_EAST_WOOD.map((q) => q.slice()), campus: true, c: [345, -135] });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [200, 180], per: 16, pad: 0.8 });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD_W.map((q) => q.slice()), campus: false, outOnly: true, c: [120, 250], per: 18, pad: 0.8 });
-  data.areas.push({ t: 'natural=wood', pts: SY_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [400, -640], per: 55, pad: 1.0, scale: 1.5,
-    holes: [[[383, -660], [425, -660], [425, -628], [383, -628]]] }); // 항공사진 차가 선 포장 마당 (청소년문화센터 동쪽)
+  data.areas.push({ t: 'natural=wood', pts: SY_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [400, -700], per: 55, pad: 1.0, scale: 1.5 });
+  data.areas.push({ t: 'leisure=park', pts: SY_LAWN.map((q) => q.slice()), campus: false, outOnly: true, c: [450, -625], per: 160, pad: 1.0, scale: 1.3 }); // 마른 잔디밭 + 드문드문 나무 무리
   for (const a of data.areas) {
     if (a.t !== 'leisure=pitch' || a.campus) continue;
     const near = (q) => Math.hypot(a.c[0] - q[0], a.c[1] - q[1]) < 2;

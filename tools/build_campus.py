@@ -707,14 +707,17 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
         ring = [to_xz(*tm5186_to_latlon(*p)) for p in sh['pts'][parts[0]:parts[1]]]
         if len(ring) > 1 and ring[0] == ring[-1]:
             ring = ring[:-1]
-        if len(ring) < 3 or not all(x0 + 10 < x < x1 - 10 and z0 + 10 < z < z1 - 10 for x, z in ring):
+        if len(ring) < 3 or not any(x0 < x < x1 and z0 < z < z1 for x, z in ring):
             continue
         try:
             fl = int(float(r.get('층수') or 0))
         except ValueError:
             fl = 0
+        # edge: 지형 상자 끝 10m 에 걸친 면은 새 건물·차양으로는 세우지 않고 (반쪽 건물) OSM 건물 층수에만 쓴다
+        # (전에는 통째로 빼서 지도 북쪽 끝(z -790 남짓) OSM 집들이 층수를 못 받았다: 근영고시텔 8층이 9m)
         ng.append({'ring': [(round(x, 2), round(z, 2)) for x, z in ring], 'kind': (r.get('종류') or '').strip(),
-                   'use': (r.get('용도') or '').strip(), 'fl': fl, 'uf': uf})
+                   'use': (r.get('용도') or '').strip(), 'fl': fl, 'uf': uf,
+                   'edge': not all(x0 + 10 < x < x1 - 10 and z0 + 10 < z < z1 - 10 for x, z in ring)})
     W, H = int(x1 - x0) + 1, int(z1 - z0) + 1
     def raster(polys, lines=()):
         im = Image.new('L', (W, H), 0)
@@ -730,15 +733,28 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
     car = raster([], [(rd['pts'], (rd.get('w') or CARW[rd['t']]) - 1.0) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
     # 차도 가운데 선(1m 폭): 좁은 골목(2.5 ~ 3m)은 위 차도 그림이 가늘어, 가운데 선이 모서리를 지나는 집이 15% 아래로 들어왔다
     cl = raster([], [(rd['pts'], 1) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
-    def cover(ring, M):
+    def cover(ring, M, shrink=False, count=False):
         xs, zs = [p[0] for p in ring], [p[1] for p in ring]
         a0, b0 = int(min(xs) - x0), int(min(zs) - z0)
         a1, b1 = int(max(xs) - x0) + 2, int(max(zs) - z0) + 2
         im = Image.new('L', (a1 - a0, b1 - b0), 0)
         ImageDraw.Draw(im).polygon([(x - x0 - a0, z - z0 - b0) for x, z in ring], fill=255)
         m = np.array(im) > 0
+        if shrink:  # 가장자리 1m 깎기 (아주 가는 건물은 그대로)
+            q = np.pad(m, 1)
+            e = m & q[:-2, 1:-1] & q[2:, 1:-1] & q[1:-1, :-2] & q[1:-1, 2:]
+            m = e if e.any() else m
         n = int(m.sum())
-        return (int((m & M[b0:b1, a0:a1]).sum()) / n) if n else 1.0
+        k = int((m & M[b0:b1, a0:a1]).sum())
+        return k if count else ((k / n) if n else 1.0)
+
+    # 차도에 걸린 수치지형도 건물: 예전 규칙(차도 15%, 가운데 선 1.5㎡)에 걸리고, 가장자리 1m 를 깎아도 걸릴 때만 뺀다.
+    # OSM 골목 선이 수치지형도·항공사진의 골목보다 1m 남짓 어긋나 벽을 따라 스치기만 해도 빠지던 집이 많았다
+    # (서울휘경유치원 845㎡, 필모텔 4층 등 35동, 항공사진에 지붕이 다 보임). 둘 다 따지니 예전에 들어오던 건물은 그대로 들어온다
+    def on_road(ring):
+        if not (cover(ring, car) > 0.15 or cover(ring, cl) * abs(area(ring)) > 1.5):
+            return False
+        return cover(ring, car, True) > 0.15 or cover(ring, cl, True, True) > 1.5
     # 1) OSM 건물 층수
     cell = {}
     for i, g in enumerate(ng):
@@ -757,12 +773,32 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
                 buildings[k] = make_building(b['id'], b['pts'], b['name'], b['kind'], False, lv=g['fl'])
                 nlv += 1
                 break
+        else:  # 무게중심이 수치지형도 면 밖 (OSM 윤곽이 몇 m 어긋난 집): 반 넘게 겹치는 면의 층수
+            xs, zs = [p[0] for p in b['pts']], [p[1] for p in b['pts']]
+            st = max(0.5, math.sqrt(max(b['area'], 1)) / 10)
+            smp = [(xs0, zs0) for xs0 in [min(xs) + st * (u + 0.5) for u in range(int((max(xs) - min(xs)) / st))]
+                   for zs0 in [min(zs) + st * (v + 0.5) for v in range(int((max(zs) - min(zs)) / st))] if inside((xs0, zs0), b['pts'])]
+            if len(smp) >= 8:
+                cand = set()
+                for cx in range(int(min(xs) // 20), int(max(xs) // 20) + 1):
+                    for cz in range(int(min(zs) // 20), int(max(zs) // 20) + 1):
+                        cand.update(cell.get((cx, cz), []))
+                best, bi = 0, None
+                for i in cand:
+                    g = ng[i]
+                    if g['fl'] > 0 and g['kind'] not in ('무벽건물', '가건물'):
+                        hit = sum(1 for q in smp if inside(q, g['ring']))
+                        if hit > best:
+                            best, bi = hit, i
+                if bi is not None and best >= 0.5 * len(smp):
+                    buildings[k] = make_building(b['id'], b['pts'], b['name'], b['kind'], False, lv=ng[bi]['fl'])
+                    nlv += 1
     # 2) OSM 에 없는 건물
     nadd = 0
     for g in ng:
-        if g['kind'] in ('무벽건물', '가건물', '공사중건물') or abs(area(g['ring'])) < 12:
+        if g['edge'] or g['kind'] in ('무벽건물', '가건물', '공사중건물') or abs(area(g['ring'])) < 12:
             continue
-        if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or cover(g['ring'], car) > 0.15 or cover(g['ring'], cl) * abs(area(g['ring'])) > 1.5:
+        if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or on_road(g['ring']):
             continue
         kind = NGII_KIND.get(g['kind']) or NGII_USE.get(g['use']) or 'yes'
         uf = str(g['uf'])  # 10000 + 도엽 8자리 + B0011 + 일련번호: 도엽 끝 3자리와 일련번호로 겹치지 않는 음수 id
@@ -774,7 +810,7 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
     #    (건물에 붙은 차양을 OSM 이 이미 건물로 그린 것)과 차도 위(시장 아케이드 등)는 뺀다. 밖은 10㎡ 넘는 것만
     ncan = [0, 0]
     for g in ng:
-        if g['kind'] != '무벽건물':
+        if g['edge'] or g['kind'] != '무벽건물':
             continue
         A, cam = abs(area(g['ring'])), inside(centroid(g['ring']), uni_ring)
         if A < (6 if cam else 10) or cover(g['ring'], osm) > 0.5 or cover(g['ring'], car) > (0.5 if cam else 0.15):
@@ -977,11 +1013,13 @@ def main():
     rename, ovb = ov.get('rename', {}), ov.get('buildings', {})
 
     def make_building(bid, ring, name, kind, campus, h=None, lv=None, part=None):
+        if part is None and ovb.get(f'id:{bid}', {}).get('pts'):  # 'id:번호' pts: OSM 윤곽 대신 (기운 지붕을 따라 그린 아파트처럼 자리가 어긋난 건물)
+            ring = [tuple(q) for q in ovb[f'id:{bid}']['pts']]
         a = area(ring)
         if a < 0:  # 반시계 방향(x 동, z 남 기준)으로 맞춘다
             ring = ring[::-1]
         c = centroid(ring)
-        o = (ovb.get(name, {}) if name else {}) if part is None else part
+        o = (ovb.get(f'id:{bid}') or (ovb.get(name, {}) if name else {})) if part is None else {**part, **ovb.get(f'id:{bid}', {})}  # 'id:번호': 이름 없는(수치지형도) 건물·무벽 지붕이나 흔한 이름 건물
         if o.get('levels'):
             lv, h = o['levels'], None
         r = stable_rand(bid)
