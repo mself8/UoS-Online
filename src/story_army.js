@@ -86,10 +86,10 @@ export async function runEnlist(g) {
   D.setPiece(grp);
   g.player.obj.visible = false;
   const mid = V(-409.2, g.world.groundAt(-409.2, -38.1) + 1.5, -38.1);
-  for (const ch of crew) faceTo(ch, -421, -43);
+  for (const ch of crew) faceTo(ch, -414.5, -40.6);
   // 1. 버스 앞에서 인사 (동기들을 본다)
   // 길 서쪽에서 동쪽(정문)을 본다: 앞에 동기들, 뒤에 학교 정문
-  const eye0 = V(-421, g.world.groundAt(-421, -43) + 1.7, -43), gateLook = V(-400, g.world.groundAt(-400, -36) + 1.6, -36);
+  const eye0 = V(-414.5, g.world.groundAt(-414.5, -40.6) + 1.65, -40.6), gateLook = V(-403, g.world.groundAt(-403, -36.5) + 1.3, -36.5);
   D.frame(eye0, gateLook);
   await D.fade(false, { ms: 1000 });
   await D.caption('입대 날', { sub: `${md(g.day)} · 정문 앞`, ms: 2200 });
@@ -169,7 +169,7 @@ export function drillNotices(g, d) {
   // 여름방학 1차를 안 받고 2학기가 됐으면 2차(5주차 수요일)로
   if (dr.round === 1 && g.term % 2 === 1) { dr.round = 2; dr.day = g.term * TERM + 4 * 7 + 2; }
   if (dr.day == null) return;
-  if (d === dr.day - 3) text(g, `[학생예비군 ${dr.round}차 기본훈련] ${md(dr.day)} 8시간, 금곡 예비군훈련장. 07:40 대강당 앞 학교 버스 출발 (개별 이동은 08:50까지 도착). 훈련 날 결석은 공결로 인정돼요.`);
+  if (d === dr.day - 3) text(g, `[학생예비군 ${dr.round}차 기본훈련] ${md(dr.day)} 8시간, 금곡 예비군훈련장. 07:40 대강당 앞 학교 버스 출발 (개별 이동은 08:50까지 도착). 빠진 수업은 훈련 확인서로 이루넷에서 출석인정을 신청해요.`);
   else if (d === dr.day - 1) text(g, '내일 예비군 훈련! 07:40 대강당 앞 학교 버스예요. 일찍 자요.');
   else if (d === dr.day) text(g, '오늘 예비군 훈련! 07:40 대강당 앞 학교 버스 출발.');
   else if (d > dr.day) { // 못 갔다: 3차(10주차 수요일)로, 3차도 못 가면 끝

@@ -140,8 +140,8 @@ export async function runJjajang(g) {
   D.frame(() => { const p = bike.group.position, [fx, fz] = fw(); return V(p.x - fx * 4.5, p.y + 2.3, p.z - fz * 4.5); },
     () => { const p = bike.group.position, [fx, fz] = fw(); return V(p.x + fx * 4, p.y + 1.0, p.z + fz * 4); });
   await D.tween(Math.max(4000, path.L / 7 * 1000), (k) => { u = k * path.stop; place(); bike.group.children[1].rotation.x = bike.group.children[2].rotation.x = k * 60; }, (k) => k * (2 - k));
-  // 돗자리에서 오토바이 쪽을 본다
-  D.frame(V(eye.x, eye.y + 0.3, eye.z), () => V(bike.group.position.x, bike.group.position.y + 1.3, bike.group.position.z));
+  // 오토바이 뒤에서 돗자리 쪽을 본다 (기사님과 우리가 같이 보이게)
+  { const p = bike.group.position.clone(), [fx, fz] = fw(); D.frame(V(p.x - fx * 4.5, p.y + 2.6, p.z - fz * 4.5), V(MAT[0], y0 + 0.6, MAT[1])); }
   await say([{ who: '배달 기사님', text: '하오짬입니다~ 하늘못 데크 맞죠? 맛있게 드세요!' }, { who: 'me', text: '감사합니다! 안전 운전하세요!' }]);
   // 다시 돗자리: 뚜껑 열기
   D.firstPerson(eye, { yaw: Math.atan2(center.x - eye.x, center.z - eye.z), pitch: -0.55, look: true, yawR: 1.5, pitchR: [-0.8, 0.5] });
