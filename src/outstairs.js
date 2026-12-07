@@ -21,7 +21,8 @@ export const OUT_STAIRS = [
     sideGlass: { band: 1.2, planter: 0.75, shrubs: 2.4, glassRail: true },
     // 같은 사진: 상자 옥상 서쪽 난간 옆에 긴 콘크리트 화단(위에 풀), 그 위 붉은 잎 작은 나무 셋, 화단 동쪽은 풀밭.
     // 화단 자리 (데크 틀: u 서→동, v 남→북 m) 와 길이는 사진 원근으로 어림 (상자 지붕 길이 20.6m 에 견줘 남쪽 절반)
-    deckBox: { clear: 3.8, color: '#d2cbbb', roof: '#8a9460', parapet: 0.55, glassBack: 1.6,
+    // 같은 사진: 계단 띠 위 유리 난간이 상자 옥상 서쪽 가(광장과 옥상 정원 사이)를 따라 북쪽 끝까지 이어진다 (glassWest)
+    deckBox: { clear: 3.8, color: '#d2cbbb', roof: '#8a9460', parapet: 0.55, glassBack: 1.6, glassWest: true,
       planter: { u: [0.4, 1.9], v: [1.0, 12.0], h: 0.6 }, trees: [[1.15, 2.8], [1.15, 6.3], [1.15, 9.8]], treeColor: '#a3402f' },
   },
   {
@@ -241,6 +242,15 @@ export function buildOutStairs(plans, terrain, opts = {}) {
           const [x, z] = W(u, v), tr = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 1.3, 6), barkM); tr.position.set(x, yb + 0.65, z); group.add(shadow(tr));
           BLOBS.forEach(([dx, dy, dz, r], k) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leafs[(n + k) % 3]); m.scale.set(1, 0.8, 1); m.position.set(x + dx, yb + 1.55 + dy, z + dz); group.add(shadow(m)); });
         });
+      }
+      // glassWest: 옥상 서쪽 가(광장 쪽) 유리 판 + 가는 기둥 + 위 손잡이, 걸어 넘지 못하게 벽
+      if (X.glassWest) {
+        const A = D[0], B = D[3], len = Math.hypot(B[0] - A[0], B[1] - A[1]), ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
+        const gp = new THREE.Mesh(new THREE.BoxGeometry(len, 0.95, 0.03), glassRail); gp.position.set((A[0] + B[0]) / 2, top + 0.55, (A[1] + B[1]) / 2); gp.rotation.y = -ang; gp.name = `${S.name} 옥상 유리 난간`; group.add(gp);
+        const hr = new THREE.Mesh(new THREE.BoxGeometry(len, 0.04, 0.06), metal); hr.position.set((A[0] + B[0]) / 2, top + 1.05, (A[1] + B[1]) / 2); hr.rotation.y = -ang; group.add(hr);
+        const n = Math.max(1, Math.round(len / 1.6));
+        for (let k = 0; k <= n; k++) { const po = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.04), metal); po.position.set(A[0] + (B[0] - A[0]) * k / n, top + 0.525, A[1] + (B[1] - A[1]) * k / n); group.add(po); }
+        wallC(thin(A, B, 0.3), top + 1.1, S.name);
       }
       for (const [arr, col, nm, rough, metal_] of [[box, X.color || '#d2cbbb', '상자', 0.85, 0], [green, X.roof || '#8a9460', '옥상 정원', 0.95, 0], [dark, '#5c5850', '골', 0.9, 0], [gl, '#3f4c55', '1층 유리', 0.2, 0.15], [pl, X.color || '#d2cbbb', '화단', 0.85, 0], [plTop, X.roof || '#8a9460', '화단 풀', 0.95, 0]]) {
         if (!arr.length) continue;
