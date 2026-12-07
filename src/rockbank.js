@@ -15,6 +15,11 @@ export const ROCKBANKS = [
     [[94.6, 52.3], [101.4, 52.5]],    // 사이 콘크리트 동
     [[101.4, 50.05], [126.0, 50.88]], // 자동화온실 북쪽 벽
   ] },
+  // 자작마루 서쪽 진입로 양옆 자연석 화단 (내 손안에 서울 2020-05 사진 '경농관에서 자작마루로 올라가는 길': 밝은 회색 판석 길 양옆에
+  // 자연석을 두세 켜 쌓은 화단, 위에 철쭉이 빽빽 (shrubGap 관목 간격, shrubS 크기, soil 흙 색). 캠퍼스맵 18번 사진 1 아래 양옆 낮은 돌벽). 길 자리 = 수치지형도 계단 면 …157 띠 (z 23.9 ~ 27.3).
+  // fixed: 조각마다 [x, 길 쪽 z, 바깥 z] (길 자료에서 재지 않는다), 바깥 z 가 길 쪽보다 작으면 북쪽 화단
+  { name: '자작마루 서쪽 길 북쪽 돌 화단', h: 0.7, fixed: true, ramp: 1.2, shrubGap: [0.7, 0.4], shrubS: [0.6, 0.35], soil: '#4a4a36', pieces: [[[-193.4, 23.8, 21.8], [-183.4, 23.8, 21.8]]] },
+  { name: '자작마루 서쪽 길 남쪽 돌 화단', h: 0.7, fixed: true, ramp: 1.2, shrubGap: [0.7, 0.4], shrubS: [0.6, 0.35], soil: '#4a4a36', pieces: [[[-193.4, 27.4, 29.4], [-183.4, 27.4, 29.4]]] },
 ];
 
 // near 를 지나는 차도 선의 x 자리 남쪽 가 (길 반폭 + 경계석 0.3)
@@ -42,6 +47,7 @@ function roadEdge(data, B) {
 
 // 조각마다 [[x0, 길 쪽 z0, 벽 쪽 z0], [x1, 길 쪽 z1, 벽 쪽 z1]]
 function pieces(data, B) {
+  if (B.fixed) return B.pieces;
   const edge = roadEdge(data, B);
   if (!edge) return [];
   return B.pieces.map(([a, b]) => [[a[0], edge(a[0]), a[1]], [b[0], edge(b[0]), b[1]]]).filter(([a, b]) => a[1] != null && b[1] != null && a[2] - a[1] > 0.8 && b[2] - b[1] > 0.8);
@@ -53,36 +59,36 @@ function rng(seed) {
 }
 
 // 나무, 관목을 두지 않는 자리 (조각마다 네모)
-export const rockBankKeep = (data) => ROCKBANKS.flatMap((B) => pieces(data, B).map(([a, b]) => [[a[0], a[1]], [b[0], b[1]], [b[0], b[2] + 0.3], [a[0], a[2] + 0.3]]));
+export const rockBankKeep = (data) => ROCKBANKS.flatMap((B) => pieces(data, B).map(([a, b]) => { const o = Math.sign(a[2] - a[1]) * 0.3; return [[a[0], a[1]], [b[0], b[1]], [b[0], b[2] + o], [a[0], a[2] + o]]; }));
 
 export function buildRockBanks(data, terrain, opts = {}) {
   const group = new THREE.Group(); group.name = '돌 비탈';
-  const colliders = [], rocks = [], shrubs = [], soil = [];
+  const colliders = [], rocks = [], shrubs = [], soil = {};
   const r = rng(2626);
   for (const B of ROCKBANKS) {
     const H = B.h;
     const PC = pieces(data, B), X0 = Math.min(...PC.map(([a]) => a[0])), X1 = Math.max(...PC.map(([, b]) => b[0]));
-    const ht = (x) => H * Math.max(0, Math.min(1, (x - X0) / 2.5, (X1 - x) / 2.5)); // 띠 양 끝 2.5m 는 땅까지 낮춘다
+    const RP = B.ramp ?? 2.5, ht = (x) => H * Math.max(0, Math.min(1, (x - X0) / RP, (X1 - x) / RP)); // 띠 양 끝 RP(2.5m) 는 땅까지 낮춘다
     for (const [a, b] of PC) {
       const at = (x) => { const t = (x - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
       // 흙 둔덕: 길 쪽 땅에서 벽 쪽 H 까지 기운 면 (0.8m 마다), 양 끝은 세모 벽
-      const pos = [];
+      const pos = [], flip = a[2] < a[1], e5 = flip ? -0.05 : 0.05; // flip: 바깥이 북쪽(z 작은 쪽)이면 면 방향을 뒤집는다
       const n = Math.max(1, Math.ceil((b[0] - a[0]) / 0.8));
       const P = (x, z, up) => [x, terrain.heightAt(x, z) + up, z];
       for (let i = 0; i < n; i++) {
         const x0 = a[0] + (b[0] - a[0]) * i / n, x1 = a[0] + (b[0] - a[0]) * (i + 1) / n;
         const [r0, w0] = at(x0), [r1, w1] = at(x1);
-        const A = P(x0, r0, -0.05), Bq = P(x1, r1, -0.05), C = P(x1, w1 - 0.05, ht(x1) - 0.1), D = P(x0, w0 - 0.05, ht(x0) - 0.1);
-        pos.push(...A, ...D, ...C, ...A, ...C, ...Bq);
+        const A = P(x0, r0, -0.05), Bq = P(x1, r1, -0.05), C = P(x1, w1 - e5, ht(x1) - 0.1), D = P(x0, w0 - e5, ht(x0) - 0.1);
+        pos.push(...(flip ? [...A, ...C, ...D, ...A, ...Bq, ...C] : [...A, ...D, ...C, ...A, ...C, ...Bq]));
       }
       for (const [x, s] of [[a[0], 1], [b[0], -1]]) {
         if (ht(x) < 0.15) continue;
-        const [rz, wz] = at(x), A = P(x, rz, -0.05), D = P(x, wz - 0.05, ht(x) - 0.1), E = P(x, wz - 0.05, -0.05);
-        pos.push(...(s > 0 ? [...A, ...E, ...D] : [...A, ...D, ...E]));
+        const [rz, wz] = at(x), A = P(x, rz, -0.05), D = P(x, wz - e5, ht(x) - 0.1), E = P(x, wz - e5, -0.05);
+        pos.push(...((s > 0) !== flip ? [...A, ...E, ...D] : [...A, ...D, ...E]));
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); soil.push(g);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); (soil[B.soil || '#6a6250'] ||= []).push(g);
       // 돌: 길 쪽부터 켜마다 둔덕 높이에 반쯤 묻어, 켜마다 엇갈려 0.8~1.3m 간격
-      const W = Math.min(at(a[0])[1] - at(a[0])[0], at(b[0])[1] - at(b[0])[0]);
+      const W = Math.min(Math.abs(at(a[0])[1] - at(a[0])[0]), Math.abs(at(b[0])[1] - at(b[0])[0]));
       const rows = Math.max(2, Math.round(W / 0.95));
       for (let k = 0; k < rows; k++) {
         const t = (k + 0.5) / rows;
@@ -94,9 +100,11 @@ export function buildRockBanks(data, terrain, opts = {}) {
         }
       }
       // 돌 사이 작은 관목
-      for (let x = a[0] + 1 + r() * 2; x < b[0] - 0.6; x += 2.2 + r() * 2.5) {
+      const [g0, g1] = B.shrubGap ?? [2.2, 2.5];
+      for (let x = a[0] + Math.min(1, g0) + r() * g0; x < b[0] - 0.6; x += g0 + r() * g1) {
         const [rz, wz] = at(x), t = 0.3 + r() * 0.6, z = rz + (wz - rz) * t;
-        shrubs.push({ x, z, y: terrain.heightAt(x, z) + ht(x) * t + 0.15, s: 0.45 + r() * 0.35 });
+        const [s0, s1] = B.shrubS ?? [0.45, 0.35];
+        shrubs.push({ x, z, y: terrain.heightAt(x, z) + ht(x) * t + 0.15, s: s0 + r() * s1 });
       }
       // 충돌: 둔덕 네모 (돌 꼭대기 높이)
       const pts = [[a[0], a[1]], [b[0], b[1]], [b[0], b[2]], [a[0], a[2]]];
@@ -104,8 +112,10 @@ export function buildRockBanks(data, terrain, opts = {}) {
       colliders.push({ pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: terrain.heightAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) + H + 0.2, name: B.name });
     }
   }
-  const soilMesh = new THREE.Mesh(mergeGeometries(soil), new THREE.MeshStandardMaterial({ color: '#6a6250', roughness: 1 }));
-  soilMesh.receiveShadow = !!opts.shadows; soilMesh.userData.noGroundCheck = true; group.add(soilMesh);
+  for (const [color, list] of Object.entries(soil)) { // 흙 (화단은 짙은 흙빛)
+    const soilMesh = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+    soilMesh.receiveShadow = !!opts.shadows; soilMesh.userData.noGroundCheck = true; group.add(soilMesh);
+  }
   // 돌: 사진처럼 밝은 회색~누런 회색 화강석
   const smooth = (g) => { g.deleteAttribute('normal'); g.deleteAttribute('uv'); const m = mergeVertices(g); m.computeVertexNormals(); return m; }; // 둥근 호박돌
   const geos = [smooth(rockGeo(11)), smooth(rockGeo(12)), smooth(rockGeo(13))];

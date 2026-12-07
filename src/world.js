@@ -37,7 +37,7 @@ import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { cutRoads } from './roadcut.js';
 import { buildTactile } from './tactile.js';
-import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, setIvySeason, setWallArtNight } from './wallart.js';
+import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, buildCrown, setIvySeason, setWallArtNight } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -436,7 +436,10 @@ function gableShape(pts, top, opt = {}) {
   // 용마루와 수직인 방향 q 로 잰 거리
   // opt.along: 외쪽 지붕을 opt.shed 방향 축을 따라 기울인다 (긴 축을 따라 오르는 비탈도). 없으면 짧은 축을 따라
   let qx, qz, d0, d1;
-  const across = opt.shed && opt.along ? Math.abs(best.ax * opt.shed[0] + best.az * opt.shed[1]) < Math.abs(-best.az * opt.shed[0] + best.ax * opt.shed[1]) : best.a1 - best.a0 >= best.n1 - best.n0;
+  // opt.ridge [x, z]: 용마루 방향을 정해 준다 (네모에 가까운 현관동처럼 긴 변이 사진의 용마루와 어긋날 때)
+  const across = opt.shed && opt.along ? Math.abs(best.ax * opt.shed[0] + best.az * opt.shed[1]) < Math.abs(-best.az * opt.shed[0] + best.ax * opt.shed[1])
+    : opt.ridge && !opt.shed ? Math.abs(best.ax * opt.ridge[0] + best.az * opt.ridge[1]) >= Math.abs(-best.az * opt.ridge[0] + best.ax * opt.ridge[1])
+    : best.a1 - best.a0 >= best.n1 - best.n0;
   if (across) { qx = -best.az; qz = best.ax; d0 = best.n0; d1 = best.n1; }
   else { qx = best.ax; qz = best.az; d0 = best.a0; d1 = best.a1; }
   // opt.shed [x, z]: 외쪽 지붕. 용마루를 그 방향 끝 변에 두고 반대쪽으로만 내린다
@@ -546,7 +549,7 @@ function mansardShape(pts, w, rise, open) {
 // 건물 터: 1층 바닥(base)은 둘레 땅 높이의 가운데값 + 입구 단 높이. 캠퍼스 건물은 둘레 땅을 그 높이로 다진다
 // (실제 캠퍼스처럼 건물 앞은 평평하다). 깎고 메우는 깊이는 1.5m 까지: 큰 비탈에 걸친 건물은 낮은 쪽에 지하층(창)이
 // 드러나고, 한 층이 안 되는 틈은 창 없는 기단이다.
-function perimeterHeights(b, terrain, out = 1.5) {
+function perimeterHeights(b, terrain, out = 1.5, skip = null) { // skip(x, z): 그 자리 표본은 뺀다 (붙은 조각 속)
   let pts = b.pts;
   if (polyArea(pts) < 0) pts = pts.slice().reverse();
   const hs = [];
@@ -554,7 +557,10 @@ function perimeterHeights(b, terrain, out = 1.5) {
     const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], L = Math.hypot(x1 - x0, z1 - z0);
     if (L < 0.01) continue;
     const nx = (z1 - z0) / L, nz = -(x1 - x0) / L;
-    for (let s = 0; s < L; s += 2) hs.push(terrain.heightAt(x0 + (x1 - x0) * s / L + nx * out, z0 + (z1 - z0) * s / L + nz * out));
+    for (let s = 0; s < L; s += 2) {
+      const x = x0 + (x1 - x0) * s / L + nx * out, z = z0 + (z1 - z0) * s / L + nz * out;
+      if (!skip || !skip(x, z)) hs.push(terrain.heightAt(x, z));
+    }
   }
   return hs.sort((a, c) => a - c);
 }
@@ -566,9 +572,25 @@ function gradeSites(data, terrain, waters) {
     if (!hs.length) continue;
     const med = hs[Math.floor(hs.length / 2)];
     b.ground = b.fixGround ?? med;                    // 둘레 땅 (다진 높이; fixGround: levels.js building.ground)
-    b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
+    b.base = b.fixBase ?? med + (b.floorRise ?? (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15)); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
+    // floorRise: 조각 하나만 1층 바닥을 둘레 땅보다 더 올린다 (building_overrides, 경농관 가운데 현관동: 사진의 문 앞 세 단)
     b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
+  }
+  // sameBase: 한 덩어리를 외관 따라 나눈 조각들(building_overrides split, 생활관 8층 동의 창 모양이 다른 서쪽 끝과 계단 유리 띠)은
+  // 나누기 전처럼 바깥 둘레 전체(붙은 조각 속 표본은 뺌)의 가운데값 하나로 1층 바닥과 다짐 높이를 같게 둔다. 작은 조각도 다진다
+  const SB = new Map();
+  for (const b of list) if (b.sameBase) { if (!SB.has(b.id)) SB.set(b.id, []); SB.get(b.id).push(b); }
+  for (const grp of SB.values()) {
+    const hs = grp.flatMap((b) => perimeterHeights(b, terrain, 1.5, (x, z) => grp.some((o) => o !== b && pointInPoly(x, z, o.pts)))).sort((a, c) => a - c);
+    if (!hs.length) continue;
+    const med = hs[Math.floor(hs.length / 2)], span = Math.max(med - hs[0], hs[hs.length - 1] - med);
+    for (const b of grp) {
+      b.ground = b.fixGround ?? med;
+      b.base = b.fixBase ?? med + (b.floorRise ?? (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15));
+      b.grade = b.campus && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
+      b.span = span;
+    }
   }
   // 1층을 뚫은 통로가 있는 건물(building_overrides split, lift 조각): 높이가 같은 조각은 가장 큰 조각의 1층 바닥에 맞춰 층이 이어지게
   // alignBase: 같은 건물(id)의 모든 조각을 가장 큰 조각의 1층 바닥에 (앞으로 조금 내민 조각 등)
@@ -873,7 +895,9 @@ function buildBuildings(data, terrain, opts) {
     });
   };
   const canopy = (b, pts) => {
-    const r = rng(b.id), th = 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h;
+    // onFloor [x, z]: 그 점을 품은 건물 1층 바닥 + b.h 높이에 수평 판 (비탈 따라 기울지 않게: 경농관 가운데 현관 차양 위 끝 = 처마)
+    const ob = b.onFloor && data.buildings.find((o) => !o.canopy && o.base !== undefined && pointInPoly(b.onFloor[0], b.onFloor[1], o.pts));
+    const r = rng(b.id), th = b.thick ?? 0.28, hf = ob ? () => ob.base + b.h : (x, z) => terrain.heightAt(x, z) + b.h; // thick: 판 두께 (생활관 주출입구 두꺼운 흰 차양)
     rc.set(b.roofColor || '#b9bec0').multiplyScalar(0.95 + r() * 0.1);
     const st = STRIPED_CANOPIES.find((c) => pointInPoly(c.at[0], c.at[1], pts));
     if (st) stripedRoof(pts, hf, st.bands); else flatRoof(pts, hf);
@@ -881,6 +905,22 @@ function buildBuildings(data, terrain, opts) {
     for (let i = 0; i < pts.length; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
       side(x0, z0, x1, z1, hf(x0, z0) - th, hf(x1, z1) - th, hf(x0, z0), hf(x1, z1));
+    }
+    // posts { at: [[x, z], …], w, color }: 사진에 맞춘 기둥만 세운다 (자동 가는 기둥 대신, 벽에 붙은 쪽엔 기둥 없음)
+    if (b.posts) {
+      const hw = (b.posts.w ?? 0.5) / 2, F = b.posts.foot;
+      // foot { h, color, on: [x, z] }: 기둥 밑동 띠. 띠 위 끝 = on 점을 품은 건물 1층 바닥 + h (기둥은 그 건물 현관 단 위에 선다)
+      const fb = F && data.buildings.find((o) => !o.canopy && o.base !== undefined && pointInPoly(F.on[0], F.on[1], o.pts));
+      for (const [cx, cz] of b.posts.at) {
+        const g = terrain.heightAt(cx, cz) - 0.1, t = hf(cx, cz) - th, m = fb ? Math.min(t, fb.base + F.h) : g;
+        const c = [[cx - hw, cz - hw], [cx + hw, cz - hw], [cx + hw, cz + hw], [cx - hw, cz + hw]];
+        for (let j = 0; j < 4; j++) {
+          const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4];
+          if (fb) { rc.set(F.color); side(ax, az, bx, bz, g, g, m, m); }
+          rc.set(b.posts.color || '#9ea3a5'); side(ax, az, bx, bz, m, m, t, t);
+        }
+      }
+      return;
     }
     rc.set('#9ea3a5');
     const w = 0.12;
@@ -962,7 +1002,7 @@ function buildBuildings(data, terrain, opts) {
     let ring = pts, H = () => top, rise = 0, gable = null;
     if (roofType === 'gable' || roofType === 'shed' || roofType === 'vault') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다. vault: 둥근 볼트
       const sd = roofType === 'shed' ? ({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })[b.shed || 'N'] : null;
-      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, along: !!b.shedAlong, vault: roofType === 'vault' ? 12 : 0 }); ring = gable.ring; H = gable.H; rise = gable.rise;
+      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, along: !!b.shedAlong, vault: roofType === 'vault' ? 12 : 0, ridge: ({ NS: [0, 1], EW: [1, 0] })[b.ridge] }); ring = gable.ring; H = gable.H; rise = gable.rise;
     }
     let mans = null;
     if (roofType === 'mansard') {
@@ -1021,6 +1061,7 @@ function buildBuildings(data, terrain, opts) {
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
     if (b.eave) arts.push(buildEave(b, pts, top, opts, base));
     if (b.louvers) arts.push(buildLouvers(b, pts, base, fh, n, top - paraH, opts));
+    if (b.crown) arts.push(buildCrown(b, pts, top, opts));
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n, b.frame3d), top - paraH));
 
     let perim = 0;
@@ -1648,6 +1689,30 @@ const ROAD_FIX = [
   { ends: [[-362.0, -667.5], [-310.58, -637.9]], w: 1.2, pts: [[-362.0, -667.5], [-356.84, -663.91], [-353.37, -660.36], [-351.5, -660.8], [-348.86, -662.01], [-347.31, -662.8], [-344.7, -662.1], [-339.27, -660.8], [-337.76, -660.24], [-335.7, -658.8], [-335.0, -658.2], [-334.9, -657.4]] },
   { add: { t: 'service', sv: 'alley', w: 2.5, name: '이문로', pts: [[-334.9, -657.4], [-335.19, -656.57], [-337.0, -650.92], [-335.54, -649.63], [-329.9, -647.53], [-327.1, -647.5]] } },
   { add: { t: 'service', sv: 'alley', w: 1.5, name: '이문로', pts: [[-327.1, -647.5], [-326.4, -647.6], [-325.52, -647.77], [-323.91, -646.96], [-320.0, -645.08], [-315.98, -643.33], [-313.9, -641.3], [-311.87, -639.16]] } },
+  // 망우로12나길 북쪽 끝 40m (z -458 ~ -498, 망우로12라길 갈림목까지): OSM 은 폭 없는 길(6.5m)로 서쪽 단층집(수치지형도 …14149)을 1.9m 덮고 둘레 집 넷의 벽도 0.4 ~ 1.6m 깎았다.
+  // 수치지형도 도로중심선 …4829 · 4939 는 폭 4.5m 이고 OSM 선보다 1 ~ 2m 동쪽. 그 선대로, 꼭짓점은 벽 틈 가운데로. 남쪽(6m, …4938)은 그대로
+  { ends: [[-61.61, -389.61], [-88.46, -498.33]], pts: [[-61.61, -389.61], [-84.34, -386.47], [-92.48, -426.35], [-94.14, -436.58], [-96.13, -458.0]] },
+  { add: { t: 'residential', w: 4.5, name: '망우로12나길', pts: [[-96.13, -458.0], [-94.7, -459.1], [-94.5, -464.2], [-94.3, -467.6], [-94.4, -469.53], [-93.8, -473.1], [-92.5, -477.87], [-90.3, -484.6], [-88.1, -491.2], [-87.7, -495.52], [-88.46, -498.33]] } },
+  // 회기로12다길 서쪽 토막 (x -947 ~ -989): OSM 선이 곧게 그어져 2층집(수치지형도 37705062 …14437) 북쪽을 3m 덮었다 (V-World 항공사진: 그 선 아래 짙은 회색 지붕).
+  // 수치지형도 도로중심선 …9066 · 8202(폭 2m)는 회기로12길 갈림목에서 그 집 북쪽 끝과 북서쪽 벽을 돌아 가고, 서쪽은 3.4m(…8454). 그 선대로 2m · 3m, 꼭짓점은 벽 틈 가운데로
+  { ends: [[-843.39, -834.08], [-989.3, -746.33]], pts: [[-843.39, -834.08], [-864.62, -819.04], [-867.07, -814.82], [-882.52, -803.96], [-892.62, -799.0], [-919.53, -789.61], [-944.45, -776.64], [-947.28, -774.52], [-947.26, -770.93]] },
+  { add: { t: 'residential', w: 2, name: '회기로12다길', pts: [[-947.26, -770.93], [-948.48, -772.28], [-950.94, -772.19], [-953.5, -770.4], [-953.8, -767.3], [-954.2, -766.8], [-960.9, -763.0], [-962.2, -762.1], [-963.2, -761.4]] } },
+  { add: { t: 'residential', w: 3, name: '회기로12다길', pts: [[-963.2, -761.4], [-964.8, -760.1], [-975.4, -753.53], [-978.48, -752.79], [-987.68, -747.56], [-989.3, -746.33]] } },
+  // 사가정로13길 전농로20다길 갈림목 둘레 (z 320 ~ 365): OSM 은 폭 없는 길(6.5m)이고 꺾인 데 둘레에서 1 ~ 4m 서쪽이라 북서쪽 단층집(수치지형도 37705063 …09280)을 1.2m 덮었다 (V-World 항공사진: 그 자리 밝은 회색 지붕).
+  // 수치지형도 도로중심선: 북쪽(…4232) 폭 6m, 동쪽 골목(…4287)과 만나는 꺾인 데부터 남쪽(…4254 · 3292 · 3962 · 3432 · 3991)은 4.5m. 그 선대로, 꼭짓점은 벽 틈 가운데로 (0.6m 안)
+  { ends: [[-127.72, 574.04], [-32.69, 261.08]], pts: [[-127.72, 574.04], [-125.42, 563.3], [-120.26, 530.5], [-118.13, 521.64], [-103.82, 499.13], [-102.57, 493.66], [-99.74, 481.23], [-99.74, 464.89], [-99.74, 456.33], [-101.42, 416.65], [-97.32, 411.3], [-79.86, 405.4], [-75.36, 402.69], [-69.46, 399.13], [-64.27, 393.22], [-63.15, 384.92], [-65.01, 378.65], [-69.09, 370.71], [-72.44, 365.18]] },
+  { add: { t: 'residential', w: 4.5, name: '사가정로13길', pts: [[-72.44, 365.18], [-74.0, 359.63], [-72.9, 356.8], [-72.49, 353.92], [-71.3, 350.7], [-70.5, 347.8], [-69.36, 346.15], [-68.28, 343.85], [-68.28, 341.47], [-65.8, 338.3]] } },
+  { add: { t: 'residential', w: 6, name: '사가정로13길', pts: [[-65.8, 338.3], [-67.17, 335.67], [-70.78, 331.25], [-71.97, 329.92], [-73.38, 324.43], [-74.69, 319.66]] } },
+  { add: { t: 'residential', name: '사가정로13길', pts: [[-74.69, 319.66], [-76.26, 314.36], [-76.43, 309.61], [-75.32, 304.23], [-69.24, 290.81], [-64.64, 280.86], [-55.53, 274.59], [-32.69, 261.08]] } },
+  // 전농로20다길 동쪽 토막 (x -158 ~ -70): OSM 선이 1 ~ 1.6m 남쪽이라 남쪽 집 넷(수치지형도 …09369 · 09370 · 12094 · 12107)의 벽을 0.8 ~ 1.8m 파고들었다 (V-World 항공사진: 길은 그 지붕들 북쪽).
+  // 수치지형도 도로중심선 …4241 · 4239 · 4237(폭 3.5m), …4244 · 3285(4m)대로, 꼭짓점은 벽 틈 가운데로 (0.3m 안). 동쪽 끝은 사가정로13길 새 선의 갈림목. 4m 토막은 짧은 막다른 차도가 되지 않게 차를 들이지 않는다 (서쪽 3.5m 와 같게)
+  { ends: [[-191.34, 319.74], [-70.19, 348.99]], pts: [[-191.34, 319.74], [-182.82, 319.91], [-170.38, 320.1], [-157.75, 321.22], [-147.05, 323.99], [-138.4, 325.9], [-135.7, 326.6], [-129.63, 328.5], [-124.59, 330.29], [-115.65, 332.89], [-114.3, 333.1], [-112.7, 333.6], [-104.3, 336.2], [-97.8, 338.2], [-96.24, 338.61], [-95.11, 338.85], [-94.0, 339.9]] },
+  { add: { t: 'residential', w: 4, name: '전농로20다길', noCars: true, pts: [[-94.0, 339.9], [-92.7, 340.5], [-90.51, 341.88], [-86.83, 342.9], [-80.06, 345.09], [-72.33, 347.4], [-70.5, 347.8]] } },
+  // 답십리로23다길 북쪽 끝 90m (z 219 ~ 140, 서울시립대로 갈림목 앞까지): OSM 은 곧은 폭 없는 길(6.5m)이고 1 ~ 2m 서쪽이라 서쪽 2층집(수치지형도 37705063 …04835)을 1.5m 덮고 양옆 집 다섯의 벽도 0.8 ~ 1.3m 깎았다.
+  // 수치지형도 도로중심선: 남쪽 …1851 · 1811 은 폭 6m, 북쪽 …2008 · 2009 는 5m 이고 살짝 굽는다. 그 선대로, 꼭짓점은 벽 틈 가운데로 (0.6m 안). 갈림목 둘레 굽이는 OSM 그대로
+  { ends: [[-923.86, 693.89], [-565.92, 139.51]], pts: [[-923.86, 693.89], [-918.35, 688.82], [-890.13, 649.45], [-888.16, 643.91], [-887.25, 638.85], [-885.26, 629.42], [-879.23, 617.04], [-874.86, 612.0], [-852.89, 577.24], [-838.7, 555.38], [-825.85, 535.71], [-818.52, 524.49], [-813.68, 517.24], [-800.46, 495.57], [-785.66, 473.94], [-777.6, 461.09], [-774.3, 455.74], [-760.8, 433.95], [-748.82, 414.61], [-736.92, 395.39], [-729.82, 383.92], [-723.81, 376.0], [-715.85, 365.5], [-696.62, 336.69], [-689.67, 326.27], [-671.98, 298.07], [-665.21, 287.29], [-662.61, 283.14], [-647.79, 257.69], [-622.02, 219.2]] },
+  { add: { t: 'residential', w: 6, name: '답십리로23다길', pts: [[-622.02, 219.2], [-614.48, 208.14], [-609.6, 202.93], [-600.79, 188.7], [-596.23, 180.5], [-595.9, 179.6]] } },
+  { add: { t: 'residential', w: 5, name: '답십리로23다길', pts: [[-595.9, 179.6], [-594.7, 177.7], [-592.5, 174.2], [-582.0, 157.3], [-576.2, 147.8], [-574.0, 142.85], [-572.85, 140.8], [-571.49, 140.0], [-570.16, 139.78], [-565.92, 139.51]] } },
 ];
 // 주차장 칸 밖 길가에 세운 차: 전농관 동쪽 골목 (항공사진의 차 세 대, 남북으로 나란히 동쪽 가에 붙여)
 const STREET_PARK = [[-223.6, -64.6], [-223.6, -58.2], [-223.6, -52.0]].map(([x, z]) => ({ x, z, ax: 0, az: 1, nx: 0, nz: 1 }))

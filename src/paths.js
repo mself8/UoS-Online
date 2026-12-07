@@ -1203,6 +1203,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   {
     const look = { [K.car]: [C.asphalt, ASPH], [K.white]: [C.white, SLAB], [K.brick]: [C.brick, BRICK], [K.slab]: [C.slab, SLAB], [K.apron]: [apronC, SLAB], [K.lot]: [C.lot, ASPH], [K.walk]: [C.walk, SLAB], [K.island]: [C.island, SLAB] };
     for (const [x0, z0, x1, z1, k] of gapFill.rects) base.drape([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], LIFT.fill, ...look[k]);
+    for (let t = 0; t < gapFill.tris.length; t += 2) base.drape(gapFill.tris[t], LIFT.fill, ...look[gapFill.tris[t + 1]]);
   }
 
   const group = new THREE.Group();
@@ -1308,6 +1309,45 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
       }
     }
   }
+  // 쐐기 끝 톱니 없애기: 네 방향으로만 재면 비스듬한 쐐기(ㄱ자 갈림 안쪽, 비스듬히 만나는 보도 사이)에서 메움 끝이 줄마다 달라
+  // 0.5 ~ 1m 계단(톱니)이 된다. 지름 MAXW 원이 통째로 들어가는 잔디(꽃밭 · 물 · 캠퍼스 밖도 원이 들어갈 수 있는 곳으로 친다)는
+  // 메우지 않고, 원이 안 들어가는 얇은 잔디는 이웃 메움 색으로 이어 메운다 (4칸 = 1m 까지). 메움 끝이 원호가 된다.
+  // 거리는 5-7 챔퍼 (한 칸 5, 대각 7)
+  const F0 = F.slice(); // 네 방향 메움 (조경이 나무를 두지 않는 칸은 이것도 그대로 둔다: 이 다듬기로 나무 자리가 바뀌지 않게)
+  {
+    const N = NX * NZ, INF = 60000, D = new Uint16Array(N), RR = Math.round((MAXW / 2 / R) * 5);
+    const chamfer = () => {
+      for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+        const q = j * NX + i; let v = D[q]; if (!v) continue;
+        if (i > 0) v = Math.min(v, D[q - 1] + 5);
+        if (j > 0) { v = Math.min(v, D[q - NX] + 5); if (i > 0) v = Math.min(v, D[q - NX - 1] + 7); if (i + 1 < NX) v = Math.min(v, D[q - NX + 1] + 7); }
+        D[q] = Math.min(v, INF);
+      }
+      for (let j = NZ - 1; j >= 0; j--) for (let i = NX - 1; i >= 0; i--) {
+        const q = j * NX + i; let v = D[q]; if (!v) continue;
+        if (i + 1 < NX) v = Math.min(v, D[q + 1] + 5);
+        if (j + 1 < NZ) { v = Math.min(v, D[q + NX] + 5); if (i + 1 < NX) v = Math.min(v, D[q + NX + 1] + 7); if (i > 0) v = Math.min(v, D[q + NX - 1] + 7); }
+        D[q] = Math.min(v, INF);
+      }
+    };
+    for (let q = 0; q < N; q++) D[q] = hard(T[q]) ? 0 : INF; // 포장에서 떨어진 거리
+    chamfer();
+    for (let q = 0; q < N; q++) D[q] = D[q] > RR ? 0 : INF;  // 원 가운데가 될 수 있는 칸에서 떨어진 거리
+    chamfer();
+    const thin = (q) => !T[q] && D[q] > RR; // 어떤 원에도 들지 않는 잔디
+    let left = [];
+    for (let q = NX; q < N - NX; q++) {
+      if (!thin(q)) { F[q] = 0; continue; }
+      if (!F[q]) left.push(q);
+    }
+    for (let it = 0; it < 4 && left.length; it++) {
+      const add = [], rest = [];
+      for (const q of left) { const v = F[q - 1] || F[q + 1] || F[q - NX] || F[q + NX]; if (v) add.push(q, v); else rest.push(q); }
+      if (!add.length) break;
+      for (let k = 0; k < add.length; k += 2) F[add[k]] = add[k + 1];
+      left = rest;
+    }
+  }
   // 포장 쪽으로 한 칸 더
   const G = F.slice();
   for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) {
@@ -1321,9 +1361,20 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
       const v = G[j * NX + i]; if (!v) { i++; continue; }
       let e = i; while (e + 1 < NX && G[j * NX + e + 1] === v) e++;
       rects.push([bx0 + i * R, bz0 + j * R, bx0 + (e + 1) * R, bz0 + (j + 1) * R, v]);
-      for (let q = i; q <= e; q++) if (F[j * NX + q]) cells.push(cx(q), cz(j));
       i = e + 1;
     }
   }
-  return { rects, cells };
+  for (let q = 0; q < NX * NZ; q++) if (F[q] || F0[q]) cells.push(cx(q % NX), cz(Math.floor(q / NX)));
+  // 메움 가장자리 계단을 비스듬히: 잔디 칸의 이웃 두 칸(가로 하나, 세로 하나)이 같은 메움이면 그 모서리 쪽 반 칸(세모)도 깐다
+  const tris = [];
+  for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) {
+    const q = j * NX + i; if (G[q] || T[q]) continue;
+    const l = G[q - 1], r = G[q + 1], u = G[q - NX], d = G[q + NX];
+    const x0 = bx0 + i * R, z0 = bz0 + j * R, x1 = x0 + R, z1 = z0 + R;
+    if (l && l === u) tris.push([[x0, z0], [x1, z0], [x0, z1]], l);
+    if (r && r === u) tris.push([[x0, z0], [x1, z0], [x1, z1]], r);
+    if (l && l === d) tris.push([[x0, z0], [x1, z1], [x0, z1]], l);
+    if (r && r === d) tris.push([[x1, z0], [x1, z1], [x0, z1]], r);
+  }
+  return { rects, cells, tris };
 }

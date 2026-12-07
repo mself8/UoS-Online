@@ -285,6 +285,28 @@ function pvTexture() {
   PV_TEX = new THREE.CanvasTexture(c); PV_TEX.colorSpace = THREE.SRGBColorSpace; PV_TEX.wrapS = THREE.RepeatWrapping; PV_TEX.anisotropy = 4;
   return PV_TEX;
 }
+// 지붕선 위로 솟은 세로 루버 머리 (b.crown { h, pitch, w, d, from, color, faces }): 벽 앞 세로 루버가 난간 위로 h 만큼 이어진다 (시대융합관 사진).
+// from: 지붕선(top) 아래 어디서부터 (난간 띠 앞을 덮게), d: 벽에서 나온 깊이
+export function buildCrown(b, pts, top, opts = {}) {
+  const C = b.crown, h = C.h ?? 1.5, pitch = C.pitch ?? 0.6, w = C.w ?? 0.12, d = C.d ?? 0.35, y0 = top - (C.from ?? 0.9), geos = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 1) continue;
+    const nx = (z1 - z0) / len, nz = -(x1 - x0) / len, tx = (x1 - x0) / len, tz = (z1 - z0) / len;
+    if (!faceMatch(C.faces || 'all', nx, nz, [x0, z0, x1, z1])) continue;
+    const cnt = Math.max(1, Math.round(len / pitch)), ang = -Math.atan2(tz, tx);
+    for (let k = 0; k < cnt; k++) {
+      const s = (k + 0.5) * len / cnt, g = new THREE.BoxGeometry(w, top + h - y0, d);
+      g.rotateY(ang); g.translate(x0 + tx * s + nx * d / 2, (y0 + top + h) / 2, z0 + tz * s + nz * d / 2); geos.push(g);
+    }
+  }
+  const group = new THREE.Group(); group.name = '루버 머리';
+  if (geos.length) {
+    const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: C.color || '#f4f4f0', roughness: 0.6 }));
+    m.castShadow = m.receiveShadow = !!opts.shadows; group.add(m);
+  }
+  return group;
+}
 export function buildLouvers(b, pts, base, fh, n, top, opts = {}) {
   const L = b.louvers, group = new THREE.Group(); group.name = '태양광 루버';
   const d = L.d ?? 1.1, pitch = L.pitch ?? 2.7, frames = [], pos = [], uv = [];
@@ -386,11 +408,13 @@ export function buildEave(b, pts, top, opts = {}, base = 0) {
   return group;
 }
 
-// 박공 테두리 (b.gableTrim { color, h, out, cap }): 박공지붕 둘레(박공 끝 비탈과 처마)를 따라 굵은 띠 판.
+// 박공 테두리 (b.gableTrim { color, h, out, cap, eaveColor }): eaveColor 를 주면 수평 처마 띠만 그 색 (자작마루: 박공 비탈은 흰 판, 처마는 회색 물받이).
+// 박공지붕 둘레(박공 끝 비탈과 처마)를 따라 굵은 띠 판.
 // 위키미디어 박물관 사진: 짙은 지붕 끝을 흰 판(약 0.4m)이 감싸 박공 세모와 처마가 흰 선으로 또렷하다.
 // ring 은 반시계 윤곽(용마루 점 포함, 바깥 법선 (dz, -dx)), H(x, z) 는 지붕 윗면 높이
 export function buildGableTrim(b, ring, H, opts = {}) {
-  const T = b.gableTrim, h = T.h ?? 0.4, out = T.out ?? 0.15, cap = T.cap ?? 0.08, n = ring.length, P = [];
+  const T = b.gableTrim, h = T.h ?? 0.4, out = T.out ?? 0.15, cap = T.cap ?? 0.08, n = ring.length, PR = [], PE = [];
+  let P = PR;
   const tri = (...v) => { for (const q of v) P.push(q[0], q[1], q[2]); };
   for (let i = 0; i < n; i++) {
     const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % n], L = Math.hypot(x1 - x0, z1 - z0);
@@ -399,6 +423,7 @@ export function buildGableTrim(b, ring, H, opts = {}) {
     // 양 끝을 out 만큼 늘려 모서리에서 옆 띠와 겹치게 (틈 없이)
     const a = [x0 - tx * out, z0 - tz * out], c = [x1 + tx * out, z1 + tz * out];
     const ya = H(x0, z0) + cap, yc = H(x1, z1) + cap;
+    P = T.eaveColor && Math.abs(ya - yc) < 0.05 ? PE : PR;
     const I = (p, y) => [p[0] - nx * 0.03, y, p[1] - nz * 0.03], O = (p, y) => [p[0] + nx * out, y, p[1] + nz * out];
     const ia = I(a, ya), ic = I(c, yc), oa = O(a, ya), oc = O(c, yc), ib = I(a, ya - cap - h), id = I(c, yc - cap - h), ob = O(a, ya - cap - h), od = O(c, yc - cap - h);
     tri(ia, oc, ic); tri(ia, oa, oc);   // 윗면
@@ -406,11 +431,15 @@ export function buildGableTrim(b, ring, H, opts = {}) {
     tri(ib, id, od); tri(ib, od, ob);   // 밑면
     tri(ia, ob, oa); tri(ia, ib, ob); tri(ic, oc, od); tri(ic, od, id); // 양 끝
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: T.color || '#ecebe6', roughness: 0.7, side: THREE.DoubleSide }));
-  m.castShadow = m.receiveShadow = !!opts.shadows; m.name = '박공 테두리';
-  return m;
+  const group = new THREE.Group(); group.name = '박공 테두리';
+  for (const [arr, color] of [[PR, T.color || '#ecebe6'], [PE, T.eaveColor]]) {
+    if (!arr.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide }));
+    m.castShadow = m.receiveShadow = !!opts.shadows; group.add(m);
+  }
+  return group;
 }
 
 // 옥상과 벽 소품 (b.roofProps [{ kind, ... }]): top 은 지붕 높이, y0 는 둘레 가장 낮은 땅

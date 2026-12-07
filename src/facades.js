@@ -30,7 +30,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
   floor     층 높이(m)        bay  칸 너비(m)        roof  지붕 색      rough  거칠기
   ac        창 아래 실외기 확률   tint  건물마다 밝기 차이 (0.04 = ±4%)
-  surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기)     gridPier  grid 창의 기둥 굵기
+  surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기, groundPiers 1층까지)     gridPier  grid 창의 기둥 굵기
   glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
   boards    노출 콘크리트 거푸집 세로 무늬
   grooves   거푸집 판 사이 세로 홈 간격(px, 128px = 한 칸)
@@ -170,7 +170,7 @@ export const FACADES = {
   // 시대융합관(2023): 유리 커튼월 앞에 흰 세로 루버
   finsWhite: {
     wall: '#e9e9e4', mat: 'plain', win: 'fins', fins: 6, finW: 10, fin: '#f8f8f4',
-    glass: ['#5d9cbc', '#c2e3f0'], frame: '#a9b3b8', band: '#e4e6e5', ground: 'glass', groundFrame: '#6c7479',
+    glass: ['#5d9cbc', '#c2e3f0'], frame: '#a9b3b8', band: '#e4e6e5', ground: 'arcade', groundFrame: '#4e5759', // 1층: 짙은 유리가 안으로 물러나 흰 기둥이 드러난다 (위키미디어 2026 사진)
     parapet: '#efefea', roof: '#6c7074', tint: 0.01, bay: 3.6,
   },
   // 새 음악관(2016): 짙은 회색 석재 + 맨 위층은 세로 루버 유리
@@ -240,11 +240,23 @@ export const FACADES = {
     glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', surround: '#f2f0ea', ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone', ground2: 'round',
     parapet: '#e6e6e2', roof: '#8d8a84', tint: 0.02, bay: 2.8,
   },
+  // 생활관 8층 동 서쪽 끝(계단 유리 띠 서쪽): 같은 벽돌에 흰 틀 네모 창, 창 밑 흰 판 (캠퍼스맵 22번 사진 2: 띠 서쪽 열 칸)
+  dormRect: {
+    wall: '#b8694b', mat: 'brick', joint: '#d8c2b0', win: 'punched', winW: 0.46, winH: 0.42, split: 2,
+    glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', apron: '#ecebe6', apronH: 0.22, ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone', ground2: 'round',
+    parapet: '#e6e6e2', roof: '#8d8a84', tint: 0.02, bay: 3.0,
+  },
   // 생활관 둥근 로비와 동쪽 날개(2층): 흰 화강석, 진한 틀의 네모 창 (캠퍼스맵 22번 사진 안뜰 쪽)
   dormWhite: {
     wall: '#dfe0dc', mat: 'stone', joint: '#c9cbc6', tileW: 48, tileH: 30, win: 'punched', winW: 0.56, winH: 0.5, split: 2,
     glass: ['#3f6a72', '#8fc0c4'], frame: '#5d6563', sill: '#eceeea', ground: 'same',
     parapet: '#e9eae6', roof: '#c9c9c4', tint: 0.02, bay: 3.2,
+  },
+  // 생활관 둥근 로비(2층): 흰 화강석 곡면 벽에 층마다 좁고 긴 세로 창 한 줄, 창 밑 작은 환기구 (캠퍼스맵 22번 사진 2: 칸 약 2.7m, 창 폭 약 0.4m)
+  dormSlit: {
+    wall: '#dfe0dc', mat: 'stone', joint: '#c9cbc6', tileW: 48, tileH: 30, win: 'slit', winW: 0.17, winH: 0.6, split: 1,
+    glass: ['#3f6a72', '#8fc0c4'], frame: '#c3c6c2', apron: '#a3a6a4', apronH: 0.15, ground: 'same',
+    parapet: '#e9eae6', roof: '#c9c9c4', tint: 0.02, bay: 2.7,
   },
   // 국제학사: 크림색 패널 + 적갈색 판, 낱개 창, 낮은 경사 회색 금속 지붕
   dormPanel: {
@@ -392,6 +404,12 @@ function glassRect(g, ge, r, o, x, y, w, h, litP, split = 1, frame = o.frame) {
   }
   g.fillStyle = frame;
   for (let s = 1; s < split; s++) g.fillRect(x + s * seg - 1.5, y, 3, h);
+  if (o.panes) { // panes { cols, rows, top, topCols, topRows }: 창살 격자 (top 위 칸 높이 비율, 그 밑 굵은 가로대)
+    const P = o.panes, ht = h * (P.top || 0);
+    const grid = (y0, hh, c, n) => { for (let k = 1; k < c; k++) g.fillRect(x + k * w / c - 1, y0, 2, hh); for (let k = 1; k < n; k++) g.fillRect(x, y0 + k * hh / n - 1, w, 2); };
+    if (ht) { grid(y, ht, P.topCols || 2, P.topRows || 2); g.fillRect(x, y + ht - 3, w, 6); }
+    grid(y + ht, h - ht, P.cols || 4, P.rows || 4);
+  }
   g.strokeStyle = frame; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
   // 안쪽 그림자(깊이)
   g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 3, y + 3, w - 6, 3); g.fillRect(x + 3, y + 3, 3, h - 6);
@@ -549,6 +567,7 @@ function paintGlassFloor(g, ge, r, o, y0, fins) {
 
 function paintGround(g, ge, r, o, y0) {
   paintGroundBody(g, ge, r, o, y0);
+  if (o.piers && o.groundPiers) paintPiers(g, o, y0, FLOOR); // 세로 날개가 1층 유리 사이로도 땅까지 (배봉관 가운데 현관 사진)
   if (o.groundCap) { // 돌 난간: 위 손잡이, 동자 사이 틈, 아래 띠
     const h = FLOOR * 0.17;
     g.fillStyle = o.groundCap; g.fillRect(0, y0, FW, h);

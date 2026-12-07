@@ -64,10 +64,11 @@ function plankTexture() {
 function stoneTexture() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const g = c.getContext('2d');
+  g.fillStyle = '#a8a59e'; g.fillRect(0, 0, 128, 256); // 줄눈
   for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) {
     const l = 0.93 + (((i * 7 + j * 13) % 9) / 100);
-    g.fillStyle = `rgb(${Math.round(218 * l)},${Math.round(214 * l)},${Math.round(206 * l)})`;
-    g.fillRect(i * 64 + 1, j * 64 + 1, 62, 62);
+    g.fillStyle = `rgb(${Math.round(212 * l)},${Math.round(209 * l)},${Math.round(202 * l)})`;
+    g.fillRect(i * 64 + 1.5, j * 64 + 1.5, 61, 61);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -156,7 +157,10 @@ export function buildBridges(data, terrain, waters, opts) {
     const quad = (a, b, c, d, u0 = 0, u1 = 1, v0 = 0, v1 = 1) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); };
     for (let i = 0; i < P.length - 1; i++) {
       const v0 = P[i].s / 1, v1 = P[i + 1].s / 1;
-      quad(V(i, hw), V(i + 1, hw), V(i + 1, -hw), V(i, -hw), 0, 1, v0, v1);
+      // 윗면 uv: u 는 다리 길이 쪽, v 는 폭 쪽. 판석(나무 아닌 다리)은 한 장 0.6m 네모 (텍스처 가로 2장 · 세로 4장;
+      // 법학관 구름다리 2011·캠퍼스맵 20번 사진의 회색 네모 판석). 나무는 예전 그대로
+      if (wood) quad(V(i, hw), V(i + 1, hw), V(i + 1, -hw), V(i, -hw), 0, 1, v0, v1);
+      else quad(V(i, hw), V(i + 1, hw), V(i + 1, -hw), V(i, -hw), P[i].s / 1.2, P[i + 1].s / 1.2, 0, 2 * hw / 2.4);
       quad(V(i, -hw), V(i + 1, -hw), V(i + 1, -hw, -thick), V(i, -hw, -thick), 0, 0.1, v0, v1);
       quad(V(i + 1, hw), V(i, hw), V(i, hw, -thick), V(i + 1, hw, -thick), 0, 0.1, v0, v1);
       quad(V(i, -hw, -thick), V(i + 1, -hw, -thick), V(i + 1, hw, -thick), V(i, hw, -thick), 0, 0.1, v0, v1);
@@ -187,8 +191,8 @@ export function buildBridges(data, terrain, waters, opts) {
         R.push(beam(V(i, off, rh), V(i + 1, off, rh), wood ? 0.14 : 0.06, wood ? 0.08 : 0.06));
         if (wood) R.push(beam(V(i, off, 0.12), V(i + 1, off, 0.12), 0.08, 0.08));
         if (!wood && r.rail === 'h') {
-          // 기둥 사이 가로대 셋 (법학관 구름다리 사진)
-          for (const dy of [0.12, 0.45, 0.78]) R.push(beam(V(i, off, dy), V(i + 1, off, dy), 0.04, 0.04));
+          // 기둥 사이 가로대 다섯 (법학관 구름다리 2011·캠퍼스맵 20번 사진: 손잡이 밑 가로 살 여럿)
+          for (const dy of [0.12, 0.31, 0.5, 0.69, 0.88]) R.push(beam(V(i, off, dy), V(i + 1, off, dy), 0.04, 0.04));
         } else if (!wood) {
           R.push(beam(V(i, off, 0.1), V(i + 1, off, 0.1), 0.05, 0.05));
           // 세로살 (12cm 간격)

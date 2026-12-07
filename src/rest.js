@@ -66,6 +66,8 @@ const C100_BACK = [[-338.0, -192.2], [-345.7, -177.1], [-348.2, -172.2], [-334.2
 // 박물관 북쪽·동쪽 광장. 북쪽 가는 수치지형도 도로경계 …7567 (숲 가 화단 띠 앞 z -24), 동쪽 끝과 남쪽 가는 V-World 항공사진의 밝은 판석이 끝나는 자리
 // (열마다 밝은 무채색 범위를 잼). 게임은 보행로 띠 북쪽이 잔디·숲, 동쪽은 잔디였다. 동쪽 벽 앞은 붉은 벽돌 마당 (항공사진: 벽에서 x -189 까지,
 // 아침 사진이라 동쪽 숲 그늘이 서쪽으로 드리워 남쪽 반은 어둡다). 광장 가운데 큰 나무 하나 (항공사진 둥근 갓 지름 약 10m)
+// 자작마루 서쪽 진입로: 법학관 앞 남북 벽돌 길에서 현관 앞마당까지 밝은 회색 판석 (내 손안에 서울 2020-05 사진, 폭은 수치지형도 계단 면 …157 띠 z 23.9 ~ 27.3)
+const JAJAK_WALK = [[-194.4, 23.9], [-182.5, 23.9], [-182.5, 27.3], [-194.4, 27.3]];
 const MUS_PLAZA = [[-221.0, -24.0], [-201.5, -24.2], [-192.5, -21.2], [-180.3, -19.1], [-175.2, -16.5], [-175.0, -14.4], [-177.0, -12.3], [-181.5, -11.5],
   [-184.0, -8.8], [-188.5, -9.4], [-197.6, -12.3], [-197.6, -13.3], [-221.0, -13.3]];
 const MUS_BRICK = [[-197.6, -12.3], [-188.5, -9.4], [-189.0, 1.5], [-197.6, 1.5]];
@@ -75,6 +77,9 @@ const MUS_TREES = [[-194.5, -17.0, 'zelkova']];
 const GH_WOOD = [[71, 92.5], [99, 92.5], [101, 87], [113, 87], [115, 97], [127, 99], [137, 98.5], [141, 95.5], [143, 89], [150, 89], [154, 91], [163, 91],
   [163, 103.5], [160, 106.6], [157.6, 108.8], [147.6, 108.8], [138.5, 107.2], [131, 106.7], [130.6, 113.1], [124.3, 112.7], [114.8, 113.2], [112.2, 112.6],
   [104, 109.8], [98.5, 109.0], [94.5, 108.0], [81.9, 103.2], [78.3, 101.9], [71, 96.2]];
+// 자동화온실 남쪽·동쪽 흙 마당: V-World 항공사진은 온실 동쪽 벽과 동쪽 비닐온실 줄 사이 남쪽 반(x 124.5 ~ 128.5, z 76.5 ~ 93)이 햇빛 받은 베이지 흙길,
+// 온실 남쪽 벽 앞(z 83.5 ~ 86.5) 흙 띠, 그 남동쪽 숲 가까지 짙은 격자 모판·텃밭. 게임은 잔디에 나무 몇 그루였다
+const GH_YARD = [[124.5, 76.5], [128.4, 76.5], [128.4, 96.4], [115.2, 96.6], [113.1, 86.8], [101.3, 86.8], [101.4, 83.3], [124.2, 83.9]];
 // 정보기술관 동쪽 숲 가: OSM 배봉산 숲 경계(x 170, z -13 선)와 노천극장 공원 남쪽 가 사이, 길 동쪽 띠가 게임은 트인 잔디였다.
 // V-World 항공사진은 길 동쪽 가부터 빽빽한 나무 (벚나무 무리 (170 ~ 185, -40 ~ -28), (195 ~ 210, -28 ~ -15)). 길·보도 위는 나무 심기가 피한다
 const IT_EAST_WOOD = [[163, -50], [178, -50], [180, -44], [182.3, -33.2], [185.7, -22.0], [196.4, -17.9], [223.4, -15.2], [231.5, -16.0], [240.6, -19.1],
@@ -177,8 +182,10 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
   data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: JAJAK_WALK.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJAK_WALK.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_BRICK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9c6a58', mat: 'brick' }); keep.push(MUS_BRICK.map((q) => q.slice()));
   data.areas.push({ t: 'natural=wood', pts: GH_WOOD.map((q) => q.slice()), campus: true, c: [117, 101] });
+  data.areas.push({ t: 'area:dirt', pts: GH_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(GH_YARD.map((q) => q.slice()));
   data.areas.push({ t: 'natural=wood', pts: IT_EAST_WOOD.map((q) => q.slice()), campus: true, c: [180, -10] });
   data.areas.push({ t: 'natural=wood', pts: HQ_EAST_WOOD.map((q) => q.slice()), campus: true, c: [-124, -168], per: 14, pad: 0.5 });
   data.areas.push({ t: 'natural=wood', pts: MUSIC_NORTH_WOOD.map((q) => q.slice()), campus: true, c: [278, -88] });
