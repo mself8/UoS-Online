@@ -92,7 +92,7 @@ export const LOOKS = {
 };
 // 사진이 없는 건물: 기둥 없이 얇은 판 하나 (외관 색에 맞춰 밝게 또는 어둡게), 옆문은 더 작게
 const lookOf = (b, main) => {
-  if (main && LOOKS[b.name]) return LOOKS[b.name];
+  if (main && LOOKS[b.name]) return b.entLook ? { ...LOOKS[b.name], ...b.entLook } : LOOKS[b.name]; // entLook: 조각 하나만 다르게 (building_overrides)
   const dark = DARK.has(b.style), classic = b.style === 'oldbrick' || b.style === 'stucco';
   if (classic) return { type: 'none', rise: main ? 0.3 : 0.15 };
   return main ? { type: 'slab', color: dark ? '#3e4349' : '#d3d1cb', depth: 1.8, extra: 1.6, thick: 0.22, rise: 0.3 }

@@ -893,7 +893,7 @@ function buildBuildings(data, terrain, opts) {
     });
   };
   const canopy = (b, pts) => {
-    const r = rng(b.id), th = 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h;
+    const r = rng(b.id), th = b.thick ?? 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h; // thick: 판 두께 (생활관 주출입구 두꺼운 흰 차양)
     rc.set(b.roofColor || '#b9bec0').multiplyScalar(0.95 + r() * 0.1);
     const st = STRIPED_CANOPIES.find((c) => pointInPoly(c.at[0], c.at[1], pts));
     if (st) stripedRoof(pts, hf, st.bands); else flatRoof(pts, hf);
