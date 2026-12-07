@@ -181,7 +181,7 @@ export function planRest(data) {
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [200, 180], per: 16, pad: 0.8 });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD_W.map((q) => q.slice()), campus: false, outOnly: true, c: [120, 250], per: 18, pad: 0.8 });
   data.areas.push({ t: 'natural=wood', pts: SY_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [400, -640], per: 55, pad: 1.0, scale: 1.5,
-    holes: [[[383, -660], [425, -660], [425, -628], [383, -628]]] }); // 항공사진 차가 선 포장 마당 (청소년문화센터 동쪽)
+    holes: [[[377, -631], [386, -631], [386.5, -652.5], [400, -648], [410, -645.5], [425, -645.5], [425, -621], [377, -621]]] }); // 항공사진 차가 선 아스팔트 마당 (lots.js 삼육 단지 가운데 주차장), 고리 길 북쪽 나무는 둔다
   for (const a of data.areas) {
     if (a.t !== 'leisure=pitch' || a.campus) continue;
     const near = (q) => Math.hypot(a.c[0] - q[0], a.c[1] - q[1]) < 2;
