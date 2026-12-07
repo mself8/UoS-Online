@@ -1,7 +1,8 @@
-// 짜장면 배달 (docs/구현계획.md B '짜장면 배달'): 하늘못 물가 나무 데크(별빛 영화제 자리)에서 주문 → 오토바이 배달원이 온다 → 돗자리 모임
-//   데크 자리: starlight.js·music.js 와 같은 기준 (음악관 앞 가운데 C, 데크 반지름 6.5~14.3m). 돗자리는 반지름 11m, 방위 75°
+// 짜장면 배달 (docs/구현계획.md B '짜장면 배달'): 배봉탕(하늘못) 옆 음악관 앞 잔디 계단(흰 공 조명)에서 주문 → 오토바이 배달원이 온다 → 돗자리 모임
+//   (사용자 2026-12-07: 나무 데크가 아니라 음악관 쪽 잔디 계단). 자리: starlight.js·music.js 와 같은 기준 (음악관 앞 가운데 C, 잔디 단 반지름 25.3~43.2m, 방위 9~91°).
+//   돗자리는 아래에서 둘째 단 방위 36° 언저리, 공 조명·계단을 비켜 고른다 (matSpot)
 //   가게: 회기역 쪽 '하오짬 중화요리' (맛집 자료). 짜장면·탕수육 값은 못 찾아 게임 값: 한 사람 1만 원 (1/n)
-//   배달원은 가까운 캠퍼스 길에서 길찾기(route.js) 경로를 따라 데크 앞까지 온다
+//   배달원은 가까운 캠퍼스 길에서 길찾기(route.js) 경로를 따라 잔디 계단 앞까지 온다
 import * as THREE from 'three';
 import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
 import { CAST } from './story_freshman.js';
@@ -14,7 +15,17 @@ const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lam = (o) => new THREE.MeshLambertMaterial(o);
 const R2 = Math.PI / 180, C = [192.5, -64.0];
-export const MAT = [C[0] + Math.cos(75 * R2) * 11, C[1] + Math.sin(75 * R2) * 11];
+const TREAD = (k) => 25.3 + (k + 0.5) * (43.2 - 25.3) / 6; // 잔디 계단 k 번째 단 가운데 반지름 (starlight.js 와 같음)
+export let MAT = [C[0] + Math.cos(36 * R2) * TREAD(1), C[1] + Math.sin(36 * R2) * TREAD(1)];
+// 돗자리 자리: 아래 둘째·셋째 단에서 공 조명·가운데 계단(50.6°)과 1.7m 넘게 떨어진 곳
+function matSpot(g) {
+  for (const k of [1, 2]) for (let d = 0; d <= 24; d += 2) for (const deg of [36 - d, 36 + d]) {
+    if (deg < 14 || deg > 86 || Math.abs(deg - 50.6) < 5) continue;
+    const x = C[0] + Math.cos(deg * R2) * TREAD(k), z = C[1] + Math.sin(deg * R2) * TREAD(k);
+    if (!g.world.isBlocked(x, z, 1.7)) return [x, z];
+  }
+  return MAT;
+}
 export const JJAJANG = { shop: '하오짬 중화요리', price: 10000, open: 11, close: 21.5 };
 
 // 배달 오토바이 + 배달원 (앞이 +z)
@@ -97,6 +108,7 @@ export async function runJjajang(g) {
   const mates = Object.keys(CAST).filter((id) => id !== 'senior' && CAST[id].look).sort((a, b) => (B[b] || 0) - (B[a] || 0)).slice(0, 3);
   const [A, Bm, Cc] = mates;
   const h0 = Math.max(g.hour, 12);
+  MAT = matSpot(g);
   g.player.setRiding(false);
   D.begin({ hour: h0 });
   await D.fade(true);
@@ -114,8 +126,8 @@ export async function runJjajang(g) {
   const eye = W(0, 1.15, -1.55), center = W(0, 0.2, 0);
   const fp = D.firstPerson(eye, { yaw: Math.atan2(center.x - eye.x, center.z - eye.z), pitch: -0.35, look: true, yawR: 1.5, pitchR: [-0.8, 0.5] });
   await D.fade(false, { ms: 900 });
-  await D.caption('하늘못 나무 데크', { sub: '돗자리 펴고 짜장면 시키기', ms: 2200 });
-  await say([{ who: A, text: '여기서 짜장면 먹으면 진짜 맛있대. 하오짬 시키자!' }, { who: Bm, text: '배달 주소 뭐라고 해? "시립대 하늘못 데크"?' }, { who: Cc, text: 'ㅋㅋㅋ 그렇게 쓰면 와. 다들 그렇게 시켜.' }]);
+  await D.caption('음악관 앞 잔디 계단', { sub: '배봉탕 옆 잔디에 돗자리 펴고 짜장면 시키기', ms: 2200 });
+  await say([{ who: A, text: '여기서 짜장면 먹으면 진짜 맛있대. 하오짬 시키자!' }, { who: Bm, text: '배달 주소 뭐라고 해? "시립대 음악관 앞 잔디"?' }, { who: Cc, text: 'ㅋㅋㅋ 그렇게 쓰면 와. 다들 그렇게 시켜.' }]);
   const menu = await ask([
     { label: '짜장면', id: 'jja', lines: [{ who: 'me', text: '나는 짜장면. 근본이지.' }] },
     { label: '짬뽕', id: 'jjam', lines: [{ who: 'me', text: '나는 짬뽕! 국물 있어야지.' }] },
@@ -142,7 +154,7 @@ export async function runJjajang(g) {
   await D.tween(Math.max(4000, path.L / 7 * 1000), (k) => { u = k * path.stop; place(); bike.group.children[1].rotation.x = bike.group.children[2].rotation.x = k * 60; }, (k) => k * (2 - k));
   // 오토바이 뒤에서 돗자리 쪽을 본다 (기사님과 우리가 같이 보이게)
   { const p = bike.group.position.clone(), [fx, fz] = fw(); D.frame(V(p.x - fx * 4.5, p.y + 2.6, p.z - fz * 4.5), V(MAT[0], y0 + 0.6, MAT[1])); }
-  await say([{ who: '배달 기사님', text: '하오짬입니다~ 하늘못 데크 맞죠? 맛있게 드세요!' }, { who: 'me', text: '감사합니다! 안전 운전하세요!' }]);
+  await say([{ who: '배달 기사님', text: '하오짬입니다~ 음악관 앞 잔디 맞죠? 맛있게 드세요!' }, { who: 'me', text: '감사합니다! 안전 운전하세요!' }]);
   // 다시 돗자리: 뚜껑 열기
   D.firstPerson(eye, { yaw: Math.atan2(center.x - eye.x, center.z - eye.z), pitch: -0.55, look: true, yawR: 1.5, pitchR: [-0.8, 0.5] });
   M.bowls.visible = true;

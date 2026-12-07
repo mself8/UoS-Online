@@ -62,6 +62,9 @@ export function hasSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; }
 }
 
+// 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob' };
+
 export class Game {
   constructor(ctx) {
     Object.assign(this, ctx); // world, data, player, cam, input, scene, crowd?, opts, menus, courses
@@ -286,6 +289,11 @@ export class Game {
     this.beacon = new THREE.Mesh(geo, mat);
     this.beacon.visible = false;
     this.scene.add(this.beacon);
+    // 바닥 노란 원: 가까이 가도 사라지지 않게 (사용자 2026-12-07 "가까이 가면 노란색 원이 없어지는 거 같은데 더 잘 보이게 계속 유지해줘")
+    const rg = new THREE.RingGeometry(1.55, 2.05, 48); rg.rotateX(-Math.PI / 2);
+    this.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: '#ffc93c', transparent: true, opacity: 0.7, depthWrite: false, fog: false, toneMapped: false }));
+    this.ring.renderOrder = 2; this.ring.visible = false;
+    this.scene.add(this.ring);
   }
 
   // ---------------------------------------------------------- 새로 시작, 불러오기, 저장
@@ -351,7 +359,7 @@ export class Game {
     this.running = false;
     this.forceCloseModal(); this.closeMap();
     if (this.dest || this.waypoint) this.clearDest();
-    this.beacon.visible = false;
+    this.beacon.visible = this.ring.visible = false;
     this.fun.hideAll();
     for (const id of ['hud', 'touch', 'prompt']) $(id).classList.add('hidden');
     $('toasts').replaceChildren();
@@ -445,11 +453,15 @@ export class Game {
     const tg = this.targetPos();
     if (tg) {
       const near = Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z);
-      this.beacon.visible = near > 6;
+      const pulse = Math.sin(performance.now() / 300);
+      this.beacon.visible = near > 2.5; // 기둥은 가까이서도 옅게 남긴다
       this.beacon.position.set(tg[0], this.world.terrain.heightAt(tg[0], tg[1]), tg[1]);
-      this.beacon.material.opacity = (0.22 + Math.sin(performance.now() / 300) * 0.08) * Math.min(1, Math.max(0, (near - 6) / 30));
-      if (this.waypoint && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) < 8) this.clearDest(`${this.dest ? this.dest.name + '에 ' : '목적지에 '}도착했어요`);
-    } else this.beacon.visible = false;
+      this.beacon.material.opacity = (0.22 + pulse * 0.08) * Math.min(1, Math.max(0.4, (near - 2.5) / 30));
+      this.ring.visible = !this.cineOpen;
+      this.ring.position.set(tg[0], this.world.groundAt(tg[0], tg[1], this.world.terrain.heightAt(tg[0], tg[1]) + 0.5) + 0.06, tg[1]);
+      this.ring.material.opacity = 0.62 + pulse * 0.18; this.ring.scale.setScalar(1 + pulse * 0.04);
+      if (this.waypoint && !this.dest?.side && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) < 8) this.clearDest(`${this.dest ? this.dest.name + '에 ' : '목적지에 '}도착했어요`);
+    } else this.beacon.visible = this.ring.visible = false;
     // 길 안내: 1초마다 지금 자리에서 다시 찾는다
     if (this.waypoint) {
       this.routeTimer -= dt;
@@ -468,7 +480,7 @@ export class Game {
     } else { this.routeLine.hide(); this.questRouteT = 0; }
 
     this.hudTimer -= dt;
-    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
+    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); if (!paused) this.sideTick(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
     this.miniTimer -= dt;
     if (this.miniTimer <= 0) { this.miniTimer = 1 / 20; this.drawMinimap(); }
     this.saveTimer -= dt;
@@ -654,7 +666,7 @@ export class Game {
 
   placeMenu(list) {
     const P = list[0], multi = list.length > 1;
-    const btns = [...this.chat.meetButtons(list), ...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
+    const btns = [...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
       const b = this.actionButton(Q, a);
       if (multi) b.label = `${Q.icon} ${b.label}`;
       return b;
@@ -843,19 +855,19 @@ export class Game {
       }
       case 'clinic': case 'career': case 'lounge': case 'dormlife': case 'snackline': return lifeAction(this, P, a); // uoslife.js
       case 'drillbus': return drillAction(this, P, a); // 학생예비군 버스 (story_army.js)
-      case 'jjajang': { // 짜장면 배달 (story_jjajang.js): 동기가 있어야, 배달 시간에만
-        const open = h >= JJAJANG.open && h < JJAJANG.close;
+      case 'jjajang': { // 짜장면 배달 (story_jjajang.js): 동기가 있어야. 시간 조건은 뺐다 (사용자 2026-12-07 "시간 조건 있는 것들 걍 없애줘")
+        const open = true;
         return { label: a.label, sub: !s.chat ? '동기들과 친해지면 열려요' : !open ? '배달 11:00~21:30' : `${JJAJANG.price.toLocaleString('ko-KR')}원 (1/n) · 1시간 · 체력 +30`,
           disabled: !s.chat || !open || s.money < JJAJANG.price || this.cineOpen, onClick: () => runJjajang(this) };
       }
       case 'dungeon': return { label: a.label, sub: s.flags.backgate ? `공략 ${s.flags.backgate}번 · 다시 도전` : '미니맵 없이 회기역에서 4분 안에 후문 찾아가기', disabled: this.cineOpen, onClick: () => startDungeon(this) };
-      case 'convjob': { // 편의점 알바 (story_conv.js): 9~22시, 4시간. 처음 한 번은 장면
-        const open = h >= 9 && h < 22;
+      case 'convjob': { // 편의점 알바 (story_conv.js): 4시간, 시간 조건 없이. 처음 한 번은 장면
+        const open = true;
         return { label: a.label, sub: `+${won(convPay())} (시급 ${won(CONV.wage)}), 체력 ${CONV.cost}${s.flags.conv ? '' : ' · 첫 출근'}`, disabled: !open || s.energy < CONV.cost || this.cineOpen,
           onClick: async () => { if (s.flags.conv) quickConvJob(this); else await runConvJob(this); this.emit('action', { type: 'convjob', place: P.id }); this.refreshHUD(); this.save(); } };
       }
-      case 'pool': { // 당구 내기 (story_pool.js): 오후~밤, 동기 한 명
-        const open = h >= 13 && h < 24;
+      case 'pool': { // 당구 내기 (story_pool.js): 동기 한 명, 시간 조건 없이
+        const open = true;
         return { label: a.label, sub: !s.chat ? '동기 단톡방이 생기면 같이 칠 수 있어요' : open ? `1시간 · 지면 음료수 ${won(POOL.bet)}` : '오후 1시부터 열어요', disabled: !open || this.cineOpen || !s.chat,
           onClick: async () => { await runPool(this); this.emit('action', { type: 'pool', place: P.id }); this.refreshHUD(); this.save(); } };
       }
@@ -874,8 +886,8 @@ export class Game {
         return { label: a.label, sub: did ? '오늘 경기는 끝났어요' : !open ? '주 퀘스트 차례가 오면 열려요' : '8강부터 결승까지 · 체력 30',
           disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.jeonnong = this.day; await runJeonnong(this); this.emit('action', { type: 'jeonnong', place: P.id }); this.refreshHUD(); this.save(); } };
       }
-      case 'volley': { // 동아리 배구 (story_volley.js): JUMP 회원만, 수요일 18시 반~21시 (체육관은 주중 21시까지)
-        const mine = this.fun.club()?.id === VOLLEY.club, open = this.weekday === VOLLEY.wd && h >= VOLLEY.hour - 0.5 && h < 21, did = s.flags.volley === this.day;
+      case 'volley': { // 동아리 배구 (story_volley.js): JUMP 회원만, 요일·시각 조건 없이 (사용자 2026-12-07)
+        const mine = this.fun.club()?.id === VOLLEY.club, open = true, did = s.flags.volley === this.day;
         return { label: a.label, sub: !mine ? '동아리 박람회에서 JUMP(중앙 배구 동아리)에 들면 수요일 저녁마다 해요' : did ? '오늘 운동은 끝났어요' : open ? '수요일 저녁 7시 · 6대6 미니 게임 · 체력 20' : '수요일 저녁 7시에 모여요 (6시 반부터)',
           disabled: !mine || !open || did || s.energy < 20 || this.cineOpen, onClick: async () => { s.flags.volley = this.day; await runVolley(this); this.emit('action', { type: 'volley', place: P.id }); this.refreshHUD(); this.save(); } };
       }
@@ -1288,7 +1300,7 @@ export class Game {
     const on = s.sideOn === id, done = s.side?.[id] != null, d = !done && this.sideDest(q), r = q.reward || {};
     const rw = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
     const btns = done ? [] : on
-      ? [...(d ? [{ label: '다시 길 안내', cls: 'primary', onClick: () => this.setDest(d) }] : []), { label: '그만두기', onClick: () => { s.sideOn = null; if (this.dest?.side === id) this.clearDest(); this.refreshHUD(); } }]
+      ? [...(d ? [{ label: '다시 길 안내', cls: 'primary', onClick: () => this.setDest(d) }] : []), { label: '그만두기', onClick: () => { s.sideOn = null; if (this.dest?.side === id) this.clearDest(); const k = q.goal.did?.startsWith('meet_') && q.goal.did.slice(5); if (k) this.chat.questDrop(k); this.refreshHUD(); } }]
       : [{ label: d ? '수락하고 길 안내' : '수락', cls: 'primary', onClick: () => this.acceptSide(q) }];
     this.modal(`${done ? '✅' : on ? '▶️' : '📌'} ${q.title}`, `<p>${esc(q.desc)}</p>${rw ? `<p class="muted small">보상 ${rw}</p>` : ''}${!done && !d ? '<p class="muted small">정해진 장소가 없어 길 안내는 없어요. 수락하면 왼쪽 서브 칸 맨 위에 붙어요.</p>' : ''}`,
       [...btns, { label: '닫기' }]);
@@ -1298,6 +1310,52 @@ export class Game {
     this.toast(`📌 서브 퀘스트 수락: ${q.title}`);
     const d = this.sideDest(q);
     if (d) this.setDest(d); else this.refreshHUD();
+    const kind = q.goal.did?.startsWith('meet_') ? q.goal.did.slice(5) : null; // 번개 퀘스트: 동기가 바로 휴대폰으로 연락 (chat.questInvite)
+    if (kind && kind !== 'bday') { if (!this.s.chat) this.chat.join(true); this.chat.questInvite(kind); }
+    const P = q.target?.startsWith('place:') && this.placeById[q.target.slice(6)];
+    this.sideLatch = null;
+  }
+  // 수락한 서브 퀘스트 장소에 들어서면 그 장면을 바로 시작한다. 시각·요일 조건 없이
+  // (사용자 2026-12-07 "퀘스트 수락하면 가게 앞으로 가면 다 카메라 시점 변하면서 그에 맞는 화면 연출", "시간 조건 있는 것들 걍 없애줘").
+  // 번개 퀘스트는 그 자리에서 동기들을 부른다 (단톡방에 오는 번개는 따로 그대로)
+  //   update 가 0.25초마다 본다: 그 장소 안에 있고 다른 장면·창이 없으면 한 번 시작 (나갔다 다시 오면 또). 시작했으면 true
+  sideTick() {
+    const q = SIDE_QUESTS.find((o) => o.id === this.s.sideOn), P = q?.target?.startsWith('place:') && this.placeById[q.target.slice(6)];
+    if (!P || !this.zoneOf.get(P.id)) { this.sideLatch = null; return; }
+    if (this.sideLatch !== P.id && this.sideArrive(P)) this.sideLatch = P.id;
+  }
+  sideArrive(P) {
+    const s = this.s, q = SIDE_QUESTS.find((o) => o.id === s.sideOn);
+    if (!q || s.side?.[q.id] != null || q.target !== `place:${P.id}` || this.cineOpen || this.modalOpen || this.mapOpen || this.story.busy || this.chat.busy || this.chat.on || this.photo.on) return false;
+    if (!s.chat) this.chat.join(true); // 동기와 함께하는 장면은 단톡방이 있어야
+    const kind = q.goal.did?.startsWith('meet_') ? q.goal.did.slice(5) : null;
+    if (kind) { this.chat.meet(kind); return true; }
+    if (q.id === 'starlight') { this.starlightScene(); return true; }
+    const a = P.actions.find((o) => o.type === SIDE_ACT[q.id]);
+    if (!a) return true;
+    const b = this.actionButton(P, a);
+    if (b.disabled) { if (b.sub) this.toast(b.sub); return true; }
+    b.onClick();
+    return true;
+  }
+  // 별빛 영화제: 잔디 계단에서 스크린을 보며 상영 시각(밤 8시)까지 시간을 빨리 감는다
+  async starlightScene() {
+    const D = this.cine, L = this.starlight, h0 = this.hour;
+    if (!L?.screenPos) return;
+    this.player.setRiding(false);
+    D.begin();
+    await D.fade(true, { ms: 600 });
+    const sp = L.screenPos, n = L.screenN, ex = sp.x + n.x * 24, ez = sp.z + n.z * 24, gy = this.world.groundAt(ex, ez);
+    D.frame(new THREE.Vector3(ex, gy + 2.2, ez), sp);
+    await D.fade(false, { ms: 800 });
+    if (!(h0 >= 20 && h0 < 22)) { const dh = (20.05 - h0 + 24) % 24; await D.timeLapse(h0, h0 + dh, 5000); this.advance(Math.round(dh * 60)); }
+    await D.caption('🎬 별빛 영화제', { sub: '하늘못 데크 앞 잔디 계단 · 야외 상영', ms: 3500 });
+    await new Promise((r) => setTimeout(r, 2500));
+    await D.fade(true, { ms: 600 });
+    const p = this.player; p.pos.set(ex, gy, ez); p.heading = Math.atan2(sp.x - ex, sp.z - ez); p.sync();
+    D.end();
+    await D.fade(false, { ms: 600 });
+    this.save();
   }
   completeQuest() {
     const s = this.s, q = MAIN_QUESTS[s.quest];
