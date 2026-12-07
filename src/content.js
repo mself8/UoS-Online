@@ -205,12 +205,15 @@ export const PLACES = [
   { id: 'lib', name: '중앙도서관', icon: '📚', b: '중앙도서관', stamp: true, actions: [
     { type: 'study', label: '열람실에서 공부하기' },
     { type: 'libseat', label: '🪑 좌석 발권기 (자리 잡기·연장)' },
+    { type: 'allnight', label: '🌙 시험 전날 밤샘 공부' },
     { type: 'nap', label: '엎드려 잠깐 자기' },
   ] },
   { id: 'sc', name: '학생회관', icon: '🍚', b: '학생회관', stamp: true, actions: [
     { type: 'eat', rest: 'sc1' }, { type: 'eat', rest: 'sc2' },
     { type: 'shop', label: '서점 들르기', shop: 'books' },
     { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2, cost: 22 },
+    { type: 'cert', label: '🖨️ 무인 증명서 발급기 (2층 학생서비스센터 앞)', where: '학생회관 2층' },
+    { type: 'scholar', label: '🎓 학생서비스센터 장학 창구 (2층)' },
   ] },
   { id: 'it', name: '정보기술관', icon: '💻', b: '정보기술관', stamp: true, actions: [
     { type: 'lecture', subject: 'cs' }, { type: 'lecture', subject: 'eng' },
@@ -218,12 +221,13 @@ export const PLACES = [
   { id: 'c21', name: '21세기관', icon: '🏫', b: '21세기관', stamp: true, actions: [
     { type: 'lecture', subject: 'liberal' }, { type: 'lecture', subject: 'soc' },
   ] },
-  { id: 'mirae', name: '미래관', icon: '📈', b: '미래관', actions: [{ type: 'lecture', subject: 'biz' }, { type: 'lecture', subject: 'math' }] },
+  { id: 'mirae', name: '미래관', icon: '📈', b: '미래관', actions: [{ type: 'lecture', subject: 'biz' }, { type: 'lecture', subject: 'math' }, { type: 'cert', label: '🖨️ 무인 증명서 발급기 (1층 로비)', where: '미래관 1층 로비' }] },
   { id: 'law', name: '법학관', icon: '⚖️', b: '법학관', actions: [{ type: 'lecture', subject: 'soc' }] },
   { id: 'humb', name: '인문학관', icon: '📜', b: '인문학관', actions: [{ type: 'lecture', subject: 'hum' }] },
   { id: 'natb', name: '자연과학관', icon: '🔬', b: '자연과학관', actions: [
     { type: 'lecture', subject: 'sci' }, { type: 'lecture', subject: 'math' },
     { type: 'eat', rest: 'nat' },
+    { type: 'post', label: '📮 우편취급국 (1층)' },
   ] },
   { id: 'civil', name: '건설공학관', icon: '🏗️', b: '건설공학관', actions: [{ type: 'lecture', subject: 'urban' }] },
   { id: 'eng2', name: '창의혁신관', icon: '⚙️', b: '창의혁신관', actions: [{ type: 'lecture', subject: 'eng' }] },
@@ -317,6 +321,8 @@ export const ITEMS = {
   sticker: { name: '이루매 스티커', icon: '🏷️' },
   doll: { name: '이루매 인형', icon: '🧸' },
   printout: { name: '과제 출력물', icon: '📄' },
+  cert: { name: '재학증명서', icon: '📃' },
+  certGrade: { name: '성적증명서', icon: '📃' },
   plush: { name: '이루매 인형', icon: '🧸', use: { energy: 30, daily: true, text: '이루매 인형을 꼭 껴안았다. 힘이 난다!' } },
   badge: { name: '개교기념 배지', icon: '🎖️' },
   fest: { name: '대동제 손목밴드', icon: '🎟️' },
@@ -555,6 +561,9 @@ export const SIDE_QUESTS = [
   // 교내 심부름 (구현계획 E '새내기 행정 투어'): 학교 시설을 직접 써 본다. tour = [행동, 장소] 셋을 순서 없이
   { id: 'q9', title: '새내기 행정 투어', desc: '학교 시설 써 보기: 중앙도서관 좌석 발권기로 자리 잡기 · 학생회관 지하 복사실에서 출력하기 · 전농관 카페 이룸에서 커피 사기 (이루매 굿즈도 구경)',
     goal: { tour: [['libseat'], ['print'], ['cafe', 'irum']], names: ['도서관 좌석 발권', '복사실 출력', '카페 이룸'] }, target: 'place:lib', reward: { xp: 60, money: 3000 } },
+  // 교내 심부름 2 (errands.js): 무인 증명서 발급기 → 우편취급국 → 학생서비스센터 장학 창구
+  { id: 'q11', title: '장학 서류 심부름', desc: '외부 장학금 서류 준비: 무인 증명서 발급기(학생회관 2층·미래관 1층)에서 재학증명서 떼기 · 자연과학관 1층 우편취급국에서 등기로 부치기 · 학생회관 2층 장학 창구에 신청서 내기',
+    goal: { tour: [['cert'], ['post'], ['scholar']], names: ['증명서 발급', '우편취급국', '장학 창구'], key: 'scholar', label: '장학 서류 심부름' }, target: 'place:mirae', reward: { xp: 60, money: 5000 } },
 ];
 
 export const DAILY = [

@@ -218,7 +218,7 @@ function glasses(P, c, r, h) {
 // ------------------------------------------------------------ 작은 놀이 (화면 위 막대)
 // 누르기: 스페이스·엔터·E·화면 누르기. 이야기 대사 넘기기 키와 겹치지 않게 창(window)에서 직접 받는다
 // (게임 키 입력까지 가지 않게 막는다: 다음 대사가 바로 넘어가지 않도록)
-function press(onPress) {
+export function press(onPress) {
   const key = (e) => { const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter' || k === 'e' || k === 'ㄷ') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) onPress(); } };
   const tap = (e) => { e.preventDefault(); e.stopImmediatePropagation(); onPress(); };
   window.addEventListener('keydown', key, true);
@@ -226,7 +226,7 @@ function press(onPress) {
   return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', tap, true); };
 }
 // 한쪽으로 가는 바늘: 0 → 1 (ms 동안). zone 안에서 누르면 성공. 돌려주는 값 = 누른 자리 (안 누르면 1.05)
-function gauge({ title, hint, ms, zone, left, mid, right, onMove }) {
+export function gauge({ title, hint, ms, zone, left, mid, right, onMove }) {
   const el = $('mt-game');
   el.innerHTML = `<b>${title}</b><div class="mt-bar"><i class="z" style="left:${zone[0] * 100}%;width:${(zone[1] - zone[0]) * 100}%"></i><i class="n"></i></div>
     <div class="mt-lab"><span>${left}</span><span>${mid}</span><span>${right}</span></div><small>${hint}</small>`;
@@ -269,7 +269,7 @@ function clink(touch) {
   });
 }
 // 주량 막대 (화면 오른쪽). 차오를수록 화면이 흐려지고 흔들린다
-function meter(D, v) {
+export function meter(D, v) {
   const el = $('mt-meter');
   el.classList.toggle('hidden', v == null);
   if (v == null) return;

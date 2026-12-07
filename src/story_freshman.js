@@ -56,7 +56,7 @@ export const CAST = {
   seyeon: { name: '박세연', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#3d8fb0', tint: '#8fd3ef',
     look: { shirt: '#e9e2d4', pants: '#3b4a6b', hair: '#3a2a20', hairStyle: 1, outer: 1, inner: '#3d8fb0', bag: '#e3dccf', skirt: true, tights: '#1b1b1b' } },
   seohyun: { name: '장서현', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#b0576f', tint: '#ffa8c0', // 아이디어 '아워에라 인생네컷' 명단 (2026-12)
-    look: { shirt: '#f3d5dc', pants: '#2f3a52', hair: '#2b1d16', hairStyle: 2, outer: 0, inner: '#b0576f', bag: '#efe7dd' } },
+    look: { shirt: '#f3d5dc', pants: '#c9b99a', hair: '#2b1d16', hairStyle: 1, outer: 0, inner: '#b0576f', bag: '#efe7dd', skirt: true, tights: '#3a3236' } }, // 여학생: 긴 머리·치마
   kjunho: { name: '김준호', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#5b6b3a', tint: '#b5d27a',
     look: { shirt: '#5b6b3a', pants: '#1f1f22', hair: '#141210', hairStyle: 0, outer: 2, inner: '#f2f2f0', bag: '#20262e' } },
   junsang: { name: '유준상', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#8a5a3c', tint: '#e0a77a',

@@ -4,7 +4,9 @@ import { pointInPoly, closestOnPoly, polyBounds } from './world.js';
 import { SEASONS, SEASON_LABEL, SETTING_LABEL, seasonSetting, setSeasonSetting, seasonState, dateOfDay } from './season.js';
 import { makeBike } from './player.js';
 import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
-import { Catalog, clash, gridHTML, attNeed, gradeOf, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
+import { Catalog, clash, gridHTML, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
+import { EXAM, examOf, heldOf, gradeOfCourse, runExam, runAllNight } from './exam.js';
+import { openCert, openPost, postOpen, CERT_FEE } from './errands.js';
 import { Router, RouteLine, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
@@ -275,6 +277,7 @@ export class Game {
     const s = hasSave();
     if (!s) return false;
     this.s = migrate(s);
+    for (const e of s.tt.list) e.since ??= this.day; // 시험 규칙(12-07) 전 저장: 불러온 날부터 출석을 센다
     if (s.tt.term !== this.term) this.closeTerm();
     this.player.setLook(s.look);
     if (s.pos) this.player.place(s.pos[0], s.pos[1], s.pos[2]);
@@ -623,11 +626,22 @@ export class Game {
     const s = this.s, wd = this.weekday, m = Math.floor(this.minuteOfDay), out = [];
     if (wd >= 5) return out;
     const placeOf = (b) => list.find((Q) => [].concat(Q.b || []).includes(b));
+    const ex = examOf(this.day); // 8주차 중간고사, 16주차 기말고사: 그 주엔 수업 대신 시험 (exam.js)
     for (const e of s.tt.list) {
       if (e.done) continue;
       for (const x of e.days) {
         if (x.d !== wd) continue;
-        const Q = placeOf(e.b), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 출석 ${e.att}/${attNeed(e.cr)}`;
+        if (ex) {
+          if (e[ex] != null) continue;
+          const Q = placeOf(e.b), K = EXAM[ex].name;
+          if (m >= x.s - EARLY && m <= x.s + LATE) {
+            if (Q) out.push({ label: `📝 ${e.name} ${K} 보기${m > x.s ? ' (지각)' : ''}`, sub: `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 체력 15`, cls: 'primary',
+              disabled: s.energy < 15, onClick: () => this.takeExam(e, x, ex) });
+            else out.push({ label: `📝 지금 ${e.name} ${K} 중`, sub: `${e.b} ${e.room}에서 봐요`, disabled: true });
+          } else if (Q && x.s > m && x.s - m <= 120) out.push({ label: `🕘 ${hm(x.s)} ${e.name} ${K}`, sub: `${EARLY}분 전부터 들어갈 수 있어요 · ${e.room}`, disabled: true });
+          continue;
+        }
+        const Q = placeOf(e.b), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 출석 ${e.att}/${heldOf(e, this.day, m)}`;
         const went = e.last === `${this.day}:${x.s}`;
         if (m >= x.s - EARLY && m <= x.s + LATE) {
           if (Q) out.push({ label: `📗 ${e.name} 출석하기${m > x.s ? ' (지각)' : ''}`, sub: went ? '이번 수업은 출석했어요' : `${info} · 체력 12`, cls: 'primary', keep: true,
@@ -637,6 +651,36 @@ export class Game {
       }
     }
     return out;
+  }
+
+  // 중간·기말고사 (exam.js): 강의실 세트에서 시험 → 점수. 기말고사를 보면 성적이 나온다
+  async takeExam(e, x, kind) {
+    const s = this.s;
+    s.energy -= 15;
+    e.last = `${this.day}:${x.s}`;
+    const { score } = await runExam(this, e, x, kind);
+    e[kind] = score;
+    this.gainXP(this.boost(20 + Math.round(score / 4)));
+    this.emit('action', { type: 'exam', kind });
+    if (kind === 'fin') this.finishCourse(e);
+    else this.toast(`📝 ${e.name} 중간고사 ${score}점 · 기말고사는 ${EXAM.fin.week}주차예요`, score >= 70 ? 'good' : '');
+    this.refreshHUD(); this.save();
+  }
+  // 한 과목 성적을 낸다 (기말고사 뒤, 또는 학기가 끝날 때 못 본 과목)
+  finishCourse(e, { quiet = false, day = this.day } = {}) {
+    const s = this.s, y0 = this.catalog.yearOf(s);
+    const held = heldOf(e, day, 1440), r = gradeOfCourse(e, held);
+    e.done = true; e.grade = r.grade; e.gpts = r.pts; e.total = Math.round(r.total);
+    s.gp += r.pts * e.cr; s.gc += e.cr;
+    if (r.grade !== 'F') s.credits += e.cr;
+    s.tt.hist.push({ term: s.tt.term, code: e.code, name: e.name, cr: e.cr, grade: r.grade });
+    if (quiet) return;
+    const rows = [['출석', `${e.att} / ${held}`], ['중간고사', e.mid != null ? `${e.mid}점` : '못 봄'], ['기말고사', e.fin != null ? `${e.fin}점` : '못 봄'], ['총점', `${e.total} / 100`]];
+    this.modal('📊 성적이 나왔어요', `<div class="grade">${r.grade}</div><p style="text-align:center"><b>${esc(e.name)}</b> ${e.cr}학점</p>`
+      + `<table class="kv">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`
+      + (r.grade !== 'F' ? `<p>🎉 이수! 지금까지 ${s.credits}학점.</p>` : `<p>성적 F${r.why ? ` (${r.why})` : ''}. 학점을 받지 못했어요.</p>`), [{ label: '확인', cls: 'primary next' }]);
+    const y1 = this.catalog.yearOf(s);
+    if (y1 > y0) setTimeout(() => this.toast(`🎉 ${y1}학년이 되었어요! (졸업 학점의 ${y1 - 1}/${this.catalog.gradCredits(s) > 140 ? 5 : 4} 이수)`, 'gold'), 600);
   }
 
   // 이 건물에서 지금 열리는 실제 교과목 하나 (청강용, 모든 학과의 가상 시간표에서)
@@ -670,15 +714,38 @@ export class Game {
         return { label: `${course} 청강하기${major ? ' (전공 분야)' : ''}`, sub: open ? `${real ? (real.dept || real.area) + ' · ' : ''}체력 8, 75분, 학점 없음` : '수업 시간 09~18시',
           disabled: !open || s.energy < 8, onClick: () => this.lecture(P, subj, course, major, null), keep: true };
       }
-      case 'study': {
-        const open = h >= 7 || h < 1;
-        return { label: a.label, sub: open ? '체력 10, 2시간' : '열람실 07~01시', disabled: !open || s.energy < 10, onClick: () => {
+      case 'study': { // 열람실 06~24시 (중앙도서관 이용 안내, 좌석 발권기 kiosk.js 와 같게)
+        const open = h >= 6;
+        return { label: a.label, sub: open ? '체력 10, 2시간' : '열람실 06~24시', disabled: !open || s.energy < 10, onClick: () => {
           s.energy -= 10; this.advance(120);
+          (s.studyLog ||= []).push(this.day); if (s.studyLog.length > 20) s.studyLog.shift(); // 시험 준비 (exam.js prepOf: 시험 전 7일 공부 횟수)
           const burst = Math.random() < 0.15;
           this.gainXP(this.boost((burst ? 70 : 35) + (s.inv.pen ? 10 : 0) + (this.kiosk.seat() ? 10 : 0))); // 발권한 내 자리가 있으면 +10
           this.toast(burst ? '집중력 폭발! 경험치 두 배' : '두 시간 동안 집중해서 공부했다.', burst ? 'gold' : '');
           this.emit('study', 1); this.emit('action', { type: 'study', place: P.id });
         } };
+      }
+      case 'cert': // 무인 증명서 발급기 (errands.js): 24시간
+        return { label: a.label, sub: `재학·성적증명서 한 통 ₩${CERT_FEE} · 24시간`, disabled: s.money < CERT_FEE, onClick: () => openCert(this, a.where || P.name) };
+      case 'post': { // 우편취급국 (errands.js): 평일 09~18시
+        const open = postOpen(this);
+        return { label: a.label, sub: open ? '편지 ₩500 · 등기 ₩2,900 · 소포 ₩2,700부터' : '평일 09:00~18:00에 열어요', disabled: !open, keep: true, onClick: () => openPost(this) };
+      }
+      case 'scholar': { // 학생서비스센터 장학 창구: 평일 09~18시, 증명서를 뗀 뒤
+        const open = this.weekday < 5 && h >= 9 && h < 18;
+        return { label: a.label, sub: !open ? '평일 09:00~18:00에 열어요' : s.flags.cert ? '외부 장학 신청서 내기 · 10분' : '먼저 무인 증명서 발급기에서 재학증명서를 떼 오세요',
+          disabled: !open || !s.flags.cert, onClick: () => {
+            this.advance(10);
+            this.toast('🎓 장학 신청서를 냈어요. "결과는 문자로 알려 드려요"', 'good');
+            this.emit('action', { type: 'scholar', place: P.id }); this.refreshHUD(); this.save();
+          } };
+      }
+      case 'allnight': { // 시험 전날 밤샘 (exam.js runAllNight): 다음 날 시험이 있는 밤 9시~새벽 3시
+        const next = this.minuteOfDay < 6 * 60 ? this.day : this.day + 1, ex = examOf(next), wdN = next % 7;
+        const due = ex && wdN < 5 && s.tt.list.some((e) => !e.done && e[ex] == null && e.days.some((x) => x.d === wdN));
+        const open = h >= 21 || h < 3, did = s.allnight === next;
+        return { label: a.label, sub: !due ? '다음 날 시험이 있는 밤에만 할 수 있어요' : did ? '오늘 밤은 이미 새웠어요' : open ? '아침 6시까지 · 체력이 바닥나요 · 다음 날 시험 준비 +25%' : '밤 9시부터 할 수 있어요',
+          disabled: !due || !open || did, onClick: async () => { await runAllNight(this, P); this.toast('☕ 밤을 새웠다. 오늘 시험, 아는 건 다 맞히자!', 'good'); this.refreshHUD(); this.save(); } };
       }
       case 'nap':
         return { label: a.label, sub: '체력 +20, 1시간', onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 20); this.advance(60); this.toast('책상에 엎드려 꿀잠을 잤다. 침 자국 주의.'); } };
@@ -916,23 +983,11 @@ export class Game {
       const { e, x } = cls;
       this.advance(Math.max(30, x.s + x.dur - Math.floor(this.minuteOfDay)));
       e.att++; e.pts += right;
-      const need = attNeed(e.cr);
+      const held = heldOf(e, this.day, Math.floor(this.minuteOfDay));
       const xp = this.boost(Math.round((20 + right * 12) * (major ? 1.25 : 1) * (late ? 0.8 : 1)));
-      let txt = `<p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}${late ? ' (지각)' : ''}</p><p style="text-align:center">출석 ${e.att} / ${need}</p>`;
-      let big = GRADES[right][0];
-      if (e.att >= need) {
-        const [g, pts] = gradeOf((e.pts / e.att / 3) * 4.5);
-        const y0 = this.catalog.yearOf(s);
-        e.done = true; e.grade = g; e.gpts = pts;
-        s.gp += pts * e.cr; s.gc += e.cr;
-        if (g !== 'F') s.credits += e.cr;
-        s.tt.hist.push({ term: this.term, code: e.code, name: e.name, cr: e.cr, grade: g });
-        big = g;
-        txt += g !== 'F' ? `<p>🎉 <b>${esc(e.name)}</b> 이수! ${e.cr}학점, 성적 ${g}. 지금까지 ${s.credits}학점.</p>` : `<p><b>${esc(e.name)}</b> 성적 F. 학점을 받지 못했어요.</p>`;
-        const y1 = this.catalog.yearOf(s);
-        if (y1 > y0) setTimeout(() => this.toast(`🎉 ${y1}학년이 되었어요! (졸업 학점의 ${y1 - 1}/${this.catalog.gradCredits(s) > 140 ? 5 : 4} 이수)`, 'gold'), 600);
-      } else txt += `<p class="muted small">${need - e.att}번 더 출석하면 성적이 나와요.</p>`;
-      this.modal('수업 끝', `<div class="grade">${big}</div>${txt}`, [{ label: '확인', cls: 'primary next' }]);
+      const txt = `<p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}${late ? ' (지각)' : ''}</p><p style="text-align:center">출석 ${e.att} / ${held}</p>`
+        + `<p class="muted small">성적은 ${EXAM.mid.week}주차 중간고사와 ${EXAM.fin.week}주차 기말고사를 보고 나와요. 출석이 수업의 3/4보다 적으면 F예요.</p>`;
+      this.modal('수업 끝', `<div class="grade">${GRADES[right][0]}</div>${txt}`, [{ label: '확인', cls: 'primary next' }]);
       this.gainXP(xp);
       this.emit('lecture', 1);
       this.emit('action', { type: 'lecture', place: P.id });
@@ -1035,11 +1090,11 @@ export class Game {
   }
   // 행정 투어처럼 여러 곳을 들르는 퀘스트: 들른 곳을 s.tour 에 적고, 다 들르면 true
   tourHit(g, info) {
-    const d = (this.s.tour ||= {});
+    const d = g.key ? ((this.s.tours ||= {})[g.key] ||= {}) : (this.s.tour ||= {}); // 투어마다 따로 (옛 저장의 행정 투어는 s.tour)
     g.tour.forEach(([type, place], i) => {
       if (d[i] || info.type !== type || (place && info.place !== place)) return;
       d[i] = 1;
-      this.toast(`📋 행정 투어 ${Object.keys(d).length}/${g.tour.length}: ${g.names[i]} 완료`, 'good');
+      this.toast(`📋 ${g.label || '행정 투어'} ${Object.keys(d).length}/${g.tour.length}: ${g.names[i]} 완료`, 'good');
     });
     return g.tour.every((_, i) => d[i]);
   }
@@ -1253,7 +1308,7 @@ export class Game {
     const off = this.offerCache(this.term);
     const c = [...off.major, ...off.general, ...off.other].find((x) => x.key === key);
     if (!c || this.whyNot(c, this.catalog.limit(this.s), this.passedCodes())) return false;
-    this.s.tt.list.push({ ...c, att: 0, pts: 0, done: false });
+    this.s.tt.list.push({ ...c, att: 0, pts: 0, done: false, since: this.day });
     if (!quiet) this.toast(`🗓️ ${c.name} (${c.cr}학점) 담았어요`);
     this.emit('action', { type: 'enroll' });
     return true;
@@ -1293,7 +1348,9 @@ export class Game {
   closeTerm() {
     const s = this.s, tt = s.tt;
     if (tt.term === this.term) return;
-    const done = tt.list.filter((e) => e.done), drop = tt.list.length - done.length;
+    const left = tt.list.filter((e) => !e.done);
+    for (const e of left) this.finishCourse(e, { quiet: true, day: tt.term * TERM_DAYS + TERM_DAYS - 1 }); // 기말고사를 못 본 과목도 그 점수(0점)로 성적을 낸다
+    const done = tt.list.filter((e) => e.done), drop = left.length;
     if (done.length) {
       const gcr = done.reduce((a, e) => a + e.cr, 0), gp = done.reduce((a, e) => a + e.gpts * e.cr, 0);
       tt.prev = { term: tt.term, cr: done.filter((e) => e.grade !== 'F').reduce((a, e) => a + e.cr, 0), gpa: gcr ? gp / gcr : 0, f: done.filter((e) => e.grade === 'F').length };
@@ -1301,7 +1358,7 @@ export class Game {
     tt.list = []; tt.term = this.term;
     if (this.running) {
       this.toast(`📚 ${this.termText()} 개강! 🗓️ 시간표(T)에서 수강신청을 해 주세요`, 'gold');
-      if (drop) setTimeout(() => this.toast(`지난 학기에 다 듣지 못한 ${drop}과목은 이수하지 못했어요`), 1500);
+      if (drop) setTimeout(() => this.toast(`지난 학기 기말고사를 못 본 ${drop}과목은 기말 0점으로 성적이 나왔어요`), 1500);
     }
   }
   openTimetable(view = 'grid', f = this._ttf || { cat: 'major', yr: 0, area: '' }) {
@@ -1315,9 +1372,9 @@ export class Game {
     if (view === 'grid') {
       html += gridHTML(list, { wd: this.weekday, m: Math.floor(this.minuteOfDay) });
       html += list.length ? `<div class="tt-list">${list.map((e) => `<div class="tt-item ${e.done ? 'done' : ''}"><div><b>${esc(e.name)}</b> <span class="tag ${/필/.test(e.kind) ? 'req' : ''}">${esc(e.kind)}</span> ${e.cr}학점<br><small>${daysText(e)} · ${esc(e.b)} ${esc(e.room)}</small></div>`
-        + `<div class="tt-side">${e.done ? `<span class="grade-s">${e.grade}</span>` : `<small>출석 ${e.att}/${attNeed(e.cr)}</small><button class="mini" data-drop="${e.key}">취소</button>`}</div></div>`).join('')}</div>`
+        + `<div class="tt-side">${e.done ? `<span class="grade-s">${e.grade}</span>` : `<small>출석 ${e.att}/${heldOf(e, this.day, Math.floor(this.minuteOfDay))}${e.mid != null ? ` · 중간 ${e.mid}` : ''}</small><button class="mini" data-drop="${e.key}">취소</button>`}</div></div>`).join('')}</div>`
         : '<p class="muted" style="margin-top:10px">아직 담은 과목이 없어요. 수강신청 탭에서 과목을 담거나, 아래 추천 시간표 버튼을 눌러 보세요.</p>';
-      html += '<p class="muted small">교과목명, 학점, 개설 학년과 학기는 2026 대학요람 그대로이고 요일, 시각, 강의실은 게임이 정한 가상 배정이에요. 학점만큼(최대 3번) 출석하면 성적이 나와요.</p>';
+      html += '<p class="muted small">교과목명, 학점, 개설 학년과 학기는 2026 대학요람 그대로이고 요일, 시각, 강의실은 게임이 정한 가상 배정이에요. 8주차 중간고사, 16주차 기말고사는 그 과목 수업 시간에 그 강의실에서 봐요. 성적은 기말고사 뒤에 나와요 (출석 20, 수업 퀴즈 10, 중간 35, 기말 35. 출석이 3/4 미만이면 F).</p>';
     } else {
       const off = this.offerCache(term);
       const cats = [['major', `전공 ${off.major.length}`], ['general', `교양 ${off.general.length}`], ['other', `${s.dept === '자유전공학부' ? '진학 탐색' : '타과 전공'} ${off.other.length}`]];

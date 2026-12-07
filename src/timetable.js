@@ -6,8 +6,7 @@ import { COLLEGES, deptOf } from './content.js';
 export const WEEKDAYS = ['월', '화', '수', '목', '금'];
 export const DAY0 = 9 * 60, DAY1 = 18 * 60; // 시간표 칸: 09~18시
 export const EARLY = 10, LATE = 15; // 출석: 시작 10분 전부터 15분 뒤까지
-// 게임용 이수 기준: 실제 15주 대신 학점만큼(최대 3번) 출석하면 성적이 나온다
-export const attNeed = (cr) => Math.max(1, Math.min(3, Math.ceil(cr)));
+// 이수 기준(출석·중간·기말고사 뒤 성적)은 exam.js
 export const GRADE_SCALE = [[4.5, 'A+'], [4.0, 'A0'], [3.5, 'B+'], [3.0, 'B0'], [2.5, 'C+'], [2.0, 'C0'], [1.5, 'D+'], [1.0, 'D0'], [0, 'F']];
 export const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 

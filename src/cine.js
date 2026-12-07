@@ -149,10 +149,11 @@ export class Director {
   // ---------------------------------------------------------- 세트
   // 실내 세트는 연출 동안만 장면에 둔다. end(또는 clearSet)에서 도형·재질·그림을 모두 버린다
   // hideWorld: 막힌 실내 세트면 바깥 캠퍼스를 그리지 않는다 (안 보이는데 그리던 삼각형 수백만 개. 해·하늘빛은 그대로)
-  setPiece(obj, { hideWorld = false } = {}) {
+  // keepSky: 캠퍼스는 숨겨도 하늘(world.makeSky)은 그린다. 지도 밖 바깥 세트(승강장, 펜션 등)
+  setPiece(obj, { hideWorld = false, keepSky = false } = {}) {
     this.clearSet(); this.set = obj; this.g.scene.add(obj);
     if (hideWorld) {
-      this.hidden = this.g.scene.children.filter((c) => c !== obj && c.visible && !c.isLight && !c.isCamera);
+      this.hidden = this.g.scene.children.filter((c) => c !== obj && c.visible && !c.isLight && !c.isCamera && !(keepSky && c.material?.uniforms?.sunDir));
       for (const c of this.hidden) c.visible = false;
     }
     return obj;

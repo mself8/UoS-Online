@@ -348,3 +348,25 @@ body.cam-on #hud > :not(#toasts), body.cam-on #labels, body.cam-on #tbtns { opac
 #pb-count { position: fixed; left: 50%; top: 42%; z-index: 39; transform: translate(-50%, -50%); font: 400 min(28vw, 220px)/1 var(--display); color: #fff; text-shadow: 0 0 30px rgba(0,0,0,.45); pointer-events: none !important; }
 #pb-count.pop { animation: pb-pop .65s ease-out; }
 @keyframes pb-pop { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } 30% { opacity: 1; } to { transform: translate(-50%, -50%) scale(1); opacity: .85; } }
+
+/* 중간·기말고사 문제지 (exam.js) */
+#ex { position: fixed; inset: 0; z-index: 44; display: grid; place-items: center; padding: 16px; background: radial-gradient(ellipse at center, rgba(0,0,0,.15), rgba(0,0,0,.55)); font: 15px/1.5 "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+#ex.hidden { display: none; }
+#ex .ex-paper { width: min(560px, 94vw); background: #fbfaf5; color: #1b1b1b; padding: 20px 22px 14px; box-shadow: 0 14px 40px rgba(0,0,0,.45); border-top: 6px solid #1d3a6b; }
+#ex .ex-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 2px solid #1b1b1b; }
+#ex .ex-head b { font-size: 17px; word-break: keep-all; }
+#ex .ex-head span { color: #555; font-size: 13px; word-break: keep-all; }
+#ex .ex-head time { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+#ex .ex-head time.red { color: #c62828; }
+#ex .ex-dots { display: flex; gap: 6px; margin: 10px 0 4px; }
+#ex .ex-dots i { width: 22px; height: 5px; background: #d9d6cc; }
+#ex .ex-dots i.done { background: #1d3a6b; }
+#ex .ex-dots i.now { background: #e0a800; }
+#ex .ex-q { margin: 10px 0 14px; font-size: 17px; font-weight: 600; word-break: keep-all; }
+#ex .ex-q em { font-style: normal; color: #1d3a6b; margin-right: 4px; }
+#ex .ex-a { display: flex; flex-direction: column; gap: 6px; }
+#ex .ex-a button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border: 1px solid #d6d2c6; background: #fff; color: #1b1b1b; font: inherit; cursor: pointer; word-break: keep-all; }
+#ex .ex-a button:hover, #ex .ex-a button:focus-visible { border-color: #1d3a6b; background: #f1f5fb; outline: none; }
+#ex .ex-a button.picked { border-color: #1d3a6b; background: #dfe8f6; }
+#ex .ex-a kbd { flex: none; font: 700 16px/1 inherit; color: #1d3a6b; background: none; border: 0; }
+#ex .ex-foot { margin: 10px 0 0; color: #777; font-size: 12px; }
