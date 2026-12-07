@@ -340,11 +340,11 @@ export class Game {
     [this.beacon, this.ring] = make('#ffb547', '#ffc93c', 1.55, 2.05);
     [this.beacon2, this.ring2] = make('#4f9dff', '#3c8cff', 2.2, 2.65);
   }
-  // 기둥·원 한 벌을 tg 에 (없으면 숨김)
-  showMark(B, R, tg) {
+  // 기둥·원 한 벌을 tg 에 (없으면 숨김). pillarMax: 기둥은 이 거리 안에서만 (후문던전: 멀리서 길을 알려 주지 않게)
+  showMark(B, R, tg, pillarMax = Infinity) {
     if (!tg) { B.visible = R.visible = false; return; }
     const p = this.player.pos, near = Math.hypot(tg[0] - p.x, tg[1] - p.z), pulse = Math.sin(performance.now() / 300);
-    B.visible = near > 2.5; // 기둥은 가까이서도 옅게 남긴다
+    B.visible = near > 2.5 && near < pillarMax; // 기둥은 가까이서도 옅게 남긴다
     B.position.set(tg[0], this.world.terrain.heightAt(tg[0], tg[1]), tg[1]);
     B.material.opacity = (0.22 + pulse * 0.08) * Math.min(1, Math.max(0.4, (near - 2.5) / 30));
     R.visible = !this.cineOpen;
@@ -510,7 +510,8 @@ export class Game {
     // 목표 기둥·원: 주 퀘스트 노랑, 서브 파랑 (둘이 함께 뜰 수 있다)
     const tg = this.targetPos();
     this.showMark(this.beacon, this.ring, tg);
-    this.showMark(this.beacon2, this.ring2, this.waypoint);
+    if (this.waypoint || !this.dgGoal) this.showMark(this.beacon2, this.ring2, this.waypoint);
+    else this.showMark(this.beacon2, this.ring2, this.dgGoal, 80); // 후문던전 도착 원 (uoslife.js startDungeon)
     // 파란 길 (서브 퀘스트·번개·지도에서 고른 곳): 1초마다 지금 자리에서 다시 찾는다
     if (this.waypoint) {
       this.routeTimer -= dt;

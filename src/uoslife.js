@@ -304,9 +304,11 @@ export function startDungeon(g) {
   const hud = document.createElement('div'); hud.id = 'dg-hud'; hud.className = 'dg-hud'; hud.innerHTML = '<span></span><button type="button">포기</button>'; document.body.appendChild(hud);
   const txt = hud.firstChild;
   hud.lastChild.onclick = () => end(false, true);
+  // 도착 자리: 후문의 파란 원 (사용자 2026-12-07 "파란색 원(노란색 원처럼)이 후문에 있으면"). 기둥 빛은 80m 안에서만 (game.update)
+  g.dgGoal = BACKGATE;
   const t0 = performance.now();
   const end = (ok, quit = false) => {
-    clearInterval(iv); hud.remove(); if (mm) mm.style.visibility = '';
+    clearInterval(iv); hud.remove(); if (mm) mm.style.visibility = ''; g.dgGoal = null;
     g.scene.remove(signs); signs.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
     if (ok) { s.flags.backgate = (s.flags.backgate || 0) + 1; g.gainXP(g.boost ? g.boost(40) : 40); g.toast(`🗝️ 후문던전 공략! 회기역에서 후문까지 ${Math.round((performance.now() - t0) / 1000)}초`, 'gold'); }
     else g.toast(quit ? '🏳️ 후문던전을 그만뒀어요. 다음에 다시 도전!' : '⌛ 시간 초과… 후문 가는 길은 다음에 다시!', '');
@@ -315,11 +317,11 @@ export function startDungeon(g) {
   const iv = setInterval(() => {
     if (g.mapOpen) { g.closeMap?.(); g.toast('🗝️ 던전에선 지도를 볼 수 없어요'); }
     const left = LIMIT - (performance.now() - t0) / 1000, p = g.player.pos;
-    txt.innerHTML = `🗝️ 후문던전 · 회기역 → <b>후문</b> · ${Math.max(0, Math.ceil(left))}초`;
-    if (Math.hypot(p.x - BACKGATE[0], p.z - BACKGATE[1]) < 10) return end(true);
+    txt.innerHTML = `🗝️ 후문던전 · 회기역 → <b>후문 파란 원</b> · ${Math.max(0, Math.ceil(left))}초`;
+    if (Math.hypot(p.x - BACKGATE[0], p.z - BACKGATE[1]) < 3) return end(true); // 파란 원 안
     if (left <= 0) end(false);
   }, 400);
-  g.toast(`🗝️ 회기역에서 출발! 미니맵 없이 ${LIMIT / 60}분 안에 시립대 후문을 찾아가요`, 'gold');
+  g.toast(`🗝️ 회기역에서 출발! 미니맵 없이 ${LIMIT / 60}분 안에 시립대 후문의 파란 원까지 찾아가요`, 'gold');
 }
 
 // ------------------------------------------------------------ 장소 행동
