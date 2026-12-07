@@ -18,7 +18,10 @@ export const OUT_STAIRS = [
     // 밑이 길 쪽 짙은 유리 벽, 계단 위 끝 북쪽(데크 자리)은 세로 골 진 베이지 콘크리트 판 상자가 1층 위에 얹히고(밑은 기둥과 안으로 물린 짙은 유리),
     // 상자 지붕은 풀 덮인 옥상 정원 (전에는 기둥 위 얇은 판 + 검은 살 난간)
     sideGlass: { band: 1.2 },
-    deckBox: { clear: 3.8, color: '#d2cbbb', roof: '#8a9460', parapet: 0.55, glassBack: 1.6 },
+    // 같은 사진: 상자 옥상 서쪽 난간 옆에 긴 콘크리트 화단(위에 풀), 그 위 붉은 잎 작은 나무 셋, 화단 동쪽은 풀밭.
+    // 화단 자리 (데크 틀: u 서→동, v 남→북 m) 와 길이는 사진 원근으로 어림 (상자 지붕 길이 20.6m 에 견줘 남쪽 절반)
+    deckBox: { clear: 3.8, color: '#d2cbbb', roof: '#8a9460', parapet: 0.55, glassBack: 1.6,
+      planter: { u: [0.4, 1.9], v: [1.0, 12.0], h: 0.6 }, trees: [[1.15, 2.8], [1.15, 6.3], [1.15, 9.8]], treeColor: '#a3402f' },
   },
   {
     // 음악관 로비 (refs/music_front23.jpg 고해상도, 위키미디어 2026 사진): 금속판 덩어리 북쪽 벽을 따라 앞 길에서 로비 안쪽으로 곧게 오르는
@@ -187,7 +190,26 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       const gl = [];
       const gg0 = terrain.heightAt(...G0) - 0.1, gg1 = terrain.heightAt(...G1) - 0.1;
       quad(gl, [G0[0], gg0, G0[1]], [G1[0], gg1, G1[1]], [G1[0], bot, G1[1]], [G0[0], bot, G0[1]]);
-      for (const [arr, col, nm, rough, metal_] of [[box, X.color || '#d2cbbb', '상자', 0.85, 0], [green, X.roof || '#8a9460', '옥상 정원', 0.95, 0], [dark, '#5c5850', '골', 0.9, 0], [gl, '#3f4c55', '1층 유리', 0.2, 0.15]]) {
+      // 옥상 화단 (planter: 데크 틀 u 서→동, v 남→북) 과 그 위 붉은 잎 나무
+      const pl = [], plTop = [];
+      if (X.planter) {
+        const vx = D[3][0] - D[0][0], vz = D[3][1] - D[0][1], vl = Math.hypot(vx, vz), Vx = vx / vl, Vz = vz / vl;
+        let Ux = -Vz, Uz = Vx; if (Ux * (D[1][0] - D[0][0]) + Uz * (D[1][1] - D[0][1]) < 0) { Ux = -Ux; Uz = -Uz; }
+        const W = (u, v) => [D[0][0] + Ux * u + Vx * v, D[0][1] + Uz * u + Vz * v];
+        const P = X.planter, ya = top, yb = top + P.h;
+        const c = [W(P.u[0], P.v[0]), W(P.u[1], P.v[0]), W(P.u[1], P.v[1]), W(P.u[0], P.v[1])];
+        for (let i = 0; i < 4; i++) { const A = c[i], B = c[(i + 1) % 4]; quad(pl, [A[0], ya, A[1]], [B[0], ya, B[1]], [B[0], yb, B[1]], [A[0], yb, A[1]]); }
+        quad(plTop, [c[0][0], yb + 0.01, c[0][1]], [c[1][0], yb + 0.01, c[1][1]], [c[2][0], yb + 0.01, c[2][1]], [c[3][0], yb + 0.01, c[3][1]]);
+        // 붉은 잎 단풍: 가는 줄기 위 성긴 잎 덩이 넷 (빛 셋을 돌려 쓴다)
+        const leafs = ['#9c3a2c', '#b4503a', '#88302a'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })), barkM = new THREE.MeshStandardMaterial({ color: '#4e3d30', roughness: 0.9 });
+        const BLOBS = [[0, 0, 0, 0.62], [0.45, -0.15, 0.25, 0.48], [-0.4, -0.1, -0.3, 0.5], [0.1, 0.3, -0.45, 0.42]];
+        (X.trees || []).forEach(([u, v], n) => {
+          const [x, z] = W(u, v), tr = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 1.3, 6), barkM); tr.position.set(x, yb + 0.65, z); group.add(shadow(tr));
+          BLOBS.forEach(([dx, dy, dz, r], k) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leafs[(n + k) % 3]); m.scale.set(1, 0.8, 1); m.position.set(x + dx, yb + 1.55 + dy, z + dz); group.add(shadow(m)); });
+        });
+      }
+      for (const [arr, col, nm, rough, metal_] of [[box, X.color || '#d2cbbb', '상자', 0.85, 0], [green, X.roof || '#8a9460', '옥상 정원', 0.95, 0], [dark, '#5c5850', '골', 0.9, 0], [gl, '#3f4c55', '1층 유리', 0.2, 0.15], [pl, X.color || '#d2cbbb', '화단', 0.85, 0], [plTop, X.roof || '#8a9460', '화단 풀', 0.95, 0]]) {
+        if (!arr.length) continue;
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
         const m = shadow(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal_, side: THREE.DoubleSide }))); m.name = `${S.name} ${nm}`; group.add(m);
       }
