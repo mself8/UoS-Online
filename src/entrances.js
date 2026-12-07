@@ -45,7 +45,7 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // shift 현관 지붕과 기둥을 문에서 벽 따라 옮긴 거리(m, + 는 바깥에서 볼 때 오른쪽), mark 문 가운데 둥근 마크, vsign { u, text } 문 옆 세로 이름판
 // wallPlanters [{ u0, u1, d, h, kind: 'balls' | 'hedge', plaque, v0 }]: 벽에 붙인 벽돌 화단(u 는 문 가운데에서 벽 따라, d 바깥 깊이, h 땅 위 높이,
 //   v0 를 주면 벽에서 v0 떨어진 단·계단 위 화단: 높이는 그 자리 가장 높은 땅(단 포함 안 함) + h)
-// stepColor 단과 계단을 화강석 대신 이 색(벽돌)으로
+// stepColor 단과 계단을 화강석 대신 이 색(벽돌)으로, cheeks 계단 양옆 볼벽 색 (steps 로 계단을 단보다 좁게)
 // door 주출입구 문 폭(m, 없으면 3.6: 좁은 벽에 문을 둘 때), soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
 // grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
 // benches 앞마당 양옆 벤치 수, court 앞마당 포장('brick' 붉은 벽돌, 없으면 화강석), courtW/courtD 앞마당을 더 넓게/깊게
@@ -393,6 +393,12 @@ export function buildEntrances(ents, terrain, opts) {
       surfaces.push({ e, u0: -SWd / 2, u1: SWd / 2, v0, v1: v0 + tread, y: yk });
     }
     const SL = n * tread; // 계단 길이
+    // cheeks: 계단 양옆(단 폭 - 계단 폭)에 단 높이 그대로 낮은 콘크리트 볼벽 (경농관 가운데 현관 사진). 값 = 색
+    if (L.cheeks && n >= 2 && LW - SWd >= 0.3) for (const sgn of [-1, 1]) {
+      const cw = (LW - SWd) / 2, u = sgn * (SWd / 2 + cw / 2);
+      solid.push(tint(boxAt(e, u, LD + SL / 2, (top + bottom) / 2, cw, top - bottom, SL), L.cheeks));
+      surfaces.push({ e, u0: u - cw / 2, u1: u + cw / 2, v0: LD, v1: LD + SL, y: top });
+    }
     // 난간 (계단 양옆, 높이 0.9)
     if (L.rails && n >= 3) {
       for (const sgn of [-1, 1]) {
