@@ -503,6 +503,11 @@ export const FESTIVAL_LINES = [
   '주점 거리에서 친구들과 떡볶이를 나눠 먹었다. 축제는 역시 이 맛.',
 ];
 
+// 등장인물 명단(docs/아이디어.md)에서 주요 13명(story_freshman.js CAST) 다음 사람들: 군중 속 이름 있는 1학년 (population.js)
+// (docs/구현계획.md "나머지는 군중 속 이름 있는 학생으로", 사용자 2026-12-07 "3도 그 순서로 해줘")
+export const NAMED_STUDENTS = ['김의진', '고건우', '안세진', '고대영', '김민준', '김도현', '조형준', '강예린', '김주영', '김희서', '진영민', '유민지', '박병주', '이찬영',
+  '정명진', '이재혁', '성유민', '이영은', '양다희', '박세환', '김현서', '김경민', '도건휘', '장수빈', '최성관', '정채안', '김지우', '김지연'];
+
 // 고양이. home은 PLACES의 id
 export const CATS = [
   { id: 'cheese', name: '치즈', fur: '#e8a25a', patch: '#f3d2a2', home: 'jajuteo', note: '자주터 터줏대감. 햇볕 드는 자리를 귀신같이 안다.' },
@@ -512,7 +517,8 @@ export const CATS = [
   { id: 'huin', name: '흰둥이', fur: '#f5f5f2', home: 'it', note: '정보기술관 앞 노트북 가방 위에서 자는 걸 좋아한다.' },
   // 건공이: 건설공학관 둘레에 사는 치즈색 고양이, 건축공학과 마스코트 (사용자 2026-12, docs/아이디어.md·구현계획.md)
   // 사용자 2026-12-07 "얘가 유명한 고양이야": 별 이름표, 조금 더 큰 몸 (서울시립대신문 2017-03 인터뷰 "날렵하지 않은 편", "개냥이")
-  { id: 'geongong', name: '건공이', fur: '#de9447', patch: '#f7ead8', home: 'civil', famous: true, scale: 1.2,
+  // 무늬: 머리·꼬리까지 온몸 주황 줄무늬 (조사 사진 uos-online-research/photos/geongong-cat), 머리는 몸보다 조금 밝게
+  { id: 'geongong', name: '건공이', fur: '#d98a45', patch: '#e6a463', home: 'civil', famous: true, scale: 1.2,
     note: '시립대에서 제일 유명한 고양이이자 건축공학과 마스코트. 건설공학관에 살아서 이름이 건공이다. 사람을 피하지 않는 개냥이라 쓰다듬어도 가만히 있지만, 기분이 상하면 할퀸다.' },
 ];
 

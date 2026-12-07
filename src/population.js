@@ -2,7 +2,7 @@
 // 이름, 학번, 나이, 국적은 모두 지어낸 것이다. 수업은 data/courses.json(2026 대학요람)의 교과목과
 // timetable.js 의 가상 배정(요일, 시각, 건물, 호수)을 그대로 쓴다. 사람마다 이번 학기 시간표를 짜고,
 // 그 시간표로 하루 일정(어느 건물에 언제부터 언제까지)을 만든다. npc.js 의 Crowd 가 이 일정대로 걷게 한다.
-import { COLLEGES } from './content.js';
+import { COLLEGES, NAMED_STUDENTS } from './content.js';
 import { clash, hm, WEEKDAYS } from './timetable.js';
 import { LOOKS, randomLook } from './figure.js';
 
@@ -159,6 +159,15 @@ export class Population {
         name: A.east ? `${last} ${first}` : `${first} ${last}` });
       p.look = look(p, r);
     }
+    // 등장인물 명단의 이름 있는 1학년 (content.js NAMED_STUDENTS): 혼자 다니는 1학년을 고르게 골라 이름을 붙인다.
+    // 이름만으로 성별을 정하지 않는다: 남녀 모두 쓰는 머리 모양(0, 4)과 바지. 난수를 쓰지 않아 다른 사람들은 그대로
+    const fresh = P.filter((p) => p.kind === 'ug' && p.year === 1 && p.lead == null);
+    NAMED_STUDENTS.forEach((name, i) => {
+      const p = fresh[Math.floor((i + 0.5) * fresh.length / NAMED_STUDENTS.length)];
+      if (!p) return;
+      p.name = name; p.named = true;
+      p.look = { ...p.look, hairStyle: i % 2 ? 4 : 0, skirt: false, pants: LOOKS.bottom[i % LOOKS.bottom.length] };
+    });
     this.people = P;
   }
 
