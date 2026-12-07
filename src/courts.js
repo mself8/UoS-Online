@@ -125,8 +125,9 @@ export function buildCourts(data, terrain, opts) {
   const surround = new Builder(H, terrain), court = new Builder(H, terrain), lines = new Builder(H, terrain);
   const col = (h) => new THREE.Color(h);
   // 테니스장 둘레 빛을 코트마다 (V-World 항공사진): 중앙도서관 서쪽 테니스장 가운데 남쪽 코트 (171, -177) 는 둘레까지 연초록 한 빛이다 (북쪽 두 코트는 갈색 둘레 + 초록 코트)
-  // court: 코트 안쪽 빛도 바꿀 때. 전농중 동쪽 코트 (53, 197, 캠퍼스 밖) 는 둘레와 코트가 모두 흙 바닥 (흰 선만)
-  const SURROUND = [{ near: [171.2, -176.8], color: '#5e8a66' }, { near: [53.1, 197.2], color: '#c4ae89', court: '#c4ae89' }];
+  // court: 코트 안쪽 빛도 바꿀 때. 전농중 동쪽 코트 (53, 197, 캠퍼스 밖) 는 둘레와 코트가 모두 흙 바닥 (흰 선만), 전일중 코트는 파란 칠
+  const SURROUND = [{ near: [171.2, -176.8], color: '#5e8a66' }, { near: [53.1, 197.2], color: '#c4ae89', court: '#c4ae89' },
+    { near: [-121.4, 188.2], color: '#3f6150', court: '#4d6f94' }]; // 전일중 테니스장 (캠퍼스 밖): 짙은 초록 둘레에 파란 코트
   const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea'),
     turf: col('#5e8a5f'), dark: col('#4e5d52'), rim: col('#a8a69e') };
   const NONE = [0, 0, 0];
