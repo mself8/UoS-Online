@@ -35,7 +35,7 @@ import { buildParasols } from './parasols.js';
 import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { cutRoads } from './roadcut.js';
-import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, buildCrown, setIvySeason, setWallArtNight } from './wallart.js';
+import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, buildCrown, setIvySeason, setWallArtNight, shadeLift } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -447,9 +447,13 @@ function gableShape(pts, top, opt = {}) {
   const D = (x, z) => x * qx + z * qz - dm;
   // opt.vault: 둥근 볼트(원호) 지붕. 용마루와 나란한 선 vault 개로 잘라 띠마다 평면으로 (원호를 꺾은선으로)
   const VN = opt.vault || 0, R = (half * half + rise * rise) / (2 * rise);
-  const H = VN ? (x, z) => top + Math.max(0, Math.sqrt(Math.max(0, R * R - D(x, z) ** 2)) - (R - rise))
+  // opt.venlo: 폭 venlo(m) 남짓 칸마다 작은 박공이 줄지은 유리 온실 지붕 (용마루 사이 골은 벽 높이). 칸 수는 폭을 나눠 떨어지게
+  const VL = opt.venlo ? Math.max(1, Math.round(2 * half / opt.venlo)) : 0, VP = VL ? 2 * half / VL : 0, VR = VL ? Math.min(VP / 2 * (opt.pitch ?? 0.45), opt.maxRise ?? 7) : 0;
+  const H = VL ? (x, z) => { const t = (((D(x, z) + half) / VP) % 1 + 1) % 1; return top + VR * (1 - Math.abs(t * 2 - 1)); }
+    : VN ? (x, z) => top + Math.max(0, Math.sqrt(Math.max(0, R * R - D(x, z) ** 2)) - (R - rise))
     : (x, z) => top + rise * (1 - Math.min(1, Math.abs(D(x, z)) / half));
-  const cuts = VN ? Array.from({ length: VN - 1 }, (_, k) => -half + (2 * half * (k + 1)) / VN) : [0];
+  const cuts = VL ? Array.from({ length: 2 * VL - 1 }, (_, k) => -half + VP * (k + 1) / 2)
+    : VN ? Array.from({ length: VN - 1 }, (_, k) => -half + (2 * half * (k + 1)) / VN) : [0];
   // 용마루(볼트면 자르는 선들)를 지나는 변에 점을 끼워 넣는다
   const ring = [];
   for (let i = 0; i < pts.length; i++) {
@@ -471,7 +475,7 @@ function gableShape(pts, top, opt = {}) {
     }
     return out;
   };
-  if (VN) { // 띠: 자르는 선 사이마다 (D - c) 반평면 두 번
+  if (VN || VL) { // 띠: 자르는 선 사이마다 (D - c) 반평면 두 번
     const clipAt = (poly, c, sign) => {
       const out = [];
       for (let i = 0; i < poly.length; i++) {
@@ -489,7 +493,7 @@ function gableShape(pts, top, opt = {}) {
       if (edges[k] > -Infinity && poly.length >= 3) poly = clipAt(poly, edges[k], -1);
       strips.push(poly);
     }
-    return { ring, H, rise, halves: strips };
+    return { ring, H, rise: VL ? VR : rise, halves: strips };
   }
   return { ring, H, rise, halves: shedSide ? [clip(shedSide)] : [clip(1), clip(-1)] };
 }
@@ -848,6 +852,7 @@ function buildBuildings(data, terrain, opts) {
   const RV = FLOOR_V;
 
   const glassFrames = [];
+  const glassBands = {}; // 유리 온실 밑 불투명 띠 (색마다 삼각형 점)
   const beam = (a, b, w) => { // a 에서 b 까지 굵기 w 네모 막대
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz) || 1e-3;
     const g = new THREE.BoxGeometry(w, w, len);
@@ -998,9 +1003,9 @@ function buildBuildings(data, terrain, opts) {
 
     // 지붕 모양
     let ring = pts, H = () => top, rise = 0, gable = null;
-    if (roofType === 'gable' || roofType === 'shed' || roofType === 'vault') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다. vault: 둥근 볼트
+    if (roofType === 'gable' || roofType === 'shed' || roofType === 'vault' || roofType === 'venlo') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다. vault: 둥근 볼트
       const sd = roofType === 'shed' ? ({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })[b.shed || 'N'] : null;
-      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, along: !!b.shedAlong, vault: roofType === 'vault' ? 12 : 0, ridge: ({ NS: [0, 1], EW: [1, 0] })[b.ridge] }); ring = gable.ring; H = gable.H; rise = gable.rise;
+      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : roofType === 'venlo' ? 0.45 : 0.55), shed: sd, along: !!b.shedAlong, vault: roofType === 'vault' ? 12 : 0, venlo: roofType === 'venlo' ? (b.bay ?? 3.2) : 0, ridge: ({ NS: [0, 1], EW: [1, 0] })[b.ridge] }); ring = gable.ring; H = gable.H; rise = gable.rise;
     }
     let mans = null;
     if (roofType === 'mansard') {
@@ -1164,7 +1169,27 @@ function buildBuildings(data, terrain, opts) {
         const n = Math.max(1, Math.round(L / 3));
         for (let k = 0; k < n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; glassFrames.push(beam([x, yb, z], [x, H(x, z), z], 0.09)); }
         glassFrames.push(beam([x0, H(x0, z0), z0], [x1, H(x1, z1), z1], 0.1));
-        glassFrames.push(beam([x0, base + 0.4, z0], [x1, base + 0.4, z1], 0.07));
+        if (!b.glassBase) glassFrames.push(beam([x0, base + 0.4, z0], [x1, base + 0.4, z1], 0.07)); // 밑 띠가 있으면 문턱 살 대신
+      }
+      if (b.glassBase) { // 밑 띠 { bands: [{ top, color }], raise: [{ face, h }] }: 바깥 땅(raise 면은 땅 + h, 돌 비탈 위) 위 top(m) 까지 아래부터 쌓는 불투명 띠,
+        // 땅을 따라 2m 토막, 유리 벽 3cm 바깥 (자동화온실: 캠퍼스맵 26번 사진 2 콘크리트 기단과 짙은 초록 판이 오르는 길을 따라 돌 비탈 위로 같은 높이)
+        const sg = Math.sign(polyArea(ring)) || 1, GB = b.glassBase;
+        for (let i = 0; i < ring.length; i++) {
+          const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % ring.length], L = Math.hypot(x1 - x0, z1 - z0);
+          if (L < 0.05) continue;
+          const ox = sg * (z1 - z0) / L, oz = -sg * (x1 - x0) / L, n = Math.max(1, Math.round(L / 2));
+          const up = (GB.raise || []).find((r) => faceMatch([r], ox, oz, [x0, z0, x1, z1]))?.h ?? 0;
+          for (let k = 0; k < n; k++) {
+            const ax = x0 + (x1 - x0) * k / n + ox * 0.03, az = z0 + (z1 - z0) * k / n + oz * 0.03, cx = x0 + (x1 - x0) * (k + 1) / n + ox * 0.03, cz = z0 + (z1 - z0) * (k + 1) / n + oz * 0.03;
+            const ga = terrain.heightAt(ax + ox * 0.3, az + oz * 0.3), gc = terrain.heightAt(cx + ox * 0.3, cz + oz * 0.3);
+            let ya = ga - 0.3, yc = gc - 0.3;
+            for (const bd of GB.bands) {
+              const ta = ga + up + bd.top, tc = gc + up + bd.top;
+              (glassBands[bd.color] ||= []).push(ax, ya, az, cx, yc, cz, cx, tc, cz, ax, ya, az, cx, tc, cz, ax, ta, az);
+              ya = ta; yc = tc;
+            }
+          }
+        }
       }
       if (!gable && !b.roofColor) { // 평지붕 살: 가장 긴 벽에 직각으로 2.6m 마다, 나란히 6m 마다 (자동화온실 항공사진: 동서 줄 + 가운데 남북 통로), 다각형 안 구간만 (볼록한 윤곽)
         let li = 0, lb = 0;
@@ -1238,6 +1263,12 @@ function buildBuildings(data, terrain, opts) {
     const gm = new THREE.Mesh(mergeGeometries(glassFrames.map((g) => { g.deleteAttribute('uv'); return g; })), new THREE.MeshStandardMaterial({ color: '#e6e8e6', roughness: 0.5, metalness: 0.3 }));
     gm.castShadow = gm.receiveShadow = !!opts.shadows; gm.name = '온실 틀'; gm.userData.noGroundCheck = true; // 기둥 밑동은 일부러 땅에 묻는다
     arts.push(gm);
+  }
+  for (const [col, P] of Object.entries(glassBands)) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, shadeLift(new THREE.MeshStandardMaterial({ color: col, roughness: 0.9, side: THREE.DoubleSide }), 0.25));
+    m.castShadow = m.receiveShadow = !!opts.shadows; m.name = '온실 밑 띠'; m.userData.noGroundCheck = true; // 밑동은 땅에 묻는다
+    arts.push(m);
   }
 
   const group = new THREE.Group();

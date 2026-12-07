@@ -112,6 +112,8 @@ function textCanvas(lines, aspect, align = 'left', color = PAINT) {
 // 하늘빛이 비치는 유리(facade.sheen)와 그 틀: 밤에는 비칠 하늘이 없으니 끈다 (win: 0 낮 ~ 1 밤)
 const SHEEN = [];
 export function setWallArtNight(win) { for (const [m, k] of SHEEN) m.emissiveIntensity = k * (1 - win); }
+// 그늘 면을 낮에만 제 색으로 조금 밝힌다 (땅과 하늘에서 되비친 빛 몫, 밤에는 끔)
+export function shadeLift(mat, k) { mat.emissive.copy(mat.color); mat.emissiveIntensity = k; SHEEN.push([mat, k]); return mat; }
 
 // b: 건물, pts: 반시계로 맞춘 윤곽, base: 1층 바닥 높이, fh: 층 높이
 export function buildWallArt(b, pts, base, fh, opts = {}) {
