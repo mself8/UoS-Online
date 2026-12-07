@@ -51,30 +51,71 @@ const CHATTER = [
   [16.4, '배봉산 올라가 본 사람? 야경 좋대', '주말에 같이 가자!'],
 ];
 const REPLIES = ['나도 콜', '콜콜', '나 갈래!', '나도 끼워 줘', '오 좋아'];
+// 내가 친 말에 동기들이 다는 답 (단톡방·개인 톡방). 물음이면 ASK 에서
+const ROOM_RE = ['ㅋㅋㅋㅋ', 'ㅇㅈ', '오 진짜?', '헐 대박', '나도나도', '👍', '그니까 ㅋㅋ', '좋다!', 'ㄹㅇ', '오오'];
+const DM_RE = ['ㅋㅋ 그래!', '응응', '오 좋아', '고마워 😊', '나중에 학교에서 봐!', '헐 진짜?', '알겠어~', 'ㅋㅋㅋ 웃기다'];
+const ASK = ['음… 잘 모르겠어 ㅋㅋ', '나도 궁금했어!', '내일 학교에서 얘기하자', '아마 그럴걸?'];
 
 export class Chat {
   constructor(game) {
     this.g = game;
     this.on = false;
-    this.tab = 'room';
+    this.tab = 'list'; // list: 대화방 목록, room: 단톡방, dm:<id>: 그 사람과 개인 톡방 (카톡처럼, 사용자 2026-12-07)
     this.acc = 0;
     $('story').insertAdjacentHTML('beforeend', `
       <div id="chat" class="hidden"><div class="ph">
         <div class="ph-top"><span id="ph-clock"></span><span>📶 🔋</span></div>
         <div class="ph-head"><button class="ph-x" type="button" aria-label="닫기">‹</button><b id="ph-title"></b><small id="ph-count"></small></div>
-        <div class="ph-tabs"><button data-tab="room" type="button">단톡방</button><button data-tab="dm" type="button">개인 메시지</button></div>
         <div id="ph-log"></div>
+        <div class="ph-in" id="ph-in"><input id="ph-text" maxlength="200" placeholder="메시지 입력" autocomplete="off"><button type="button" id="ph-send">전송</button></div>
         <div class="ph-foot" id="ph-foot"></div>
       </div></div>`);
     $('chat').addEventListener('click', (e) => {
       const b = e.target.closest('button');
-      if (e.target.id === 'chat' || b?.classList.contains('ph-x')) return this.close();
-      if (b?.dataset.tab) { this.tab = b.dataset.tab; return this.render(); }
+      if (e.target.id === 'chat') return this.close();
+      if (b?.classList.contains('ph-x')) return this.tab === 'list' ? this.close() : this.go('list');
+      if (b?.dataset.room) return this.go(b.dataset.room);
+      if (b?.id === 'ph-send') return this.send();
       if (b?.dataset.go) this.answer(true);
       if (b?.dataset.no) this.answer(false);
     });
   }
   get c() { return this.g.s.chat; }
+  // 내가 말 넣기 (사용자 2026-12-07 "단톡방에서 내가 대화할 수 있으면 좋겠어"): 입력 칸 Enter (한글 조합 중엔 기다림)
+  bindInput() {
+    if (this.inBound) return;
+    this.inBound = true;
+    $('ph-text').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.send(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); this.go('list'); }
+    });
+  }
+  go(tab) { this.tab = tab; this.render(); if (tab !== 'list' && !this.g.input.isTouch) setTimeout(() => $('ph-text')?.focus(), 30); }
+  send() {
+    const el = $('ph-text'), text = el.value.trim(), c = this.c, s = this.g.s;
+    if (!text || !c || this.tab === 'list') return;
+    el.value = '';
+    const ask = /[?？]$/.test(text);
+    if (this.tab === 'room') {
+      this.post('me', text);
+      const A = pick(GROUP), B = pick(GROUP.filter((o) => o !== A));
+      setTimeout(() => { if (this.c) this.post(A, pick(ask ? ASK : ROOM_RE)); }, 1200 + Math.random() * 1500);
+      if (Math.random() < 0.4) setTimeout(() => { if (this.c) this.post(B, pick(ROOM_RE)); }, 3200 + Math.random() * 2000);
+    } else {
+      const id = this.tab.slice(3);
+      c.dm.push({ f: 'me', to: id, x: text, t: s.t });
+      this.render();
+      if (CAST[id]) setTimeout(() => { if (this.c) this.dm(id, pick(ask ? ASK : DM_RE)); }, 1500 + Math.random() * 2000);
+    }
+  }
+  // 개인 톡방 목록: 말을 주고받은 사람마다 (마지막 말 순)
+  dmRooms() {
+    const c = this.c, last = new Map();
+    for (const e of c.dm) { const id = e.f === 'me' ? e.to : e.f; if (id) last.set(id, e); }
+    return [...last.entries()].sort((a, b) => b[1].t - a[1].t);
+  }
+  dmUnread(id) { const c = this.c; return Math.max(0, c.dm.filter((e) => e.f === id).length - ((c.dmRead ||= {})[id] || 0)); }
+  roomUnread() { const c = this.c; return c.log.slice(c.read).filter((e) => e.f !== 'me' && e.f !== 'sys').length; }
 
   // ---------------------------------------------------------- 들어가기·올리기
   // 입학식이 끝나면 방장이 초대한다 (예전 저장으로 입학식을 이미 지났으면 조용히 들어간다)
@@ -104,7 +145,7 @@ export class Chat {
     if (!c) return; // 아직 단톡방에 안 들어갔으면 (예: 1장 전에 시대네컷) 글을 남기지 않는다
     c.log.push(e);
     if (c.log.length > 160) { const cut = c.log.length - 160; c.log.splice(0, cut); c.read = Math.max(0, c.read - cut); if (c.inv != null) c.inv -= cut; if (c.inv < 0) c.inv = null; }
-    if (this.on) { if (this.tab === 'room') this.render(); }
+    if (this.on) { if (this.tab === 'room' || this.tab === 'list') this.render(); }
     else if (f !== 'me' && f !== 'sys') this.g.story.phone({ from: f, text: x, head: this.title(), chat: true, ms: 5000 });
     this.badge();
     return c.log.length - 1;
@@ -114,8 +155,9 @@ export class Chat {
     const c = this.c;
     if (!c) return;
     c.dm.push({ f: from, x: text, t: this.g.s.t });
-    if (c.dm.length > 60) c.dm.shift();
-    if (this.on && this.tab === 'dm') this.render();
+    if (c.dm.length > 300) { const o = c.dm.shift(); if (c.dmRead?.[o.f]) c.dmRead[o.f]--; }
+    if (this.on && (this.tab === `dm:${from}` || this.tab === 'list')) this.render();
+    this.badge();
   }
 
   // ---------------------------------------------------------- 하루 일정
@@ -303,14 +345,15 @@ export class Chat {
     const c = this.c, b = $('chat-badge'), btn = document.querySelector('[data-open="chat"]');
     btn?.classList.toggle('hidden', !c);
     if (!c || !b) return;
-    const n = c.log.slice(c.read).filter((e) => e.f !== 'me' && e.f !== 'sys').length;
+    const n = this.roomUnread() + this.dmRooms().reduce((a, [id]) => a + this.dmUnread(id), 0);
     b.textContent = n > 99 ? '99+' : n;
     b.classList.toggle('hidden', !n);
   }
-  open(tab = 'room') {
+  open(tab = 'list') {
     const g = this.g;
     if (!this.c || this.on || g.cineOpen || g.modalOpen || g.mapOpen) return;
-    this.on = true; this.tab = tab;
+    this.on = true; this.tab = tab === 'dm' ? 'list' : tab;
+    this.bindInput();
     g.overlayOpen = true;
     $('st-phone').classList.add('hidden');
     $('chat').classList.remove('hidden', 'out');
@@ -319,28 +362,45 @@ export class Chat {
   close() {
     if (!this.on) return;
     this.on = false;
-    this.c.read = this.c.log.length;
+    $('ph-text')?.blur();
     this.badge();
     $('chat').classList.add('out');
     setTimeout(() => { if (!this.on) $('chat').classList.add('hidden'); }, 260);
     this.g.overlayOpen = false;
   }
-  // 열려 있을 때 키 (game.update): Esc·P 닫기, Enter·Space 열린 번개에 콜
+  // 열려 있을 때 키 (game.update, 입력 칸 밖에서): Esc 뒤로(목록이면 닫기)·P 닫기, Enter 열린 번개에 콜 아니면 입력 칸으로
   keys() {
     const k = (a, b) => this.g.input.consume(a) || (b && this.g.input.consume(b));
-    if (k('escape') || k('p', 'ㅔ')) this.close();
-    else if (k('enter') || k(' ')) { if (this.invite()?.st === 'open') this.answer(true); }
-    else if (k('tab')) { this.tab = this.tab === 'room' ? 'dm' : 'room'; this.render(); }
+    if (k('escape')) { if (this.tab === 'list') this.close(); else this.go('list'); }
+    else if (k('p', 'ㅔ')) this.close();
+    else if (k('enter')) { if (this.tab === 'room' && this.invite()?.st === 'open') this.answer(true); else if (this.tab !== 'list') $('ph-text')?.focus(); }
   }
   render() {
-    const g = this.g, c = this.c, room = this.tab === 'room';
+    const g = this.g, c = this.c, tab = this.tab, room = tab === 'room', list = tab === 'list', dmId = tab.startsWith('dm:') ? tab.slice(3) : null;
     $('ph-clock').textContent = g.timeText();
-    $('ph-title').textContent = room ? this.title() : '개인 메시지';
+    $('ph-title').textContent = list ? '채팅' : room ? this.title() : CAST[dmId]?.name || dmId;
     $('ph-count').textContent = room ? GROUP.length + 1 : '';
-    document.querySelectorAll('#chat .ph-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
-    const list = room ? c.log : c.dm;
+    $('ph-in').classList.toggle('hidden', list);
+    const el = $('ph-log');
+    if (list) { // 대화방 목록: 단톡방, 그 아래 개인 톡방 (마지막 말 순)
+      const row = (key, av, name, last, n) => `<button type="button" class="ph-room" data-room="${key}">${av}<span class="nm"><b>${esc(name)}</b><small>${esc(last ? (last.f === 'me' ? '나: ' : '') + (last.x || '') : '')}</small></span><span class="rt"><time>${last ? hm(last.t) : ''}</time>${n ? `<em>${n > 99 ? '99+' : n}</em>` : ''}</span></button>`;
+      const lastRoom = [...c.log].reverse().find((e) => e.f !== 'sys');
+      let html = row('room', '<i class="av grp">👥</i>', `${this.title()} ${GROUP.length + 1}`, lastRoom, this.roomUnread());
+      for (const [id, last] of this.dmRooms()) {
+        const def = CAST[id];
+        html += row(`dm:${id}`, `<i class="av" style="background:${def?.color || '#888'}">${esc((def?.name || id).slice(-2, -1) || id.slice(0, 1))}</i>`, def?.name || id, last, this.dmUnread(id));
+      }
+      el.innerHTML = html;
+      el.scrollTop = 0;
+      $('ph-foot').textContent = g.input.isTouch ? '방을 누르면 들어가요 · ‹ 닫기' : '방을 누르면 들어가요 · Esc·P 닫기';
+      return;
+    }
+    if (room) c.read = c.log.length;
+    else (c.dmRead ||= {})[dmId] = c.dm.filter((e) => e.f === dmId).length;
+    this.badge();
+    const msgs = room ? c.log : c.dm.filter((e) => e.f === dmId || e.to === dmId);
     let html = '', lastDay = -1, lastF = null;
-    for (const e of list) {
+    for (const e of msgs) {
       const d = Math.floor(e.t / 1440);
       if (d !== lastDay) { const dt = dateOfDay(d); html += `<div class="ph-day">${dt.year}년 ${dt.month}월 ${dt.date}일 ${DAYS[d % 7]}요일</div>`; lastDay = d; lastF = null; }
       if (e.f === 'sys') { html += `<div class="ph-sys">${esc(e.x)}</div>`; lastF = null; continue; }
@@ -351,13 +411,12 @@ export class Chat {
         + (me ? '' : `<i class="av" style="background:${def?.color || '#888'}">${esc((def?.name || e.f).slice(-2, -1) || '?')}</i>`)
         + `<div class="bd">${me || cont ? '' : `<b>${esc(def?.name || e.f)}</b>`}${e.inv ? `<p>${esc(e.x)}</p>` : ''}${body}</div><time>${hm(e.t)}</time></div>`;
     }
-    if (!list.length) html = `<div class="ph-sys">${room ? '아직 대화가 없어요' : '받은 개인 메시지가 없어요'}</div>`;
-    const el = $('ph-log');
+    if (!msgs.length) html = '<div class="ph-sys">아직 대화가 없어요</div>';
     el.innerHTML = html;
     el.scrollTop = el.scrollHeight;
     const inv = this.invite();
-    $('ph-foot').textContent = room && inv?.st === 'open' ? (g.input.isTouch ? '번개에 답하려면 콜! 또는 다음에를 누르세요' : 'Enter 콜! · Esc 닫기 · Tab 개인 메시지')
-      : g.input.isTouch ? '‹ 를 누르면 닫혀요' : 'Esc·P 닫기 · Tab 개인 메시지';
+    $('ph-foot').textContent = room && inv?.st === 'open' ? (g.input.isTouch ? '번개에 답하려면 콜! 또는 다음에를 누르세요' : '콜! 단추 · 입력 칸 밖에서 Enter 콜 · Esc 목록')
+      : g.input.isTouch ? '‹ 를 누르면 목록으로' : 'Enter 보내기 · Esc 목록으로';
   }
   card(inv) {
     const m = MEETS[inv.kind], d = Math.floor(inv.at / 1440);

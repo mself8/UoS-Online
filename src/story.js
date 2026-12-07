@@ -445,7 +445,7 @@ export class Story {
       ? `<div class="st-ph-head"><b>${esc(m.head)}</b><small>단톡방 · 지금</small></div><p><b class="st-ph-who" style="color:${def?.tint || ''}">${who}</b> ${esc(text)}</p>`
       : `<div class="st-ph-head"><b>${who}</b><small>메시지 · 지금</small></div><p>${esc(text)}</p>`;
     if (!m.head) this.g.chat?.dm(m.from, text);
-    el.onclick = () => { if (this.g.chat?.c && !this.g.cineOpen) this.g.chat.open(m.head ? 'room' : 'dm'); };
+    el.onclick = () => { if (this.g.chat?.c && !this.g.cineOpen) this.g.chat.open(m.head ? 'room' : `dm:${m.from}`); };
     el.classList.remove('hidden', 'out');
     clearTimeout(this.phoneT);
     this.phoneT = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.classList.add('hidden'), 500); }, m.ms || 9000);
