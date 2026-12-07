@@ -1377,7 +1377,7 @@ export class Game {
     if (r.money) s.money += r.money;
     const parts = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
     setTimeout(() => {
-      this.toast(`🏁 서브 퀘스트 완료: ${q.title} ${parts ? `(${parts})` : ''}`, 'gold');
+      this.toast(`🏁 서브 퀘스트 완료: ${q.title} ${parts ? `(${parts})` : ''}`, 'gold quest');
       if (r.xp) this.gainXP(r.xp);
       this.save();
     }, 350);
@@ -1533,7 +1533,7 @@ export class Game {
     if (r.money) s.money += r.money;
     const parts = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
     setTimeout(() => {
-      this.toast(`🏁 퀘스트 완료: ${q.title} ${parts ? `(${parts})` : ''}`, 'gold');
+      this.toast(`🏁 퀘스트 완료: ${q.title} ${parts ? `(${parts})` : ''}`, 'gold quest');
       if (r.xp) this.gainXP(r.xp);
       const next = MAIN_QUESTS[s.quest];
       if (next) setTimeout(() => this.toast(`새 퀘스트: ${next.title}`), 1200);
@@ -1700,7 +1700,7 @@ export class Game {
     el.textContent = text;
     $('toasts').appendChild(el);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
-    setTimeout(() => el.remove(), 3300);
+    setTimeout(() => el.remove(), cls.includes('quest') ? 4700 : 3300);
   }
 
   // ---------------------------------------------------------- 대화창

@@ -143,8 +143,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #where:empty { display: none; }
 #prompt { bottom: 96px; font-size: 16px; cursor: pointer; }
 #prompt kbd { display: inline-block; min-width: 24px; padding: 1px 7px; margin-right: 10px; background: #f5f5f5; color: #000; font-weight: 800; font-family: inherit; text-align: center; }
-#toasts { position: absolute; left: 50%; bottom: 50%; transform: translateX(-50%); /* 화면 가운데 (사용자 2026-12-08: 위에 두면 장면 연출의 검은 띠에 잘림) */ display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.toast { padding: 10px 18px 10px 14px; background: rgba(0,0,0,.78); border-left: 3px solid rgba(255,255,255,.55); font-size: 16px; animation: toast 3.2s forwards; }
+#toasts { position: absolute; left: 50%; bottom: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; /* 화면 가운데 (사용자 2026-12-08: 위에 두면 장면 연출의 검은 띠에 잘림) */ display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.toast { padding: 12px 22px 12px 17px; background: rgba(0,0,0,.8); border-left: 4px solid rgba(255,255,255,.55); font-size: 21px; animation: toast 3.2s forwards; }
+/* 퀘스트 완료는 더 크고 오래 (사용자 2026-12-08 "퀘스트 깨도 잘 티가 안나서") */
+.toast.quest { padding: 16px 32px 16px 24px; border-left-width: 6px; font-size: 30px; font-weight: 800; animation-duration: 4.6s; }
 .toast.good { border-left-color: #6fd39a; }
 .toast.gold { border-left-color: #f2c75c; color: #ffe2b0; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -305,7 +307,8 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   #menu-btns button { width: 38px; height: 38px; font-size: 17px; }
   #menu-btns button::after { content: none; }
   #toasts { top: auto; bottom: 47%; width: 86vw; }
-  .toast { font-size: 14px; padding: 8px 13px; white-space: normal; text-align: center; }
+  .toast { font-size: 17px; padding: 9px 14px; white-space: normal; text-align: center; }
+  .toast.quest { font-size: 22px; padding: 12px 18px; }
   #prompt { bottom: 250px; font-size: 15px; }
   .lbl { font-size: 11.5px; padding: 2px 7px; }
   .map-box { padding: 10px; }
