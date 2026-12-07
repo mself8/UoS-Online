@@ -36,6 +36,7 @@ import { runBooth, BOOTH } from './photobooth.js';
 import { openAlbum } from './photo.js';
 import { openFeedback } from './feedback.js';
 import { WallGiant } from './wallgiant.js';
+import { Bgm } from './bgm.js';
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
@@ -93,6 +94,7 @@ export class Game {
     this.cine = new Director(this); // 장면 연출 (cine.js): 페이드, 1인칭, 줌, 세트 …
     this.photo = new PhotoMode(this); // 사진기 (C): 1인칭으로 찍어 앨범에
     this.giant = new WallGiant(this); // 창공관 벽 속 거인 (손으로 두드리기)
+    this.bgm = new Bgm(); // 배경 음악 (첫 누름에 시작, ⚙️ 메뉴에서 끄기)
     this.chat = new Chat(this); // 우리 과 단톡방 (P): 공지, 수다, 번개 초대 → 모임 자리 (meetup.js)
     this.sugang = new Sugang(this); // PC방 수강신청 풀코스
     this.kiosk = new Kiosk(this); // 중앙도서관 좌석 발권기
@@ -1710,6 +1712,7 @@ export class Game {
       { label: '🏠 처음 화면으로', sub: '저장하고 나가요', onClick: () => this.stop() },
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
       { label: '📝 업데이트 내역', sub: '캠퍼스가 바뀐 기록', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
+      { label: `🎵 배경 음악: ${this.bgm.on ? '켜짐' : '꺼짐'}`, sub: '바꾸기', keep: true, onClick: () => { this.bgm.toggle(); this.openSystem(); } },
       { label: '💬 피드백 남기기', sub: '버그·아이디어를 만든 사람에게', keep: true, onClick: () => openFeedback(this) },
       { label: `계절: ${SETTING_LABEL(seasonSetting())}`, sub: '바꾸기', keep: true, onClick: () => this.openSeason() },
       { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
