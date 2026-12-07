@@ -714,7 +714,7 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
         except ValueError:
             fl = 0
         # edge: 지형 상자 끝 10m 에 걸친 면은 새 건물·차양으로는 세우지 않고 (반쪽 건물) OSM 건물 층수에만 쓴다
-        # (전에는 통째로 빼서 지도 남쪽 끝 OSM 집들이 층수를 못 받았다: 근영고시텔 8층이 9m)
+        # (전에는 통째로 빼서 지도 북쪽 끝(z -790 남짓) OSM 집들이 층수를 못 받았다: 근영고시텔 8층이 9m)
         ng.append({'ring': [(round(x, 2), round(z, 2)) for x, z in ring], 'kind': (r.get('종류') or '').strip(),
                    'use': (r.get('용도') or '').strip(), 'fl': fl, 'uf': uf,
                    'edge': not all(x0 + 10 < x < x1 - 10 and z0 + 10 < z < z1 - 10 for x, z in ring)})
