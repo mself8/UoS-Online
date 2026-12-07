@@ -125,7 +125,7 @@ async function boot() {
   for (const p of people.list) addLabel(p.name, 'npc', () => [p.x, world.terrain.heightAt(p.x, p.z) + 2.25, p.z], 45);
   game.story.attach(people, addLabel); // 이야기 퀘스트 인물 (동기, 조원)과 이름표 (story.js)
   const profs = game.profs = new Professors(game, world, scene, addLabel, { low, shadows: opts.shadows }); // 학과 교수님 (professors.js)
-  for (const c of cats.list) addLabel(c.name, 'cat', () => [c.x, world.terrain.heightAt(c.x, c.z) + 0.85, c.z], 16);
+  for (const c of cats.list) addLabel(c.famous ? `⭐ ${c.name}` : c.name, c.famous ? 'cat star' : 'cat', () => [c.x, world.terrain.heightAt(c.x, c.z) + 0.85 * (c.scale || 1), c.z], c.famous ? 30 : 16);
   // 이루매(숨바꼭질이라 가까이 와야 이름이 보인다), 오늘 행사 (events.js)
   addLabel('이루매', 'cat', () => game.fun.irumaeLabelPos(), 12);
   const evLabel = addLabel('', 'shop', () => game.fun.eventLabelPos(), 70);
@@ -143,7 +143,7 @@ async function boot() {
     for (const L of labels) {
       const [x, y, z] = L.getPos();
       const d = Math.hypot(x - cp.x, z - cp.z), maxD = L.maxD * (L.kind === 'bld' || L.kind === 'area' ? sc : Math.min(sc, 1.4));
-      let show = d < maxD && !(map && (map.hideLabels || L.kind === 'npc' || L.kind === 'cat'));
+      let show = d < maxD && !(map && (map.hideLabels || L.kind === 'npc' || L.kind.startsWith('cat')));
       if (show) {
         v.set(x, y, z).project(camera);
         show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;

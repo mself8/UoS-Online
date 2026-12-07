@@ -64,6 +64,20 @@ export function hasSave() {
 
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob' };
+// 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
+let heartTex = null;
+function heartTexture() {
+  if (heartTex) return heartTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.beginPath(); g.moveTo(32, 56);
+  g.bezierCurveTo(4, 36, 4, 10, 20, 10); g.bezierCurveTo(28, 10, 32, 17, 32, 21);
+  g.bezierCurveTo(32, 17, 36, 10, 44, 10); g.bezierCurveTo(60, 10, 60, 36, 32, 56);
+  g.fillStyle = '#ff5b7f'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.stroke();
+  heartTex = new THREE.CanvasTexture(c); heartTex.colorSpace = THREE.SRGBColorSpace;
+  return heartTex;
+}
+
 // 지도 위 길·목표 색: 주 퀘스트 노랑, 서브 파랑
 const MAP_MAIN = '#f2b51c', MAP_SUB = '#2f86ff';
 // 퀘스트 행동 이름 → 그 장소 단추 이름 (다른 것만, game.ringDo)
@@ -424,6 +438,7 @@ export class Game {
   // ---------------------------------------------------------- 매 프레임
   update(dt) {
     if (!this.running) return;
+    if (this.hearts?.length) this.heartTick(dt);
     const s = this.s, p = this.player;
     const paused = this.modalOpen || this.mapOpen || this.overlayOpen || this.cineOpen; // overlayOpen: 업데이트 내역 (changelog.js), cineOpen: 이야기 (story.js)
     this.achT = (this.achT || 0) + dt;
@@ -660,19 +675,45 @@ export class Game {
   catMenu(c) {
     const s = this.s;
     const st = s.cats[c.id] ||= { love: 0, petDay: -1 };
-    if (!st.met) { st.met = true; this.toast(`🐱 고양이 도감에 ${c.name} 등록!`, 'good'); }
+    if (!st.met) { st.met = true; this.toast(c.famous ? `🌟 시립대 스타 고양이 ${c.name}를 만났다! 도감에 등록` : `🐱 고양이 도감에 ${c.name} 등록!`, 'good'); }
     const hearts = '❤️'.repeat(Math.min(5, Math.floor(st.love / 2))) || '🤍';
     const canPet = st.petDay !== this.day;
-    this.modal(`고양이 ${c.name}`, `<p>${esc(c.note)}</p><p class="muted small">친밀도 ${hearts}</p>`, [
+    this.modal(c.famous ? `⭐ 스타 고양이 ${c.name}` : `고양이 ${c.name}`, `<p>${esc(c.note)}</p><p class="muted small">친밀도 ${hearts}</p>`, [
       { label: '쓰다듬기', sub: canPet ? '경험치 +15, 체력 +5 · 하루 한 번' : '오늘은 이미 쓰다듬었어요', disabled: !canPet, onClick: () => {
-        st.love += 1; st.petDay = this.day; this.gainXP(15); s.energy = Math.min(s.maxEnergy, s.energy + 5); this.emit('pet', 1);
+        st.love += 1; st.petDay = this.day; this.gainXP(15); s.energy = Math.min(s.maxEnergy, s.energy + 5); this.emit('pet', 1); this.catHearts(c, 6);
         this.toast(`${c.name}가 눈을 지그시 감는다. 골골골… 경험치 +15, 체력 +5`);
       } },
       { label: '간식 주기', sub: s.inv.churu ? `고양이 간식 ${s.inv.churu}개 · 경험치 +25` : '편의점에서 살 수 있어요', disabled: !s.inv.churu, onClick: () => {
-        s.inv.churu--; st.love += 3; this.gainXP(25); this.emit('pet', 1);
+        s.inv.churu--; st.love += 3; this.gainXP(25); this.emit('pet', 1); this.catHearts(c, 9);
         this.toast(`${c.name}가 간식을 순식간에 먹어 치웠다! 경험치 +25`, 'good');
       } },
     ]);
+  }
+
+  // 고양이 머리 위로 하트 n 개가 흔들리며 떠올라 사라진다 (약 1.6초)
+  catHearts(c, n) {
+    const y0 = this.world.terrain.heightAt(c.x, c.z) + 0.5 * (c.scale || 1);
+    this.hearts ||= [];
+    for (let i = 0; i < n; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTexture(), transparent: true, depthWrite: false }));
+      const k = 0.13 + Math.random() * 0.08;
+      sp.scale.set(k, k, 1); sp.visible = false; sp.renderOrder = 5;
+      this.scene.add(sp);
+      this.hearts.push({ sp, k, x: c.x + (Math.random() - 0.5) * 0.4, z: c.z + (Math.random() - 0.5) * 0.4, y0, t: -i * 0.12, ph: Math.random() * 6, life: 1.4 + Math.random() * 0.4 });
+    }
+  }
+  heartTick(dt) {
+    this.hearts = this.hearts.filter((h) => {
+      h.t += dt;
+      if (h.t < 0) return true;
+      if (h.t > h.life) { this.scene.remove(h.sp); h.sp.material.dispose(); return false; }
+      const u = h.t / h.life, sp = h.sp;
+      sp.visible = true;
+      sp.position.set(h.x + Math.sin(h.ph + h.t * 5) * 0.08, h.y0 + h.t * 0.75, h.z);
+      sp.scale.setScalar(h.k * Math.min(1, h.t * 6)); sp.scale.z = 1;
+      sp.material.opacity = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
+      return true;
+    });
   }
 
   bikeMenu(st) {

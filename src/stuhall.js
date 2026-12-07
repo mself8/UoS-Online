@@ -26,7 +26,7 @@ export const SC = {
   door: 22.45,                                  // 정문 가운데 (building_overrides entrances [33.14, -81.64])
   ramp: [19.25, 21.05, 5.6],                    // 경사로 u0, u1, 회랑 앞으로 나간 길이
   tread: 0.34,                                  // 계단 디딤 깊이
-  statue: [17.6, -1.5],                         // 이루매 조각상 (정문 칸 남쪽 기둥 앞)
+  statue: [17.4, -2.0],                         // 이루매 조각상 (정문 칸 남쪽 기둥 앞)
   liftFloors: 2, fh: 3.5,                       // 띄운 층 수, 층 높이 (world.js: (높이 11.4 - 난간 0.9) / 3 층)
 };
 // 동쪽 카페 테라스: 본동 동쪽 벽 (북 → 남) 을 따라 s, 벽에서 바깥으로 d. 동쪽 문틀(보조 출입구, z -86.8) 단 남쪽 끝 다음부터
@@ -42,7 +42,7 @@ const bbox = (pts) => ({ minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max
 export const STU_KEEP = [
   rect(P, -0.5, SC.tower, -1.0, SC.depth),                                   // 회랑과 계단
   rect(P, SC.ramp[0] - 0.4, SC.ramp[1] + 0.4, -SC.ramp[2] - 0.5, 0),        // 경사로
-  rect(P, SC.statue[0] - 1, SC.statue[0] + 1, SC.statue[1] - 1, SC.statue[1] + 1),
+  rect(P, SC.statue[0] - 1.4, SC.statue[0] + 1.4, SC.statue[1] - 1.4, SC.statue[1] + 1.4),
   rect(Q, TERRACE.s0 - 0.3, TERRACE.s1 + 0.3, 0, TERRACE.d + 0.6),           // 카페 테라스
 ];
 
@@ -203,16 +203,16 @@ export function buildStuHall(terrain, ents, opts = {}) {
       wallC(rect(P, u + side2 * 0.0, u + side2 * 0.2, -rl * 0.5, band), top + 1);
     }
   }
-  // 8) 이루매 조각상 (게임 이루매, 키 약 1.35m, 서쪽을 본다)
+  // 8) 이루매 조각상 (게임 이루매, 키 약 2.4m: 사용자 2026-12-07 "학관 앞 이루매는 크기가 더 커야", 서쪽을 본다)
   {
     const M = makeIrumae(), [x, z] = P(SC.statue[0], SC.statue[1]);
-    M.root.scale.setScalar(1.12);
+    M.root.scale.setScalar(2.1);
     M.root.position.set(x, H(x, z) + 0.02, z);
     M.root.rotation.y = Math.atan2(-E[0], -E[1]);
     M.root.traverse((o) => { if (o.isMesh) shadow(o); });
     M.root.name = '이루매 조각상';
     group.add(M.root);
-    props.push({ x, z, r: 0.45, h: 1.4 });
+    props.push({ x, z, r: 0.95, h: 2.5 });
   }
   // 9) 동쪽 카페 테라스: 나무 데크(땅 위 h), 앞 가장자리 한 단, 둥근 탁자 넷과 나무 의자, 남쪽 끝 가로 나무살 담
   {

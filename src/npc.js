@@ -705,6 +705,7 @@ export class Cats {
     this.list = defs.map((d, i) => {
       const home = spots[d.home] || [0, 0];
       const obj = makeCat(d.fur, d.patch);
+      if (d.scale) obj.scale.setScalar(d.scale);
       this.group.add(obj);
       const c = { ...d, obj, home, x: home[0], z: home[1], tx: home[0], tz: home[1], wait: Math.random() * 3, heading: 0 };
       this.relocate(c, true);

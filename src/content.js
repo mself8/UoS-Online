@@ -511,7 +511,9 @@ export const CATS = [
   { id: 'samsaek', name: '삼색이', fur: '#f2efe9', patch: '#d78a45', home: 'sc', note: '학식 시간마다 학생회관 근처에 나타난다.' },
   { id: 'huin', name: '흰둥이', fur: '#f5f5f2', home: 'it', note: '정보기술관 앞 노트북 가방 위에서 자는 걸 좋아한다.' },
   // 건공이: 건설공학관 둘레에 사는 치즈색 고양이, 건축공학과 마스코트 (사용자 2026-12, docs/아이디어.md·구현계획.md)
-  { id: 'geongong', name: '건공이', fur: '#de9447', patch: '#f7ead8', home: 'civil', note: '건축공학과 마스코트. 건설공학관 둘레에 출몰해서 이름이 건공이다.' },
+  // 사용자 2026-12-07 "얘가 유명한 고양이야": 별 이름표, 조금 더 큰 몸 (서울시립대신문 2017-03 인터뷰 "날렵하지 않은 편", "개냥이")
+  { id: 'geongong', name: '건공이', fur: '#de9447', patch: '#f7ead8', home: 'civil', famous: true, scale: 1.2,
+    note: '시립대에서 제일 유명한 고양이이자 건축공학과 마스코트. 건설공학관에 살아서 이름이 건공이다. 사람을 피하지 않는 개냥이라 쓰다듬어도 가만히 있지만, 기분이 상하면 할퀸다.' },
 ];
 
 // 이름 있는 인물. at 좌표는 OSM 미터 좌표, place 기준이면 placeOffset
