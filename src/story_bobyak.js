@@ -1,11 +1,11 @@
-// 이야기 퀘스트 2장 '선배와 밥약': 동아리에 든 뒤 도우미 선배가 후문 맛집에서 밥을 사 주고 맛집 수첩을 건넨다.
+// 이야기 퀘스트 2장 '선배와 밥약': 동아리에 든 뒤 도우미 선배가 정문 포핸즈에서 밥을 사 주고 맛집 수첩을 건넨다 (사용자 2026-12-07: 밥약은 포핸즈에서).
 // 단계 항목은 story_freshman.js 머리말과 같다. 인물(CAST)도 거기 것을 쓴다. done 은 단계를 마칠 때 한 번 부르는 함수
 //
 // 출처: 맛집 이름·메뉴·값·한 줄은 content.js FOOD_SPOTS (에브리타임 '서울시립대학교 맛집' 게시판, 2025-04~2026-12).
-//   전주식당 백반 9천 원·콩불 2인분 1.7만 원, 스시마루 혼밥 추천, '제육 원탑' 다툼 = 같은 게시판 글.
+//   포핸즈 '줄 서서 먹던 단골 돈카츠집'·메뉴(치킨카츠 텐동, 포핸즈쌀국수), 스시마루 혼밥 추천, '제육 원탑' 다툼 = 같은 게시판 글.
 //   '밥약' = 선배가 새내기에게 밥을 사 주는 약속 (대학가에서 흔히 쓰는 말)
 
-const FIRST = 'jeonju'; // 선배와 만나는 집
+const FIRST = 'fourhands'; // 선배와 만나는 집
 
 export const CHAPTER = {
   id: 'bobyak',
@@ -16,16 +16,16 @@ export const CHAPTER = {
   stats: ({ s }) => [['맛집 수첩', `${Object.keys(s.food || {}).length}곳`]],
   steps: [
     {
-      id: 'meet', title: '후문 전주식당에서 밥약',
-      phone: { from: 'senior', text: ({ name }) => `${name}, 동아리 들었다며? 축하해! 밥약 하자. 후문 전주식당 앞에서 볼까?` },
-      goal: '[후문 전주식당] 앞에서 정송윤 선배를 만나세요',
+      id: 'meet', title: '정문 포핸즈에서 밥약',
+      phone: { from: 'senior', text: ({ name }) => `${name}, 동아리 들었다며? 축하해! 밥약 하자. 정문 포핸즈 앞에서 볼까?` },
+      goal: '정문 [포핸즈] 앞에서 정송윤 선배를 만나세요',
       cast: { senior: `food_${FIRST}` }, target: 'npc:senior', on: { talk: 'senior' }, reward: { xp: 30 },
       talk: { senior: [
-        { who: 'senior', text: '왔어? 여기 백반이 집밥 같아서 자주 와.' },
+        { who: 'senior', text: '왔어? 여기 점심엔 줄 서서 먹는 집이야. 나도 단골이야.' },
         { who: 'senior', text: '선배가 새내기한테 밥 사 주는 걸 "밥약"이라고 해. 오늘은 내가 살게!' },
         { choice: [
-          { label: '백반 먹을래요', set: { dish: '백반' }, lines: [{ who: 'senior', text: '좋아. 반찬이 계속 바뀌어서 질리지가 않아.' }] },
-          { label: '콩불 같이 먹어요', set: { dish: '콩불 (2인분)' }, lines: [{ who: 'senior', text: '콩불은 2인분부터라 둘이 딱이네.' }] },
+          { label: '치킨카츠 텐동 먹을래요', set: { dish: '치킨카츠 텐동' }, lines: [{ who: 'senior', text: '좋아. 여기 오면 다들 그거 먹더라.' }] },
+          { label: '포핸즈쌀국수 먹을래요', set: { dish: '포핸즈쌀국수' }, lines: [{ who: 'senior', text: '쌀국수도 괜찮지. 국물이 든든해.' }] },
         ] },
         { who: 'senior', text: '학교 앞 맛집은 에타 맛집 게시판에 거의 다 올라와. 제육은 어디가 1등인지로 맨날 싸우고.' },
         { who: 'senior', text: '혼밥할 땐 후문 스시마루도 많이들 가.' },
