@@ -31,6 +31,7 @@ import { PhotoMode } from './photomode.js';
 import { Chat } from './chat.js';
 import { Sugang } from './sugang.js';
 import { goHome } from './commute.js';
+import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS } from './placeinfo.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -1357,7 +1358,7 @@ export class Game {
     g.tour.forEach(([type, place], i) => {
       if (d[i] || info.type !== type || (place && info.place !== place)) return;
       d[i] = 1;
-      if (!quiet) this.toast(`📋 ${g.label || '행정 투어'} ${g.tour.filter((_, k) => d[k]).length}/${g.tour.length}: ${g.names[i]} 완료`, 'good');
+      if (!quiet) { this.toast(`📋 ${g.label || '행정 투어'} ${g.tour.filter((_, k) => d[k]).length}/${g.tour.length}: ${g.names[i]} 완료`, 'good'); this.sendCard(TOUR_CARDS[type]); }
     });
     return g.tour.every((_, i) => d[i]);
   }
@@ -1373,6 +1374,7 @@ export class Game {
   completeSide(q) {
     const s = this.s, r = q.reward || {};
     s.side[q.id] = this.day;
+    this.sendCard(QUEST_CARDS[q.id]); // 실제 장소·절차 카드 (placeinfo.js)
     if (s.sideOn === q.id) { s.sideOn = null; if (this.dest?.side === q.id) this.clearDest(); }
     if (r.money) s.money += r.money;
     const parts = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
@@ -1409,6 +1411,15 @@ export class Game {
       : [{ label: d ? '수락하고 길 안내' : '수락', cls: 'primary', onClick: () => this.acceptSide(q) }];
     this.modal(`${done ? '✅' : on ? '▶️' : '📌'} ${q.title}`, `<p>${esc(q.desc)}</p>${rw ? `<p class="muted small">보상 ${rw}</p>` : ''}${!done && !d ? '<p class="muted small">정해진 장소가 없어 길 안내는 없어요. 수락하면 왼쪽 서브 칸 맨 위에 붙어요.</p>' : ''}`,
       [...btns, { label: '닫기' }]);
+  }
+  // 장소·절차 카드 (사용자 2026-12-08 "채팅에 사진도 넣어줄래? 보건소 퀘스트는 보건소 사진을 넣고 몇층에 있다 등등",
+  //   "우체국 등등 퀘스트 깨고 나면 채팅 알림으로 FM 절차를 알려주는 거지(여기에 학교 우체국 사진 추가해서)"):
+  //   투어 한 칸이나 퀘스트를 끝내면 정송윤 선배가 개인톡으로 실제 사진·위치·운영시간·이용 절차를 보낸다. 카드마다 한 번
+  sendCard(key) {
+    const s = this.s, P = key && PLACE_CARDS[key];
+    if (!P || !s.chat || (s.cardsSent ||= {})[key]) return;
+    s.cardsSent[key] = 1;
+    setTimeout(() => this.story.phone({ from: 'senior', text: P.say, place: key }), 2600);
   }
   acceptSide(q) {
     this.s.sideOn = q.id;
@@ -1527,6 +1538,7 @@ export class Game {
     const r = q.reward || {};
     s.quest++;
     const nq = MAIN_QUESTS[s.quest]; // 다음 단계가 행사면 단톡방 방장이 한 번 알린다 (content.js say)
+    this.sendCard(QUEST_CARDS[q.id]); // 끝낸 퀘스트의 실제 장소·절차 카드 (placeinfo.js)
     if (nq?.say && s.chat) this.chat.queue(s.t + 2, 'dakyung', nq.say, { keep: true });
     if (MAIN_QUESTS[s.quest]?.goal.club) this.fun.reroll();
     if (MAIN_QUESTS[s.quest]?.goal.story) setTimeout(() => this.story.begin(), 2600); // 다음 이야기 장 (story.js)

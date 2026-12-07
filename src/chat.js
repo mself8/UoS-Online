@@ -7,6 +7,7 @@
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf, runMeetup } from './meetup.js';
 import { dateOfDay } from './season.js';
+import { placeCard } from './placeinfo.js';
 import { hangangDay, runHangang } from './story_hangang.js';
 import { runBirthday } from './story_bday.js';
 import { drillNotices, syncDrillAction } from './story_army.js';
@@ -182,10 +183,10 @@ export class Chat {
     return c.log.length - 1;
   }
   // 이야기 퀘스트 휴대폰 메시지를 개인 메시지 칸에 남긴다
-  dm(from, text) {
+  dm(from, text, extra) {
     const c = this.c;
     if (!c) return;
-    c.dm.push({ f: from, x: text, t: this.g.s.t });
+    c.dm.push({ f: from, x: text, t: this.g.s.t, ...extra }); // extra.place = 장소 카드 (placeinfo.js)
     if (c.dm.length > 300) { const o = c.dm.shift(); if (c.dmRead?.[o.f]) c.dmRead[o.f]--; }
     if (this.on && (this.tab === `dm:${from}` || this.tab === 'list')) this.render();
     this.badge();
@@ -441,7 +442,7 @@ export class Chat {
       if (e.f === 'sys') { html += `<div class="ph-sys">${esc(e.x)}</div>`; lastF = null; continue; }
       const me = e.f === 'me', def = CAST[e.f], cont = lastF === e.f;
       lastF = e.f;
-      const body = e.inv ? this.card(e.inv) : `<p>${esc(e.x)}</p>`;
+      const body = e.inv ? this.card(e.inv) : `<p>${esc(e.x)}</p>${e.place ? placeCard(e.place) : ''}`;
       html += `<div class="ph-msg${me ? ' me' : ''}${cont ? ' cont' : ''}">`
         + (me ? '' : `<i class="av" style="background:${def?.color || '#888'}">${esc((def?.name || e.f).slice(-2, -1) || '?')}</i>`)
         + `<div class="bd">${me || cont ? '' : `<b>${esc(def?.name || e.f)}</b>`}${e.inv ? `<p>${esc(e.x)}</p>` : ''}${body}</div><time>${hm(e.t)}</time></div>`;

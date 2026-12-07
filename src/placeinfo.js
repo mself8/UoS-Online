@@ -1,0 +1,98 @@
+// 장소 카드 (사용자 2026-12-08 "채팅에 사진도 넣어줄래? 보건소 퀘스트는 보건소 사진을 넣고 몇층에 있다 등등을 정보를 넣는 거지 … 정보 제공이 돼야돼").
+//   투어 한 칸이나 퀘스트를 끝내면 정송윤 선배가 개인톡으로 "실제로는 이렇게 하면 돼" 하고 보낸다 (game.js sendCard). 사진·정보는 서울시립대학교 공식 홈페이지에서 가져와 출처를 단다
+//   (사용자가 고른 1안 '학교 공식 사진'). 학교 밖 장소(회기역 등)는 사진 없이 정보만.
+//   PLACE_CARDS[key] = { name, img: data/places/ 사진(없으면 null), where 위치, hours 운영, steps 이용 절차, tip 한 줄, src 출처 주소, srcName 출처 이름, say 선배 말 }
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+//   사진 © 서울시립대학교 (홈페이지·중앙도서관 홈페이지, 카드마다 실린 페이지를 src 로). 2026-12-08 조사.
+//   공식 사진이 없는 곳(보건소·증명 발급기·장학팀·자주터)은 그 건물 사진을 쓰고 imgOf 로 밝힌다
+const U = 'https://www.uos.ac.kr/kor/html/';
+export const PLACE_CARDS = {
+  libseat: { name: '중앙도서관 열람실 좌석 발권', img: 'data/places/libseat.jpg', imgOf: '3층 좌석 키오스크',
+    where: '중앙도서관 3층 (0dB 집중열람실, 0ZONE, 노트북실), 키오스크는 1층·3층',
+    hours: '06:00~24:00 (0dB·0ZONE 중 하루씩 번갈아 24시간), 노트북실 24시간',
+    steps: ['키오스크에 학생증 찍기, 또는 "시립대 중앙도서관 좌석관리시스템" 앱에 포털 아이디로 로그인', '열람실과 자리 고르기', '좌석표 뽑기 (앱이면 바로 발권)', '끝나기 3시간 전부터 도서관 안에서 연장', '나갈 땐 앱으로 반납'],
+    tip: '한 번에 6시간, 연장은 3번까지. 반납 안 하고 나가면 90분 뒤 자동 반납되고 경고가 쌓여요 (3번이면 10일 정지).',
+    src: 'https://library.uos.ac.kr/htmlmanager/service/5280', srcName: '서울시립대학교 중앙도서관', say: '자리 잘 뽑았지? 실제 도서관 좌석은 이렇게 써. 반납 꼭 해 📚' },
+  studyroom: { name: '중앙도서관 스터디룸', img: 'data/places/studyroom.jpg', imgOf: '3층 스터디룸',
+    where: '중앙도서관 3층 노트북실 옆 (4·6·8인실), 1층 커뮤니티라운지 (1인실·오픈스터디·세미나룸)', hours: '06:00~24:00',
+    steps: ['좌석관리시스템 앱에 로그인', '스터디룸 현황표에서 시간 고르기 (1시간 단위, 최대 4시간, 7일 전부터)', '시작 앞뒤 10분 안에 대표와 최소 인원이 배석기에 학생증 찍기', '입실', '취소는 시작 1시간 전까지'],
+    tip: '10분 안에 확정 안 하면 노쇼예요. 노쇼 3번이면 30일 동안 예약 못 해요.',
+    src: 'https://library.uos.ac.kr/htmlmanager/service/5270', srcName: '서울시립대학교 중앙도서관', say: '회의 잘 했어? 스터디룸 예약은 이렇게 해. 노쇼 조심!' },
+  print: { name: '복사점 (글뱅크)', img: 'data/places/print.jpg', where: '학생회관 지하 1층 B120', hours: '학기 중 평일 09:00~19:30, 방학 10:00~18:00',
+    tip: '복사·출력 말고도 제본, 포스터, 큰 출력을 맡길 수 있어요. 문의 02-6490-2963, 카카오채널 "시립대학교 복사실". 중앙도서관에도 무인 복합기가 있어요 (흑백 50원, 컬러 300원, 교통카드·학생증 태그).',
+    src: U + 'life/facility/etc/etc6.do', say: '출력 잘 했지? 복사실은 학생회관 지하야. 제본도 여기서 해 🖨️' },
+  irum: { name: '이루매 굿즈샵 (cafe이룸 안)', img: 'data/places/irum.jpg', where: '전농관 1층 cafe이룸 안', hours: '굿즈샵 평일 09:00~18:00',
+    tip: '시립대 굿즈는 매장에 직접 가서 사요. 단체 구매 문의 02-6490-5867.',
+    src: U + 'life/facility/etc/etc8.do', say: '이룸 가 봤지? 안쪽에 이루매 굿즈샵도 있어 ☕' },
+  clinic: { name: '대학보건소', img: 'data/places/studenthall.jpg', imgOf: '학생회관', where: '학생회관 2층', hours: '월~금 09:00~18:00 (의사 진료는 목요일 14:00~16:00, 방학엔 없음)',
+    tip: '상비약, 응급처치, 쉬는 침대, 목발·휠체어 빌리기까지 다 무료예요. 전화 02-6490-6590.',
+    src: 'https://www.uos.ac.kr/eng/web/contents/UOS_CampusLife_04_02', say: '보건소는 학생회관 2층이야. 아프면 참지 말고 가, 다 무료야 🏥' },
+  lounge: { name: '21세기관 학생라운지', img: 'data/places/lounge.jpg', where: '21세기관 101호 (1층)', hours: '평일 09:00~22:00 (주말·공휴일 쉼)',
+    tip: '학생용 PC와 세미나실이 있어요. 문의 학생과 02-6490-6213.',
+    src: U + 'life/facility/etc/etc4.do', say: '21세기관 라운지 좋지? 공강 때 쉬기 딱이야 🛋️' },
+  cert: { name: '무인 증명서 발급기', img: 'data/places/studenthall.jpg', imgOf: '학생회관', where: '학생회관 2층 학생서비스센터 앞, 미래관 1층 로비', hours: '24시간',
+    steps: ['발급기에서 포털 아이디·비밀번호로 로그인', '필요한 증명서 고르기', '수수료 결제 (신용·체크카드, 휴대폰 소액결제)', '출력'],
+    tip: '국문·영문 한 통에 600원. 교육비 납입증명서, 학생활동 경력증명서는 무료예요.',
+    src: U + 'life/minwon/certificate.do?menuid=2000005001002000000', say: '재학증명서 뗐지? 발급기는 학생회관이랑 미래관에 있어. 순서는 이래 🧾' },
+  post: { name: '교내 우체국', img: 'data/places/post.jpg', where: '자연과학관 1층', hours: '평일 09:00~18:00 (금융 업무 09:00~16:00), 주말·공휴일 쉼',
+    steps: ['인터넷우체국·우체국 앱에서 등기 사전접수하고 바코드 받기', '주소 라벨을 뽑아 우편물에 붙이기', '자연과학관 1층 우체국 창구에서 사전접수 번호(바코드) 보여 주기'],
+    tip: '우편 말고도 우체국 예금·보험 업무를 봐요. 전화 02-6490-2960.',
+    src: U + 'life/facility/etc/etc9.do', say: '등기 잘 부쳤어? 다음엔 앱으로 미리 접수하면 창구에서 금방 끝나 📮' },
+  scholar: { name: '장학팀 (학생처 학생과)', img: 'data/places/studenthall.jpg', imgOf: '학생회관', where: '학생회관 2층',
+    steps: ['이루넷(wise.uos.ac.kr) 로그인', '장학 → 장학금신청 메뉴', '장학금 고르고 증빙 서류 올리기 (본인 통장 사본 필수)', '"나의 장학금 신청 현황"에서 신청 완료 확인'],
+    tip: '교내 가계곤란장학을 받으려면 국가장학금도 꼭 신청해야 해요. 문의 02-6490-6221~6223.',
+    src: U + 'auos/organization/center/center4.do', say: '장학금 신청서 냈지? 실제론 포털에서 이렇게 해 💰' },
+  nscholar: { name: '국가장학금 신청 (한국장학재단)', img: null, where: '한국장학재단 홈페이지·앱',
+    steps: ['인증서 준비', '회원 가입하고 신청서 쓰기 (인적사항, 가족, 학교, 계좌)', '부모님(배우자) 정보 제공 동의', '서류 제출 대상이면 증빙 올리기 (신청 다음 날 확인)', '사이버창구에서 심사 결과 확인'],
+    tip: '학기마다 신청 기간이 따로 있어요. 놓치면 그 학기는 못 받아요.',
+    src: 'https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship05_12_05', srcName: '한국장학재단', say: '국가장학금 신청했지? 실제 순서는 이래. 부모님 동의 잊지 마 🎓' },
+  bill: { name: '등록금 고지서·납부', img: null, where: '학교 포털 (WISE)',
+    steps: ['포털(WISE) 등록금 메뉴에서 고지서 확인 (우편으로 안 와요)', '고지서에 적힌 우리은행 가상계좌로 "학생납부금액"을 그대로 입금', '카드로 내려면 카드사 홈페이지에서', '다음 날 오전 11시 뒤 포털 등록정보에서 "완납" 확인'],
+    tip: '메뉴 이름은 해마다 조금씩 바뀔 수 있어요. 학교 공지를 같이 보세요.',
+    src: 'https://www.uos.ac.kr/korNotice/view.do?list_id=FA2&seq=6845&identified=anonymous', srcName: '서울시립대학교 공지', say: '고지서 봤지? 납부는 이렇게 하고, 다음 날 완납 확인까지 꼭 해 🧾' },
+  jajuteo: { name: '자주터', img: 'data/places/studenthall.jpg', imgOf: '학생회관', where: '학생회관 앞 광장',
+    tip: '동아리홍보제 무대와 부스가 서는 곳이에요. 축제 때 총학생회 부스와 심야영화제도 여기서 열려요.',
+    src: 'https://press.uos.ac.kr/news/articleView.html?idxno=14123', srcName: '서울시립대신문', say: '동아리 들었구나! 자주터는 학생회관 앞 광장이야. 행사 때마다 여기 모여 🌳' },
+  field: { name: '대운동장', img: 'data/places/field.jpg', where: '캠퍼스맵 28번', hours: '07:00~21:00',
+    tip: '축구장, 농구장, 족구장, 육상 트랙이 있어요. 시설 예약은 스포츠건강진흥원 홈페이지에서 해요.',
+    src: U + 'life/facility/physical/physical.do?menuid=2000005006003000000', say: '체전 수고했어! 운동장은 평소에도 저녁 9시까지 열려 있어 ⚽' },
+  hall: { name: '대강당', img: 'data/places/hall.jpg', where: '캠퍼스맵 27번 (1층 무대·객석, 2층 객석)',
+    tip: '1981년에 지은 약 1,500석 강당이에요. 입학식, 졸업식, 큰 공연이 여기서 열려요.',
+    src: U + 'auos/guide/map/map_view27.do', say: '축제 마지막 밤 최고였지? 대강당은 입학식 했던 거기야 🎭' },
+  wellness: { name: '웰니스센터 피트니스룸', img: 'data/places/wellness.jpg', where: '웰니스센터 1층 (지하 1층 스쿼시, 1층 실내 테니스장)',
+    hours: '평일·토 07:00~22:00, 일·공휴일 09:00~21:00', 
+    steps: ['스포츠건강진흥원 홈페이지 공지에서 이달 접수 안내 보기', '전자식권 등록된 학생증 챙기기', '평일 09:00~18:00에 웰니스센터 안내데스크 가기', '본인이 직접 등록하고 카드 결제 (대리 등록 안 됨)'],
+    tip: '학생 한 달 2만 원 (6개월 11만 4천 원). 운동화·운동복 안 입으면 못 들어가요.',
+    src: 'https://his.uos.ac.kr/physical/web/contents/wellness', srcName: '서울시립대학교 스포츠건강진흥원', say: '운동 시작했네? 실제 웰니스 등록은 이렇게 해 💪' },
+  centennial: { name: '100주년 기념관', img: 'data/places/centennial.jpg',
+    where: '2층 100주년기념도서관, 3층 파리바게뜨, 4층 이룸라운지 식당, 8층 스포츠과학과', hours: '100주년 체육관 주중 09:00~21:00',
+    tip: '체육관에 농구·배구·배드민턴 코트와 실내 골프 연습장이 있어요. 이룸라운지 식당은 평일 점심 11:30~14:00, 저녁 17:30~19:00.',
+    src: U + 'auos/guide/map/map_view37.do', say: '배구 재밌었지? 100주년 기념관엔 체육관 말고도 식당, 빵집이 있어 🏐' },
+  dorm: { name: '기숙사 (생활관·국제학사)', img: 'data/places/dorm.jpg', imgOf: '생활관', where: '생활관 캠퍼스맵 22번, 국제학사 34번',
+    steps: ['생활관 홈페이지 공지에서 선발 계획 보기', '기간 안에 온라인 신청', '포털(wise.uos.ac.kr/dormitory)에서 추첨 결과 조회', '특약에 동의하고 가상계좌로 관리비 내기 (늦으면 입사 취소)', '입실 날 결핵검사 확인서(6개월 안)와 신분증 내고 입실'],
+    tip: '한 학기 관리비: 생활관 76만 4천 원, 국제학사 112만 원 (밥값 따로). 추첨으로 뽑아요.',
+    src: U + 'life/facility/house/house.do?menuid=2000005006001000000', say: '기숙사 생활 어때? 입사 신청은 실제로 이렇게 해 🛏️' },
+  pond: { name: '하늘못', img: 'data/places/pond.jpg', where: '중앙도서관 앞 연못',
+    tip: '2004년 이름 공모로 "청명한 하늘빛처럼 늘 맑은 연못"이란 뜻의 하늘못이 됐어요.',
+    src: 'https://www.uos.ac.kr/html/prom/newsletter_vol_87/vol87/sub5.htm', srcName: '서울시립대학교 뉴스레터', say: '소원 빌었어? 하늘못 이름엔 이런 뜻이 있어 🌊' },
+  lawn: { name: '음악관 앞 잔디', img: 'data/places/music.jpg', imgOf: '음악관', where: '음악관 앞 (음악관 3층 콘서트홀)',
+    tip: '잔디에 앉아 연못을 보며 쉬기 좋은 곳이에요. 음악관은 2016년에 지었어요.',
+    src: U + 'auos/guide/map/map_view09.do', say: '짜장면 맛있었지? 음악관 앞 잔디는 날 좋을 때 최고야 🥢' },
+};
+
+// 끝낸 퀘스트(주·서브 id) → 카드
+export const QUEST_CARDS = { club: 'jajuteo', jeonnong: 'field', fest: 'hall', q6: 'pond', jjajang: 'lawn', gym: 'wellness', volley: 'centennial', dorm: 'dorm' };
+// 끝낸 투어 칸(행동 종류, content.js goal.tour) → 카드
+export const TOUR_CARDS = { libseat: 'libseat', print: 'print', cafe: 'irum', clinic: 'clinic', lounge: 'lounge', cert: 'cert', post: 'post', scholar: 'scholar', nscholar: 'nscholar', bill: 'bill', teammeet: 'studyroom' };
+
+// 개인톡 말풍선 밑 카드 (chat.js render)
+export function placeCard(k) {
+  const P = PLACE_CARDS[k];
+  if (!P) return '';
+  const src = P.src ? `<a href="${esc(P.src)}" target="_blank" rel="noopener">${P.img ? `사진${P.imgOf ? `(${esc(P.imgOf)})` : ''}·정보` : '정보'}: ${esc(P.srcName || '서울시립대학교 홈페이지')}</a>` : '';
+  return `<div class="ph-place">${P.img ? `<img src="${esc(P.img)}" alt="${esc(P.name)}" loading="lazy">` : ''}<div><b>📍 ${esc(P.name)}</b>`
+    + (P.where ? `<span><em>위치</em>${esc(P.where)}</span>` : '') + (P.hours ? `<span><em>운영</em>${esc(P.hours)}</span>` : '')
+    + (P.steps?.length ? `<ol>${P.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')
+    + (P.tip ? `<p>${esc(P.tip)}</p>` : '') + src + '</div></div>';
+}
