@@ -570,7 +570,8 @@ function gradeSites(data, terrain, waters) {
     if (!hs.length) continue;
     const med = hs[Math.floor(hs.length / 2)];
     b.ground = b.fixGround ?? med;                    // 둘레 땅 (다진 높이; fixGround: levels.js building.ground)
-    b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
+    b.base = b.fixBase ?? med + (b.floorRise ?? (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15)); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
+    // floorRise: 조각 하나만 1층 바닥을 둘레 땅보다 더 올린다 (building_overrides, 경농관 가운데 현관동: 사진의 문 앞 세 단)
     b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
   }
@@ -584,7 +585,7 @@ function gradeSites(data, terrain, waters) {
     const med = hs[Math.floor(hs.length / 2)], span = Math.max(med - hs[0], hs[hs.length - 1] - med);
     for (const b of grp) {
       b.ground = b.fixGround ?? med;
-      b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15);
+      b.base = b.fixBase ?? med + (b.floorRise ?? (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15));
       b.grade = b.campus && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
       b.span = span;
     }
