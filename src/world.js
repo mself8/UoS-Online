@@ -901,6 +901,17 @@ function buildBuildings(data, terrain, opts) {
       const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
       side(x0, z0, x1, z1, hf(x0, z0) - th, hf(x1, z1) - th, hf(x0, z0), hf(x1, z1));
     }
+    // posts { at: [[x, z], …], w, color }: 사진에 맞춘 기둥만 세운다 (자동 가는 기둥 대신, 벽에 붙은 쪽엔 기둥 없음)
+    if (b.posts) {
+      rc.set(b.posts.color || '#9ea3a5');
+      const hw = (b.posts.w ?? 0.5) / 2;
+      for (const [cx, cz] of b.posts.at) {
+        const g = terrain.heightAt(cx, cz) - 0.1, t = hf(cx, cz) - th;
+        const c = [[cx - hw, cz - hw], [cx + hw, cz - hw], [cx + hw, cz + hw], [cx - hw, cz + hw]];
+        for (let j = 0; j < 4; j++) { const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4]; side(ax, az, bx, bz, g, g, t, t); }
+      }
+      return;
+    }
     rc.set('#9ea3a5');
     const w = 0.12;
     for (let i = 0; i < pts.length; i++) {
