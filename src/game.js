@@ -1416,7 +1416,7 @@ export class Game {
     const d = this.sideDest(q);
     if (d) this.setDest(d); else this.refreshHUD();
     const kind = q.goal.did?.startsWith('meet_') ? q.goal.did.slice(5) : null; // 번개 퀘스트: 동기가 바로 휴대폰으로 연락 (chat.questInvite)
-    if (kind && kind !== 'bday') { if (!this.s.chat) this.chat.join(true); this.chat.questInvite(kind); }
+    if (kind) { if (!this.s.chat) this.chat.join(true); this.chat.questInvite(kind); }
     const P = q.target?.startsWith('place:') && this.placeById[q.target.slice(6)];
     this.sideLatch = null;
   }

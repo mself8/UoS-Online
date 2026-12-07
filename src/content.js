@@ -668,7 +668,7 @@ export const SIDE_QUESTS = [
   { id: 'booth', title: '시대네컷', desc: '아워에라에서 동기들과 네 컷 사진', goal: { action: 'photobooth' }, target: 'place:ourera', reward: { xp: 20 } },
   // 정해진 날의 놀거리
   { id: 'hangang', title: '수업 째고 한강', desc: '수락하고 회기역에 가면 동기들과 수업 째고 뚝섬한강공원으로', goal: { did: 'meet_hangang' }, target: 'place:hoegi', now: (g) => inv(g, 'hangang'), reward: { xp: 30 } },
-  { id: 'bday', title: '내 생일', desc: '내 생일 저녁, 동기들의 깜짝 파티', goal: { did: 'meet_bday' }, now: (g) => inv(g, 'bday'), reward: { xp: 30 } },
+  { id: 'bday', title: '내 생일', desc: '수락하면 명석이가 학생회관 앞으로 불러요. 가 보면 동기들의 깜짝 생일 파티 (진짜 생일엔 단톡방으로도 와요)', goal: { did: 'meet_bday' }, target: 'place:sc', now: (g) => inv(g, 'bday'), reward: { xp: 30 } },
   { id: 'starlight', title: '별빛 영화제', desc: '수락하고 하늘못 나무 데크에 가면 잔디 계단에서 야외 영화 보기 (상영 시각까지 시간이 흘러요)', goal: { test: (g) => g.hour >= 19.5 && g.hour < 22.5 && Math.hypot(g.player.pos.x - 192.5, g.player.pos.z + 64) < 45 },
     target: 'place:deck', reward: { xp: 20 } },
   // 골라서

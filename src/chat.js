@@ -17,6 +17,16 @@ const GROUP = ['harin', 'jungin', 'dakyung', 'junseo', 'seyeon', 'kjunho', 'juns
 const DAYS = '월화수목금토일';
 const wa = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '과' : '와'; }; // 받침 있으면 '과'
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// 내 생일을 챙기는 날인가: 'day' 생일 당일, 'late' 생일이 방학(게임 달력에 없는 날)이었으면 다음 학기 개강 날 (사용자 2026-12-08 "생일 버그 고쳐줘").
+//   첫 학기 개강 날(입학식, d = 0)은 아직 서로 모르는 사이라 늦은 생일을 챙기지 않는다. 날짜는 월*100+일로 견줘서 2월 29일도 방학 쪽에 들어간다
+export function bdayIs(bd, d) {
+  if (!bd) return null;
+  const k = (x) => x.month * 100 + x.date, b = bd.m * 100 + bd.d, t = k(dateOfDay(d));
+  if (b === t) return 'day';
+  if (d === 0 || d % 112) return null;
+  const p = k(dateOfDay(d - 1)); // 지난 학기 마지막 날
+  return (p < t ? p < b && b < t : b > p || b < t) ? 'late' : null;
+}
 const hm = (t) => { const m = Math.floor(t % 1440), h = Math.floor(m / 60); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m % 60).padStart(2, '0')}`; };
 const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -199,10 +209,11 @@ export class Chat {
     // 팀플 발표 날 아침 (story_team.js): 준호가 단톡방에 (팀플 조 단톡은 따로 없어서 과 단톡에)
     const T = g.s.flags?.team;
     if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 강의실 가서 우리 조 발표하자! 떨지 말고 하던 대로 💪`, { keep: true });
-    const bd = g.s.birthday; // 내 생일 (새 게임에서 고름): 아침에 동기들 축하
-    if (bd && bd.m === dt.month && bd.d === dt.date) {
-      this.queue(base + 8 * 60 + 5, 'dakyung', `🎂 오늘 ${g.s.name} 생일이래!! 다들 축하해 줘 🎉`, { keep: true });
-      ['harin', 'seyeon', 'jungin'].forEach((f, i) => this.queue(base + 8 * 60 + 7 + i * 2, f, ['생일 축하해!! 🎂', '생축생축 🥳 오늘 하루 행복해!', 'HBD!! 맛있는 거 먹어 🍰'][i], { keep: true }));
+    const bk = bdayIs(g.s.birthday, d); // 내 생일 (새 게임에서 고름): 아침에 동기들 축하. 방학 중 생일은 개강 날에 늦게
+    if (bk) {
+      const late = bk === 'late';
+      this.queue(base + 8 * 60 + 5, 'dakyung', late ? `🎂 방학 때 ${g.s.name} 생일이었대!! 늦었지만 다들 축하해 줘 🎉` : `🎂 오늘 ${g.s.name} 생일이래!! 다들 축하해 줘 🎉`, { keep: true });
+      ['harin', 'seyeon', 'jungin'].forEach((f, i) => this.queue(base + 8 * 60 + 7 + i * 2, f, (late ? ['늦었지만 생일 축하해!! 🎂', '방학 때 생일이었어? 늦은 생축 🥳', '늦은 HBD!! 맛있는 거 먹어 🍰'] : ['생일 축하해!! 🎂', '생축생축 🥳 오늘 하루 행복해!', 'HBD!! 맛있는 거 먹어 🍰'])[i], { keep: true }));
       // 저녁 깜짝 파티 초대 (story_bday.js): 명석이 부르고, 정인과 친한 동기 하나가 같이 준비한다. 다른 번개보다 먼저 자리를 잡는다
       if (c.inv == null) { c.bday = d; this.queue(base + 16 * 60 + 30, 'harin', MEETS.bday.ask[0], { inv: { kind: 'bday', who: ['harin', 'jungin', this.friend(['harin', 'jungin'])], at: base + MEETS.bday.hour * 60 } }); }
     }
@@ -314,8 +325,9 @@ export class Chat {
     const cur = this.invite();
     if (cur?.kind === kind) { cur.quest = true; if (cur.st === 'open') this.answer(true); return; }
     if (cur) { cur.st = 'past'; c.inv = null; if (g.dest?.meet) g.clearDest(); }
-    const m = MEETS[kind], A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
-    const text = kind === 'hangang' ? '날씨 미쳤다 🌸 수업 째고 뚝섬 한강 갈 사람?? 지금 바로 회기역으로!' : `${pick(m.ask)} 지금 바로 ${m.name} 앞으로 와!`;
+    const bd = kind === 'bday'; // 생일 깜짝 파티: 명석이 부르고 정인이 같이 준비한다 (story_bday.js 는 명석이 케이크를 든다)
+    const m = MEETS[kind], A = bd ? 'harin' : this.friend(), B = bd ? 'jungin' : this.friend([A]), C = this.friend([A, B]);
+    const text = kind === 'hangang' ? '날씨 미쳤다 🌸 수업 째고 뚝섬 한강 갈 사람?? 지금 바로 회기역으로!' : bd ? '지금 학생회관 앞에서 잠깐 볼 수 있어? 줄 게 있어서 ㅎㅎ' : `${pick(m.ask)} 지금 바로 ${m.name} 앞으로 와!`;
     c.inv = this.post(A, text, { inv: { kind, who: [A, B, C], at: g.s.t, st: 'go', quest: true } });
     this.queue(g.s.t + 1, B, pick(REPLIES)); this.queue(g.s.t + 2, C, pick(REPLIES));
     g.refreshHUD();
@@ -330,6 +342,7 @@ export class Chat {
     const g = this.g;
     let inv = this.invite();
     if (inv && now && inv.kind !== now) { inv.st = 'past'; this.c.inv = null; inv = null; if (g.dest?.meet) g.clearDest(); } // 다른 번개는 접고 이 가게에서
+    if (!inv && now === 'bday' && this.c && !this.busy) { this.questInvite('bday'); inv = this.invite(); } // 생일 퀘스트로 학생회관에 왔는데 부름이 없으면 (거절했으면) 명석이 다시 부른다
     if (!inv && now && this.c && !this.busy) { // 가게 앞에서 바로 부름: 내가 단톡방에 올리고 동기 셋이 온다
       const m = MEETS[now], A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
       inv = { kind: now, who: [A, B, C], at: g.s.t, st: 'go', now: true };
