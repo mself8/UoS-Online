@@ -509,10 +509,10 @@ export const CATS = [
 // 이름 있는 인물. at 좌표는 OSM 미터 좌표, place 기준이면 placeOffset
 export const PEOPLE = [
   {
-    id: 'senior', name: '송윤 선배', place: 'gate', at: [-372, -33], face: -Math.PI / 2,
+    id: 'senior', name: '정송윤 선배', place: 'gate', at: [-372, -33], face: -Math.PI / 2,
     look: { shirt: '#1d3a6b', pants: '#2d3440', hair: '#2e2420', bag: '#e3dccf', hairStyle: 0, outer: 2, inner: '#f2f2f0' },
     talk: [
-      '어서 와, 시립대는 처음이지? 나는 오리엔테이션 도우미 송윤이야.',
+      '어서 와, 시립대는 처음이지? 나는 오리엔테이션 도우미 정송윤이야.',
       '움직이는 건 WASD나 방향키, 화면을 끌면 둘러볼 수 있어. 휴대폰이면 왼쪽을 누른 채로 밀면 돼.',
       '건물 가까이 가서 E를 누르면 수업도 듣고 밥도 먹을 수 있어. M을 누르면 캠퍼스 지도가 나와.',
       '명소에 가면 도장이 찍혀. 다 모으면 진짜 시립대 사람이지. 먼저 대학본부에 가서 학생증부터 받아 와!',
@@ -563,7 +563,7 @@ export const MAIN_QUESTS = [
   // 단계와 대사는 src/story_freshman.js, 연출은 src/story.js
   { id: 'story1', title: '신입생 첫 주', desc: '선배, 동기와 함께 시립대에서의 첫 주를 보내 보세요', goal: { story: 'freshman' }, target: 'story', reward: {} },
   { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회(평일 11~17시) 천막에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
-  { id: 'bobyak', title: '선배와 밥약', desc: '송윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },
+  { id: 'bobyak', title: '선배와 밥약', desc: '정송윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },
   // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)
   { id: 'q9', title: '1학년 수료', desc: '졸업 학점의 4분의 1을 채워 2학년이 되어 보세요', goal: { year: 2 }, target: 'college', reward: { xp: 150 } },
   { id: 'q10', title: '졸업까지 달리기', desc: '졸업 학점(130학점, 건축학전공 158학점)을 채우면 졸업이에요', goal: { grad: true }, target: 'college', reward: { xp: 500 } },

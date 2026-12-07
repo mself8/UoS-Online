@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { makeCharacter, animateWalk } from './player.js';
 import { PROF_DEPTS } from './professors_data.js';
+import { pointInPoly } from './world.js';
 
 const SHOW_R = 140;   // 건물이 이 거리 안이면 그 학과 교수님을 그린다
 const WALK = 1.05;    // 걷는 속도 (m/s)
@@ -62,9 +63,35 @@ export class Professors {
     this.cast.set(key, n);
     return n;
   }
+  // 교수님마다 건물 둘레의 자기 자리 하나: 건물 테두리 위 아무 점에서 바깥으로 2~5m.
+  // 한 건물을 여러 학과가 같이 쓰면(21세기관 8개 학과) 건물 대표 지점 한 곳에 열 분 넘게 몰려서, 둘레에 흩어 놓는다
+  homeOf(n) {
+    const P = n.D.P, W = this.world, edges = [];
+    let L = 0;
+    for (const pts of P.polys) for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > 0.5) { edges.push([a, b, l, pts]); L += l; }
+    }
+    for (let t = 0; t < 30 && L; t++) {
+      let u = n.r() * L, k = 0;
+      while (k < edges.length - 1 && u > edges[k][2]) u -= edges[k++][2];
+      const [a, b, l, pts] = edges[k], f = Math.min(1, u / l), d = 2 + n.r() * 3;
+      const x0 = a[0] + (b[0] - a[0]) * f, z0 = a[1] + (b[1] - a[1]) * f;
+      let nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+      if (pointInPoly(x0 + nx * 0.5, z0 + nz * 0.5, pts)) { nx = -nx; nz = -nz; } // 바깥쪽으로
+      const x = x0 + nx * d, z = z0 + nz * d;
+      if (!W.isBlocked(x, z, 0.6) && W.terrain.inBounds(x, z, 10)) return [x, z];
+    }
+    return this.g.offsetSpot(P, 2 + n.r() * 8, 16, n.r() * Math.PI * 2);
+  }
+  // 걸어갈 다음 자리: 자기 자리 6m 안
   spotNear(n) {
-    const [x, z] = this.g.offsetSpot(n.D.P, 2 + n.r() * 8, 16, n.r() * Math.PI * 2);
-    return [x + (n.r() - 0.5) * 2, z + (n.r() - 0.5) * 2];
+    n.home ||= this.homeOf(n);
+    for (let t = 0; t < 8; t++) {
+      const a = n.r() * Math.PI * 2, d = n.r() * 6, x = n.home[0] + Math.cos(a) * d, z = n.home[1] + Math.sin(a) * d;
+      if (!this.world.isBlocked(x, z, 0.4)) return [x, z];
+    }
+    return n.home;
   }
   // 1초마다: 오늘·지금 나올 분을 고르고 가까운 순으로 MAX 명
   choose() {

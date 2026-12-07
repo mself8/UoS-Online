@@ -642,8 +642,9 @@ export class Game {
   // 시간표 수업: 지금 이 건물에서 내 수업이 열리면 출석, 다른 건물이면 알려 준다
   classButtons(list) {
     const s = this.s, wd = this.weekday, m = Math.floor(this.minuteOfDay), out = [];
-    if (wd >= 5) return out;
     const placeOf = (b) => list.find((Q) => [].concat(Q.b || []).includes(b));
+    const nc = this.nextClass(), wait = this.waitButton(nc, placeOf, list);
+    if (wd >= 5) return wait ? [wait] : out;
     const ex = examOf(this.day); // 8주차 중간고사, 16주차 기말고사: 그 주엔 수업 대신 시험 (exam.js)
     for (const e of s.tt.list) {
       if (e.done) continue;
@@ -656,7 +657,7 @@ export class Game {
             if (Q) out.push({ label: `📝 ${e.name} ${K} 보기${m > x.s ? ' (지각)' : ''}`, sub: `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 체력 15`, cls: 'primary',
               disabled: s.energy < 15, onClick: () => this.takeExam(e, x, ex) });
             else out.push({ label: `📝 지금 ${e.name} ${K} 중`, sub: `${e.b} ${e.room}에서 봐요`, disabled: true });
-          } else if (Q && x.s > m && x.s - m <= 120) out.push({ label: `🕘 ${hm(x.s)} ${e.name} ${K}`, sub: `${EARLY}분 전부터 들어갈 수 있어요 · ${e.room}`, disabled: true });
+          } else if (Q && x.s > m && x.s - m <= 120 && !(wait && nc.x === x)) out.push({ label: `🕘 ${hm(x.s)} ${e.name} ${K}`, sub: `${EARLY}분 전부터 들어갈 수 있어요 · ${e.room}`, disabled: true });
           continue;
         }
         const Q = placeOf(e.b), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 출석 ${e.att}/${heldOf(e, this.day, m)}`;
@@ -671,10 +672,27 @@ export class Game {
           if (Q) out.push({ label: `📗 ${e.name} 출석하기${m > x.s ? ' (지각)' : ''}`, sub: went ? '이번 수업은 출석했어요' : `${info} · 체력 12`, cls: 'primary', keep: true,
             disabled: went || s.energy < 12, onClick: () => this.lecture(Q, e.subj, e.name, e.cat === 'major', { e, x }) });
           else if (!went) out.push({ label: `📗 지금 ${e.name} 수업 중`, sub: `${e.b} ${e.room}에서 해요`, disabled: true });
-        } else if (Q && x.s > m && x.s - m <= 120) out.push({ label: `🕘 ${hm(x.s)} ${e.name}`, sub: `${EARLY}분 전부터 출석할 수 있어요 · ${e.room}`, disabled: true });
+        } else if (Q && x.s > m && x.s - m <= 120 && !(wait && nc.x === x)) out.push({ label: `🕘 ${hm(x.s)} ${e.name}`, sub: `${EARLY}분 전부터 출석할 수 있어요 · ${e.room}`, disabled: true });
       }
     }
+    if (wait) out.push(wait);
     return out;
+  }
+  // 다음 수업 건물에 왔는데 아직 이르면: 출석할 수 있는 때(시작 EARLY 분 전)까지 시간을 넘긴다. 다른 날이면 밤에는 잔 것으로 쳐서 체력이 다 찬다.
+  // 시험 주에 이미 시험을 본 과목 자리면 넘기지 않는다
+  waitButton(nc, placeOf, list) {
+    if (!nc || !placeOf(nc.e.b)) return null;
+    const s = this.s, { e, x, off } = nc, day = this.day + off, at = day * 1440 + x.s - EARLY, ex = examOf(day);
+    if (at <= s.t || (ex && e[ex] != null)) return null;
+    const when = off === 0 ? '' : off === 1 ? '내일 ' : `${WEEKDAYS[x.d]}요일 `;
+    return { label: `⏩ ${when}${hm(x.s)} ${e.name}${ex ? ` ${EXAM[ex].name}` : ''}까지 기다리기`, sub: `${when}${hm(x.s - EARLY)}로 시간이 흘러요${off ? ' · 밤에는 잔 것으로 쳐서 체력이 다 차요' : ''}`,
+      keep: true, disabled: this.cineOpen, onClick: () => {
+        this.player.setRiding(false);
+        this.advance(at - s.t);
+        if (off) s.energy = s.maxEnergy;
+        this.save();
+        this.placeMenu(list);
+      } };
   }
 
   // 중간·기말고사 (exam.js): 강의실 세트에서 시험 → 점수. 기말고사를 보면 성적이 나온다

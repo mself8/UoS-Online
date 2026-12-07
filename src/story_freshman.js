@@ -37,7 +37,7 @@ function mealHint({ g }) {
 const fmt = (h) => `${Math.floor(h)}시${h % 1 ? ` ${Math.round((h % 1) * 60)}분` : ''}`;
 
 export const CAST = {
-  senior: { name: '송윤 선배', role: '오리엔테이션 도우미', intro: '3학년 · 새내기 도우미', color: '#1d3a6b', tint: '#7cc2ff',
+  senior: { name: '정송윤 선배', role: '오리엔테이션 도우미', intro: '3학년 · 새내기 도우미', color: '#1d3a6b', tint: '#7cc2ff',
     idle: '모르는 거 있으면 언제든 물어봐!' },
   harin: { name: '채명석', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#c9772f', tint: '#ffb36b', // id 는 옛 저장과 맞추려 그대로 (2026-12 하린 → 채명석, 남자)
     look: { shirt: '#3f5f8a', pants: '#2a2f38', hair: '#1d1a19', hairStyle: 0, outer: 1, inner: '#ffffff', bag: '#20262e', skirt: false },
@@ -154,13 +154,13 @@ export const CHAPTER = {
       after: [
         { who: 'junseo', text: ({ flags }) => `오늘 꽤 많이 했다. ${flags.teamRole ? `${flags.teamRole} 맡아 줘서 고마워!` : '고생했어!'}` },
         { who: 'harin', text: '3층에 노트북열람실이랑 스터디룸이 있어서 팀플하기 좋더라.' },
-        { who: 'harin', text: '아, 송윤 선배가 하늘못에서 보자고 연락 왔어. 같이 가자!' },
+        { who: 'harin', text: '아, 정송윤 선배가 하늘못에서 보자고 연락 왔어. 같이 가자!' },
       ],
       learn: { text: '중앙도서관은 줄여서 "중도"라고 불러요. 3층에 노트북열람실과 스터디룸이 있어요.' },
     },
     {
       id: 'pond', title: '하늘못에서 돌아보는 첫 주',
-      goal: '[하늘못]에서 송윤 선배와 명석을 만나세요',
+      goal: '[하늘못]에서 정송윤 선배와 명석을 만나세요',
       cast: { senior: 'pond', harin: 'pond' }, target: 'npc:senior', on: { talk: 'senior' }, reward: { xp: 20 },
       idle: { harin: '선배한테 먼저 인사하자!' },
       talk: { senior: [

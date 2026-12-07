@@ -41,7 +41,7 @@ let seed = 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const lam = (o) => new THREE.MeshLambertMaterial(o);
 export function person(look, { x = 0, y = 0, z = 0, ry = 0, bag } = {}) {
-  look ||= {}; // 송윤 선배처럼 정한 생김새가 없으면 기본 모습 (story.js 와 같다)
+  look ||= {}; // 도우미 선배처럼 정한 생김새가 없으면 기본 모습 (story.js 와 같다)
   const ch = makeCharacter({ ...look, bag: bag === undefined ? look.bag : bag, shadows: false });
   ch.root.position.set(x, y, z); ch.root.rotation.y = ry;
   return ch;
