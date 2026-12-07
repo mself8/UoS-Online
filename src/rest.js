@@ -60,6 +60,10 @@ const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.
 const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-242.0, -121.7], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const LAB_YARD = [[-163.6, 100.6], [-154.6, 100.6], [-154.5, 98.4], [-139.8, 99.9], [-141.0, 112.0], [-142.5, 121.5], [-163.9, 121.5]];
 const JAJU_WEST = [[-108.5, -126.0], [-94.0, -126.0], [-94.0, -114.0], [-108.5, -114.0]];
+// 6) 자연과학관 남동쪽 날개 동쪽 포장 마당: 수치지형도 도로경계 …7559 (날개 동쪽 면에서 2 ~ 3m 띄운 화단 가 x -2.6 ~ -1.6, 북쪽 동 남쪽 가 z 65 ~ 66)와
+//    …7472 (마당 동쪽·남쪽 가 (7.5, 69.4)(7.0, 75.0)(1.1, 74.7)(0.5, 81.1)) 사이. V-World 항공사진도 x -4 ~ 1 은 밝은 포장 띠.
+//    전엔 OSM 윤곽이 날개를 x 1.5 까지 내밀어 이 자리를 덮었다 (building_overrides split '자연과학관')
+const SCI_YARD = [[-2.6, 76.8], [-1.6, 65.1], [7.6, 65.75], [7.5, 69.4], [7.0, 75.0], [1.1, 74.7], [0.6, 80.4], [-2.9, 80.4]];
 // 100주년기념관 북쪽 뒷마당: 서쪽 담 옹벽(수치지형도 …961 상단, 높이 1.5m), 본관 북쪽 벽, 남쪽 동 서쪽 벽 사이 세모꼴.
 // V-World 항공사진: 이음 없는 밝은 콘크리트 판 (남쪽 z -180 ~ -173 은 본관 그늘이지만 같은 판). 게임은 잔디에 나무였다
 const C100_BACK = [[-338.0, -192.2], [-345.7, -177.1], [-348.2, -172.2], [-334.2, -173.1], [-334.3, -174.2], [-331.2, -174.4], [-332.0, -189.1]];
@@ -176,7 +180,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
-  for (const P of [LAB_YARD, JAJU_WEST]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
+  for (const P of [LAB_YARD, JAJU_WEST, SCI_YARD]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:paved', pts: GATE_FORE.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
