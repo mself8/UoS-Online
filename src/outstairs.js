@@ -17,7 +17,8 @@ export const OUT_STAIRS = [
     // 위키미디어 공용 '100주년기념관.jpg'(2026-05, 남동쪽 위에서) 확대: 계단 동쪽은 건물이다. 계단 따라 비스듬한 두꺼운 콘크리트 띠(위에 화단 줄과 난간)
     // 밑이 길 쪽 짙은 유리 벽, 계단 위 끝 북쪽(데크 자리)은 세로 골 진 베이지 콘크리트 판 상자가 1층 위에 얹히고(밑은 기둥과 안으로 물린 짙은 유리),
     // 상자 지붕은 풀 덮인 옥상 정원 (전에는 기둥 위 얇은 판 + 검은 살 난간)
-    sideGlass: { band: 1.2 },
+    // 같은 사진(c100east 확대): 띠 윗면은 바깥으로 넓은 화단 줄(풀 + 띄엄띄엄 떨기나무), 계단 쪽 가에 유리 난간
+    sideGlass: { band: 1.2, planter: 0.75, shrubs: 2.4, glassRail: true },
     // 같은 사진: 상자 옥상 서쪽 난간 옆에 긴 콘크리트 화단(위에 풀), 그 위 붉은 잎 작은 나무 셋, 화단 동쪽은 풀밭.
     // 화단 자리 (데크 틀: u 서→동, v 남→북 m) 와 길이는 사진 원근으로 어림 (상자 지붕 길이 20.6m 에 견줘 남쪽 절반)
     deckBox: { clear: 3.8, color: '#d2cbbb', roof: '#8a9460', parapet: 0.55, glassBack: 1.6,
@@ -141,6 +142,39 @@ export function buildOutStairs(plans, terrain, opts = {}) {
         const gm = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ color: '#46555f', roughness: 0.2, metalness: 0.15, side: THREE.DoubleSide })); gm.name = `${S.name} 유리`; group.add(gm);
       }
       for (const m of mull) group.add(new THREE.Mesh(m, metal));
+      // planter m: 옆벽 바깥으로 그만큼 넓힌 띠 윗면 화단 (풀, 바깥 가 0.08m 턱), 밑면은 band 깊이. shrubs m 마다 떨기나무
+      const pw = S.sideGlass.planter;
+      if (pw) {
+        const vi = ws + S.wall * W / 2, vo = ws + S.wall * (W / 2 + pw), soil = [], lip = [];
+        for (let i = 0; i < segs; i++) {
+          const s0 = sEnd * i / segs, s1 = sEnd * (i + 1) / segs;
+          const t0 = y0 + (s0 / sEnd) * (y1 - y0 - rise) + rise + wh, t1 = y0 + (s1 / sEnd) * (y1 - y0 - rise) + rise + wh;
+          quad(soil, V(s0, vi, t0 - 0.02), V(s1, vi, t1 - 0.02), V(s1, vo, t1 - 0.02), V(s0, vo, t0 - 0.02));
+          quad(lip, V(s0, vo, t0 - band), V(s1, vo, t1 - band), V(s1, vo, t1 + 0.06), V(s0, vo, t0 + 0.06));
+          quad(lip, V(s0, vi, t0 - band), V(s1, vi, t1 - band), V(s1, vo, t1 - band), V(s0, vo, t0 - band));
+        }
+        quad(lip, V(0, vi, y0 + rise + wh - band), V(0, vo, y0 + rise + wh - band), V(0, vo, y0 + rise + wh + 0.06), V(0, vi, y0 + rise + wh + 0.06));
+        for (const [arr, col, nm] of [[soil, '#6f8a4c', '띠 화단'], [lip, '#e9e8e4', '띠']]) {
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
+          const m = shadow(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.9, side: THREE.DoubleSide }))); m.name = `${S.name} ${nm}`; group.add(m);
+        }
+        const shrubM = new THREE.MeshStandardMaterial({ color: '#557238', roughness: 0.95 });
+        for (let sm = 1.2; S.sideGlass.shrubs && sm < sEnd - 0.5; sm += S.sideGlass.shrubs) {
+          const t = y0 + (sm / sEnd) * (y1 - y0 - rise) + rise + wh, b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 1), shrubM);
+          b.scale.set(1.2, 0.75, 0.9); b.position.set(...V(sm, (vi + vo) / 2, t + 0.18)); group.add(shadow(b));
+        }
+      }
+      // glassRail: 옆벽 위 난간 기둥 사이 유리 판 (사진: 투명 유리 난간)
+      if (S.sideGlass.glassRail) {
+        const gr = [];
+        for (let i = 0; i < segs; i++) {
+          const s0 = sEnd * i / segs, s1 = sEnd * (i + 1) / segs;
+          const t0 = y0 + (s0 / sEnd) * (y1 - y0 - rise) + rise + 0.15, t1 = y0 + (s1 / sEnd) * (y1 - y0 - rise) + rise + 0.15;
+          quad(gr, V(s0, ws, t0 + 0.08), V(s1, ws, t1 + 0.08), V(s1, ws, t1 + 0.9), V(s0, ws, t0 + 0.9));
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(gr, 3)); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, glassRail.clone()); m.material.side = THREE.DoubleSide; m.name = `${S.name} 유리 난간`; group.add(m);
+      }
     }
     // 난간: 옆벽 위 기둥과 손잡이 (rail: false 면 낮은 벽만)
     const railH = 0.95;
