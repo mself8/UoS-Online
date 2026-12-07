@@ -261,7 +261,10 @@ export class Player {
       else { this.moved = 0; this.running = false; this.sync(); return; }
     }
     const mv = input.enabled ? input.move() : { x: 0, y: 0, run: false };
-    const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+    // 방향키를 누르고 있는 동안은 누르기 시작할 때의 카메라 방향을 기준으로 걷는다. 걷다가 카메라를 돌려도 가던 길 그대로 (docs/보수공사.md)
+    if (Math.hypot(mv.x, mv.y) < 0.05) this.moveYaw = camYaw; else this.moveYaw ??= camYaw;
+    const yaw = this.moveYaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     let dx = rx * mv.x - fx * mv.y, dz = rz * mv.x - fz * mv.y;
     const amt = Math.hypot(dx, dz);
     let target = 0;

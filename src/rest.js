@@ -513,7 +513,6 @@ export function buildRest(data, terrain, opts = {}) {
       colliders.push({ pts: C, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top: Math.max(...C.map((q) => H(...q))) + SH.h, name: '시대인재관 창고' });
     }
   }
-  if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설');
   // 11) 자주터 선베드 (보수공사 '특히 자주터에 있는 눕는 의자'): 블로그 사진(2024-09, 2026-09, /workspace/uos-online-research/photos/benches-lounge)
   //   나무 살 눕는 의자 여럿이 나란히, 머리 쪽이 비스듬히 들리고 다리 쪽은 낮게 평평. 누워 보면 앞에 징검돌 줄과 넓은 잔디, 멀리 등나무 퍼걸러.
   //   그래서 자주터 가운데 잔디(world.js OPEN_LAWNS, x -73 ~ -37) 서쪽 가 나무 그늘(x -86 ~ -74)에 동쪽(퍼걸러 쪽)을 보고 놓는다. 자리는 사진 어림
@@ -527,5 +526,6 @@ export function buildRest(data, terrain, opts = {}) {
     const x = SUNBEDS.x + 2.0, y = H(x, z);
     parts.push(colored(box(1.3, 0.08, 0.42, x, y + 0.02, z), '#d3cfc4'));
   }
+  if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설'); // 선베드까지 넣은 뒤에 합친다
   return { group, props, colliders, update, seats };
 }

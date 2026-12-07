@@ -14,6 +14,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lam = (o) => new THREE.MeshLambertMaterial(o);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const man = (n) => `${n.toLocaleString('ko-KR')}만 원`;
+const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const LIMIT = 40; // 하자 찾기 제한 시간 (초)
 
 // 동네 셋: 자리(게임 좌표)는 그 동네 골목 어림. bad = 그 방의 하자
@@ -79,7 +80,7 @@ function buildRoom(r) {
   const puddle = add(new THREE.CircleGeometry(0.3, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b9d7ec', transparent: true, opacity: 0.7, depthWrite: false }), 0.9, 0.045, 1.8); puddle.visible = false;
   const agent = person({ shirt: '#2b2f36', pants: '#2d3a5c', hair: '#3a3532', hairStyle: 0, outer: 1, inner: '#ffffff', bag: null }, { x: 0.6, z: 1.6, bag: null });
   faceTo(agent, 0, 0); grp.add(agent.root);
-  return { group: grp, mold, stream, puddle, agent };
+  return { group: grp, mold, stream, puddle, agent, view };
 }
 
 export async function runRoom(g, r) {
@@ -186,4 +187,89 @@ export async function runRoom(g, r) {
   g.modal('🏠 계약 완료', `<p>${esc(r.area)} 원룸 계약! 보증금 ${man(r.dep)} · 월세 ${man(r.rent)}</p>
     <p>찾은 하자 ${found.length} / ${r.bad.length}${found.length ? ` (${found.map(name).join(', ')} → 입주 전에 수리)` : ''}${missed.length ? `<br>못 찾은 하자: ${missed.map(name).join(', ')} … 살다 보면 알게 돼요 😢` : ''}</p>
     <p class="muted small">계약 상식 ${right} / 3 · 등기부등본(집주인·근저당) → 이사 뒤 14일 안에 전입신고 → 확정일자. 이 셋이 보증금을 지켜요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+}
+
+// ------------------------------------------------------------ 자취 생활 (docs/아이디어.md '자취가 이렇게 힘든 거구나 … 엄마 카톡')
+//   자취방을 계약한 뒤 처음 역에서 '집에 가기'를 누르면 한 번 (commute.js): 밤 내 원룸 → 빨래 → 혼자 밥 → 엄마 카톡 → 눈물.
+//   엄마 메시지는 사용자가 적은 문장 그대로. 계약 때 못 찾은 곰팡이는 그대로 보인다
+const MOM = '아들~ 자취는 어때? 힘들겠지만 소중한 20대를 잘 보내렴 파이팅!! 사랑해 울 아들!!';
+const CLOTH = ['#4a5d7e', '#d9d4c8', '#8a3b3b', '#2f3a2f', '#c9b26b', '#f4f4f2', '#6a6f78'];
+export async function runLiving(g) {
+  const D = g.cine, st = g.story, s = g.s, h = s.home;
+  const r = ROOMS.find((x) => x.id === h.id) || ROOMS[0];
+  const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
+  const ask = async (opts) => { $('st-sub').classList.remove('hidden'); const o = await st.ask(opts); $('st-sub').classList.add('hidden'); return o; };
+  s.flags.living = g.day;
+  g.player.setRiding(false);
+  D.begin({ hour: 12.5 }); // 방 형광등을 켠 밝기. 창밖만 밤
+  await D.fade(true);
+  const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);
+  const R = buildRoom(r); R.group.position.copy(base);
+  R.agent.root.visible = false;
+  R.mold.visible = (h.missed || []).includes('mold');
+  R.view.material.color.set('#1d2436');
+  // 빨래 더미(침대 발치), 건조대(빨래 뒤에 펼침), 냄비(인덕션 위)
+  const pile = new THREE.Group();
+  const lump = new THREE.SphereGeometry(1, 14, 10);
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4, r = i < 7 ? 0.16 : 0.06, m = new THREE.Mesh(lump, lam({ color: CLOTH[i % CLOTH.length] }));
+    m.scale.set(0.17, 0.07, 0.12); m.position.set(Math.cos(a) * r, 0.05 + (i < 7 ? 0 : 0.09) + (i > 9 ? 0.07 : 0), Math.sin(a) * r); m.rotation.set(0.25 * Math.sin(i), a, 0.2 * Math.cos(i)); pile.add(m);
+  }
+  pile.position.set(-0.55, 0, -0.1); R.group.add(pile);
+  const rack = new THREE.Group(), steel = lam({ color: '#c9ced3' });
+  for (const z of [-0.25, 0.25]) for (const k of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.025, 1.05, 0.025), steel); leg.position.set(k * 0.35, 0.5, z); leg.rotation.z = k * 0.32; rack.add(leg); }
+  for (const z of [-0.25, 0, 0.25]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.02, 0.02), steel); bar.position.set(0, 1.0, z); rack.add(bar); }
+  CLOTH.slice(0, 6).forEach((c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.42), lam({ color: c, side: THREE.DoubleSide })); m.position.set(-0.35 + (i % 3) * 0.35, 0.79, -0.25 + Math.floor(i / 3) * 0.5); rack.add(m); });
+  rack.position.set(0.35, 0, -1.25); rack.visible = false; R.group.add(rack);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.11, 20), lam({ color: '#8d949b' })); pot.position.set(1.68, 0.97, 1.05); R.group.add(pot);
+  // 손에 든 휴대폰 (침대에 앉은 뒤): 메시지가 오면 화면이 켜진다
+  const SIT = V(-1.2, 1.0, -0.2), phone = new THREE.Group();
+  phone.add(new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.16, 0.009), lam({ color: '#1b1d22' })));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.15), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(224, 480, (x, w, h) => {
+    x.fillStyle = '#b9cbe0'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#f7f7f7'; x.fillRect(0, 0, w, 54); x.fillStyle = '#222'; x.font = `700 24px ${FONT}`; x.fillText('엄마', 16, 36);
+    const lines = ['아들~ 자취는', '어때? 힘들겠지만', '소중한 20대를', '잘 보내렴', '파이팅!!', '사랑해 울 아들!!'];
+    x.fillStyle = '#fff'; x.beginPath(); x.roundRect(14, 80, w - 40, 30 + lines.length * 30, 14); x.fill();
+    x.fillStyle = '#222'; x.font = `500 20px ${FONT}`; lines.forEach((t, i) => x.fillText(t, 28, 114 + i * 30));
+  }) }));
+  scr.position.z = 0.0051; scr.visible = false; phone.add(scr);
+  phone.position.set(-0.98, 0.74, 0.02); phone.visible = false; R.group.add(phone);
+  R.group.updateMatrixWorld(true); phone.lookAt(W(SIT)); phone.rotateZ(-0.15);
+  D.setPiece(R.group, { hideWorld: true });
+  g.player.obj.visible = false;
+  const fp = D.firstPerson(W(V(-0.2, 1.6, 2.0)), { yaw: Math.PI, pitch: -0.15, look: true, yawR: 1.6, pitchR: [-0.8, 0.5] });
+  const look = async (eye, at, ms = 900) => { fp.look = false; await D.moveEye(W(eye), { yaw: Math.atan2(at[0] - eye.x, at[2] - eye.z), pitch: Math.atan2(at[1] - eye.y, Math.hypot(at[0] - eye.x, at[2] - eye.z)), ms }); };
+  await D.fade(false, { ms: 900 });
+  await D.caption('자취 첫 주', { sub: `${r.area} 원룸 · 밤`, ms: 2000 });
+  // 빨래
+  await look(V(-0.2, 1.6, 1.0), [-0.55, 0.2, -0.1]);
+  await say([{ who: 'me', text: '(빨래가 산더미다… 양말은 왜 늘 한 짝씩만 남지.)' }]);
+  await ask([{ label: '🧺 세탁기 돌리고 널기' }]);
+  await D.fade(true, { ms: 500 }); pile.visible = false; rack.visible = true; await D.fade(false, { ms: 500 });
+  await look(V(0.1, 1.6, 0.9), [0.35, 0.8, -1.25]);
+  await say([{ who: 'me', text: '(건조대를 펴니까 방이 꽉 찼다. 지나다닐 데가 없다.)' }]);
+  // 혼자 밥
+  await look(V(1.0, 1.55, 0.9), [1.68, 0.95, 1.05]);
+  await say([{ who: 'me', text: '(배고프다. 오늘 저녁은 뭐 해 먹지…)' }]);
+  const o = await ask([{ label: '🍜 라면 끓이기', id: 'ramen' }, { label: '🍳 계란 간장밥', id: 'egg' }]);
+  await wait(500);
+  await say([{ who: 'me', text: o.id === 'ramen' ? '(물을 너무 많이 넣었다… 싱거운 라면.)' : '(간장을 너무 부었다… 짜다. 그래도 먹는다.)' }, { who: 'me', text: '(설거지는… 내일 하자.)' }]);
+  // 침대에 앉아 휴대폰
+  phone.visible = true;
+  await look(V(-1.2, 1.05, -0.2), [0.6, 0.9, 0.8], 1100);
+  await say([{ who: 'me', text: '(엄마 밥 먹고 싶다…)' }]);
+  await wait(400);
+  scr.visible = true;
+  st.phone({ from: '엄마', text: MOM, ms: 12000 });
+  await look(SIT, [phone.position.x, phone.position.y, phone.position.z], 1200); // 휴대폰을 내려다본다
+  await wait(2200);
+  D.blur(1.4);
+  await say([{ who: 'me', text: '(…눈물이 핑 돈다)' }]);
+  await ask([{ label: '💬 "엄마 나도 사랑해. 잘 지내고 있어!"' }, { label: '💬 "응 엄마 걱정 마! 밥 잘 챙겨 먹어"' }]);
+  D.blur(0);
+  await D.fade(true, { ms: 900 });
+  D.end();
+  g.gainXP(g.boost ? g.boost(20) : 20);
+  g.save();
+  await D.fade(false, { ms: 500 });
 }

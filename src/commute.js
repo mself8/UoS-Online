@@ -1,6 +1,7 @@
 // 통학 (구현계획 F. 이동 '등교 루트'): 역에서 집에 가면 다음 날 아침 어디로 등교할지 고른다.
 // 길마다 도착 시각·첫 수업까지 거리·오르막이 다르다. 거리와 오르막은 게임 지형(campus.json)에서 잰다.
 // 도착 시각(집에서 나서는 시각 + 전철·버스)은 게임 값이다.
+import { runLiving } from './story_room.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
 
@@ -19,6 +20,7 @@ function startOf(g, r) {
 // 역에서 '집에 가기': 내일 아침 등교 길을 고른다
 export function goHome(g) {
   const s = g.s;
+  if (s.home && s.flags.living == null) { runLiving(g).then(() => goHome(g)); return; } // 자취방 계약 뒤 처음 집에 가는 밤 (story_room.js)
   g.player.setRiding(false);
   const next = (g.minuteOfDay < 4 * 60 ? g.day : g.day + 1) * 1440; // 새벽(0~4시)에 가면 같은 날 아침
   g.advance(next + 7 * 60 - s.t);
