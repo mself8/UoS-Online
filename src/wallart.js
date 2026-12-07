@@ -285,6 +285,28 @@ function pvTexture() {
   PV_TEX = new THREE.CanvasTexture(c); PV_TEX.colorSpace = THREE.SRGBColorSpace; PV_TEX.wrapS = THREE.RepeatWrapping; PV_TEX.anisotropy = 4;
   return PV_TEX;
 }
+// 지붕선 위로 솟은 세로 루버 머리 (b.crown { h, pitch, w, d, from, color, faces }): 벽 앞 세로 루버가 난간 위로 h 만큼 이어진다 (시대융합관 사진).
+// from: 지붕선(top) 아래 어디서부터 (난간 띠 앞을 덮게), d: 벽에서 나온 깊이
+export function buildCrown(b, pts, top, opts = {}) {
+  const C = b.crown, h = C.h ?? 1.5, pitch = C.pitch ?? 0.6, w = C.w ?? 0.12, d = C.d ?? 0.35, y0 = top - (C.from ?? 0.9), geos = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 1) continue;
+    const nx = (z1 - z0) / len, nz = -(x1 - x0) / len, tx = (x1 - x0) / len, tz = (z1 - z0) / len;
+    if (!faceMatch(C.faces || 'all', nx, nz, [x0, z0, x1, z1])) continue;
+    const cnt = Math.max(1, Math.round(len / pitch)), ang = -Math.atan2(tz, tx);
+    for (let k = 0; k < cnt; k++) {
+      const s = (k + 0.5) * len / cnt, g = new THREE.BoxGeometry(w, top + h - y0, d);
+      g.rotateY(ang); g.translate(x0 + tx * s + nx * d / 2, (y0 + top + h) / 2, z0 + tz * s + nz * d / 2); geos.push(g);
+    }
+  }
+  const group = new THREE.Group(); group.name = '루버 머리';
+  if (geos.length) {
+    const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: C.color || '#f4f4f0', roughness: 0.6 }));
+    m.castShadow = m.receiveShadow = !!opts.shadows; group.add(m);
+  }
+  return group;
+}
 export function buildLouvers(b, pts, base, fh, n, top, opts = {}) {
   const L = b.louvers, group = new THREE.Group(); group.name = '태양광 루버';
   const d = L.d ?? 1.1, pitch = L.pitch ?? 2.7, frames = [], pos = [], uv = [];

@@ -35,7 +35,7 @@ import { buildParasols } from './parasols.js';
 import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { cutRoads } from './roadcut.js';
-import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, setIvySeason, setWallArtNight } from './wallart.js';
+import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, buildCrown, setIvySeason, setWallArtNight } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
 const SEASON_U = { uGrass: { value: new THREE.Vector3(1, 1, 1) }, uSnow: { value: 0 } };
@@ -1057,6 +1057,7 @@ function buildBuildings(data, terrain, opts) {
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
     if (b.eave) arts.push(buildEave(b, pts, top, opts, base));
     if (b.louvers) arts.push(buildLouvers(b, pts, base, fh, n, top - paraH, opts));
+    if (b.crown) arts.push(buildCrown(b, pts, top, opts));
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n, b.frame3d), top - paraH));
 
     let perim = 0;
