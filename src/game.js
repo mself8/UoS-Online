@@ -685,7 +685,7 @@ export class Game {
     const s = this.s, { e, x, off } = nc, day = this.day + off, at = day * 1440 + x.s - EARLY, ex = examOf(day);
     if (at <= s.t || (ex && e[ex] != null)) return null;
     const when = off === 0 ? '' : off === 1 ? '내일 ' : `${WEEKDAYS[x.d]}요일 `;
-    return { label: `⏩ ${when}${hm(x.s)} ${e.name}${ex ? ` ${EXAM[ex].name}` : ''}까지 기다리기`, sub: `${when}${hm(x.s - EARLY)}로 시간이 흘러요${off ? ' · 밤에는 잔 것으로 쳐서 체력이 다 차요' : ''}`,
+    return { label: `⏩ ${when}${hm(x.s)} ${e.name}${ex ? ` ${EXAM[ex].name}` : ''}까지 기다리기`, sub: `${when}${hm(x.s - EARLY)}까지 시간이 흘러요${off ? ' · 밤에는 잔 것으로 쳐서 체력이 다 차요' : ''}`,
       keep: true, disabled: this.cineOpen, onClick: () => {
         this.player.setRiding(false);
         this.advance(at - s.t);
