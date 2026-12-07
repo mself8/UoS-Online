@@ -730,15 +730,28 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
     car = raster([], [(rd['pts'], (rd.get('w') or CARW[rd['t']]) - 1.0) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
     # 차도 가운데 선(1m 폭): 좁은 골목(2.5 ~ 3m)은 위 차도 그림이 가늘어, 가운데 선이 모서리를 지나는 집이 15% 아래로 들어왔다
     cl = raster([], [(rd['pts'], 1) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
-    def cover(ring, M):
+    def cover(ring, M, shrink=False, count=False):
         xs, zs = [p[0] for p in ring], [p[1] for p in ring]
         a0, b0 = int(min(xs) - x0), int(min(zs) - z0)
         a1, b1 = int(max(xs) - x0) + 2, int(max(zs) - z0) + 2
         im = Image.new('L', (a1 - a0, b1 - b0), 0)
         ImageDraw.Draw(im).polygon([(x - x0 - a0, z - z0 - b0) for x, z in ring], fill=255)
         m = np.array(im) > 0
+        if shrink:  # 가장자리 1m 깎기 (아주 가는 건물은 그대로)
+            q = np.pad(m, 1)
+            e = m & q[:-2, 1:-1] & q[2:, 1:-1] & q[1:-1, :-2] & q[1:-1, 2:]
+            m = e if e.any() else m
         n = int(m.sum())
-        return (int((m & M[b0:b1, a0:a1]).sum()) / n) if n else 1.0
+        k = int((m & M[b0:b1, a0:a1]).sum())
+        return k if count else ((k / n) if n else 1.0)
+
+    # 차도에 걸린 수치지형도 건물: 예전 규칙(차도 15%, 가운데 선 1.5㎡)에 걸리고, 가장자리 1m 를 깎아도 걸릴 때만 뺀다.
+    # OSM 골목 선이 수치지형도·항공사진의 골목보다 1m 남짓 어긋나 벽을 따라 스치기만 해도 빠지던 집이 많았다
+    # (서울휘경유치원 845㎡, 필모텔 4층 등 35동, 항공사진에 지붕이 다 보임). 둘 다 따지니 예전에 들어오던 건물은 그대로 들어온다
+    def on_road(ring):
+        if not (cover(ring, car) > 0.15 or cover(ring, cl) * abs(area(ring)) > 1.5):
+            return False
+        return cover(ring, car, True) > 0.15 or cover(ring, cl, True, True) > 1.5
     # 1) OSM 건물 층수
     cell = {}
     for i, g in enumerate(ng):
@@ -762,7 +775,7 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
     for g in ng:
         if g['kind'] in ('무벽건물', '가건물', '공사중건물') or abs(area(g['ring'])) < 12:
             continue
-        if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or cover(g['ring'], car) > 0.15 or cover(g['ring'], cl) * abs(area(g['ring'])) > 1.5:
+        if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or on_road(g['ring']):
             continue
         kind = NGII_KIND.get(g['kind']) or NGII_USE.get(g['use']) or 'yes'
         uf = str(g['uf'])  # 10000 + 도엽 8자리 + B0011 + 일련번호: 도엽 끝 3자리와 일련번호로 겹치지 않는 음수 id
