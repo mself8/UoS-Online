@@ -34,6 +34,7 @@ import { goHome } from './commute.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
 import { openAlbum } from './photo.js';
+import { openFeedback } from './feedback.js';
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
@@ -327,6 +328,7 @@ export class Game {
     this.fun.roll(true);
     this.refreshHUD();
     this.running = true;
+    if (this.s.name === '개발자') this.toast('🛠️ 개발자 모드: Enter = 주 퀘스트 건너뛰기');
     if (this.story.begin()) this.s.flags.welcomed = true; // 이야기 퀘스트가 첫 안내를 맡는다
     else if (this.s.quest === 0 && !this.s.flags.welcomed) {
       this.s.flags.welcomed = true;
@@ -404,7 +406,7 @@ export class Game {
     if (this.photo.on) this.photo.keys(); // 사진기: 찍기·나가기
     else if (this.chat.on) this.chat.keys(); // 단톡방: 닫기, 번개 콜
     else if (!paused) {
-      if (this.s.name === '개발자' && k('enter')) this.devSkip(); // 개발자 모드: 엔터 = 지금 주 퀘스트 건너뛰기 (E 는 그대로 상호작용)
+      if (this.s.name === '개발자' && k('enter')) { this.devQueued = true; if (this.story.busy) this.story.ff = true; } // 개발자 모드: 엔터 = 지금 주 퀘스트 건너뛰기 (E 는 그대로 상호작용)
       if (k('e', 'ㄷ') || k('enter')) this.interact();
       if (k('c', 'ㅊ')) this.photo.open();
       if (k('p', 'ㅔ')) this.chat.open();
@@ -424,6 +426,9 @@ export class Game {
       else if (k('-') || k('_')) this.mapZoomBy(1 / 1.5);
       else if (k('0')) this.mapFitView('all');
     }
+
+    // 개발자 모드: 이야기가 도는 중이면 빨리 감아 끝낸 뒤 건너뛴다 (사용자 2026-12-07 "엔터 눌러도 퀘스트 안 깨져": 대사 중 엔터는 대사 넘기기로만 쓰였다)
+    if (this.devQueued && !this.story.busy && !this.cineOpen && !this.modalOpen) { this.devQueued = false; this.story.ff = false; this.devSkip(); }
 
     // 목표 기둥
     const tg = this.targetPos();
@@ -1240,6 +1245,7 @@ export class Game {
   completeSide(q) {
     const s = this.s, r = q.reward || {};
     s.side[q.id] = this.day;
+    if (s.sideOn === q.id) { s.sideOn = null; if (this.dest?.side === q.id) this.clearDest(); }
     if (r.money) s.money += r.money;
     const parts = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
     setTimeout(() => {
@@ -1247,6 +1253,32 @@ export class Game {
       if (r.xp) this.gainXP(r.xp);
       this.save();
     }, 350);
+  }
+  // 서브 퀘스트 수락 (사용자 2026-12-07 "서브 퀘스트도 수락 버튼이 있고 누르면 주 퀘스트처럼 길찾기"): 한 번에 하나, 장소가 있으면 바로 길 안내
+  sideDest(q) {
+    const s = this.s, p = this.player.pos;
+    let P = null;
+    if (q.target?.startsWith('place:')) P = this.placeById[q.target.slice(6)];
+    else if (q.target === 'stamp') P = this.places.filter((o) => o.stamp && !s.stamps[o.id]).sort((a, b) => Math.hypot(a.spot[0] - p.x, a.spot[1] - p.z) - Math.hypot(b.spot[0] - p.x, b.spot[1] - p.z))[0];
+    if (!P) return null;
+    return { ...(this.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] }), short: P.name, side: q.id };
+  }
+  openSide(id) {
+    const s = this.s, q = SIDE_QUESTS.find((o) => o.id === id);
+    if (!q) return;
+    const on = s.sideOn === id, done = s.side?.[id] != null, d = !done && this.sideDest(q), r = q.reward || {};
+    const rw = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
+    const btns = done ? [] : on
+      ? [...(d ? [{ label: '다시 길 안내', cls: 'primary', onClick: () => this.setDest(d) }] : []), { label: '그만두기', onClick: () => { s.sideOn = null; if (this.dest?.side === id) this.clearDest(); this.refreshHUD(); } }]
+      : [{ label: d ? '수락하고 길 안내' : '수락', cls: 'primary', onClick: () => this.acceptSide(q) }];
+    this.modal(`${done ? '✅' : on ? '▶️' : '📌'} ${q.title}`, `<p>${esc(q.desc)}</p>${rw ? `<p class="muted small">보상 ${rw}</p>` : ''}${!done && !d ? '<p class="muted small">정해진 장소가 없어 길 안내는 없어요. 수락하면 왼쪽 서브 칸 맨 위에 붙어요.</p>' : ''}`,
+      [...btns, { label: '닫기' }]);
+  }
+  acceptSide(q) {
+    this.s.sideOn = q.id;
+    this.toast(`📌 서브 퀘스트 수락: ${q.title}`);
+    const d = this.sideDest(q);
+    if (d) this.setDest(d); else this.refreshHUD();
   }
   completeQuest() {
     const s = this.s, q = MAIN_QUESTS[s.quest];
@@ -1344,8 +1376,9 @@ export class Game {
       const parts = this.questParts(q);
       return row('▶️', q.title, esc(this.questDesc(q)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : ''));
     }).join('');
-    const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc))).join('');
-    this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요)</h4><div class="tt-list">${side}</div>`, [{ label: '닫기' }], { wide: true });
+    const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
+    this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list">${side}</div>`, [{ label: '닫기' }], { wide: true });
+    $('m-body').onclick = (e) => { const r = e.target.closest('[data-side]'); if (r) this.openSide(r.dataset.side); };
   }
 
   // ---------------------------------------------------------- HUD
@@ -1383,15 +1416,17 @@ export class Game {
       $('q-dist').textContent = this.waypoint && this.route ? `길 따라 ${fmtDist(this.route.len)} · 실제 걸음으로 약 ${walkMin(this.route.len)}분`
         : `목표까지 ${fmtDist(d)} · 바닥 화살표를 따라가요`;
     } else $('q-dist').textContent = '';
-    // 서브는 지금 할 수 있는 것 먼저 네 개만 (사용자 2026-12-07). 나머지는 '전체 보기' 창
-    const open = this.sideOpen(), now = open.filter((q) => q.now?.(this)), shown = [...now, ...open.filter((q) => !now.includes(q))].slice(0, 4), more = open.length - shown.length;
-    const sideHTML = [this.chat?.sideLine(), this.sugang?.sideLine(), ...shown].filter(Boolean).map((q) => `<li title="${esc(q.desc)}">${now.includes(q) ? '⚡ ' : ''}${esc(q.title)}</li>`).join('')
+    // 서브는 수락한 것, 지금 할 수 있는 것 먼저 네 개만 (사용자 2026-12-07). 나머지는 '전체 보기' 창. 줄을 누르면 수락·길 안내 창
+    const open = this.sideOpen(), on = open.find((q) => q.id === s.sideOn), now = open.filter((q) => q !== on && q.now?.(this));
+    const shown = [on, ...now, ...open.filter((q) => q !== on && !now.includes(q))].filter(Boolean).slice(0, 4), more = open.length - shown.length;
+    const sideHTML = [this.chat?.sideLine(), this.sugang?.sideLine(), ...shown].filter(Boolean).map((q) => open.includes(q)
+      ? `<li data-side="${q.id}"${q === on ? ' class="on"' : ''} title="${esc(q.desc)} · 누르면 수락·길 안내">${q === on ? '▶️ ' : now.includes(q) ? '⚡ ' : ''}${esc(q.title)}</li>`
+      : `<li title="${esc(q.desc)}">${esc(q.title)}</li>`).join('')
       + `<li class="side-more" data-qlist="1">${more > 0 ? `＋ 서브 ${more}개 더 · 전체 보기` : '📋 퀘스트 전체 보기'}</li>`;
     if (sideHTML !== this._sideH) { this._sideH = sideHTML; $('side').innerHTML = sideHTML; }
     const tb = this.ttBar();
     if (tb.html !== this._ttb) { this._ttb = tb.html; $('tt-bar').innerHTML = tb.html; } // 바뀔 때만 (0.25초마다 다시 쓰면 마우스 올린 설명이 깜빡인다)
     $('tt-head').textContent = tb.head;
-    $('daily').innerHTML = this.fun.hudHTML(); // 오늘 행사, 이루매 소문, 분실물
   }
 
   // 퀘스트 칸 접기·펼치기. v 가 없으면 뒤집는다. 접은 상태는 다음에 열 때도 그대로
@@ -1662,6 +1697,7 @@ export class Game {
       { label: '🏠 처음 화면으로', sub: '저장하고 나가요', onClick: () => this.stop() },
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
       { label: '📝 업데이트 내역', sub: '캠퍼스가 바뀐 기록', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
+      { label: '💬 피드백 남기기', sub: '버그·아이디어를 만든 사람에게', keep: true, onClick: () => openFeedback(this) },
       { label: `계절: ${SETTING_LABEL(seasonSetting())}`, sub: '바꾸기', keep: true, onClick: () => this.openSeason() },
       { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
       { label: '처음부터 다시 하기', sub: '저장이 지워져요', keep: true, onClick: () => {
@@ -1688,7 +1724,11 @@ export class Game {
     $('prompt').addEventListener('click', () => this.interact());
     $('minimap-wrap').addEventListener('click', () => this.openMap());
     $('tt-bar').addEventListener('click', () => { if (!this.modalOpen) this.openTimetable(); });
-    $('side').addEventListener('click', (e) => { if (e.target.closest('[data-qlist]') && !this.modalOpen && !this.cineOpen) this.openQuestList(); });
+    $('side').addEventListener('click', (e) => {
+      if (this.modalOpen || this.cineOpen) return;
+      const li = e.target.closest('[data-side]');
+      if (li) this.openSide(li.dataset.side); else if (e.target.closest('[data-qlist]')) this.openQuestList();
+    });
     $('q-fold').addEventListener('click', (e) => { e.stopPropagation(); this.foldQuest(); });
     this.foldQuest(localStorage.getItem('uos.questFold') ?? (this.input.isTouch ? '1' : '0')); // 휴대폰은 처음에 접어 둔다
     document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
@@ -1710,7 +1750,6 @@ export class Game {
     });
     $('map-results').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) this.pickDest((this.searchPool || this.dests)[+b.dataset.i]); });
     $('m-body').addEventListener('click', (e) => { const c = e.target.closest('[data-ach]'); if (!c || !this.s) return; this.s.title = c.dataset.ach; this.save(); this.refreshHUD(); this.openStamps(); }); // 업적 눌러 칭호 달기
-    $('daily').addEventListener('click', (e) => { const li = e.target.closest('li[data-go]'); if (li) this.fun.go(li.dataset.go); }); // 오늘 행사, 이루매 소문 줄을 누르면 길 안내
     $('map-clear').addEventListener('click', () => { this.clearDest('길 안내를 껐어요'); $('map-clear').classList.add('hidden'); this.drawBigMap(); });
     addEventListener('resize', () => { if (this.mapOpen) this.drawBigMap(); });
     addEventListener('beforeunload', () => this.save());

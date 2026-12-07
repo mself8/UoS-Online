@@ -104,11 +104,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #q-desc::before { content: ''; position: absolute; left: 1px; top: .5em; width: 6px; height: 6px; background: #f2c75c; transform: rotate(45deg); }
 #q-desc:empty::before { content: none; }
 #q-dist { margin-top: 3px; padding-left: 15px; font-size: 12.5px; color: rgba(255,255,255,.72); font-variant-numeric: tabular-nums; }
-#daily { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
 /* 시간표 막대 (사용자 2026-12-07: 오늘의 할 일 자리에 내 시간표 막대): 칸 = 수업(색은 시간표 창과 같다), 흰 세로 줄 = 지금 */
 #tt-bar { cursor: pointer; pointer-events: auto; margin-bottom: 4px; }
 /* 서브 퀘스트 '전체 보기' 줄 (사용자 2026-12-07: 서브는 네 개만, 나머지는 창으로) */
 #side .side-more { cursor: pointer; pointer-events: auto; color: #f2c75c; font-weight: 700; }
+/* 서브 퀘스트 줄을 누르면 수락·길 안내 창 (사용자 2026-12-07), 수락한 줄은 노랗게 맨 위에 */
+#side li[data-side] { cursor: pointer; pointer-events: auto; }
+#side li[data-side]:hover { text-decoration: underline; }
+#side li.on { padding-left: 0; color: #ffd98a; font-weight: 700; }
+#side li.on::before { content: none; }
+#m-body .side-row { cursor: pointer; }
+#m-body .side-row:hover { background: rgba(255,255,255,.06); }
 #tt-bar p { margin: 0; }
 .ttb { position: relative; height: 30px; background: rgba(255,255,255,.1); }
 .ttb i { position: absolute; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--c) 78%, #000); border-left: 3px solid var(--c);
@@ -119,16 +125,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ttb-t em { position: absolute; top: 1px; transform: translateX(-50%); font-style: normal; }
 .ttb-t em:first-child { transform: none; }
 .ttb-t em:last-child { transform: translateX(-100%); }
-#daily li { position: relative; padding: 3px 0 3px 20px; color: rgba(255,255,255,.92); line-height: 1.4; }
-#daily li::before { content: ''; position: absolute; left: 1px; top: 7px; width: 9px; height: 9px; border: 1.5px solid rgba(255,255,255,.75); }
-#daily li.done { color: rgba(255,255,255,.5); text-decoration: line-through; }
-#daily li.done::before { background: #6fd39a; border-color: #6fd39a; }
 /* 서브 퀘스트 (사용자 2026-12-06: 놀거리 퀘스트는 서브로): 다 끝내면 제목째 숨긴다 */
 #side { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
 #side li { position: relative; padding: 2px 0 2px 20px; color: rgba(255,255,255,.88); line-height: 1.4; }
 #side li::before { content: ''; position: absolute; left: 2px; top: 8px; width: 6px; height: 6px; background: #8fd0ff; transform: rotate(45deg); }
 .q-head.side:has(+ #side:empty) { display: none; }
-#daily li span { margin-left: 6px; color: rgba(255,255,255,.62); font-variant-numeric: tabular-nums; }
 
 .pill { position: absolute; left: 50%; transform: translateX(-50%); padding: 8px 16px; background: rgba(0,0,0,.72); white-space: nowrap; font-size: 14px; }
 #where { top: max(12px, env(safe-area-inset-top)); background: none; font-size: 16px; font-weight: 700; text-shadow: 0 0 2px #000, 0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.55); }
@@ -167,6 +168,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .x { border: 0; background: transparent; font-size: 18px; color: var(--muted); padding: 4px 6px; }
 #m-body { font-size: 14.5px; line-height: 1.65; }
 #m-body p { margin: 0 0 10px; }
+#m-body .fb-l { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }
+#m-body .fb-l input, #m-body .fb-l textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; font: inherit; font-size: 15px; color: #f2f2f2; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; resize: vertical; }
 #m-body .speaker { color: var(--warm); font-weight: 700; margin-right: 6px; }
 #m-btns { display: flex; flex-direction: column; gap: 0; margin-top: 8px; }
 #m-btns .btn { text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 4px 0; }
@@ -286,9 +289,7 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   #q-desc { display: none; }
   #q-dist { font-size: 10.5px; }
   .q-head.daily { margin-top: 8px; }
-  #daily, #side { font-size: 11px; }
-  #daily li { padding-left: 16px; }
-  #daily li::before { top: 6px; width: 7px; height: 7px; }
+  #side { font-size: 11px; }
   #menu-btns { top: 178px; bottom: auto; right: 12px; flex-direction: column; gap: 6px; }
   #menu-btns button { width: 38px; height: 38px; font-size: 17px; }
   #menu-btns button::after { content: none; }
@@ -388,13 +389,6 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 .cl-shot span { display: block; margin-top: 3px; }
 .cl-badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; vertical-align: middle; }
 /* RPG 놀거리 (events.js): HUD 오늘 소식, 이루매 찾기 창 */
-#daily li.fun { color: #ffd98a; }
-#daily li.fun::before { top: 8px; width: 6px; height: 6px; border: 0; background: #ffd98a; transform: rotate(45deg); }
-#daily li.fun.done { color: rgba(255,255,255,.5); text-decoration: none; }
-#daily li.fun.done::before { background: #6fd39a; }
-#daily li.go { cursor: pointer; }
-#daily li.go:hover { text-decoration: underline; }
-#daily b.go { margin-left: 6px; padding: 0 5px; border: 1px solid rgba(255,217,138,.6); font-size: .85em; font-weight: 600; text-decoration: none; display: inline-block; }
 .irumae-find { display: flex; gap: 12px; align-items: center; }
 .irumae-find .ico { font-size: 40px; line-height: 1; }
 .modal-box p.gift { background: rgba(255,181,71,.18); padding: 6px 10px; }

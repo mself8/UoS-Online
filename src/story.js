@@ -26,6 +26,7 @@ export class Story {
     this.g = game;
     this.actors = new Map(); // id → people.list 항목 (x, z, ch, …)
     this.busy = false;       // 대화나 화면이 진행 중
+    this.ff = false;         // 빨리 감기: 대사·고르기·카드를 기다리지 않는다 (개발자 모드, game.js devSkip)
     this.cine = null;        // 지금 대화: { line, shown, done, resolve, choice }
     this.shot = null;        // 카메라 목표 { pos, look }
     this.scene = null;       // 정해진 카메라 연출 함수 (dt) — 배봉산 야경(seoulview.js)처럼 사람을 비추지 않는 장면
@@ -262,6 +263,7 @@ export class Story {
     }
   }
   say(who, text) {
+    if (this.ff) return Promise.resolve();
     const me = who === 'me', def = CAST[who];
     const sub = $('st-sub'), name = $('st-name');
     name.textContent = me ? this.g.s.name : def?.name || who || ''; // CAST 에 없는 화자는 이름 그대로 (사회자, 총장님 …)
@@ -275,6 +277,7 @@ export class Story {
     return new Promise((resolve) => { this.cine = { text, shown: 0, resolve }; $('st-text').textContent = ''; });
   }
   ask(options) {
+    if (this.ff) return Promise.resolve(options[0]);
     $('st-hint').classList.add('hidden');
     $('st-sub').classList.add('asking');
     const box = $('st-choices');
@@ -347,6 +350,7 @@ export class Story {
     }
     if (this.g.cineOpen) {
       if (c?.choice) { for (let i = 1; i <= c.choice; i++) if (inp.consume(String(i))) $('st-choices').children[i - 1]?.click(); }
+      else if (this.g.s?.name === '개발자' && inp.consume('enter')) { this.ff = true; this.g.devQueued = true; this.advance(); } // 개발자 모드: 엔터 = 이 장면 빨리 감고 퀘스트 건너뛰기
       else if (inp.consume('e') || inp.consume('ㄷ') || inp.consume(' ') || inp.consume('enter')) this.advance();
       if (this.scene) this.scene(dt);
       else if (this.shot) {
@@ -404,6 +408,7 @@ export class Story {
   }
   // 장 제목 (장 첫 연출 opening 이 카메라를 움직이는 동안에도 쓴다). onOut: 사라지기 시작할 때
   async card(onOut) {
+    if (this.ff) { onOut?.(); return; }
     const el = $('st-card');
     el.innerHTML = `<small>${esc(this.ch.kicker)}</small><h1>${esc(this.ch.title)}</h1><p>${esc(this.ch.sub)}</p>`;
     el.classList.remove('hidden', 'out');
@@ -414,6 +419,7 @@ export class Story {
     el.classList.add('hidden');
   }
   async doneCard(step) {
+    if (this.ff) return;
     const el = $('st-done');
     const n = this.ch.steps.indexOf(step) + 1;
     el.innerHTML = `<small>단계 완료 · ${n}/${this.ch.steps.length}</small><b>${esc(step.title)}</b>${step.learn ? `<p><span>알게 된 것</span>${esc(step.learn.text)}</p>` : ''}`;

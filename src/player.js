@@ -87,7 +87,7 @@ export class Input {
     // 저절로 걷거나(뗄 때 한 이름만 지움) 엇갈렸다. 뗄 때는 누를 때 적은 이름을 지운다
     const byCode = new Map();
     addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return; // 글 쓰는 칸 (피드백)
       const letter = /^Key[A-Z]$/.test(e.code), k = letter ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
       byCode.set(e.code, k);
       if (!this.keys.has(k)) this.pressed.add(k);

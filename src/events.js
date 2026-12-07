@@ -743,16 +743,7 @@ export class Fun {
   }
 
   // HUD 할 일 아래 오늘 소식 두 줄
-  hudHTML() {
-    if (!this.s || !this.hidePlace) return '';
-    const F = this.F, ok = F.found === this.day;
-    let h = `<li class="fun ${ok ? 'done' : 'go'}"${ok ? '' : ' data-go="irumae" title="누르면 길 안내"'}>이루매 찾기 · ${esc(this.hidePlace.name)} 근처${ok ? '' : ' <b class="go">길 안내</b>'}</li>`;
-    if (this.ev) h += `<li class="fun go" data-go="event" title="누르면 길 안내">${esc(this.ev.def.name)} · ${esc(this.ev.P.name)} ${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시${this.evOpen() ? ' <b>지금</b>' : ''} <b class="go">길 안내</b></li>`;
-    const left = this.lost.filter((l) => l.obj.visible).length;
-    if (left) h += `<li class="fun">캠퍼스 어딘가에 반짝이는 분실물 ${left}개</li>`;
-    return h;
-  }
-  // 길 안내 대상: 오늘 행사 자리, 이루매 소문 장소 (못 찾은 날만). 지도 검색, 큰 지도, 할 일 목록 누르기에서 쓴다
+  // 길 안내 대상: 오늘 행사 자리, 이루매 소문 장소 (못 찾은 날만). 지도 검색, 큰 지도에서 쓴다
   eventDest() {
     const e = this.ev;
     if (!e || !this.group.visible) return null;
@@ -766,7 +757,6 @@ export class Fun {
     return { ...(d || { x: P.spot[0], z: P.spot[1] }), name: `${P.name} (이루매 소문)`, icon: '🦅', kind: 'irumae', short: P.name, at: P.spot };
   }
   mapDests() { return [this.eventDest(), this.irumaeDest()].filter(Boolean); }
-  go(kind) { const d = kind === 'event' ? this.eventDest() : this.irumaeDest(); if (d) this.g.setDest(d); }
   // 작은 지도에 행사 자리
   miniMarks() { return this.ev && this.evOpen() ? [{ x: this.ev.x, z: this.ev.z, icon: this.ev.def.icon }] : []; }
   irumaeLabelPos() { const im = this.irumae; return im.group.visible && this.group.visible ? [im.x, this.g.world.groundAt(im.x, im.z) + 1.9, im.z] : [1e9, 0, 1e9]; }
