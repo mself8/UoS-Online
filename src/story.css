@@ -248,6 +248,7 @@ body.cam-on #hud > :not(#toasts), body.cam-on #labels, body.cam-on #tbtns { opac
 #sg .sg-tabs { display: flex; align-items: flex-end; gap: 4px; padding: 6px 8px 0; background: #d7dae2; }
 #sg .sg-tabs button { padding: 7px 16px; border: 0; border-radius: 8px 8px 0 0; background: #c4c8d2; color: #333; font: inherit; cursor: pointer; }
 #sg .sg-tabs button.on { background: #fff; font-weight: 700; }
+#sg .sg-tabs .sg-x { align-self: center; margin: 0 0 4px 6px; padding: 0; width: 30px; height: 30px; border-radius: 6px; background: #e5484d; color: #fff; font-size: 16px; font-weight: 800; line-height: 30px; }
 #sg .sg-srv { margin-left: auto; padding: 0 8px 6px; font-weight: 700; color: #0299f8; font-variant-numeric: tabular-nums; }
 #sg .sg-url { padding: 5px 14px; background: #fff; border-bottom: 1px solid #d0d4dc; color: #666; font-size: 12px; }
 #sg .sg-url::before { content: '🔒 '; }

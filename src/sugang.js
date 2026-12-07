@@ -382,7 +382,7 @@ export class Sugang {
       const remain = `${Math.floor(st.left / 60)}분 ${String(st.left % 60).padStart(2, '0')}초 남음`;
       root.innerHTML = `<div class="sg-win">
         <div class="sg-tabs"><button data-tab="sugang" class="${st.tab === 'sugang' ? 'on' : ''}">🎓 수강신청시스템</button><button data-tab="time" class="${st.tab === 'time' ? 'on' : ''}">⏱️ 서버시간 확인</button>
-          <span class="sg-srv" id="sg-srv">${st.page === 'cart' ? '' : srv(c)}</span></div>
+          <span class="sg-srv" id="sg-srv">${st.page === 'cart' ? '' : srv(c)}</span><button class="sg-x" data-x="1" title="나가기" aria-label="나가기">✕</button></div>
         <div class="sg-url">${st.tab === 'time' ? 'time.navyism.com/?host=sugang.uos.ac.kr' : 'sugang.uos.ac.kr'}</div>
         <div class="sg-body">${st.tab === 'time' ? page() : `${logged ? left() : ''}<main>${logged ? `<div class="sg-bar"><span>🏠</span><span class="tab">${st.page === 'cart' ? '장바구니수강신청' : '수강신청(학생)'} ×</span><span class="r">TODAY ${today}</span><span class="chip">${esc(s.name)}</span><u data-end="1">로그아웃</u><span id="sg-left">${remain}</span><u>연장</u></div>` : ''}<div class="sg-page">${page()}</div></main>`}</div>
         ${st.macro ? `<div class="sg-pop"><div><b>수강매크로방지</b><p>매크로 방지를 위하여 아래의 그림에서 영문+숫자를 입력하여 주십시오.</p><canvas id="sg-cap" width="200" height="60"></canvas>
@@ -440,6 +440,8 @@ export class Sugang {
         const b = e.target.closest('button, canvas, [data-end]'); if (!b) return;
         if (b.dataset.end) { if (st.page === 'main') { st.page = 'end'; st.tab = 'sugang'; render(); } return; }
         const d = b.dataset;
+        // 오른쪽 위 ✕ (사용자 2026-12-07 "수강신청하고 어떻게 나와야 되는지 모르겠대"): 신청 중이면 결과 화면으로, 그 밖엔 바로 나가기
+        if (d.x) { if (st.page === 'main') { st.page = 'end'; st.tab = 'sugang'; return render(); } return finish(); }
         if (b.id === 'sg-cap') { st.macro = newCaptcha(); return render(); }
         if (d.tab) { st.tab = d.tab; return render(); }
         if (d.cart != null) {
