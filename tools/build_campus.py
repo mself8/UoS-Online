@@ -707,14 +707,17 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
         ring = [to_xz(*tm5186_to_latlon(*p)) for p in sh['pts'][parts[0]:parts[1]]]
         if len(ring) > 1 and ring[0] == ring[-1]:
             ring = ring[:-1]
-        if len(ring) < 3 or not all(x0 + 10 < x < x1 - 10 and z0 + 10 < z < z1 - 10 for x, z in ring):
+        if len(ring) < 3 or not any(x0 < x < x1 and z0 < z < z1 for x, z in ring):
             continue
         try:
             fl = int(float(r.get('층수') or 0))
         except ValueError:
             fl = 0
+        # edge: 지형 상자 끝 10m 에 걸친 면은 새 건물·차양으로는 세우지 않고 (반쪽 건물) OSM 건물 층수에만 쓴다
+        # (전에는 통째로 빼서 지도 남쪽 끝 OSM 집들이 층수를 못 받았다: 근영고시텔 8층이 9m)
         ng.append({'ring': [(round(x, 2), round(z, 2)) for x, z in ring], 'kind': (r.get('종류') or '').strip(),
-                   'use': (r.get('용도') or '').strip(), 'fl': fl, 'uf': uf})
+                   'use': (r.get('용도') or '').strip(), 'fl': fl, 'uf': uf,
+                   'edge': not all(x0 + 10 < x < x1 - 10 and z0 + 10 < z < z1 - 10 for x, z in ring)})
     W, H = int(x1 - x0) + 1, int(z1 - z0) + 1
     def raster(polys, lines=()):
         im = Image.new('L', (W, H), 0)
@@ -770,10 +773,30 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
                 buildings[k] = make_building(b['id'], b['pts'], b['name'], b['kind'], False, lv=g['fl'])
                 nlv += 1
                 break
+        else:  # 무게중심이 수치지형도 면 밖 (OSM 윤곽이 몇 m 어긋난 집): 반 넘게 겹치는 면의 층수
+            xs, zs = [p[0] for p in b['pts']], [p[1] for p in b['pts']]
+            st = max(0.5, math.sqrt(max(b['area'], 1)) / 10)
+            smp = [(xs0, zs0) for xs0 in [min(xs) + st * (u + 0.5) for u in range(int((max(xs) - min(xs)) / st))]
+                   for zs0 in [min(zs) + st * (v + 0.5) for v in range(int((max(zs) - min(zs)) / st))] if inside((xs0, zs0), b['pts'])]
+            if len(smp) >= 8:
+                cand = set()
+                for cx in range(int(min(xs) // 20), int(max(xs) // 20) + 1):
+                    for cz in range(int(min(zs) // 20), int(max(zs) // 20) + 1):
+                        cand.update(cell.get((cx, cz), []))
+                best, bi = 0, None
+                for i in cand:
+                    g = ng[i]
+                    if g['fl'] > 0 and g['kind'] not in ('무벽건물', '가건물'):
+                        hit = sum(1 for q in smp if inside(q, g['ring']))
+                        if hit > best:
+                            best, bi = hit, i
+                if bi is not None and best >= 0.5 * len(smp):
+                    buildings[k] = make_building(b['id'], b['pts'], b['name'], b['kind'], False, lv=ng[bi]['fl'])
+                    nlv += 1
     # 2) OSM 에 없는 건물
     nadd = 0
     for g in ng:
-        if g['kind'] in ('무벽건물', '가건물', '공사중건물') or abs(area(g['ring'])) < 12:
+        if g['edge'] or g['kind'] in ('무벽건물', '가건물', '공사중건물') or abs(area(g['ring'])) < 12:
             continue
         if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or on_road(g['ring']):
             continue
@@ -787,7 +810,7 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
     #    (건물에 붙은 차양을 OSM 이 이미 건물로 그린 것)과 차도 위(시장 아케이드 등)는 뺀다. 밖은 10㎡ 넘는 것만
     ncan = [0, 0]
     for g in ng:
-        if g['kind'] != '무벽건물':
+        if g['edge'] or g['kind'] != '무벽건물':
             continue
         A, cam = abs(area(g['ring'])), inside(centroid(g['ring']), uni_ring)
         if A < (6 if cam else 10) or cover(g['ring'], osm) > 0.5 or cover(g['ring'], car) > (0.5 if cam else 0.15):
