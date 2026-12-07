@@ -1055,7 +1055,7 @@ def main():
                     continue
                 campus = inside(centroid(ring), uni_ring)
                 kind = t.get('building')
-                name = rename.get(t.get('name'), t.get('name'))
+                name = rename.get(f"id:{e['id']}") or rename.get(t.get('name'), t.get('name'))  # 'id:OSM번호' 로 이름 없는 건물에 이름
                 h = lv = None
                 if t.get('height'):
                     try:
