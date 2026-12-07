@@ -35,6 +35,7 @@ import { buildParasols } from './parasols.js';
 import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { cutRoads } from './roadcut.js';
+import { buildTactile } from './tactile.js';
 import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, setIvySeason, setWallArtNight } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
@@ -2032,6 +2033,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes], deckAt: DK.at });
   paths.group.name = '길'; scene.add(paths.group);
+  const TAC = buildTactile(paths.zebra || [], terrain, { walkOn: paths.walkOn, carOn: paths.carOn, snowU: SEASON_U.uSnow }, opts); // 횡단보도 진입부 점자블록
+  TAC.group.name = '점자블록'; scene.add(TAC.group);
+  paths.walkOn = paths.carOn = null; // 보도·차도 격자(합쳐 50MB 남짓)를 붙잡지 않게 (휴대폰 메모리)
   const K = buildCourts(data, terrain, opts);
   K.group.name = '코트'; scene.add(K.group);
   const SD = ST ? buildStadium(ST, terrain, opts) : { group: new THREE.Group(), colliders: [], surfaces: [] };

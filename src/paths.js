@@ -923,7 +923,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
         const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
         const half = wk.xw || (cr.t === 'secondary' ? 2.0 : 1.5); // 줄 길이의 절반 (xw: 사진으로 잰 횡단보도 폭의 절반, hqplaza.js)
-        zebra.push({ x: P[0], z: P[1], dx, dz, half, w });
+        zebra.push({ x: P[0], z: P[1], dx, dz, half, w, curb: hasCurb(cr) });
         // 정지선: 큰길 횡단보도 앞 2m, 다가오는 쪽 차로를 가로지르는 굵은 흰 실선 (폭 0.45m). 교차로 안(다른 차도 위)이면 두지 않는다
         const sg = cr.lw ? { key: wi + 1, x: P[0], z: P[1], dx, dz, nx, nz, half, w, road: cr, med: !!cr.med, right: w / 2, left: -w / 2, stops: [] } : null;
         if (sg) { signals.push(sg); for (const sp of stopSpans(cr)) sg.stops.push({ ...sp, sx: P[0] - dx * sp.dir * (half + 2.2), sz: P[1] - dz * sp.dir * (half + 2.2) }); }
@@ -1212,7 +1212,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     group.add(m);
   };
   add(base, -1, 0, '면'); add(ground, -2, 0, '보도'); add(road, -3, 0, '차도'); add(lines, -5, 1, '선');
-  return { group, crossings, signals, diamonds, stalls, gapCells: gapFill.cells, fillets: filR, tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
+  // zebra, walkOn, carOn: 횡단보도 진입부 점자블록 (tactile.js)
+  return { group, crossings, signals, diamonds, stalls, gapCells: gapFill.cells, fillets: filR, zebra, walkOn: (x, z) => walkC.any(x, z) || areaR.on(x, z), carOn: (x, z) => carC.any(x, z), tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
 }
 
 // 포장 면 사이 얇은 잔디 띠 찾기 (0.25m 격자). 칸마다 바닥 종류를 칠하고, 잔디 칸에서 네 방향(가로, 세로, 두 대각)으로

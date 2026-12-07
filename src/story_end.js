@@ -15,7 +15,7 @@ import { internButtons, runIntern } from './uoslife.js';
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
-const RETAKE = new Set(['C+', 'C0', 'D+', 'D0', 'F']);
+export const RETAKE = new Set(['C+', 'C0', 'D+', 'D0', 'F']);
 export const SEASON = { maxCr: 6, fee: 70000 };
 const summer = (term) => term % 2 === 0; // 봄 학기가 끝나면 여름방학
 
@@ -41,7 +41,7 @@ export function openPortal(g, { onClose } = {}) {
     <table class="pt-tab"><tr><th>교과목명</th><th>학점</th><th>성적</th><th></th></tr>${rows}</table>
     <div class="pt-sum"><div><span>신청</span><b>${gc}학점</b></div><div><span>취득</span><b>${got}학점</b></div><div><span>평점평균</span><b>${gpa.toFixed(2)} / 4.5</b></div></div>
     ${warn ? `<p class="pt-warn">⚠️ 학사경고 대상이에요 (한 학기 평점 1.75 미만이거나 F 3과목 이상). 다음 학기 교내장학을 신청할 수 없어요.</p>` : ''}
-    <p class="muted small">· 성적 정정은 교수님 착오나 누락일 때만, 정정 기간 안에 돼요. 궁금하면 교수님께 정중하게 메일로 여쭤봐요.<br>· C+ 이하 과목은 재수강할 수 있어요. 다시 들으면 처음 성적은 지워져요 (방학 계절학기에서도).</p>`;
+    <p class="muted small">· 성적 정정은 교수님 착오나 누락일 때만, 정정 기간 안에 돼요. 궁금하면 교수님께 정중하게 메일로 여쭤봐요.<br>· C+ 이하 과목은 다음 학기 수강신청이나 방학 계절학기에서 재수강할 수 있어요. 다시 들으면 처음 성적은 지워져요.</p>`;
   const btns = [];
   if (L.length) btns.push({ label: '✉️ 교수님께 성적 확인 메일', sub: mailed ? '이번 학기엔 이미 보냈어요' : '한 학기에 한 번', disabled: mailed, onClick: () => pickMail(g, onClose) });
   btns.push({ label: '닫기', cls: 'primary next', onClick: () => onClose?.() });
@@ -168,11 +168,7 @@ async function runSeason(g, pick) {
     const { score } = await runExam(g, e, { s: 10 * 60, dur: 75 }, 'fin');
     // 계절학기 4주: 출석은 다 했다고 치고, 수업 퀴즈는 보통, 시험은 방금 본 점수
     const { grade, pts } = gradeOfTotal(20 + 7 + 0.7 * score);
-    if (o.re) {
-      const h = o.re; h.re = true;
-      s.gp -= (h.grade === 'F' ? 0 : gradePts(h.grade)) * h.cr; s.gc -= h.cr;
-      if (h.grade !== 'F') s.credits -= h.cr;
-    }
+    if (o.re) dropOld(g, o.re);
     s.gp += pts * o.cr; s.gc += o.cr; if (grade !== 'F') s.credits += o.cr;
     s.tt.hist.push({ term: s.tt.term, code: o.code, name: o.name, cr: o.cr, grade, season: true, kind: o.re?.kind || '교선' });
     out.push([o, grade]);
@@ -182,6 +178,12 @@ async function runSeason(g, pick) {
   g.gainXP(g.boost ? g.boost(30) : 30);
 }
 const gradePts = (gr) => ({ 'A+': 4.5, A0: 4.0, 'B+': 3.5, B0: 3.0, 'C+': 2.5, C0: 2.0, 'D+': 1.5, D0: 1.0 }[gr] || 0);
+// 재수강: 처음 성적을 지운다 (평점·학점에서 빼고 기록엔 re 표시). 계절학기와 정규 학기 재수강이 같이 쓴다
+export function dropOld(g, h) {
+  const s = g.s; h.re = true;
+  s.gp -= gradePts(h.grade) * h.cr; s.gc -= h.cr;
+  if (h.grade !== 'F') s.credits -= h.cr;
+}
 
 // 종강총회 단톡 (마지막 기말고사를 본 날): 저녁 7시 전이면 오늘, 아니면 내일
 export function jongInvite(g) {

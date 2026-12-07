@@ -33,6 +33,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기)     gridPier  grid 창의 기둥 굵기
   glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
   boards    노출 콘크리트 거푸집 세로 무늬
+  grooves   거푸집 판 사이 세로 홈 간격(px, 128px = 한 칸)
   groundCap 1층 위 끝 난간 띠 색 (1층 위 테라스의 돌 난간)
   topFloor  맨 위층만 바꿀 항목 { wall, mat, win, winW, winH, split, ledge(창 밑 내민 선반 색), awning(창 위 천 차양 색) }
   parapetMat 난간 재료   coping 난간 위 금속 덮개 색   piersTop 세로 날개(piers)를 난간까지
@@ -353,6 +354,8 @@ function paintMaterial(g, r, o, mat, base, x, y, w, h) {
     g.fillStyle = 'rgba(0,0,0,.12)';
     for (let yy = y + 8; yy < y + h; yy += 16) for (let xx = x + 10; xx < x + w; xx += 21) g.fillRect(xx, yy, 1.5, 1.5);
     if (o.boards) for (let xx = x; xx < x + w; xx += 5) { g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + r() * 0.06})`; g.fillRect(xx, y, 2 + r() * 3, h); }
+    // grooves: 거푸집 판 사이 세로 홈 (px 간격, 법학관 사진: 0.6m 쯤마다 또렷한 세로 줄)
+    if (o.grooves) { g.fillStyle = 'rgba(0,0,0,.2)'; for (let xx = x + o.grooves / 2; xx < x + w; xx += o.grooves) g.fillRect(xx, y, 1.5, h); }
   } else if (mat === 'stucco') {
     for (let i = 0; i < w * h / 40; i++) { g.fillStyle = jitter(0.05); g.fillRect(x + r() * w, y + r() * h, 1 + r() * 3, 1 + r() * 2); }
   } else if (mat === 'metal') {

@@ -15,7 +15,7 @@ import { VOLLEY, runVolley } from './story_volley.js';
 import { jeonnongDay, runJeonnong } from './story_sports.js';
 import { FEST, festNight, runFest } from './story_fest.js';
 import { troikaDay, runTroika } from './story_troika.js';
-import { termDone, openPortal, runTermEnd, openVacation, jongInvite } from './story_end.js';
+import { termDone, openPortal, runTermEnd, openVacation, jongInvite, RETAKE, dropOld } from './story_end.js';
 import { CONV, convPay, runConvJob, quickConvJob } from './story_conv.js';
 import { POOL, runPool } from './story_pool.js';
 import { openLife, openAudit, lifeAction, startDungeon } from './uoslife.js';
@@ -698,6 +698,8 @@ export class Game {
     const s = this.s, y0 = this.catalog.yearOf(s);
     const held = heldOf(e, day, 1440), r = gradeOfCourse(e, held);
     e.done = true; e.grade = r.grade; e.gpts = r.pts; e.total = Math.round(r.total);
+    const old = e.re && this.oldGrade(e.code);
+    if (old) dropOld(this, old);
     s.gp += r.pts * e.cr; s.gc += e.cr;
     if (r.grade !== 'F') s.credits += e.cr;
     s.tt.hist.push({ term: s.tt.term, code: e.code, name: e.name, cr: e.cr, grade: r.grade, kind: e.kind }); // kind: 졸업사정(uoslife.js)에서 교양·전공 학점을 나눈다
@@ -705,6 +707,7 @@ export class Game {
     const rows = [['출석', `${e.att} / ${held}`], ['중간고사', e.mid != null ? `${e.mid}점` : '못 봄'], ['기말고사', e.fin != null ? `${e.fin}점` : '못 봄'], ['총점', `${e.total} / 100`]];
     this.modal('📊 성적이 나왔어요', `<div class="grade">${r.grade}</div><p style="text-align:center"><b>${esc(e.name)}</b> ${e.cr}학점</p>`
       + `<table class="kv">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`
+      + (old ? `<p class="muted small" style="text-align:center">재수강 · 지난 성적 ${old.grade}은 지웠어요</p>` : '')
       + (r.grade !== 'F' ? `<p>🎉 이수! 지금까지 ${s.credits}학점.</p>` : `<p>성적 F${r.why ? ` (${r.why})` : ''}. 학점을 받지 못했어요.</p>`), [{ label: '확인', cls: 'primary next' }]);
     const y1 = this.catalog.yearOf(s);
     if (y1 > y0) setTimeout(() => this.toast(`🎉 ${y1}학년이 되었어요! (졸업 학점의 ${y1 - 1}/${this.catalog.gradCredits(s) > 140 ? 5 : 4} 이수)`, 'gold'), 600);
@@ -1369,7 +1372,9 @@ export class Game {
     if (this._off?.term !== term || this._off.dept !== this.s.dept) this._off = { term, dept: this.s.dept, data: this.catalog.offer(this.s, term) };
     return this._off.data;
   }
-  passedCodes() { return new Set(this.s.tt.hist.filter((h) => h.grade !== 'F').map((h) => h.code)); }
+  // 이수한 과목번호 (과목마다 마지막 성적, C+ 이하는 재수강할 수 있어서 뺀다)
+  passedCodes() { const last = new Map(); for (const h of this.s.tt.hist) if (!h.re) last.set(h.code, h.grade); return new Set([...last].filter(([, gr]) => !RETAKE.has(gr)).map(([c]) => c)); }
+  oldGrade(code) { return [...this.s.tt.hist].reverse().find((h) => h.code === code && !h.re); }
   // 담을 수 없는 까닭 ('' = 담을 수 있음, 'in' = 이미 담음)
   whyNot(c, lim, passed) {
     const list = this.s.tt.list, used = list.reduce((a, e) => a + e.cr, 0);
@@ -1385,7 +1390,7 @@ export class Game {
     const off = this.offerCache(this.term);
     const c = [...off.major, ...off.general, ...off.other].find((x) => x.key === key);
     if (!c || this.whyNot(c, this.catalog.limit(this.s), this.passedCodes())) return false;
-    this.s.tt.list.push({ ...c, att: 0, pts: 0, done: false, since: this.day });
+    this.s.tt.list.push({ ...c, att: 0, pts: 0, done: false, since: this.day, ...(this.oldGrade(c.code) ? { re: true } : {}) });
     if (!quiet) this.toast(`🗓️ ${c.name} (${c.cr}학점) 담았어요`);
     this.emit('action', { type: 'enroll' });
     return true;
@@ -1463,7 +1468,8 @@ export class Game {
       html += `<div class="tt-list">${rows.map((c) => {
         const why = this.whyNot(c, lim, passed);
         const meta = c.yr ? ` · ${c.yr}학년` : c.area ? ` · ${esc(c.area)}` : '';
-        return `<div class="tt-item"><div><b>${esc(c.name)}</b> <span class="tag ${/필/.test(c.kind) ? 'req' : ''}">${esc(c.kind)}</span> ${c.cr}학점${meta}${c.cat === 'other' ? ` · <span class="muted">${esc(c.dept)}</span>` : ''}${c.sec > 1 ? ' · 2분반' : ''}`
+        const re = why !== '이미 이수했어요' && this.oldGrade(c.code);
+        return `<div class="tt-item"><div><b>${esc(c.name)}</b> <span class="tag ${/필/.test(c.kind) ? 'req' : ''}">${esc(c.kind)}</span>${re ? ` <span class="tag req">재수강 · 지난 ${re.grade}</span>` : ''} ${c.cr}학점${meta}${c.cat === 'other' ? ` · <span class="muted">${esc(c.dept)}</span>` : ''}${c.sec > 1 ? ' · 2분반' : ''}`
           + `<br><small>${daysText(c)} · ${esc(c.b)} ${esc(c.room)}</small></div><div class="tt-side">${why === 'in' ? '<small class="ok">담았어요 ✓</small>'
           : `<button class="mini ${why ? '' : 'add'}" data-add="${c.key}" ${why ? 'disabled' : ''}>담기</button>${why ? `<small class="muted">${esc(why)}</small>` : ''}`}</div></div>`;
       }).join('') || '<p class="muted">조건에 맞는 과목이 없어요.</p>'}</div>`;
