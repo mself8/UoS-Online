@@ -308,6 +308,7 @@ function paintGround(data, rect, size) {
         if (a.sport === 'tennis') { fill(a.pts, '#a8644e', 'none'); break; }
         if (a.sport === 'basketball') { fill(a.pts, '#557f66', 'none'); break; }
         if (a.sport === 'jokgu') { fill(a.pts, '#5e8a5f', 'none'); break; }
+        if (a.surface === 'concrete') { fill(a.pts, '#8e8d87', 'none'); break; } // 콘크리트 마당 (rest.js: 삼육치과병원 북쪽)
         if (a.surface === 'dirt') { // 흙 운동장 (rest.js: 전농중). lanes: 붉은 달리기 길 [짧은 변 두 점, 먼 끝 두 점], n 레인 흰 선
           fill(a.pts, '#c4ae89', 'none');
           for (const L of a.lanes || []) {
