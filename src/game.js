@@ -64,6 +64,8 @@ export function hasSave() {
 
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob' };
+// 퀘스트 행동 이름 → 그 장소 단추 이름 (다른 것만, game.ringDo)
+const RING_BTN = { enroll: 'sugang' };
 
 export class Game {
   constructor(ctx) {
@@ -471,7 +473,6 @@ export class Game {
       this.ring.visible = !this.cineOpen;
       this.ring.position.set(tg[0], this.world.groundAt(tg[0], tg[1], this.world.terrain.heightAt(tg[0], tg[1]) + 0.5) + 0.06, tg[1]);
       this.ring.material.opacity = 0.62 + pulse * 0.18; this.ring.scale.setScalar(1 + pulse * 0.04);
-      if (this.waypoint && !this.dest?.side && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) < 8) this.clearDest(`${this.dest ? this.dest.name + '에 ' : '목적지에 '}도착했어요`);
     } else this.beacon.visible = this.ring.visible = false;
     // 길 안내: 1초마다 지금 자리에서 다시 찾는다
     if (this.waypoint) {
@@ -491,7 +492,7 @@ export class Game {
     } else { this.routeLine.hide(); this.questRouteT = 0; }
 
     this.hudTimer -= dt;
-    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); if (!paused) this.sideTick(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
+    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); if (!paused && !this.sideTick()) this.ringTick(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
     this.miniTimer -= dt;
     if (this.miniTimer <= 0) { this.miniTimer = 1 / 20; this.drawMinimap(); }
     this.saveTimer -= dt;
@@ -1334,8 +1335,65 @@ export class Game {
   //   update 가 0.25초마다 본다: 그 장소 안에 있고 다른 장면·창이 없으면 한 번 시작 (나갔다 다시 오면 또). 시작했으면 true
   sideTick() {
     const q = SIDE_QUESTS.find((o) => o.id === this.s.sideOn), P = q?.target?.startsWith('place:') && this.placeById[q.target.slice(6)];
-    if (!P || !this.zoneOf.get(P.id)) { this.sideLatch = null; return; }
-    if (this.sideLatch !== P.id && this.sideArrive(P)) this.sideLatch = P.id;
+    if (!P || !this.zoneOf.get(P.id)) { this.sideLatch = null; return false; }
+    if (this.sideLatch !== P.id && this.sideArrive(P)) { this.sideLatch = P.id; return true; }
+    return false;
+  }
+  // 노란 원 (사용자 2026-12-07 "원에 다가가면 알아서 넘어가게 (지금 입학식 대강당처럼) … 모든 노란원에 대해"): 원에 들면 F 없이 바로.
+  //   주 퀘스트·이야기 단계가 할 일을 정해 두었으면 그 단추를 바로 누르고, 아니거나 지금 못 하면 F 를 누른 것처럼 그 자리 메뉴를 연다.
+  //   사람 원은 말을 걸고, 번개 가게는 동기를 부르고, 지도에서 고른 곳은 도착하면 그곳 메뉴. 원에서 나갔다 다시 오면 또. 서브 퀘스트 원은 sideTick
+  ringTick() {
+    const d = this.dest, tg = this.targetPos(), p = this.player.pos;
+    if (d?.side || !tg) { this.ringLatch = null; return; }
+    const dist = Math.hypot(tg[0] - p.x, tg[1] - p.z);
+    if (this.waypoint) { // 지도에서 고른 곳, 번개 가게 (chat.js)
+      const R = d?.name === '고른 곳' ? 8 : 3, near = Math.min(dist, ...(d?.doors || []).map(([x, z]) => Math.hypot(x - p.x, z - p.z)));
+      if (near > R || this.ringBusy()) return;
+      const P = d && (d.kind === 'bld' ? this.placeOfBuilding(d.name) : d.kind === 'place' ? this.places.find((o) => o.name === d.name) : null);
+      this.clearDest(`${d ? d.name + '에 ' : '목적지에 '}도착했어요`);
+      this.ringDo({ P });
+      const t2 = this.targetPos(); // 같은 자리가 주 퀘스트 원이기도 하면 메뉴를 닫은 뒤 또 열지 않게
+      if (t2) this.ringLatch = this.ringGoal(t2)?.key;
+      return;
+    }
+    if (dist > 4) { this.ringLatch = null; return; }
+    const g = this.ringGoal(tg);
+    if (!g || dist > 3 || this.ringLatch === g.key || this.ringBusy()) return;
+    if (this.ringDo(g)) this.ringLatch = g.key;
+  }
+  ringBusy() { return this.cineOpen || this.modalOpen || this.mapOpen || this.story.busy || this.chat.busy || this.chat.on || this.photo.on; }
+  // 주 퀘스트 원이 기다리는 일: { key, P: 원 자리의 장소, types: 할 행동들, npc: 말 걸 사람 }
+  ringGoal(tg) {
+    const s = this.s, q = MAIN_QUESTS[s.quest];
+    if (!q) return null;
+    let t = q.target, types = q.goal.action ? [q.goal.action] : null;
+    if (t === 'story') {
+      const step = this.story.step;
+      t = step?.target; types = step?.on?.action ? [step.on.action] : null;
+      if (!t || Array.isArray(t)) return null; // 자리 도착 단계(입학식 대강당 문)는 story.js 가 한다
+    }
+    if (q.goal.tour) { const i = this.questParts(q).findIndex((o) => !o.done && this.partPos(o.at)); types = i >= 0 ? q.goal.tour[i] : null; }
+    if (t === 'college') types = ['class'];
+    const key = `${s.quest}.${s.story?.step ?? ''}.${types?.join() ?? ''}`;
+    if (typeof t === 'string' && t.startsWith('npc:')) return { key: `${key}.${t}`, npc: t.slice(4) };
+    const P = this.places.find((o) => Math.hypot(o.spot[0] - tg[0], o.spot[1] - tg[1]) < 0.5);
+    return { key: `${key}.${P?.id}`, P, types };
+  }
+  ringDo({ P, types, npc }) {
+    const c = this.current;
+    if (npc) { if (c?.kind === 'npc' && c.ref.id === npc) { this.interact(); return true; } return false; }
+    if (c?.kind === 'meet') { this.interact(); return true; } // 번개 가게: 동기 부르기
+    if (P && types?.length) {
+      const want = types.map((t) => RING_BTN[t] || t);
+      const btn = (want.includes('class') || want.includes('teampt') ? this.classButtons([P]).filter((b) => b.cls === 'primary') : [])
+        .concat(P.actions.filter((a) => want.includes(a.type)).map((a) => this.actionButton(P, a))).find((b) => !b.disabled);
+      if (btn) { btn.onClick(); return true; }
+      const ev = this.fun.ev; // 동아리 박람회처럼 그 장소에서 열린 행사 (events.js)
+      if (ev?.P === P && this.fun.evOpen()) { this.fun.interact({ type: 'event', x: this.player.pos.x, z: this.player.pos.z }); return true; }
+    }
+    if (P && (P.actions.length || this.classButtons([P]).length)) { this.placeMenu(this.nearPlaces.includes(P) ? this.nearPlaces : [P]); return true; }
+    if (c?.kind === 'fun') { this.interact(); return true; } // 지도에서 고른 오늘 행사
+    return false;
   }
   sideArrive(P) {
     const s = this.s, q = SIDE_QUESTS.find((o) => o.id === s.sideOn);
