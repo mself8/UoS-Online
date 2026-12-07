@@ -124,6 +124,10 @@ export function buildCourts(data, terrain, opts) {
   const group = new THREE.Group(), colliders = [], surfaces = [], frames = [], sports = []; // sports: 농구, 족구 코트 틀 (sports.js)
   const surround = new Builder(H, terrain), court = new Builder(H, terrain), lines = new Builder(H, terrain);
   const col = (h) => new THREE.Color(h);
+  // 테니스장 둘레 빛을 코트마다 (V-World 항공사진): 중앙도서관 서쪽 테니스장 가운데 남쪽 코트 (171, -177) 는 둘레까지 연초록 한 빛이다 (북쪽 두 코트는 갈색 둘레 + 초록 코트)
+  // court: 코트 안쪽 빛도 바꿀 때. 전농중 동쪽 코트 (53, 197, 캠퍼스 밖) 는 둘레와 코트가 모두 흙 바닥 (흰 선만), 전일중 코트는 파란 칠
+  const SURROUND = [{ near: [171.2, -176.8], color: '#5e8a66' }, { near: [53.1, 197.2], color: '#c4ae89', court: '#c4ae89' },
+    { near: [-121.4, 188.2], color: '#3f6150', court: '#4d6f94' }]; // 전일중 테니스장 (캠퍼스 밖): 짙은 초록 둘레에 파란 코트
   const C = { clay: col('#a8644e'), green: col('#4b7d5a'), bball: col('#557f66'), key: col('#9c5444'), white: col('#eeeeea'),
     turf: col('#5e8a5f'), dark: col('#4e5d52'), rim: col('#a8a69e') };
   const NONE = [0, 0, 0];
@@ -168,7 +172,8 @@ export function buildCourts(data, terrain, opts) {
       }
     };
     const tn = a.sport === 'tennis', jk = a.sport === 'jokgu', pal = a.palette;
-    surround.polygon(a.pts, 0.1, tn ? C.clay : pal ? col(pal.surround) : jk ? C.rim : C.bball, NONE);
+    const sf = tn && SURROUND.find((f) => Math.hypot(a.c[0] - f.near[0], a.c[1] - f.near[1]) < 4);
+    surround.polygon(a.pts, 0.1, sf ? col(sf.color) : tn ? C.clay : pal ? col(pal.surround) : jk ? C.rim : C.bball, NONE);
 
     if (tn) {
       // 규격: 23.77 x 10.97 (단식 8.23), 서비스 라인은 네트에서 6.40
@@ -178,7 +183,7 @@ export function buildCourts(data, terrain, opts) {
         const cv = (k - (n - 1) / 2) * (2 * R.hv / n), cu = 0;
         const [fx, fz] = P(cu, cv);
         frames.push({ cx: fx, cz: fz, ux: R.ux, uz: R.uz, vx: R.vx, vz: R.vz, campus: !!a.campus }); // 테니스 치는 학생들 (tennis.js)
-        rectQ(court, cu, cv, -L / 2 - 1.2, L / 2 + 1.2, -Wd / 2 - 0.9, Wd / 2 + 0.9, 0.11, C.green);
+        rectQ(court, cu, cv, -L / 2 - 1.2, L / 2 + 1.2, -Wd / 2 - 0.9, Wd / 2 + 0.9, 0.11, sf && sf.court ? col(sf.court) : C.green);
         for (const s of [-1, 1]) {
           lineV(cu, cv, s * L / 2, -Wd / 2, Wd / 2);            // 베이스라인
           lineU(cu, cv, s * Wd / 2, -L / 2, L / 2);             // 복식 사이드라인

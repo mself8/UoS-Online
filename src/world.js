@@ -268,7 +268,7 @@ function paintGround(data, rect, size) {
   const order = {
     'landuse=forest': 1, 'natural=wood': 1, 'natural=scrub': 1, 'leisure=park': 2, 'leisure=garden': 3,
     'landuse=grass': 3, 'landuse=meadow': 3, 'landuse=flowerbed': 4, 'leisure=playground': 5,
-    'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
+    'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'area:mulch': 5, 'amenity=parking': 6, 'leisure=track': 6.5, 'leisure=pitch': 7, 'natural=water': 9, // 트랙(속까지 찬 면)을 먼저, 그 안 경기장을 위에 (전일중 인조잔디)
   };
   const areas = data.areas.filter((a) => order[a.t]).sort((a, b) => order[a.t] - order[b.t]);
   for (const a of areas) {
@@ -289,8 +289,18 @@ function paintGround(data, rect, size) {
       }
       case 'leisure=playground': fill(a.pts, '#c7a26b'); break;
       case 'leisure=sports_centre': fill(a.pts, '#b9b2a3', 'slab'); break;
-      case 'area:paved': fill(a.pts, '#c3beb4', 'slab'); break; // 건물 앞 포장 마당 (sunken.js)
+      case 'area:paved': fill(a.pts, a.color || '#c3beb4', a.mat || 'slab'); break; // 건물 앞 포장 마당 (sunken.js, rest.js). color/mat: 다른 빛 띠. stripes 는 paths.js 가 판으로
       case 'area:dirt': fill(a.pts, '#a39275', 'none'); break; // 공터 흙바닥 (없어진 농구장 자리)
+      case 'area:mulch': { // 검은 덮개 흙 화단 (POND_GARDEN_BED), 사이사이 낮은 풀포기 (연두, 초록, 마른 풀빛)
+        fill(a.pts, '#3a342d', 'none');
+        const r = rng(4711), b = polyBounds(a.pts), cols = ['#9aa64a', '#6f8a3c', '#8c7a4e'];
+        for (let i = 0; i < 2500; i++) {
+          const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
+          if (!pointInPoly(x, z, a.pts)) continue;
+          g.fillStyle = cols[i % 3]; g.fillRect(X(x), Z(z), 1, 1);
+        }
+        break;
+      }
       case 'amenity=parking': fill(a.pts, '#55575a', 'asphalt'); break;
       case 'leisure=pitch': {
         const nm = a.name || '';
@@ -298,6 +308,16 @@ function paintGround(data, rect, size) {
         if (a.sport === 'tennis') { fill(a.pts, '#a8644e', 'none'); break; }
         if (a.sport === 'basketball') { fill(a.pts, '#557f66', 'none'); break; }
         if (a.sport === 'jokgu') { fill(a.pts, '#5e8a5f', 'none'); break; }
+        if (a.surface === 'dirt') { // 흙 운동장 (rest.js: 전농중). lanes: 붉은 달리기 길 [짧은 변 두 점, 먼 끝 두 점], n 레인 흰 선
+          fill(a.pts, '#c4ae89', 'none');
+          for (const L of a.lanes || []) {
+            fill(L.pts, '#b4513c', 'none');
+            const [p0, p1, p2, p3] = L.pts, at = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+            g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = Math.max(1, 0.08 * sx);
+            for (let k = 1; k < L.n; k++) { path(g, [at(p0, p1, k / L.n), at(p3, p2, k / L.n)], false); g.stroke(); }
+          }
+          break;
+        }
         const color = nm === '운동장' && a.campus ? '#5f9a46' : '#5c9446';
         fill(a.pts, color);
         path(g, a.pts, true); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(1, 0.25 * sx); g.stroke();
@@ -411,8 +431,10 @@ function gableShape(pts, top, opt = {}) {
     if (!best || area < best.area) best = { area, ax, az, a0, a1, n0, n1 };
   }
   // 용마루와 수직인 방향 q 로 잰 거리
+  // opt.along: 외쪽 지붕을 opt.shed 방향 축을 따라 기울인다 (긴 축을 따라 오르는 비탈도). 없으면 짧은 축을 따라
   let qx, qz, d0, d1;
-  if (best.a1 - best.a0 >= best.n1 - best.n0) { qx = -best.az; qz = best.ax; d0 = best.n0; d1 = best.n1; }
+  const across = opt.shed && opt.along ? Math.abs(best.ax * opt.shed[0] + best.az * opt.shed[1]) < Math.abs(-best.az * opt.shed[0] + best.ax * opt.shed[1]) : best.a1 - best.a0 >= best.n1 - best.n0;
+  if (across) { qx = -best.az; qz = best.ax; d0 = best.n0; d1 = best.n1; }
   else { qx = best.ax; qz = best.az; d0 = best.a0; d1 = best.a1; }
   // opt.shed [x, z]: 외쪽 지붕. 용마루를 그 방향 끝 변에 두고 반대쪽으로만 내린다
   const shedSide = opt.shed ? (qx * opt.shed[0] + qz * opt.shed[1] >= 0 ? 1 : -1) : 0;
@@ -468,6 +490,56 @@ function gableShape(pts, top, opt = {}) {
   return { ring, H, rise, halves: shedSide ? [clip(shedSide)] : [clip(1), clip(-1)] };
 }
 
+// 맨사드 지붕 (b.roof 'mansard', b.mansard { w, rise, color }): 벽 위 둘레에서 w 만큼 안쪽으로 rise 오르는 금속 비탈 띠, 그 안은 평지붕.
+// 안쪽 둘레 점은 이웃한 두 변을 w 안으로 옮긴 선이 만나는 점. 안쪽 변이 바깥 변과 거꾸로 서면(좁은 턱) 두 점을 하나로 모은다.
+// open: 같은 높이 이웃 조각과 붙은 변 번호 (비탈 없이 평지붕이 그대로 이어진다). 꼬이면 null (그냥 평지붕)
+function mansardShape(pts, w, rise, open) {
+  const n = pts.length;
+  if (n < 3) return null;
+  let A = 0; for (let i = 0; i < n; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n]; A += x0 * z1 - x1 * z0; }
+  const sg = A > 0 ? 1 : -1, cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+  const E = pts.map((p, k) => { // 변 k (pts[k] → pts[k+1]) 를 안쪽으로 옮긴 선: 시작점 o, 방향 u, 길이 L
+    const q = pts[(k + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1e-9, d = open.has(k) ? 0 : w;
+    return { o: [p[0] - dz / L * sg * d, p[1] + dx / L * sg * d], u: [dx / L, dz / L], L };
+  });
+  const meet = (a, b) => { // a 로 들어와 b 로 나가는 점
+    const c = cross(a.u, b.u), ae = [a.o[0] + a.u[0] * a.L, a.o[1] + a.u[1] * a.L];
+    if (Math.abs(c) < 0.05) return a.u[0] * b.u[0] + a.u[1] * b.u[1] < 0 ? null : [(ae[0] + b.o[0]) / 2, (ae[1] + b.o[1]) / 2];
+    const t = cross([b.o[0] - a.o[0], b.o[1] - a.o[1]], b.u) / c;
+    return [a.o[0] + a.u[0] * t, a.o[1] + a.u[1] * t];
+  };
+  const G = pts.map((_, i) => [i, i]); // 안쪽 점마다 모은 바깥 점 [첫, 끝]
+  let Q;
+  for (;;) {
+    if (G.length < 3) return null;
+    Q = G.map(([s, e]) => meet(E[(s - 1 + n) % n], E[e]));
+    if (Q.some((q) => !q)) return null;
+    let worst = -1, wv = -1e-6;
+    for (let g = 0; g < G.length; g++) {
+      const a = Q[g], b = Q[(g + 1) % G.length], u = E[G[g][1]].u, v = (b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1];
+      if (v < wv) { wv = v; worst = g; }
+    }
+    if (worst < 0) break;
+    const g2 = (worst + 1) % G.length, merged = [G[worst][0], G[g2][1]];
+    if (g2 === 0) { G[0] = merged; G.pop(); } else G.splice(worst, 2, merged);
+  }
+  // 안쪽 둘레가 꼬이거나 바깥으로 나가면 포기
+  const m = Q.length;
+  let Ai = 0; for (let i = 0; i < m; i++) Ai += cross(Q[i], Q[(i + 1) % m]);
+  if (Ai * A <= 0 || Math.abs(Ai) / 2 < 4) return null;
+  const inside = ([x, z]) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  const segX = (p, q, r, s) => { const d1 = cross([q[0] - p[0], q[1] - p[1]], [r[0] - p[0], r[1] - p[1]]), d2 = cross([q[0] - p[0], q[1] - p[1]], [s[0] - p[0], s[1] - p[1]]),
+    d3 = cross([s[0] - r[0], s[1] - r[1]], [p[0] - r[0], p[1] - r[1]]), d4 = cross([s[0] - r[0], s[1] - r[1]], [q[0] - r[0], q[1] - r[1]]); return d1 * d2 < 0 && d3 * d4 < 0; };
+  for (let i = 0; i < m; i++) {
+    const c = [(Q[i][0] + Q[(i + 1) % m][0]) / 2, (Q[i][1] + Q[(i + 1) % m][1]) / 2];
+    if (!inside(c) && !open.has(G[i][1])) return null;
+    for (let j = i + 2; j < m; j++) if (!(i === 0 && j === m - 1) && segX(Q[i], Q[(i + 1) % m], Q[j], Q[(j + 1) % m])) return null;
+  }
+  const vg = new Array(n);
+  G.forEach(([s, e], g) => { for (let i = s; ; i = (i + 1) % n) { vg[i] = g; if (i === e) break; } });
+  return { inner: Q, vg, rise };
+}
+
 // 건물 터: 1층 바닥(base)은 둘레 땅 높이의 가운데값 + 입구 단 높이. 캠퍼스 건물은 둘레 땅을 그 높이로 다진다
 // (실제 캠퍼스처럼 건물 앞은 평평하다). 깎고 메우는 깊이는 1.5m 까지: 큰 비탈에 걸친 건물은 낮은 쪽에 지하층(창)이
 // 드러나고, 한 층이 안 되는 틈은 창 없는 기단이다.
@@ -490,7 +562,7 @@ function gradeSites(data, terrain, waters) {
     const hs = perimeterHeights(b, terrain);
     if (!hs.length) continue;
     const med = hs[Math.floor(hs.length / 2)];
-    b.ground = med;                                   // 둘레 땅 (다진 높이)
+    b.ground = b.fixGround ?? med;                    // 둘레 땅 (다진 높이; fixGround: levels.js building.ground)
     b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
     b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
@@ -800,7 +872,9 @@ function buildBuildings(data, terrain, opts) {
   const canopy = (b, pts) => {
     const r = rng(b.id), th = 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h;
     rc.set(b.roofColor || '#b9bec0').multiplyScalar(0.95 + r() * 0.1);
-    flatRoof(pts, hf);
+    const st = STRIPED_CANOPIES.find((c) => pointInPoly(c.at[0], c.at[1], pts));
+    if (st) stripedRoof(pts, hf, st.bands); else flatRoof(pts, hf);
+    rc.set(b.roofColor || '#b9bec0');
     for (let i = 0; i < pts.length; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length];
       side(x0, z0, x1, z1, hf(x0, z0) - th, hf(x1, z1) - th, hf(x0, z0), hf(x1, z1));
@@ -820,6 +894,40 @@ function buildBuildings(data, terrain, opts) {
       }
     }
   };
+
+  // 줄무늬 천막 지붕: 가장 긴 변 방향으로 bands([색, 폭] 되풀이) 띠를 잘라 칠한다 (서쪽 끝부터)
+  const stripedRoof = (pts, hf, bands) => {
+    let best = 0, ux = 1, uz = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+      if (L > best) { best = L; ux = (bx - ax) / L; uz = (bz - az) / L; }
+    }
+    if (ux < 0) { ux = -ux; uz = -uz; }
+    const U = ([x, z]) => x * ux + z * uz, us = pts.map(U), u0 = Math.min(...us), u1 = Math.max(...us);
+    const clip = (P, c, sg) => { // sg * (u - c) >= 0 인 쪽만
+      const out = [];
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i], q = P[(i + 1) % P.length], dp = sg * (U(p) - c), dq = sg * (U(q) - c);
+        if (dp >= 0) out.push(p);
+        if (dp * dq < 0) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+      }
+      return out;
+    };
+    for (let u = u0, k = 0; u < u1 - 1e-3; k++) {
+      const [col, w] = bands[k % bands.length], P = clip(clip(pts, u, 1), Math.min(u1, u + w), -1);
+      if (P.length >= 3) { rc.set(col); flatRoof(P, hf); }
+      u += w;
+    }
+  };
+
+  // 맨사드 지붕 조각끼리 붙은 변 (지붕 높이가 같으면 비탈 없이 잇는다): 변 양 끝 점 → 그 변을 가진 조각 지붕 높이들
+  const mansTop = (b) => Math.max((b.base ?? b.y0) + b.h, b.y1 + (b.floor || FACADES[styleOf(b)]?.floor || 3.8) * 0.9);
+  const mansKey = (p, q) => { const a = `${p[0].toFixed(2)},${p[1].toFixed(2)}`, c = `${q[0].toFixed(2)},${q[1].toFixed(2)}`; return a < c ? `${a}|${c}` : `${c}|${a}`; };
+  const mansEdges = new Map();
+  for (const b of data.buildings) if (b.roof === 'mansard' && !b.canopy) {
+    const t = mansTop(b);
+    b.pts.forEach((p, k) => { const key = mansKey(p, b.pts[(k + 1) % b.pts.length]); (mansEdges.get(key) || mansEdges.set(key, []).get(key)).push(t); });
+  }
 
   for (const b of data.buildings) {
     let pts = b.pts;
@@ -851,7 +959,14 @@ function buildBuildings(data, terrain, opts) {
     let ring = pts, H = () => top, rise = 0, gable = null;
     if (roofType === 'gable' || roofType === 'shed' || roofType === 'vault') { // shed: 외쪽 지붕, b.shed 쪽(N, S, E, W)이 높다. vault: 둥근 볼트
       const sd = roofType === 'shed' ? ({ N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] })[b.shed || 'N'] : null;
-      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, vault: roofType === 'vault' ? 12 : 0 }); ring = gable.ring; H = gable.H; rise = gable.rise;
+      gable = gableShape(pts, top, { pitch: b.pitch ?? (roofType === 'vault' ? 0.2 : 0.55), shed: sd, along: !!b.shedAlong, vault: roofType === 'vault' ? 12 : 0 }); ring = gable.ring; H = gable.H; rise = gable.rise;
+    }
+    let mans = null;
+    if (roofType === 'mansard') {
+      const open = new Set();
+      pts.forEach((p, k) => { const ts = mansEdges.get(mansKey(p, pts[(k + 1) % pts.length])) || []; if (ts.length > 1 && Math.max(...ts) - Math.min(...ts) < 0.3) open.add(k); });
+      mans = mansardShape(pts, b.mansard?.w ?? 2.2, b.mansard?.rise ?? 1.4, open);
+      if (mans) { mans.open = open; rise = mans.rise; }
     }
     const paraH = roofType === 'flat' && style !== 'glass' ? Math.min(0.9, (top - base) * 0.12) : 0;
     // 층 나누기: 기단(1층 바닥 아래, 창 없음), 1층, 보통 층(4개씩 반복), 꼭대기 층, 난간
@@ -1033,7 +1148,7 @@ function buildBuildings(data, terrain, opts) {
     if (roofType === 'dome') domes.push({ pts, top, r });
     if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
     if (b.roofProps) {
-      const rp = buildRoofProps(b, top, b.y0, opts, { liftY, groundAt: (x, z) => terrain.heightAt(x, z) });
+      const rp = buildRoofProps(b, mans ? top + mans.rise : top, b.y0, opts, { liftY, groundAt: (x, z) => terrain.heightAt(x, z) });
       arts.push(rp); colliders.push(...rp.userData.colliders);
     }
     if (gable) for (const half of gable.halves) { if (half.length >= 3) flatRoof(half, H); }
@@ -1048,6 +1163,18 @@ function buildBuildings(data, terrain, opts) {
       rise = Math.min(Math.sqrt(Math.abs(A / 2) / Math.PI) * (b.pitch ?? 0.3), 10);
       const apex = [cx, top + rise, cz];
       for (let i = 0; i < pts.length; i++) roofTri([pts[i][0], top, pts[i][1]], [pts[(i + 1) % pts.length][0], top, pts[(i + 1) % pts.length][1]], apex);
+    } else if (mans) {
+      // 둘레 비탈 띠 (금속 판 빛), 안쪽 평지붕 (roofColor)
+      const flatC = rc.clone(), n = pts.length, I = mans.inner, y1 = top + mans.rise;
+      rc.set(b.mansard?.color || S.roof || '#7d8288').multiplyScalar(0.96 + r() * 0.08);
+      for (let k = 0; k < n; k++) {
+        if (mans.open.has(k)) continue;
+        const p = pts[k], q = pts[(k + 1) % n], ga = mans.vg[k], gb = mans.vg[(k + 1) % n];
+        const P0 = [p[0], top, p[1]], P1 = [q[0], top, q[1]], A = [I[ga][0], y1, I[ga][1]], B = [I[gb][0], y1, I[gb][1]];
+        if (ga === gb) roofTri(P0, P1, A); else { roofTri(P0, P1, B); roofTri(P0, B, A); }
+      }
+      rc.copy(flatC);
+      flatRoof(I, () => y1);
     } else flatRoof(pts, () => top);
     // roofPave: 평지붕 위에 칠한 바닥 [{ pts, color, lift }] (100주년기념관 받침 옥상의 돌 광장 위 붉은 테라스와 잔디, 옥상 정원)
     if (roofType === 'flat') for (const pv of b.roofPave || []) { rc.set(pv.color); flatRoof(pv.pts, () => top + (pv.lift ?? 0.03)); }
@@ -1219,6 +1346,16 @@ export function makeSky() {
 // OSM 보정 (근거를 함께 적는다). near: 이 점들(1.5m 안)을 원 위로 옮김, drop: 두 끝이 이 점들인 길을 뺌,
 // ends: 두 끝점으로 찾은 길을 pts 로 (t, w, sv 도), seg: 긴 길의 두 꼭짓점 사이 토막만 pts(seg[0] 에서 seg[1] 쪽으로)로
 const ROAD_FIX = [
+  // 하늘못 동쪽 정원 (x 204 ~ 224, z -110 ~ -62): V-World 항공사진의 길은 모두 밝은 콘크리트 띠 (붉은 벽돌 아님), 서울시 미디어허브
+  // 2026년 4월 사진도 경계석 두른 밝은 길과, 검은 덮개 흙 화단 사이 회색 판석 징검돌 길. 항공사진에서 밝은 띠가 없는 서쪽 굽은 길(OSM 495622934)이 징검돌
+  // 큰 길(495622932)은 항공사진 밝은 띠 가운데로 (OSM 선은 1 ~ 2m 서쪽: 띠 가운데 z -76 에서 x 221.2, -92 에서 224.5, -102 에서 220.4).
+  // 다른 길이 붙는 꼭짓점 둘((217.5,-83.1), (218.3,-100.6))도 띠 위로 옮기고 그 길 끝도 같이
+  { ends: [[219.5, -61.5], [218.3, -109.2]], set: { look: 'white' },
+    pts: [[219.5, -61.5], [219.4, -67.4], [221.0, -69.8], [221.3, -73.5], [221.2, -76.7], [220.0, -79.6], [219.8, -83.0], [223.0, -87.6], [224.5, -92.8], [224.2, -96.3], [223.4, -98.4], [221.9, -100.2], [220.4, -102.0], [218.3, -109.2]] },
+  { ends: [[219.4, -67.4], [217.5, -83.1]], set: { look: 'white' }, pts: [[219.4, -67.4], [211.6, -68.0], [211.5, -79.6], [219.8, -83.0]] },
+  { ends: [[207.4, -87.1], [218.3, -109.2]], set: { look: 'white' } },
+  { ends: [[209.5, -94.9], [209.3, -108.5]], set: { look: 'white' } },
+  { ends: [[211.5, -79.6], [218.3, -100.6]], w: 1.4, set: { look: 'stones' }, pts: [[211.5, -79.6], [207.5, -82.2], [207.5, -85.2], [207.4, -87.1], [209.0, -90.5], [209.5, -94.9], [214.1, -99.0], [220.4, -102.0]] },
   // 학생회관 서쪽 정원 둘레 보행로 (사용자 2026-12: 학생회관 앞 공터 근처 길이 삐죽빼죽). 항공사진의 길과 수치지형도 도로경계 블록 사이 틈:
   // 동서 길은 …7285 북쪽 선과 …7286 남쪽 선 사이 (z -67..-70, OSM 은 5m 남쪽 정원 안), 남북 길은 …7268 과 …7285 사이 (x -23.5..-25,
   // OSM 은 4m 서쪽 잔디 안에서 공터로 비스듬히 꺾였다). 세 길이 만나는 점을 두 틈이 만나는 곳으로
@@ -1359,7 +1496,7 @@ const ROAD_FIX = [
   // 인문학관 안뜰 길: 건물(수치지형도 윤곽, building_overrides)과 함께 OSM 이 남쪽으로 5m 밀리고 5° 기울었다.
   // 항공사진: 서쪽 큰 보도에서 곧게 동쪽으로 z -88.5 의 밝은 띠, 주출입구 앞 붉은 벽돌 마당까지.
   // 폭: 수치지형도 도로경계 …7713(북쪽 가 z -89 ~ -90.8)과 …7699(남쪽 가 z -85.1 ~ -86) 사이 4m 남짓, 항공사진 밝은 띠 z -91 ~ -86 (예전 2.6m)
-  { ends: [[89.71, -82.4], [124.63, -80.21]], pts: [[92.3, -88.5], [129.4, -88.5]], w: 4.2 },
+  { ends: [[89.71, -82.4], [124.63, -80.21]], pts: [[92.3, -87.75], [129.4, -87.75]], w: 4.0 }, // 계단 …133/…138 가운데 줄 (levels.js 인문학관 서쪽 정문 길)
   // 학생회관과 인문학관 사이 남북 벽돌길: OSM 선이 수치지형도 도로경계(폭 6m, 서쪽 가 x 87.3→90.6, 동쪽 가 x 93→96.8) 서쪽 가를 따라
   // 2m 서쪽으로 치우쳤다. 띠 가운데로. 인문학관 안뜰 길과 학생회관 동쪽 출입구 길은 마주 보는 z -88.5 에서 만난다
   // (항공사진: 출입구 앞 밝은 판석 마당이 안뜰 길 맞은편)
@@ -1440,7 +1577,10 @@ const PLAZA_ADD = [
   { paving: 'brick', pts: [[-250.3, -13.3], [-258.4, -13.3], [-261.5, -9.7], [-261.6, -0.4], [-256.35, 0.0], [-250.3, 0.1]] },
   // 전농관 서쪽 앞: 정문 로터리 동쪽에서 전농관 정면까지. 학교 캠퍼스맵 사진(정면 앞 판석 광장), Esri z19 항공사진의 밝은 포장 면 (사용자 2026-12)
   // 북쪽 가장자리는 진입로 남쪽 경계석에서 2.4m 띠(가로수, 화단)를 두고 (사진 '100주년기념관.jpg': 길과 광장 사이 느티나무 화단)
-  { pts: [[-351.5, -33.5], [-349.3, -39.3], [-342, -42.4], [-319.8, -53.9], [-314.9, -57.5], [-300, -64], [-288, -61.5], [-288, -26], [-296, -19], [-303, -12], [-318, -13.5], [-332, -16.5], [-347.5, -28.5]] },
+  // 남서쪽 가: V-World 항공사진 z19 (park/c_jn5.jpg) 은 판석이 정문 쪽 차도 동쪽 가(횡단보도 머리)까지 이어지고 그 위에 잔디 무늬 하나(rest.js JN_LAWNS)와 가로등.
+  //   지금까지는 (-347.5,-28.5) ~ (-332,-16.5) 대각선 밖이 잔디에 나무였다 (항공사진엔 그 자리 나뭇가지 그림자가 없고, 나무는 z -20 남쪽에만)
+  { pts: [[-351.5, -33.5], [-349.3, -39.3], [-342, -42.4], [-319.8, -53.9], [-314.9, -57.5], [-300, -64], [-288, -61.5], [-288, -26], [-296, -19], [-303, -12], [-318, -13.5], [-332, -16.5],
+    [-345, -19.5], [-352.5, -23.5], [-355, -28.5], [-354, -33.5]] },
   // 전농관 안마당 (ㄷ자 안, 남쪽으로 열림): 수치지형도 도로경계(…7204, …7205, …7282)가 둘러싼 포장 마당. 항공사진은 나무 없는 밝은 맨바닥
   // (지금까지는 잔디와 숲). 남쪽 가는 보행로 북쪽 나무 띠(…7280) 앞, 동쪽 가는 동쪽 골목
   { pts: [[-278.4, -23.0], [-278.4, -30.6], [-272.0, -30.6], [-271.9, -53.2], [-264.9, -53.2], [-264.9, -51.5], [-244.8, -51.4], [-244.8, -54.2], [-238.6, -54.2], [-238.7, -43.1], [-228.4, -43.1], [-228.4, -23.0]] },
@@ -1532,6 +1672,26 @@ const ROAD_DROP = new Set(['platform', 'services', 'construction', 'proposed', '
 // 정보기술관 동쪽 비닐온실 너머: OSM 배봉산 숲(natural=wood) 서쪽 가가 (170.1, 35.4) → (215.1, 66.7) 곧은 대각선이라 그 남서쪽부터
 // 캠퍼스 남쪽 경계(z 78 ~ 94)까지가 잔디에 나무 몇 그루였다. V-World 항공사진은 가건물·창고(x ≤ 180) 동쪽이 모두 나무 갓
 const EXTRA_WOODS = [[[181.0, 43.0], [215.1, 66.7], [214.7, 77.6], [208.6, 77.5], [192.7, 83.7], [187.8, 85.8], [173.2, 93.1], [169.8, 94.7], [168.5, 94.5], [168.5, 66.5], [181.0, 66.0]]];
+// 나무를 두지 않는 자리: 하늘못 동쪽 정원 가운데 무벽 지붕(OSM, x 213 ~ 217, z -107 ~ -102) 둘레 — 항공사진은 지붕 네모가 그대로 보이고 나무 갓이 없다
+const NO_TREES = [[[210.5, -109.7], [219.4, -109.7], [219.4, -99.8], [210.5, -99.8]]];
+// 하늘못 동쪽 정원 길 사이 화단: 잔디가 아니라 검은 덮개 흙에 낮은 풀포기와 작은 향나무 (서울시 미디어허브 2026-04 사진: 징검돌 길 양옆,
+// V-World 항공사진: 길 그물 안쪽이 모두 짙은 흙빛). 둘레는 바깥 길 선(큰 길 ROAD_FIX pts, 서쪽 고리, 징검돌 길 남쪽 토막) — 길 띠가 가장자리를 덮는다
+const POND_GARDEN_BED = [[211.6, -68.0], [219.4, -67.4], [221.0, -69.8], [221.3, -73.5], [221.2, -76.7], [220.0, -79.6], [219.8, -83.0], [223.0, -87.6],
+  [224.5, -92.8], [224.2, -96.3], [223.4, -98.4], [221.9, -100.2], [220.4, -102.0], [218.3, -109.2], [217.2, -109.2], [212.1, -109.0], [209.3, -108.5],
+  [207.8, -107.7], [206.6, -106.4], [205.2, -104.0], [204.4, -101.5], [204.0, -98.4], [204.0, -93.5], [205.5, -90.5], [207.4, -87.1], [207.5, -85.2],
+  [207.5, -82.2], [211.5, -79.6]];
+// 그 화단의 철망 공 화분 둘 (사진: 징검돌 길 굽이 옆 화단에 허리 높이 하나, 더 안쪽에 하나). 자리는 사진으로 어림 [x, z, 반지름]
+const POND_GARDEN_BALLS = [[210.6, -84.5, 0.5], [214.5, -96.0, 0.42]];
+// 정원 큰 길 동쪽 수양벚나무 둘: V-World 항공사진(봄)에 흰 꽃 갓 두 무더기 (x 228 ~ 237, z -108 ~ -103 / x 235 ~ 241, z -99 ~ -94),
+// 미디어허브 2026-04 정원 사진 오른쪽(밝은 길 너머)에도 흰 꽃 핀 수양벚나무
+const POND_GARDEN_CHERRIES = [{ sp: 'wcherry', x: 232.5, z: -105.5, s: 1.0 }, { sp: 'wcherry', x: 238.0, z: -96.5, s: 0.9 }];
+// 줄무늬 천막 차양 (V-World 항공사진: 긴 변을 따라 주황·흰·노랑·흰 띠, 띠 하나 2.6m 남짓 / 연파랑 칸과 짙은 이음 띠). 색은 눈으로 고름.
+// at: 그 차양 지붕 안의 한 점. 휘경초 차양 주차장 둘, 남쪽 학교 마당 연파랑 아치 지붕, 북쪽 작은 천막
+const ORANGE_TENT = [['#df8a52', 2.6], ['#ecebe6', 2.6], ['#e3c160', 2.6], ['#ecebe6', 2.6]];
+const STRIPED_CANOPIES = [
+  { at: [-105, -249], bands: ORANGE_TENT }, { at: [-105, -237], bands: ORANGE_TENT }, { at: [-146, -350], bands: ORANGE_TENT },
+  { at: [13, 124], bands: [['#c2d2e0', 3.6], ['#53585c', 1.0]] },
+];
 const OPEN_LAWNS = [[[-75.5, -97.5], [-36.5, -98.0], [-36.5, -80.5], [-75.5, -80.0]],
   [[-86.0, -65.3], [-47.0, -65.5], [-46.0, -58.8], [-34.5, -58.5], [-34.5, -50.5], [-86.0, -50.5]]];
 
@@ -1697,6 +1857,7 @@ export async function buildWorld(data, opts, progress) {
   const HQP = gradeHqPlaza(data, terrain); // 대학본부 앞 광장을 올리고 남쪽 큰 계단 자리 (hqplaza.js)
   const FTP = planFountain(data, terrain); // 배봉관 앞 분수대: 계단 밑 땅을 대로 높이로, 벽돌 광장 면
   for (const P of EXTRA_WOODS) data.areas.push({ t: 'natural=wood', pts: P.map((q) => q.slice()), synthetic: true });
+  data.areas.push({ t: 'area:mulch', pts: POND_GARDEN_BED.map((q) => q.slice()), campus: true });
   const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
   const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
@@ -1845,7 +2006,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...WLP.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
-  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS]; // 나무, 관목을 두지 않는 자리
+  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
@@ -1869,7 +2030,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   BR.group.name = '다리'; scene.add(BR.group);
   for (const c of BR.walls) { B.colliders.push(c); grid.add(c, c); }
   // 철도: 선로, 승강장(단은 충돌체), 전차선
-  const RL = buildRails(RP, data, terrain, opts);
+  const RL = buildRails(RP, data, terrain, { ...opts, deckBottom: DK.bottomAt });
   RL.group.name = '철도'; scene.add(RL.group);
   for (const c of RL.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 음악관 앞 잔디 계단 (판은 걸을 수 있는 면)
@@ -1895,7 +2056,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   FT.group.name = '배봉관분수대'; scene.add(FT.group);
   for (const c of FT.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 쉼터: 자주터 퍼걸러와 탁자, 학생회관 앞 공터 분수와 벤치
-  const RS = buildRest(data, terrain, opts);
+  const RS = buildRest(data, terrain, { ...opts, grassU: SEASON_U.uGrass, snowU: SEASON_U.uSnow }); // grassU: 광장 잔디 계절 색
   RS.group.name = '쉼터'; scene.add(RS.group);
   for (const c of RS.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 현수막 게시대와 광장 현수막 줄 (지어낸 학교 행사 현수막)
@@ -1943,7 +2104,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES], noTree: MLP ? [MLP.noTree] : [], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...POND_GARDEN_CHERRIES], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED], wireBalls: POND_GARDEN_BALLS, noTree: MLP ? [MLP.noTree] : [], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
   L.group.name = '조경'; scene.add(L.group);
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다

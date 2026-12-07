@@ -16,6 +16,8 @@ const FLOOR = { u0: -40.7, u1: 40.3, v0: -73.5, v1: 53.6 };
 const COURT = { u0: -31.8, u1: 39.6, v0: -71.8, v1: -53.6 };
 // 서쪽 스탠드 뒤(옹벽 너머) 인조잔디 족구장: 둘레는 수치지형도 도로경계(0.2m 안), 안은 항공사진에서 잰 자리
 const JOK = { u0: -67, u1: -49.6, v0: 10.5, v1: 53.5 };
+// 서쪽 스탠드 남쪽 끝(v 42)과 남쪽 건물 사이, 족구장 가에서 산책로까지는 콘크리트 마당 (항공사진: 이음 없는 회색 판). 운동장 잔디에서 떼어 낸다
+const APRON_V = 42;
 const LANE = 1.2, RING = { b: 1.5, n: 4 };  // 잔디 둘레 회색 띠, 둘레를 도는 레인
 const WEST = { border: [-33, -31.5], lanes: [-39, -33], n: 5, walk: [-40.7, -39] };
 const EAST = { border: [31.5, 33], lanes: [33, 39], n: 5 };
@@ -85,7 +87,12 @@ export function planStadium(data, terrain) {
     const i = field.pts.findIndex(lobe);
     if (i >= 0) {
       field.pts = field.pts.filter((p) => !lobe(p));
-      field.pts.splice(i, 0, W(JOK.u1, JOK.v1), W(JOK.u1, JOK.v0));
+      // 남쪽 가가 산책로 서쪽 가(u = FLOOR.u0)를 지나는 자리
+      const [pu, pv] = uv(field.pts[(i - 1 + field.pts.length) % field.pts.length]);
+      const vS = JOK.v1 + (pv - JOK.v1) * (FLOOR.u0 - JOK.u1) / (pu - JOK.u1);
+      field.pts.splice(i, 0, W(FLOOR.u0, vS), W(FLOOR.u0, APRON_V), W(JOK.u1, APRON_V), W(JOK.u1, JOK.v0));
+      data.areas.push({ t: 'area:paved', campus: true, color: '#b2b1ab', mat: 'none', walkOpen: true,
+        pts: [W(JOK.u1, APRON_V), W(FLOOR.u0, APRON_V), W(FLOOR.u0, vS), W(JOK.u1, JOK.v1)], c: W((JOK.u1 + FLOOR.u0) / 2, (APRON_V + JOK.v1) / 2) });
       data.areas.push({ t: 'leisure=pitch', sport: 'jokgu', name: '족구장', campus: true, pts: rect(JOK), c: W((JOK.u0 + JOK.u1) / 2, (JOK.v0 + JOK.v1) / 2) });
     }
   }

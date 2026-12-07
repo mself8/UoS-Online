@@ -63,10 +63,13 @@ export const LOOKS = {
   '중앙도서관': { type: 'box', color: '#4a4c50', fascia: 0.9, depth: 5.0, extra: 7.0, text: '#dcc27a', rise: 0.6, rails: true },
   '생활관': { type: 'slab', color: '#b9bcbf', depth: 3.4, extra: 5.0, thick: 0.3, rise: 0.9, tilt: 0.06 },
   '21세기관': { type: 'box', color: '#c5ab9b', fascia: 0.9, depth: 2.8, extra: 3.0 },
+  // 자작마루 (캠퍼스맵 18번 사진 1, 3): 서쪽 박공 앞 화강석 현관. 화강석 판 붙인 굵은 기둥 둘 위에 흰 평지붕, 안에 나무 두짝문(옆창, 윗창).
+  // 크기는 수치지형도 무벽건물 …7949 (x -177.8 ~ -173.8, z 23.5 ~ 30.7: 깊이 4m, 폭 7.2m). 그 차양은 building_overrides noCanopy 로 뺀다
+  '자작마루': { type: 'box', color: '#e8e6e0', soffit: '#efeee9', fascia: 0.7, depth: 4.0, door: 2.6, extra: 4.6, piers: 'stone', pierW: 1.25, rise: 0.3 },
   '자연과학관': { type: 'slab', color: '#2f5446', depth: 2.6, extra: 2.4, thick: 0.18, tilt: -0.12 },
   // 음악관(2016): 건물은 music.js 가 따로 짓는다 (내민 유리 상자 밑 들어간 로비). 문 앞은 단과 계단만
   '음악관': { type: 'none', rise: 0.45 },
-  '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true },
+  '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true, noCourt: true }, // 앞은 levels.js 정문 앞마당 판
   // 박물관 (위키미디어 박물관 사진): 흰 박공 현관 안 뒷벽은 벽돌이 아니라 밝은 회색 판, 가운데 한 장짜리 반투명(간유리) 문 (폭 약 2.6m)
   '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'square', pierW: 0.55, rise: 0.35, backWall: '#dddcd6', frosted: true,
     shift: 1.5, mark: true, vsign: { u: -1.78, text: '박물관', sub: 'MUSEUM' }, wallPlanters: [{ u0: -5.45, u1: -2.75, d: 1.2, h: 0.5, kind: 'balls', plaque: true }, { u0: 2.65, u1: 4.3, d: 0.9, h: 0.45, kind: 'hedge' }] }, // 위키미디어 박물관 사진: 현관 지붕은 문보다 1.5m 남쪽, 문 왼쪽 짙은 세로 이름판, 문에 둥근 마크, 왼쪽(현관 밖) 벽돌 화단에 둥근 회양목과 검은 표석, 오른쪽(현관 지붕 밑) 산울타리 화단
@@ -128,12 +131,13 @@ export function planEntrances(data, terrain, isBlocked) {
       return { x, z, nx, nz, i, t };
     };
     const cand = [];
-    const add = (x, z, prio, kind) => {
+    const add = (x, z, prio, kind, courtU = 0) => {
       const w = nearestWall(x, z, pts);
-      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind });
+      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind, courtU });
     };
-    // 정해 준 출입구: [x, z] 주출입구, [x, z, 'side'] 작은 문. 빈 목록이면 문을 두지 않는다 (옆 조각에 문이 있는 덩어리)
-    if (b.entrances) for (const [x, z, k] of b.entrances) add(x, z, 0, k || 'main');
+    // 정해 준 출입구: [x, z] 주출입구, [x, z, 'side'] 작은 문. 빈 목록이면 문을 두지 않는다 (옆 조각에 문이 있는 덩어리).
+    // [x, z, 'main', u]: 앞마당을 문 가운데가 아니라 벽을 따라 u m 옮긴다 (+ = 바깥을 보고 왼쪽)
+    if (b.entrances) for (const [x, z, k, u] of b.entrances) add(x, z, 0, k || 'main', u || 0);
     else {
       for (const [x, z, k] of osm) add(x, z, k === 'main' ? 1 : 2, k);
       for (const r of data.roads) {
@@ -149,7 +153,7 @@ export function planEntrances(data, terrain, isBlocked) {
       const W = chosen.length === 0 ? (LOOKS[b.name]?.door ?? 3.6) : 2.4;
       const e = at(c.i, c.t, W);
       if (!e || chosen.some((o) => Math.hypot(o.x - e.x, o.z - e.z) < 10)) continue;
-      chosen.push({ ...e, W, kind: c.kind });
+      chosen.push({ ...e, W, kind: c.kind, courtU: c.courtU });
     }
     // 없으면: 길이 가장 가까운 쪽 벽
     if (!chosen.length && !b.entrances) {
@@ -170,7 +174,7 @@ export function planEntrances(data, terrain, isBlocked) {
     }
     chosen.forEach((e, k) => {
       const main = k === 0 && e.kind !== 'side' && (b.area >= 250 || (!!b.entrances && e.kind === 'main'));
-      out.push({ x: e.x, z: e.z, nx: e.nx, nz: e.nz, tx: e.nz, tz: -e.nx, W: e.W, main, name: b.name, look: lookOf(b, main), floor: b.base });
+      out.push({ x: e.x, z: e.z, nx: e.nx, nz: e.nz, tx: e.nz, tz: -e.nx, W: e.W, main, name: b.name, look: lookOf(b, main), floor: b.base, courtU: e.courtU || 0 });
     });
   }
   return { list: out, walk };
@@ -185,10 +189,11 @@ export function entranceWalks(ents, walk, isBlocked, onLot = () => false) {
     let F;
     if (e.main) {
       const fw = (e.W + (e.look.extra || 2.4)) / 2 + 2.5 + (e.look.courtW || 0), fd = depth + 5 + (e.look.rise || 0) / 0.15 * 0.34 + (e.look.courtD || 0);
-      const poly = rect(e, -fw, fw, 0.2, fd);
-      roads.push({ t: 'pedestrian', area: true, synthetic: true, pts: poly, paving: e.look.court });
+      const U = e.courtU || 0, poly = rect(e, U - fw, U + fw, 0.2, fd);
+      // noCourt: 문 앞이 이미 높인 마당 판(levels.js)이라 땅에 깔 앞마당 면이 판 바로 밑에 겹쳐 가는 줄로 비친다
+      if (!e.look.noCourt) roads.push({ t: 'pedestrian', area: true, synthetic: true, pts: poly, paving: e.look.court });
       walk.poly(poly);
-      F = [e.x + e.nx * (fd - 0.5), e.z + e.nz * (fd - 0.5)];
+      F = [e.x + e.tx * U + e.nx * (fd - 0.5), e.z + e.tz * U + e.nz * (fd - 0.5)];
     } else F = [e.x + e.nx * depth, e.z + e.nz * depth];
     // 작은 문이 주차장으로 바로 열리면(문 앞 3m 안에 주차장) 보도를 긋지 않는다 (건설공학관 동쪽 문: 계단을 내려가면 주차장. 주차장 통로를 가로질러 벽돌 보도가 났다)
     if (!e.main && [0, 1.5, 3].some((k) => onLot(F[0] + e.nx * k, F[1] + e.nz * k))) continue;

@@ -3,7 +3,7 @@
 // 마당(pts, level): 안쪽 지형 격자점을 level 로 두고, 둘레보다 높은 마당은 돌 판(윗면 level)으로 덮어 격자 비탈을 가린다.
 //   가장자리 바깥 땅이 0.4m 넘게 낮으면 옹벽 면, 위에 관목 띠와 떨어지지 않게 얇은 충돌 벽 (계단 자리와 건물 쪽은 비운다).
 // 계단(a 아래 끝 가운데 → b 위 끝 가운데, 폭 w): 아래는 a 의 땅, 위는 b 너머 마당 높이. 단 높이 약 15cm, 양옆 낮은 콘크리트 벽.
-// building: 그 건물 1층 바닥을 마당 높이 + floorUp 으로 (h 가 있으면 그 높이 조각만), noGrade 면 건물 터를 다지지 않는다.
+// wall: 옹벽 면 색 (기본 회색 돌, '#9c7766' 은 벽돌 무늬). building: 그 건물 1층 바닥을 마당 높이 + floorUp 으로 (h 가 있으면 그 높이 조각만), noGrade 면 건물 터를 다지지 않는다. ground: 터 다지기 높이 = 마당 높이 + ground.
 // 경사로(ramp: a 아래 끝 가운데 → b 위 끝 가운데, y0 생략 시 a 의 땅, y1): 높이가 a→b 로 고르게 오르는 판. 지형 격자는 그대로 두고
 //   (옆 건물 벽이 묻히지 않게) 판을 그 위에 얹는다. rail: 관목 대신 쇠 난간. abut: 바깥이 테니스장 단인 변은 벽, 난간을 두지 않는다.
 //   경사로(와 walk 가 있는 마당) 위를 지나는 땅의 보도는 잘라내고, 가운데 선(a→b, walk)을 hidden 보도로 걷는 길 그물에 잇는다.
@@ -51,6 +51,43 @@ export const LEVELS = [
     walk: [[13.65, -59.75], [13.2, -46.0], [12.4, -40.0]],
     stairs: [{ a: [13.65, -59.75], b: [13.6, -63.6], w: 6.8, name: '학생회관 서쪽 계단' }],
     reroute: [[[11, -61], [13.6, -66.2]]], // OSM 보행로 두 길이 만나는 점(벽돌길보다 3m 서쪽, 비탈 중간)을 계단 위 끝으로
+  },
+  {
+    // 인문학관 서쪽 정문 길 (위키미디어 '서울시립대학교 인문학관.jpg' 2011, 서쪽 큰 보도에서 동쪽으로 정문을 봄): 보도 → 벽돌 계단 세 단 → 양옆이 길보다 높은
+    // 벽돌 화단(관목)인 벽돌 길 → 계단 네다섯 단 → 정문 앞 벽돌 마당 → 현관. 캠퍼스맵 5번 사진: 정문 앞 마당 서쪽 끝에서 계단이 내려가고, 현관은 마당보다 두세 단 위.
+    // 수치지형도 37705063 계단 C039 …133 (x 97.2 ~ 98.6, z -86 ~ -89.8, 폭 4), …138 (x 119.3 ~ 120.7, z -85.2 ~ -89.1), …130 (x 100 ~ 102.1, z -84.8 ~ -84.1: 남쪽 정원 띠로).
+    // 등고선 30m(…472)는 서쪽 큰 보도를 z -60 에서 건너 옹벽 842·830 위를 따라간다 (북쪽이 높다) → 보도(16.0)보다 정문이 1m 남짓 높은 사진과 맞다.
+    // 높이는 계단 단 수로 (단 0.15m): 길 = 보도 + 0.45, 앞마당 = 길 + 0.6. 예전엔 길이 평평하고 정문 앞마당이 오히려 0.6m 꺼져 있었다
+    name: '인문학관 서쪽 정문 길', level: 16.45, color: '#9c7766', wall: '#9c7766', open: true, cutPaths: true,
+    pts: [[98.6, -90.1], [119.35, -90.1], [119.35, -85.6], [98.6, -85.6]], // 북쪽 가 -90.1: 5m 격자점 z -90 이 화단(16.95)이 아니라 길 높이가 되게 (계단 윗단 위로 땅 비탈이 솟지 않게)
+    stairs: [
+      { a: [97.4, -87.75], b: [98.6, -87.75], w: 3.8, color: '#9c7766', wall: '#9c7766', name: '인문학관 서쪽 정문 길 계단' },
+      { a: [101.05, -84.3], b: [101.05, -85.6], w: 2.0, color: '#9c7766', wall: '#9c7766', name: '인문학관 서쪽 정원 띠 계단' },
+    ],
+  },
+  {
+    name: '인문학관 서쪽 정문 앞마당', level: 17.05, color: '#9c7766', wall: '#9c7766', open: true,
+    cutPaths: [ // 윤곽이 오목해 볼록 조각 넷으로 (paths.js 는 볼록 구멍만 뺀다): 가운데, 북쪽 동, 북서 둥근 모서리, 남쪽 띠
+      [[120.7, -91.2], [129.9, -91.2], [129.3, -81.8], [120.9, -82.8], [120.7, -85.1]],
+      [[125.0, -91.2], [130.9, -91.2], [131.3, -99.4], [125.2, -99.6]],
+      [[120.4, -91.3], [125.0, -91.2], [125.0, -94.9], [120.8, -94.8], [120.3, -94.7], [119.6, -93.8], [119.4, -92.6]],
+      [[120.9, -82.8], [134.4, -81.7], [134.3, -78.5], [120.2, -79.1], [119.6, -79.5], [119.0, -80.3], [118.9, -81.4], [119.4, -82.3], [119.9, -82.7]]],
+    building: { name: '인문학관', floorUp: 0.2, ground: -0.45 }, // 둘레 터도 같이 올린다 (동쪽은 35m 등고선 쪽으로 오르는 비탈)
+    // 앞마당 윤곽 = 수치지형도 도로경계 …7713 (북쪽: 둥근 모서리 x 119.4 ~ 120.8 를 돌아 z -94.9, x 125 에서 -99.8 까지) 과 …7699 (남쪽: 둥근 모서리를 돌아 z -79 선, 동쪽 건물 면 x 134.3 까지).
+    // V-World 항공사진도 이 안이 한 판 포장 (북쪽 둥근 모서리에 흰 테두리 둥근 화단, x 125 ~ 131 북쪽 끝은 붉은 벽돌). 예전엔 계단 앞 9 x 8.6m 만 올리고 둘레는 땅 높이 포장이었다
+    pts: [[120.7, -85.1], [120.9, -82.8], [119.9, -82.7], [119.4, -82.3], [118.9, -81.4], [119.0, -80.3], [119.6, -79.5], [120.2, -79.1], [134.3, -78.5], [134.4, -81.7],
+      [129.3, -81.8], [129.9, -91.2], [130.9, -91.2], [131.3, -99.4], [125.2, -99.6], [125.0, -94.9], [120.8, -94.8], [120.3, -94.7], [119.6, -93.8], [119.4, -92.6],
+      [120.4, -91.3], [120.7, -91.2]],
+    stairs: [{ a: [119.35, -87.75], b: [120.7, -87.75], w: 3.9, color: '#9c7766', wall: '#9c7766', name: '인문학관 정문 앞 계단' }],
+  },
+  {
+    // 길 양옆 높은 화단 (사진: 길보다 높은 벽돌 턱 위 관목). 남쪽 화단은 정원 남북 띠(계단 …130) 동쪽부터
+    name: '인문학관 정문 길 북쪽 화단', level: 16.95, color: '#4a4036', wall: '#9c7766',
+    pts: [[98.6, -92.0], [119.35, -92.0], [119.35, -90.1], [98.6, -90.1]],
+  },
+  {
+    name: '인문학관 정문 길 남쪽 화단', level: 16.95, color: '#4a4036', wall: '#9c7766',
+    pts: [[103.0, -85.6], [119.35, -85.6], [119.35, -83.6], [103.0, -83.6]],
   },
   {
     // 21세기관 안뜰 (북쪽 7층 동과 남쪽 3층 동 사이, 동쪽 대강당 쪽으로 열림): 통로보다 3m 넘게 낮다 (사용자).
@@ -118,6 +155,7 @@ export function prepLevels(data) {
     for (const b of data.buildings) {
       if (!b.campus || b.name !== B.name || (B.h !== undefined && b.h !== B.h)) continue;
       b.fixBase = L.level + B.floorUp;
+      if (B.ground !== undefined) b.fixGround = L.level + B.ground; // 건물 둘레 터 다지기 높이 (생략하면 둘레 땅 가운데 값)
       if (B.noGrade) b.noGrade = true;
     }
   }
@@ -245,14 +283,14 @@ export function gradeLevels(data, terrain) {
   for (const L of LEVELS) if (L.ramp || L.walk) data.roads.push({ t: 'footway', pts: (L.walk || [L.ramp.a, L.ramp.b]).map((p) => p.slice()), w: 2.6, name: L.name, hidden: true });
   // 테니스장 단 (courts.js planCourts 가 먼저 높이를 정했다): 붙은 변은 단 옹벽이 맡는다
   const platAt = (x, z) => data.areas.some((a) => a.level !== undefined && pip(x, z, a.pts));
-  return { stairs, keep, buildingAt, platAt, holes: holes.map(({ o, t, r }) => ({ o, t, r })), rawHoles: holes, pathHoles: LEVELS.filter((L) => L.cutPaths).map((L) => L.pts) };
+  return { stairs, keep, buildingAt, platAt, holes: holes.map(({ o, t, r }) => ({ o, t, r })), rawHoles: holes, pathHoles: LEVELS.filter((L) => L.cutPaths).flatMap((L) => (Array.isArray(L.cutPaths) ? L.cutPaths : [L.pts])) }; // cutPaths: true(볼록한 pts) 또는 볼록 조각 목록
 }
 
 export function buildLevels(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [];
   if (!G) return { group, surfaces, colliders };
   const H = (x, z) => terrain.heightAt(x, z);
-  const slabs = {}, wall = [], hedge = [], stepBy = {}, rail = [];
+  const slabs = {}, wall = [], walls = {}, hedge = [], stepBy = {}, rail = [];
   const quad = (list, a, b, c, d) => { // 네 점(시계 반대로 바깥에서 볼 때)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
@@ -274,6 +312,7 @@ export function buildLevels(G, terrain, opts = {}) {
     return Math.abs(dx * s.n[0] + dz * s.n[1]) < s.S.w / 2 + 0.15 && u > -1 && u < s.len + 1;
   });
   for (const L of LEVELS) {
+    const wallL = L.wall ? (walls[L.wall] ||= []) : wall; // L.wall: 옹벽 면 색 (#9c7766 이면 벽돌 무늬)
     let P = L.pts;
     if (signed(P) < 0) P = P.slice().reverse(); // x 동, z 남에서 양의 넓이: 바깥 법선 (dz, -dx)
     const top = L.level + 0.03, topAt = (x, z) => yAt(L, x, z) + 0.03;
@@ -305,8 +344,8 @@ export function buildLevels(G, terrain, opts = {}) {
           // 경사로, 그 위 끝 마당: 토막 양 끝 높이를 따로, 관목 대신 쇠 난간
           const t0 = topAt(...p0), t1 = topAt(...p1), tm = (t0 + t1) / 2;
           const e0 = H(p0[0] + ox * 0.05, p0[1] + oz * 0.05), e1 = H(p1[0] + ox * 0.05, p1[1] + oz * 0.05);
-          if (Math.max(e0 - t0, e1 - t1) > 0.03) { quad(wall, [p0[0], t0 - 0.05, p0[1]], [p1[0], t1 - 0.05, p1[1]], [p1[0], Math.max(e1, t1), p1[1]], [p0[0], Math.max(e0, t0), p0[1]]); continue; }
-          if (lo < tm - 0.01) quad(wall, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], t1, p1[1]], [p0[0], t0, p0[1]]);
+          if (Math.max(e0 - t0, e1 - t1) > 0.03) { quad(wallL, [p0[0], t0 - 0.05, p0[1]], [p1[0], t1 - 0.05, p1[1]], [p1[0], Math.max(e1, t1), p1[1]], [p0[0], Math.max(e0, t0), p0[1]]); continue; }
+          if (lo < tm - 0.01) quad(wallL, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], t1, p1[1]], [p0[0], t0, p0[1]]);
           if (lo > tm - 0.4) continue;
           const rx0 = p0[0] - ox * 0.12, rz0 = p0[1] - oz * 0.12, rx1 = p1[0] - ox * 0.12, rz1 = p1[1] - oz * 0.12;
           rail.push([rx0, t0, rz0, rx1, t1, rz1]);
@@ -321,11 +360,11 @@ export function buildLevels(G, terrain, opts = {}) {
         // 바깥이 더 높은 곳 (지형 구멍 가장자리): 판 윗면에서 바깥 땅까지 세운 면
         const e0 = H(p0[0] + ox * 0.05, p0[1] + oz * 0.05), e1 = H(p1[0] + ox * 0.05, p1[1] + oz * 0.05);
         if (Math.max(e0, e1) > top + 0.03) {
-          if (!opening(pm[0], pm[1])) quad(wall, [p0[0], top - 0.05, p0[1]], [p1[0], top - 0.05, p1[1]], [p1[0], Math.max(e1, top), p1[1]], [p0[0], Math.max(e0, top), p0[1]]);
+          if (!opening(pm[0], pm[1])) quad(wallL, [p0[0], top - 0.05, p0[1]], [p1[0], top - 0.05, p1[1]], [p1[0], Math.max(e1, top), p1[1]], [p0[0], Math.max(e0, top), p0[1]]);
           continue;
         }
         // 옹벽 면: 판 윗면에서 바깥 땅 밑까지 (낮은 턱도: 안쪽 지형 구멍 사이로 판 밑이 비치지 않게)
-        if (lo < top - 0.01) quad(wall, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
+        if (lo < top - 0.01) quad(wallL, [p0[0], g0 - 0.3, p0[1]], [p1[0], g1 - 0.3, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
         if (L.open || lo > L.level - 0.4 || opening(pm[0], pm[1])) continue;
         // 벽 위 관목 띠 (안쪽 0.15~0.85m) 와 충돌 띠
         const hx0 = p0[0] - ox * 0.5, hz0 = p0[1] - oz * 0.5, hx1 = p1[0] - ox * 0.5, hz1 = p1[1] - oz * 0.5;
@@ -377,7 +416,7 @@ export function buildLevels(G, terrain, opts = {}) {
         const u0 = k * tread, u1 = (k + 1) * tread, ya = y0 + rise * (k + 1);
         const [cx, cz] = P((u0 + u1) / 2, v);
         const gl = Math.min(H(...P(u0, v)), H(...P(u1, v)));
-        boxAt(wall, cx, cz, d[0], d[1], 0.3, tread + 0.01, Math.min(gl, ya) - 0.4, ya + 0.9);
+        boxAt(s.S.wall ? (walls[s.S.wall] ||= []) : wall, cx, cz, d[0], d[1], 0.3, tread + 0.01, Math.min(gl, ya) - 0.4, ya + 0.9); // S.wall: 옆 벽 색
       }
       const a = P(0, v), b = P(len, v);
       strip(a[0], a[1], b[0], b[1], n[0] * side, n[1] * side, 0.3, y1 + 1);
@@ -408,6 +447,11 @@ export function buildLevels(G, terrain, opts = {}) {
     add(list, brick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.88 }), '마당 판');
   }
   add(wall, new THREE.MeshStandardMaterial({ color: '#b4b1aa', roughness: 0.9, side: THREE.DoubleSide }), '옹벽');
+  for (const [c, list] of Object.entries(walls)) {
+    const brick = c === '#9c7766'; // 벽돌 화단 턱: 계단 챌판과 같은 무늬 (벽 방향 좌표, 높이)
+    if (brick) for (const g of list) { const p = g.attributes.position, nm = g.attributes.normal, uv = []; for (let k = 0; k < p.count; k++) uv.push((Math.abs(nm.getX(k)) < 0.5 ? p.getX(k) : p.getZ(k)) / 1.2, (p.getY(k) * 2) / 1.2); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
+    add(list, brick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, side: THREE.DoubleSide }), '옹벽');
+  }
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3d6234', roughness: 0.95 }), '관목');
   for (const [c, list] of Object.entries(stepBy)) {
     // 계단 색 (S.color): 벽돌(#9c7766)은 마당 판과 같은 벽돌 무늬 (땅 좌표 1.2m 한 장, 챌판은 높이로)

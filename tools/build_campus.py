@@ -545,6 +545,139 @@ def ngii_fit_roads(roads, campus):
         print(f'차도 맞춤: 점 {len(moved)}개 (평균 {sum(moved) / len(moved):.1f}m, 최대 {max(moved):.1f}m), 폭 {nw}길', file=sys.stderr)
 
 
+# 캠퍼스 밖 골목: OSM 은 동네 골목도 residential(게임 6.5m)로 적어, 폭 3 ~ 4m 골목이 넓은 차도로 그려지고
+# 그 자리에 걸린 수치지형도 집들이 빠졌다 (운동장 서쪽 서울시립대로29나길: 실제 3m, OSM 선은 3.8m 서쪽).
+# 수치지형도 도로중심선(N3L_A0020000, 도로폭 필드)과 나란히(5m 안, 방향 차 25도 안) 60% 넘게 겹치는 길만:
+#  - 폭: 중심선 도로폭 가운데 값이 게임 기본 폭보다 1m 넘게 좁으면 그 값 (2.5m 아래로는 안 줄임, 넓히지는 않음)
+#  - 자리: 점이 중심선에서 0.8m 넘게 떨어지면 가장 가까운 중심선 위로 (같은 자리 점은 모든 길에서 같이 옮김)
+ALLEY_DEF = {'residential': 6.5, 'unclassified': 6, 'living_street': 5, 'service': 4.6}
+
+
+def ngii_alleys(roads, campus, box, buildings=()):
+    lay = ngii_layers(['N3L_A0020000'])['N3L_A0020000']
+    if not lay:
+        return
+    try:
+        import numpy as np
+    except ImportError:
+        return
+    x0, z0, x1, z1 = box
+    segs, wid = [], []
+    for sh, r in lay:
+        try:
+            w = float(r.get('도로폭') or 0)
+        except ValueError:
+            w = 0
+        Q = [to_xz(*tm5186_to_latlon(*q)) for q in sh['pts']]
+        if not any(x0 - 20 < x < x1 + 20 and z0 - 20 < z < z1 + 20 for x, z in Q):
+            continue
+        for i in range(len(Q) - 1):
+            segs.append((*Q[i], *Q[i + 1]))
+            wid.append(w)
+    if not segs:
+        return
+    S, W = np.array(segs), np.array(wid)
+    A0 = np.minimum(S[:, 0], S[:, 2]); A1 = np.maximum(S[:, 0], S[:, 2])
+    C0 = np.minimum(S[:, 1], S[:, 3]); C1 = np.maximum(S[:, 1], S[:, 3])
+
+    def near(sub, px, pz, ux, uz, R=5.0):
+        sx0, sz0, sx1, sz1 = S[sub].T
+        dx, dz = sx1 - sx0, sz1 - sz0
+        L2 = np.maximum(dx * dx + dz * dz, 1e-9)
+        t = np.clip(((px - sx0) * dx + (pz - sz0) * dz) / L2, 0, 1)
+        qx, qz = sx0 + dx * t, sz0 + dz * t
+        dist = np.hypot(px - qx, pz - qz)
+        m = (dist < R) & (np.abs(ux * dx + uz * dz) / np.sqrt(L2) > 0.9)
+        if not m.any():
+            return None
+        k = np.flatnonzero(m)[np.argmin(dist[m])]
+        return float(dist[k]), float(W[sub][k]), float(qx[k]), float(qz[k])
+
+    disp, nw, nm = {}, 0, 0
+    for rd in roads:
+        if rd['t'] not in ALLEY_DEF or rd.get('area') or rd.get('br') or rd.get('tn') or rd.get('w') or rd.get('lw'):
+            continue
+        P = rd['pts']
+        if len(P) < 2 or any(inside(tuple(p), campus) for p in P):
+            continue
+        xs, zs = [p[0] for p in P], [p[1] for p in P]
+        sub = np.flatnonzero((A1 > min(xs) - 6) & (A0 < max(xs) + 6) & (C1 > min(zs) - 6) & (C0 < max(zs) + 6))
+        if not len(sub):
+            continue
+        hits, tot = [], 0
+        for i in range(len(P) - 1):
+            (ax, az), (bx, bz) = P[i], P[i + 1]
+            L = math.hypot(bx - ax, bz - az)
+            if L < 1e-6:
+                continue
+            ux, uz = (bx - ax) / L, (bz - az) / L
+            s_ = 0.5
+            while s_ < L:
+                tot += 1
+                h = near(sub, ax + ux * s_, az + uz * s_, ux, uz)
+                if h:
+                    hits.append(h)
+                s_ += 2.0
+        if not tot or len(hits) / tot < 0.6:
+            continue
+        ws = [h[1] for h in hits if h[1] > 0]
+        if ws:
+            mw = float(np.median(ws))
+            if mw <= ALLEY_DEF[rd['t']] - 1.0:
+                rd['w'] = round(max(2.5, mw), 1)
+                nw += 1
+        if float(np.median([h[0] for h in hits])) < 1.5:  # 대부분 1m 안: 자리는 그대로 (옮기면 이웃 골목 중심선으로 붙을 수 있다)
+            nm += 1
+            continue
+        for i, (px, pz) in enumerate(P):
+            a, b = P[max(i - 1, 0)], P[min(i + 1, len(P) - 1)]
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            if L < 1e-6:
+                continue
+            h = near(sub, px, pz, (b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            if h and h[0] > 0.8:
+                d = disp.setdefault((px, pz), [0.0, 0.0, 0])
+                d[0] += h[2] - px
+                d[1] += h[3] - pz
+                d[2] += 1
+        nm += 1
+    # 캠퍼스에 걸친 길(ngii_fit_roads 와 게임 코드가 점 자리로 찾는 길)과 큰길(골목이 만나는 교차점)의 점은 그대로
+    walk = {'footway', 'path', 'steps', 'cycleway', 'pedestrian', 'track', 'bridleway'}
+    for rd in roads:
+        if (rd['t'] not in ALLEY_DEF and rd['t'] not in walk) or rd.get('lw') or any(inside(tuple(p), campus) for p in rd['pts']):
+            for x, z in rd['pts']:
+                disp.pop((x, z), None)
+    # 옮긴 점에서 이웃 점까지 선이 (OSM) 건물 안으로 들어가면 그 점은 옮기지 않는다
+    bl = []
+    for bd in buildings:
+        if bd.get('campus') or len(bd['pts']) < 3:
+            continue
+        xs, zs = [p[0] for p in bd['pts']], [p[1] for p in bd['pts']]
+        bl.append((min(xs), max(xs), min(zs), max(zs), bd['pts']))
+
+    def in_bld(x, z):
+        return any(a0 < x < a1 and c0 < z < c1 and inside((x, z), ring) for a0, a1, c0, c1, ring in bl)
+
+    def blocked(p, q):
+        n = max(1, int(math.hypot(q[0] - p[0], q[1] - p[1]) / 0.5))
+        return sum(in_bld(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n) for k in range(1, n))
+    nbr = {}
+    for rd in roads:
+        P = rd['pts']
+        for i, v in enumerate(P):
+            if (v[0], v[1]) in disp:
+                nbr.setdefault((v[0], v[1]), []).extend(tuple(P[j]) for j in (i - 1, i + 1) if 0 <= j < len(P))
+    for v, ns in nbr.items():
+        d = disp[v]
+        nv = (v[0] + d[0] / d[2], v[1] + d[1] / d[2])
+        if any(blocked(nv, q) > blocked(v, q) for q in ns):
+            disp.pop(v)
+    for rd in roads:
+        rd['pts'] = [[round(x + disp[(x, z)][0] / disp[(x, z)][2], 1), round(z + disp[(x, z)][1] / disp[(x, z)][2], 1)] if (x, z) in disp else [x, z]
+                     for x, z in rd['pts']]
+    print(f'골목 맞춤: 길 {nm}개, 폭 {nw}길, 점 {len(disp)}개 옮김', file=sys.stderr)
+
+
 # 캠퍼스 밖 건물 (사용자 2026-12: "학교 주변의 건물들, 주요 상가들 … 다 만들어줘").
 # OSM 은 주변 동네 건물의 1/3 쯤이 비어 있고 층수도 거의 없다. 수치지형도 건물(N3A_B0010000)은 집 하나하나와 층수, 용도가 있다.
 #  - 층수 태그 없는 OSM 건물(캠퍼스 밖)은 가운데 점이 든 수치지형도 건물의 층수로
@@ -594,7 +727,9 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
     osm = raster([b['pts'] for b in buildings if len(b['pts']) >= 3])
     CARW = {'secondary': 15, 'secondary_link': 8, 'tertiary': 10, 'residential': 6.5, 'unclassified': 6, 'service': 4.6,
             'primary': 15, 'trunk': 15, 'living_street': 5}
-    car = raster([], [(rd['pts'], CARW[rd['t']] - 1.0) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
+    car = raster([], [(rd['pts'], (rd.get('w') or CARW[rd['t']]) - 1.0) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
+    # 차도 가운데 선(1m 폭): 좁은 골목(2.5 ~ 3m)은 위 차도 그림이 가늘어, 가운데 선이 모서리를 지나는 집이 15% 아래로 들어왔다
+    cl = raster([], [(rd['pts'], 1) for rd in roads if rd['t'] in CARW and not rd.get('tn') and not rd.get('br') and len(rd['pts']) >= 2])
     def cover(ring, M):
         xs, zs = [p[0] for p in ring], [p[1] for p in ring]
         a0, b0 = int(min(xs) - x0), int(min(zs) - z0)
@@ -613,7 +748,7 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
                 cell.setdefault((cx, cz), []).append(i)
     nlv = 0
     for k, b in enumerate(buildings):
-        if b['campus'] or has_levels(b):
+        if b['campus'] or has_levels(b) or b.get('canopy'):
             continue
         c = b['c']
         for i in cell.get((int(c[0] // 20), int(c[1] // 20)), []):
@@ -627,7 +762,7 @@ def ngii_buildings(buildings, roads, uni_ring, box, make_building, has_levels, n
     for g in ng:
         if g['kind'] in ('무벽건물', '가건물', '공사중건물') or abs(area(g['ring'])) < 12:
             continue
-        if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or cover(g['ring'], car) > 0.15:
+        if inside(centroid(g['ring']), uni_ring) or cover(g['ring'], osm) > 0.3 or cover(g['ring'], car) > 0.15 or cover(g['ring'], cl) * abs(area(g['ring'])) > 1.5:
             continue
         kind = NGII_KIND.get(g['kind']) or NGII_USE.get(g['use']) or 'yes'
         uf = str(g['uf'])  # 10000 + 도엽 8자리 + B0011 + 일련번호: 도엽 끝 3자리와 일련번호로 겹치지 않는 음수 id
@@ -866,7 +1001,7 @@ def main():
         b = {'id': bid, 'name': name, 'kind': kind, 'campus': campus,
              'h': round(h, 1), 'y0': round(min(ys), 2), 'y1': round(max(ys), 2),
              'c': c, 'area': round(abs(a)), 'pts': ring}
-        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural', 'canopy', 'lift', 'ownFloor', 'ivy', 'eave', 'shed', 'alignBase', 'roofPave', 'gableTrim', 'roofProps', 'frame3d', 'grilles', 'louvers'):
+        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural', 'canopy', 'lift', 'ownFloor', 'ivy', 'eave', 'shed', 'alignBase', 'roofPave', 'gableTrim', 'roofProps', 'frame3d', 'grilles', 'louvers', 'mansard', 'shedAlong'):
             if o.get(k) or (k == 'entrances' and o.get(k) == []):  # entrances: [] = 문 없는 조각
                 b[k] = o[k]
         return b
@@ -932,6 +1067,11 @@ def main():
                         lv = int(float(t['building:levels']))
                     except ValueError:
                         pass
+                if kind == 'roof':
+                    # OSM building=roof: 벽 없는 지붕 (승강장 지붕, 차고·택시 승강장 차양, 둥근 통로 지붕). 높이를 몰라 6 ~ 18m 통짜 건물로 서 있었다.
+                    # 수치지형도 무벽건물(아래 ngii_buildings 3)처럼 기둥 위 판으로. 높이: height 태그, 없으면 100㎡ 넘으면 4.5, 작으면 3m
+                    buildings.append(make_building(e['id'], ring, name, kind, campus, part={'canopy': True, 'height': h or (4.5 if abs(a) >= 100 else 3.0)}))
+                    continue
                 buildings.append(make_building(e['id'], ring, name, kind, campus, h, lv))
         elif e['type'] == 'way' and 'highway' in t:
             hw = t['highway']
@@ -1007,7 +1147,8 @@ def main():
                 names.add(fa['area'])
     for i, ad in enumerate(ov.get('add', [])):
         ring = [tuple(p) for p in ad['pts']]
-        b = make_building(-100000 - i, ring, ad.get('name'), 'yes', inside(centroid(ring), uni_ring), part=ad)
+        # campus/kind: 캠퍼스 경계선(OSM)이 담 밖 집까지 덮은 곳은 "campus": false 로 동네 집처럼 (외관은 kind 로 고른다)
+        b = make_building(-100000 - i, ring, ad.get('name'), ad.get('kind', 'yes'), ad['campus'] if 'campus' in ad else inside(centroid(ring), uni_ring), part=ad)
         buildings.append(b)
 
     # 한 건물을 여러 덩어리로: OSM 윤곽은 base(낮은 받침)로 두고 그 위에 blocks 를 세운다.
@@ -1028,6 +1169,7 @@ def main():
             out.append((round(p1[0] + d * (ns[0][0] + ns[1][0]) / k, 2), round(p1[1] + d * (ns[0][1] + ns[1][1]) / k, 2)))
         return out
 
+    ngii_alleys(roads, uni_ring, (xmin, zmin, xmin + (nx - 1) * step, zmin + (nz - 1) * step), buildings)
     # 캠퍼스 밖: 수치지형도 건물로 층수와 빠진 건물 채우기
     tagged = {e['id'] for e in els if e.get('tags', {}).get('building:levels') or e.get('tags', {}).get('height')}
     ngii_buildings(buildings, roads, uni_ring, (xmin, zmin, xmin + (nx - 1) * step, zmin + (nz - 1) * step), make_building,
@@ -1046,6 +1188,13 @@ def main():
 
     # 한 건물을 손으로 그린 조각들로 나누기 (21세기관: 7층 동, 3층 동, 1층을 뚫은 통로 위 다리 조각). 조각은 같은 이름과 id.
     # 여러 고리 건물(국제학사, 생활관)은 고리를 모두 빼고 조각으로 바꾼다 (같은 id 의 고리만: 이름이 같은 다른 건물이면 건너뜀)
+    # remove: OSM 에는 남았지만 수치지형도에도 항공사진에도 없는 건물 (헐린 자리). id 로 뺀다
+    gone = {r['id'] for r in ov.get('remove', [])}
+    if gone:
+        n0 = len(buildings)
+        buildings[:] = [b for b in buildings if b['id'] not in gone]
+        if n0 - len(buildings) != len(gone):
+            print('  remove: 못 찾은 건물', len(gone) - (n0 - len(buildings)))
     for sname, spec in ov.get('split', {}).items():
         idx = [i for i, b in enumerate(buildings) if b['name'] == sname]
         if not idx or len({buildings[i]['id'] for i in idx}) != 1:

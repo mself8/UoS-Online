@@ -291,17 +291,43 @@ export function buildRails(plan, data, terrain, opts) {
   const all = new SegGrid(20);
   for (const t of plan.tracks) for (let i = 1; i < t.P.length; i++) all.add({ ax: t.P[i - 1].x, az: t.P[i - 1].z, bx: t.P[i].x, bz: t.P[i].z, t });
   const poleG = [], wire = [];
+  // 차도 다리 밑: 전차선(5.3m)과 조가선(6.5m)이 거더(판 밑 면, 땅에서 약 5.8m)를 뚫고 지나갔다 (전농로 다리).
+  // 실제처럼 판 밑에서는 두 줄을 판 아래 면 밑으로 내리고 (조가선 0.15m, 전차선 0.4m 아래), 앞뒤로 5% 기울기로 이어 원래 높이로
+  const under = opts.deckBottom || (() => null);
+  const SLOPE = 0.05;
   for (const t of plan.tracks) {
     if (!t.el) continue;
     const P = t.P;
+    // 판 밑을 지나는 조각은 2m 마다 나누어 높이 상한을 정하고, 앞뒤로 기울기 상한을 퍼뜨린다
+    const runs = [];
+    let cur = null;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i];
+      if (a.gap || b.gap || a.out || b.out || a.inb || b.inb) { cur = null; continue; }
+      if (!cur) { cur = [{ x: a.x, z: a.z, y: H(a.x, a.z), d: 0 }]; runs.push(cur); }
+      const L = Math.hypot(b.x - a.x, b.z - a.z), m = Math.max(1, Math.ceil(L / 3));
+      let near = false;
+      for (let k = 0; k <= m && !near; k++) near = under(a.x + (b.x - a.x) * k / m, a.z + (b.z - a.z) * k / m) !== null;
+      const n = near ? Math.max(1, Math.ceil(L / 2)) : 1, d0 = cur[cur.length - 1].d;
+      for (let k = 1; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n; cur.push({ x, z, y: H(x, z), d: d0 + L * k / n }); }
+    }
+    for (const R of runs) {
+      const cap = R.map((q) => { const u = under(q.x, q.z); return u === null ? Infinity : u - q.y; });
+      for (let k = 1; k < R.length; k++) cap[k] = Math.min(cap[k], cap[k - 1] + SLOPE * (R[k].d - R[k - 1].d));
+      for (let k = R.length - 2; k >= 0; k--) cap[k] = Math.min(cap[k], cap[k + 1] + SLOPE * (R[k + 1].d - R[k].d));
+      const hc = (k) => Math.max(4.6, Math.min(5.3, cap[k] - 0.4)), hm = (k) => Math.max(hc(k) + 0.25, Math.min(6.5, cap[k] - 0.15));
+      for (let k = 1; k < R.length; k++) {
+        const a = R[k - 1], b = R[k];
+        wire.push(a.x, a.y + hc(k - 1), a.z, b.x, b.y + hc(k), b.z);
+        if (t.main) wire.push(a.x, a.y + hm(k - 1), a.z, b.x, b.y + hm(k), b.z);
+      }
+    }
     let next = 20;
     for (let i = 1; i < P.length; i++) {
       const a = P[i - 1], b = P[i];
       if (a.gap || b.gap || a.out || b.out || a.inb || b.inb) continue;
-      const ya = H(a.x, a.z), yb = H(b.x, b.z);
-      wire.push(a.x, ya + 5.3, a.z, b.x, yb + 5.3, b.z);
-      if (t.main) wire.push(a.x, ya + 6.5, a.z, b.x, yb + 6.5, b.z);
-      if (!t.main || b.s < next) continue;
+      const yb = H(b.x, b.z);
+      if (!t.main || b.s < next || under(b.x, b.z) !== null) continue; // 판 밑에는 기둥을 세우지 않고 다음 점으로
       next = b.s + 45;
       // 다른 선로가 없는 쪽에 기둥
       for (const side of [1, -1]) {

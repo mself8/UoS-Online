@@ -8,7 +8,7 @@
 //           { face, from, to, cols, y0, y1, mid? }: from~to 를 cols 칸으로 나눠 y0~y1 을 한 장으로 (여러 층에 걸친 유리 띠, w 없으면 칸 폭 - 0.12)
 //           near [x, z]: 같은 방향 벽이 여럿일 때 이 점에 가장 가까운 벽. frame: 틀 색. mid: 가운데 가로 틀
 //           block: true 면 유리 블록(0.2m 칸 밝은 반투명 블록, 회색 줄눈). panel: '#색' 이면 창 대신 그 색 민판 (박공 벽 가운데 판 등, 틀 없음)
-//           grid: [가로 칸, 세로 칸] 이면 창 하나를 그만큼 틀로 나눈다 (계단탑의 여러 칸 큰 창)
+//           grid: [가로 칸, 세로 칸] 이면 창 하나를 그만큼 틀로 나눈다 (계단탑의 여러 칸 큰 창). arch: true 면 위가 반원 (창 하나 꼴에서만)
 //           유리 색은 facade.glass[0], facade.sheen(0~1)을 주면 그늘에서도 하늘빛(glass[1])이 비친다
 //   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align, color?, out? }]: 흰 칠 그림(text 는 color 로 다른 색). y0/y1 은 1층 바닥 위 높이(m), out 벽에서 띄울 거리
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
@@ -149,8 +149,23 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.05 });
   };
-  const win = (W, s0, s1, ya, yb, fc, mid, gm, grid) => {
+  // 위가 반원인 창 (반지름 = 폭 / 2)
+  const archPlane = (W, x0, x1, ya, yb, off, mat) => {
+    const t = [(W.R[0] - W.L[0]) / W.len, (W.R[1] - W.L[1]) / W.len];
+    const P = (s, y) => [W.L[0] + t[0] * s + W.n[0] * off, y, W.L[1] + t[1] * s + W.n[1] * off];
+    const r = (x1 - x0) / 2, xm = (x0 + x1) / 2, yc = Math.max(ya, yb - r), V = [];
+    const a = P(x0, ya), bq = P(x1, ya), c = P(x1, yc), d = P(x0, yc); V.push(...a, ...bq, ...c, ...a, ...c, ...d);
+    const N = 12, m0 = P(xm, yc);
+    for (let k = 0; k < N; k++) {
+      const a0 = Math.PI * k / N, a1 = Math.PI * (k + 1) / N;
+      V.push(...m0, ...P(xm + r * Math.cos(a0), yc + r * Math.sin(a0)), ...P(xm + r * Math.cos(a1), yc + r * Math.sin(a1)));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = !!opts.shadows; return m;
+  };
+  const win = (W, s0, s1, ya, yb, fc, mid, gm, grid, arch) => {
     const fm = frameOf(fc);
+    if (arch) { group.add(archPlane(W, s0 - 0.08, s1 + 0.08, ya - 0.08, yb + 0.08, 0.02, fm)); group.add(archPlane(W, s0, s1, ya, yb, 0.035, gm || glassM)); return; }
     group.add(plane(W, null, s0 - 0.08, s1 + 0.08, ya - 0.08, yb + 0.08, 0.02, fm));
     group.add(plane(W, null, s0, s1, ya, yb, 0.035, gm || glassM));
     if (mid) group.add(plane(W, null, s0, s1, (ya + yb) / 2 - 0.06, (ya + yb) / 2 + 0.06, 0.045, fm));
@@ -172,7 +187,7 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     if (!W) continue;
     if (w.panel) { group.add(plane(W, null, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, 0.012, new THREE.MeshStandardMaterial({ color: w.panel, roughness: 0.8 }))); continue; } // 창 틀(0.02)보다 뒤
     if (w.y0 !== undefined && !w.cols) {
-      win(W, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, w.frame, w.mid, w.block ? blockM(W.len * (w.x1 - w.x0), w.y1 - w.y0) : null, w.grid);
+      win(W, W.len * w.x0, W.len * w.x1, base + w.y0, base + w.y1, w.frame, w.mid, w.block ? blockM(W.len * (w.x1 - w.x0), w.y1 - w.y0) : null, w.grid, w.arch);
       continue;
     }
     if (w.y0 !== undefined) { // 여러 층에 걸친 유리 띠

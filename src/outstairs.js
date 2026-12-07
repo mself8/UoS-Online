@@ -13,7 +13,12 @@ export const OUT_STAIRS = [
     name: '100주년기념관 동쪽 바깥 계단', building: '100주년 기념관',
     a: [-319.25, -78.75], b: [-320.4, -95.05], w: 7.7, // 아래 끝 가운데, 위 끝 가운데(건물 면), 폭
     wall: 1, landing: 1.8,                              // 옆벽 쪽 (+1: 오르는 방향 오른쪽 = 동쪽), 위 층계참 깊이
-    deck: [[-316.6, -93.2], [-312.9, -93.4], [-313.5, -114.0], [-317.7, -113.8]], // 남동 → 북동 → 북서 (서쪽은 건물)
+    deck: [[-316.6, -93.2], [-312.9, -93.4], [-313.5, -114.0], [-317.7, -113.8]], // 남서 → 남동 → 북동 → 북서 (서쪽은 건물)
+    // 위키미디어 공용 '100주년기념관.jpg'(2026-05, 남동쪽 위에서) 확대: 계단 동쪽은 건물이다. 계단 따라 비스듬한 두꺼운 콘크리트 띠(위에 화단 줄과 난간)
+    // 밑이 길 쪽 짙은 유리 벽, 계단 위 끝 북쪽(데크 자리)은 세로 골 진 베이지 콘크리트 판 상자가 1층 위에 얹히고(밑은 기둥과 안으로 물린 짙은 유리),
+    // 상자 지붕은 풀 덮인 옥상 정원 (전에는 기둥 위 얇은 판 + 검은 살 난간)
+    sideGlass: { band: 1.2 },
+    deckBox: { clear: 3.8, color: '#d2cbbb', roof: '#8a9460', parapet: 0.55, glassBack: 1.6 },
   },
   {
     // 음악관 로비 (refs/music_front23.jpg 고해상도, 위키미디어 2026 사진): 금속판 덩어리 북쪽 벽을 따라 앞 길에서 로비 안쪽으로 곧게 오르는
@@ -113,6 +118,27 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       quad(pos.white, V(s0, ws - W / 2, t0), V(s1, ws - W / 2, t1), V(s1, ws + W / 2, t1), V(s0, ws + W / 2, t0));
     }
     quad(pos.white, V(0, ws - W / 2, yb), V(0, ws - W / 2, y0 + rise + wh), V(0, ws + W / 2, y0 + rise + wh), V(0, ws + W / 2, yb));
+    // sideGlass: 옆벽 바깥 면 = 위 band m 콘크리트 띠 밑으로 짙은 유리 벽 (계단 밑 실내가 길을 본다), 세로 멀리언 1.5m 마다
+    if (S.sideGlass) {
+      const gv = ws + S.wall * (W / 2 + 0.02), band = S.sideGlass.band, glass = [], mull = [];
+      for (let i = 0; i < segs; i++) {
+        const s0 = sEnd * i / segs, s1 = sEnd * (i + 1) / segs;
+        const t0 = y0 + (s0 / sEnd) * (y1 - y0 - rise) + rise + wh - band, t1 = y0 + (s1 / sEnd) * (y1 - y0 - rise) + rise + wh - band;
+        const g0 = terrain.heightAt(...P(s0, gv)) + 0.05, g1 = terrain.heightAt(...P(s1, gv)) + 0.05;
+        if (t0 - g0 < 0.6 && t1 - g1 < 0.6) continue;
+        quad(glass, V(s0, gv, g0), V(s1, gv, g1), V(s1, gv, Math.max(g1, t1)), V(s0, gv, Math.max(g0, t0)));
+      }
+      for (let sm = 1.5; sm < sEnd; sm += 1.5) {
+        const t = y0 + (sm / sEnd) * (y1 - y0 - rise) + rise + wh - band, g = terrain.heightAt(...P(sm, gv));
+        if (t - g < 0.6) continue;
+        const m = new THREE.BoxGeometry(0.08, t - g, 0.08); const [x, z] = P(sm, gv + S.wall * 0.03); m.translate(x, (t + g) / 2, z); mull.push(m);
+      }
+      if (glass.length) {
+        const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glass, 3)); gg.computeVertexNormals();
+        const gm = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ color: '#46555f', roughness: 0.2, metalness: 0.15, side: THREE.DoubleSide })); gm.name = `${S.name} 유리`; group.add(gm);
+      }
+      for (const m of mull) group.add(new THREE.Mesh(m, metal));
+    }
     // 난간: 옆벽 위 기둥과 손잡이 (rail: false 면 낮은 벽만)
     const railH = 0.95;
     if (S.rail !== false) for (let s = 0.3; s < sEnd; s += 1.6) {
@@ -129,7 +155,54 @@ export function buildOutStairs(plans, terrain, opts = {}) {
     }
     wallC(thin(P(0, ws), P(sEnd, ws), 0.3), y1 + 1.1, S.name);
     // 데크: 위 끝 높이 판(두께 0.35), 바깥 두 변에 검은 난간(살), 동쪽 가장자리 밑 기둥
-    if (S.deck) {
+    if (S.deck && S.deckBox) {
+      const D = S.deck, top = y1 + 0.02, X = S.deckBox, par = X.parapet ?? 0.5;
+      const at = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+      let gmax = -Infinity;
+      for (let t = 0; t <= 1.0001; t += 0.1) gmax = Math.max(gmax, terrain.heightAt(...at(D[1], D[2], t)));
+      const bot = Math.min(top - 1.5, gmax + (X.clear ?? 3.6));
+      const box = [], green = [], dark = [];
+      // 상자 바깥 면 (남·동·북): 밑 bot 에서 난간 벽 위 top + par 까지, 밑면
+      for (const [i, j] of [[0, 1], [1, 2], [2, 3]]) { const A = D[i], B = D[j]; quad(box, [A[0], bot, A[1]], [B[0], bot, B[1]], [B[0], top + par, B[1]], [A[0], top + par, A[1]]); }
+      quad(box, [D[0][0], bot, D[0][1]], [D[3][0], bot, D[3][1]], [D[2][0], bot, D[2][1]], [D[1][0], bot, D[1][1]]);
+      // 난간 벽 안쪽 면과 갓 (두께 0.25)
+      const cx = D.reduce((a, p) => a + p[0], 0) / 4, cz = D.reduce((a, p) => a + p[1], 0) / 4;
+      const inn = D.map(([x, z]) => { const dx = cx - x, dz = cz - z, l = Math.hypot(dx, dz); return [x + dx / l * 0.35, z + dz / l * 0.35]; });
+      for (const [i, j] of [[0, 1], [1, 2], [2, 3]]) {
+        quad(box, [inn[i][0], top, inn[i][1]], [inn[j][0], top, inn[j][1]], [inn[j][0], top + par, inn[j][1]], [inn[i][0], top + par, inn[i][1]]);
+        quad(box, [D[i][0], top + par, D[i][1]], [D[j][0], top + par, D[j][1]], [inn[j][0], top + par, inn[j][1]], [inn[i][0], top + par, inn[i][1]]);
+      }
+      // 옥상 정원 (풀)
+      quad(green, [D[0][0], top, D[0][1]], [D[1][0], top, D[1][1]], [D[2][0], top, D[2][1]], [D[3][0], top, D[3][1]]);
+      // 동쪽 면 세로 골: 넓고 좁은 판 사이 짙은 홈 (사진: 판 폭이 고르지 않다)
+      const E0 = D[1], E1 = D[2], el = Math.hypot(E1[0] - E0[0], E1[1] - E0[1]), ex = (E1[0] - E0[0]) / el, ez = (E1[1] - E0[1]) / el;
+      const ox = -ez * 0.02, oz = ex * 0.02; // 바깥(동쪽)으로 조금
+      const widths = [1.1, 2.4, 1.6, 2.4, 1.1, 1.6];
+      for (let u = 0.4, k = 0; u < el - 0.3; u += widths[k++ % widths.length]) {
+        const a0 = [E0[0] + ex * u + ox, E0[1] + ez * u + oz], a1 = [E0[0] + ex * (u + 0.14) + ox, E0[1] + ez * (u + 0.14) + oz];
+        quad(dark, [a0[0], bot + 0.25, a0[1]], [a1[0], bot + 0.25, a1[1]], [a1[0], top + par - 0.2, a1[1]], [a0[0], top + par - 0.2, a0[1]]);
+      }
+      // 1층: 동쪽 가에서 glassBack 만큼 안으로 물린 짙은 유리 벽 (상자 밑), 남·북 끝까지
+      const gb = X.glassBack ?? 1.5, G0 = [E0[0] - ez * -gb, E0[1] + ex * -gb], G1 = [E1[0] - ez * -gb, E1[1] + ex * -gb];
+      const gl = [];
+      const gg0 = terrain.heightAt(...G0) - 0.1, gg1 = terrain.heightAt(...G1) - 0.1;
+      quad(gl, [G0[0], gg0, G0[1]], [G1[0], gg1, G1[1]], [G1[0], bot, G1[1]], [G0[0], bot, G0[1]]);
+      for (const [arr, col, nm, rough, metal_] of [[box, X.color || '#d2cbbb', '상자', 0.85, 0], [green, X.roof || '#8a9460', '옥상 정원', 0.95, 0], [dark, '#5c5850', '골', 0.9, 0], [gl, '#3f4c55', '1층 유리', 0.2, 0.15]]) {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals();
+        const m = shadow(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal_, side: THREE.DoubleSide }))); m.name = `${S.name} ${nm}`; group.add(m);
+      }
+      for (const [i, j] of [[0, 1], [1, 2], [2, 3]]) wallC(thin(D[i], D[j], 0.3), top + 1.1, S.name);
+      // 기둥: 동쪽 가 안쪽 0.4m, 5m 마다 (네모)
+      for (let u = 1; u < el; u += 5) {
+        const x = E0[0] + ex * u - ez * -0.4, z = E0[1] + ez * u + ex * -0.4, g = terrain.heightAt(x, z);
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.5, bot - g + 0.2, 0.5), conc); col.position.set(x, (bot + g - 0.2) / 2, z); group.add(shadow(col));
+      }
+      const ux = D[3][0] - D[0][0], uz = D[3][1] - D[0][1], ul = Math.hypot(ux, uz), tx = -uz / ul, tz = ux / ul;
+      const wid = Math.min(Math.abs((D[1][0] - D[0][0]) * tx + (D[1][1] - D[0][1]) * tz), Math.abs((D[2][0] - D[3][0]) * tx + (D[2][1] - D[3][1]) * tz));
+      const xs = D.map((p) => p[0]), zs = D.map((p) => p[1]);
+      const sg = Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1]));
+      surfaces.push({ e: { x: D[0][0], z: D[0][1], tx: sg * tx, tz: sg * tz, nx: ux / ul, nz: uz / ul }, u0: 0, u1: wid, v0: 0, v1: ul, y: top, minx: Math.min(...xs) - 0.5, maxx: Math.max(...xs) + 0.5, minz: Math.min(...zs) - 0.5, maxz: Math.max(...zs) + 0.5 });
+    } else if (S.deck) {
       const D = S.deck, top = y1 + 0.02, th = S.deckTh ?? 0.35;
       quad(pos.conc, [D[0][0], top, D[0][1]], [D[1][0], top, D[1][1]], [D[2][0], top, D[2][1]], [D[3][0], top, D[3][1]]); // 윗면 (위를 본다)
       quad(pos.conc, [D[0][0], top - th, D[0][1]], [D[3][0], top - th, D[3][1]], [D[2][0], top - th, D[2][1]], [D[1][0], top - th, D[1][1]]);

@@ -264,5 +264,15 @@ export function buildDecks(decks, terrain, opts = {}) {
   const MU = new THREE.MeshStandardMaterial({ color: '#8e8a83', roughness: 0.95, side: THREE.BackSide }); // 판 아래 면: 밑에서만 보인다
   if (concrete.length) { const g = new THREE.Mesh(mergeGeometries(concrete), M); g.castShadow = !!opts.shadows; g.receiveShadow = true; g.name = '차도다리난간'; g.userData.noGroundCheck = true; group.add(g); } // 구조물 (바닥 칠이 아님)
   if (under.length) { const g = new THREE.Mesh(mergeGeometries(under), MU); g.castShadow = !!opts.shadows; g.receiveShadow = true; g.name = '차도다리밑'; g.userData.noGroundCheck = true; group.add(g); }
-  return { at, group, surfaces, walls, count: decks.length, decks };
+  // 판 아래 면 높이 (판 밖이면 null): 판 밑 전차선을 거더 밑으로 낮출 때 (rail.js)
+  const bottomAt = (x, z) => {
+    for (const D of decks) {
+      if (x < D.minx || x > D.maxx || z < D.minz || z > D.maxz) continue;
+      const q = project(D.P, x, z);
+      if (q.s < D.smin || q.s > D.smax || q.t < D.tmin - 1 || q.t > D.tmax + 1) continue;
+      return hOf(D, q.s, Math.min(D.tmax, Math.max(D.tmin, q.t))) - D.girder;
+    }
+    return null;
+  };
+  return { at, bottomAt, group, surfaces, walls, count: decks.length, decks };
 }

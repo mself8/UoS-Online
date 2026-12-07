@@ -10,8 +10,18 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { buildTreeMeshes, SPECIES_R } from './trees.js';
 const SHRUB_SP = new Set(['boxwood', 'azalea', 'forsythia', 'juniper']);
+// [시작, 끝, 줄 (선에서 옆 거리), 포장 위에도]: 조형관 남쪽 앞마당 큰길 가 관목 띠, 본동 남쪽 벽 앞 화단 둘 (항공사진 (-262.1 ~ -255.0, -122.7 ~ -120.6), (-249.8 ~ -242.2, -123.6 ~ -121.5))
+const JOHYEONG_SHRUBS = [
+  [[-263.6, -101.9], [-234.3, -115.9], [0], false],
+  [[-261.7, -121.65], [-255.4, -121.65], [-0.5, 0.5], true],
+  [[-249.4, -122.55], [-242.6, -122.55], [-0.5, 0.5], true],
+  // 전농관 앞 광장 북쪽 가 회양목 생울타리 (캠퍼스맵 1번 사진 2: 느티나무 줄 밑 광장 쪽). 점은 rest.js JN_EDGE 와 같다 (가져오면 paths.js 와 돌림 가져오기가 된다).
+  // 가 0.5m 북쪽 (off 음수 = 북쪽)
+  ...[[-349.3, -39.3], [-342, -42.4], [-319.8, -53.9], [-314.9, -57.5], [-300, -64]].map((a, i, P) => i ? [P[i - 1], a, [-0.5], true] : null).filter(Boolean),
+];
 import { POND, planPond, buildPond } from './pond.js';
 import { nearEmblem } from './emblem.js';
+import { brickTexture } from './levels.js';
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -51,6 +61,11 @@ export const LANDMARKS = {
   uosTower: { x: -503.2, z: -52.6, rot: 0.31, len: 4.2, dep: 2.8 },
   // 정문 안쪽 원형 화단: OSM 로터리 차도 고리(중심 -362.9, -40.1, 반지름 9.35m)에 맞춘 원. 반지름은 차도 안쪽 경계석까지 (9.35 - 2.3 - 0.18)
   gateCircle: { x: -362.9, z: -40.1, r: 6.85 },
+  // '갤러리 빨간벽돌' 담 (경농관 가운데 현관 동쪽): 낮은 붉은 벽돌 담 위에 앉은 두 아이 청동상, 앞면에 쇠 글자.
+  // 위키미디어 '서울시립대학교 경농관.jpg'(2011, 북동쪽에서: 현관 계단 동쪽, 앞은 포장 마당, 뒤는 잔디와 본동), 내 손안에 서울 2020-05 기사
+  // ('경농관 측면에 자리 잡은 동상', 담 위 두 아이 가까이), 수치지형도 경농관 주기 '갤러리빨간벽돌'. 담 길이·높이는 사진의 벽돌 줄 수로 어림.
+  // 자리는 사진의 현관 계단과 잔디 가로 어림 (항공사진에는 담이 안 보인다)
+  galleryWall: { x0: -246.2, x1: -241.0, z: 2.0, h: 1.15, t: 0.4 }, // 앞면이 동서 벽돌길 남쪽 가에 붙는다
   alumniTower: { x: -184.4, z: -150.6 },             // 동문탑 (장산곶매): 대학본부 앞 주차장 입구 경계석 섬 위 (hqplaza.js HQ_JUNCTION). 근거는 아래 동문탑 만드는 곳
   // (예전 '노천극장' 돌 턱 넷은 하늘못 북쪽 길가에 두었는데 항공사진엔 못 물이 길 남쪽 잔디 띠까지 오고 수치지형도 계단도 없다.
   //  위키미디어 '서울시립대학교 노천극장.jpg'(2011) 의 잔디 계단과 물길은 못 남동쪽 음악관 앞 잔디 계단(music.js)이라 지웠다)
@@ -141,8 +156,8 @@ function plan(data, terrain, isBlocked, opts) {
   const key = (pts) => pts[0].join(',') + '>' + pts[pts.length - 1].join(',');
   const mask = new RoadMask(terrain, data.roads);
   for (const I of data.islands || []) { mask.fillPoly(I.pts); for (const f of I.flares || []) mask.fillPoly(f.pts); } // 차로 사이 섬과 틈 채움도 차도
-  // 운동장, 코트, 주차장에는 나무와 시설을 두지 않는다
-  for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'leisure=stadium' || a.t === 'amenity=parking') mask.fillPoly(a.pts);
+  // 운동장, 코트, 주차장, 놀이터(모두 캠퍼스 밖)에는 나무와 시설을 두지 않는다
+  for (const a of data.areas) if (a.t === 'leisure=pitch' || a.t === 'leisure=track' || a.t === 'leisure=stadium' || a.t === 'amenity=parking' || a.t === 'leisure=playground') mask.fillPoly(a.pts);
   for (const p of opts.keepOut || []) mask.fillPoly(p); // 음악관 앞 잔디 계단 등
   { const g = opts.gapCells || []; for (let k = 0; k + 1 < g.length; k += 2) mask.disc(g[k], g[k + 1], 0.5, mask.s); } // 잔디 틈을 메운 포장 (관목은 피하고 가로수, 가로등은 설 수 있다)
   const sp = new Spacing();
@@ -151,7 +166,8 @@ function plan(data, terrain, isBlocked, opts) {
   const lamps = [], trees = [], shrubs = [], benches = [], signs = [];
   const L = LANDMARKS;
   const nearLandmark = (x, z) => nearEmblem(x, z) || Math.hypot(x - L.gateCircle.x, z - L.gateCircle.z) < L.gateCircle.r + 1.5
-    || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6;
+    || Math.hypot(x - L.uosTower.x, z - L.uosTower.z) < 7 || Math.hypot(x - L.alumniTower.x, z - L.alumniTower.z) < 6
+    || (x > L.galleryWall.x0 - 1 && x < L.galleryWall.x1 + 1 && Math.abs(z - L.galleryWall.z) < 1.3);
   const freeSpot = (x, z, pad, rad, side = true) => inWorld(x, z) && !mask.on(x, z, pad, side) && !isBlocked(x, z, pad + 0.5) && !nearLandmark(x, z) && sp.ok(x, z, rad);
 
   // 1) 가로등. 두 길이 만나거나 나란한 곳에서 길마다 세운 가로등이 몇 m 거리로 겹쳐 서지 않게 가로등끼리 거리를 둔다
@@ -167,6 +183,8 @@ function plan(data, terrain, isBlocked, opts) {
   const lampAdd = (x, z, big) => { const k = Math.floor(x / LG) * 7919 + Math.floor(z / LG); if (!lampGrid.has(k)) lampGrid.set(k, []); lampGrid.get(k).push({ x, z, big }); };
   // 교차로 모서리 호(paths.js 가 길 격자 밖에 따로 깐 아스팔트) 위에는 가로등을 세우지 않는다 (정문 사거리 남동 모서리 가로등이 차도 위에 섰다)
   const onFillet = (x, z) => !!opts.fillets && [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([dx, dz]) => opts.fillets.on(x + dx, z + dz));
+  // 1-0) 자리를 잰 가로등 (opts.fixedLamps, rest.js: 전농관 앞 광장 높은 등). 큰 등으로 쳐서 다른 등이 바로 옆에 서지 않게
+  for (const l of opts.fixedLamps || []) { lamps.push({ ...l }); sp.add(l.x, l.z, 1); lampAdd(l.x, l.z, true); }
   // 1) 가로등
   for (const rd of data.roads) {
     if (rd.area) continue;
@@ -196,6 +214,19 @@ function plan(data, terrain, isBlocked, opts) {
     }
   }
 
+  // 1-1) 정원 길가 낮은 볼라드 등: 하늘못 동쪽 정원 사진(서울시 미디어허브 2026-04)에 경계석 밝은 길 가 덮개 흙 화단에 무릎 높이 검은 기둥, 삿갓 머리.
+  //   정원 길(world.js ROAD_FIX look 'white', 'stones')을 따라 9m 마다 양옆 번갈아 (사진에 보이는 건 하나라 간격은 어림)
+  for (const rd of data.roads) {
+    if (rd.look !== 'white' && rd.look !== 'stones') continue;
+    const w = roadW(rd) || 2;
+    let k = 0;
+    for (const s of along(rd.pts, 9, 3)) {
+      const side = k++ % 2 ? 1 : -1, off = w / 2 + 0.45, x = s.x + s.nx * off * side, z = s.z + s.nz * off * side;
+      if (mask.on(x, z, 0, false) || isBlocked(x, z, 0.3) || !sp.ok(x, z, 0.6)) continue;
+      lamps.push({ x, z, type: 'bollard' }); sp.add(x, z, 0.6);
+    }
+  }
+
   // 2) 상징물 자리 비워 두기
   sp.add(L.uosTower.x, L.uosTower.z, 6); sp.add(L.alumniTower.x, L.alumniTower.z, 4);
   // 2-1) 하늘못 물가: 섬 철쭉, 물가 철쭉 무더기, 수양버들, 메타세쿼이아 (다른 나무보다 먼저 자리를 잡는다)
@@ -204,7 +235,9 @@ function plan(data, terrain, isBlocked, opts) {
   // 2-2) 광장 화단 안 나무 (rest.js): 포장 광장 위라 길 면 검사 없이 그 자리에
   for (const t of opts.fixedTrees || []) { trees.push({ ...t }); sp.add(t.x, t.z, SPECIES_R[t.sp] * 0.55); }
 
-  const maxTrees = opts.low ? 1900 : 4800;
+  // FAR_MAX: 캠퍼스 밖 큰 숲(배봉산)에만 따로 쓰는 몫 (데스크톱만). 다른 나무 몫(4800)은 그대로라 캠퍼스 나무 배치는 바뀌지 않는다
+  const FAR_MAX = opts.low ? 0 : 2400, FAR_PER = 120;
+  const maxTrees = (opts.low ? 1900 : 4800) + FAR_MAX;
   const pick = (table, r) => { let t = r() * table.reduce((a, [, w]) => a + w, 0); for (const [n, w] of table) { t -= w; if (t <= 0) return n; } return table[0][0]; };
   // 하늘못 북쪽 물가: 길(수치지형도 도로경계 …6286, z -135)과 물 사이 좁은 돌 띠. 항공사진에 나뭇가지 그림자가 없다 (서쪽 끝 x 171 에는 있다)
   const POND_BANK_N = [[172, -139], [201, -139], [201, -131], [192, -131.5], [180, -131], [174, -128.5], [170, -128.5]];
@@ -272,10 +305,12 @@ function plan(data, terrain, isBlocked, opts) {
     'landuse=forest': { per: 42, table: [['oak', 55], ['conifer', 25], ['pine', 20]] },
     'natural=wood': { per: 42, table: [['oak', 55], ['conifer', 25], ['pine', 20]] },
   };
+  let farLeft = FAR_MAX;
   const fillAreas = (types) => {
     for (const a of data.areas) {
       if (!types.includes(a.t)) continue;
-      const K = kinds[a.t], b = bounds(a.pts), r = seed(a.t, key(a.pts)), full = Math.abs(polyArea(a.pts)) / K.per;
+      // a.per: 면마다 따로 정한 밀도 (나무 한 그루당 ㎡, 항공사진에서 빽빽한 작은 숲 띠), a.pad: 길 가와 띄울 거리 (길이 촘촘히 지나는 숲 띠는 줄인다)
+      const K = kinds[a.t], b = bounds(a.pts), r = seed(a.t, key(a.pts)), full = Math.abs(polyArea(a.pts)) / (a.per || K.per);
       let n = Math.min(full, 1500), skipCampus = false;
       // 1500 그루 끝에 걸리는 큰 숲(배봉산 natural=wood 32만㎡): 그대로 뿌리면 캠퍼스 안 숲도 110㎡에 한 그루로 성겼다 (항공사진은 빽빽한 숲, 음악관 동쪽).
       // 캠퍼스 안 부분부터 제 밀도(per)로 채우고, 남은 수만 캠퍼스 밖에 뿌린다
@@ -295,7 +330,18 @@ function plan(data, terrain, isBlocked, opts) {
       }
       for (let k = 0, made = 0; k < n * 2.2 && made < n; k++) {
         const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-        if (pointInPoly(x, z, a.pts) && !(skipCampus && inCampus(x, z)) && addTree(pick(K.table, r), x, z, 0.75 + r() * 0.45, 1.2, 0.5)) made++;
+        if (pointInPoly(x, z, a.pts) && !((skipCampus || a.outOnly) && inCampus(x, z)) && !(a.holes || []).some((h) => pointInPoly(x, z, h)) && addTree(pick(K.table, r), x, z, (0.75 + r() * 0.45) * (a.scale || 1), a.pad || 1.2, 0.5)) made++; // scale: 먼 숲 면은 큰 나무로, holes: 나무를 두지 않는 구멍, outOnly: 캠퍼스 밖에만 (경계에 붙은 밖 숲 면)
+      }
+      // 큰 숲의 캠퍼스 밖 (배봉산 32만㎡): 위 1500 그루 끝 때문에 캠퍼스 밖은 300 그루 남짓으로 거의 맨 잔디였다 (항공사진은 산 전체가 숲).
+      // 데스크톱에서만 큰 나무(1.3 ~ 1.9 배)를 FAR_PER ㎡에 한 그루로 더 뿌린다: 큰 갓 하나가 보통 나무 셋 자리를 덮어 나무 수를 아낀다
+      if (skipCampus && farLeft > 0) {
+        const rf = seed(a.t + ':far', key(a.pts)), want = Math.min(farLeft, Math.abs(polyArea(a.pts)) / FAR_PER);
+        let made = 0;
+        for (let k = 0; k < want * 3 && made < want; k++) {
+          const x = b.minx + rf() * (b.maxx - b.minx), z = b.minz + rf() * (b.maxz - b.minz);
+          if (pointInPoly(x, z, a.pts) && !inCampus(x, z) && addTree(pick(K.table, rf), x, z, 1.3 + rf() * 0.6, 1.2, 0.5)) made++;
+        }
+        farLeft -= made;
       }
     }
   };
@@ -355,6 +401,28 @@ function plan(data, terrain, isBlocked, opts) {
     const c = L.gateCircle;
     shrubs.push({ sp: 'juniper', x: c.x, z: c.z, s: 1.5 });
     for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; shrubs.push({ sp: 'azalea', x: c.x + Math.cos(a) * (c.r - 1.6), z: c.z + Math.sin(a) * (c.r - 1.6), s: 0.9, rot: a }); }
+  }
+  // 조형관 남쪽 앞마당 관목 (V-World 항공사진 짙은 초록 띠·네모, Esri 여름 사진은 같은 자리가 잎 무늬): 큰길 가 관목 띠 (폭 2m,
+  // 가운데 선 (-263.6,-101.9) → (-234.3,-115.9))와 본동 남쪽 벽 앞 화단 둘 (포장 마당 안, 두 줄). 0.9m 마다 회양목
+  for (const [a, b, rows, onPave] of JOHYEONG_SHRUBS) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+    for (const off of rows) for (let s = 0.4; s <= len - 0.4 + 1e-6; s += 0.9) {
+      const x = a[0] + ux * s - uz * off, z = a[1] + uz * s + ux * off;
+      if (!inWorld(x, z) || (!onPave && mask.on(x, z, 0)) || isBlocked(x, z, 0.4)) continue;
+      shrubs.push({ sp: 'boxwood', x, z, s: 0.95 }); sp.add(x, z, 0.5);
+    }
+  }
+  // 덮개 흙 화단 (opts.beds, world.js POND_GARDEN_BED): 사진처럼 작은 향나무, 둥근 회양목, 연두 잎 관목을 띄엄띄엄 (길·지붕 둘레 빼고)
+  for (const bed of opts.beds || []) {
+    const r = seed('bed', bed.length, bed[0][0]);
+    let mnx = Infinity, mxx = -Infinity, mnz = Infinity, mxz = -Infinity;
+    for (const [x, z] of bed) { mnx = Math.min(mnx, x); mxx = Math.max(mxx, x); mnz = Math.min(mnz, z); mxz = Math.max(mxz, z); }
+    for (let i = 0; i < 260; i++) {
+      const x = mnx + r() * (mxx - mnx), z = mnz + r() * (mxz - mnz), k = r();
+      if (!pointInPoly(x, z, bed) || mask.on(x, z, 0.5) || isBlocked(x, z, 0.6) || !sp.ok(x, z, 1.5)) continue;
+      const kind = k < 0.35 ? 'juniper' : k < 0.65 ? 'boxwood' : 'forsythia'; // 향나무는 사람 허리 ~ 가슴 높이 (사진)
+      shrubs.push({ sp: kind, x, z, s: kind === 'juniper' ? 0.38 + r() * 0.15 : 0.5 + r() * 0.25 }); sp.add(x, z, 1.1);
+    }
   }
   if (shrubs.length > maxShrubs) shrubs.length = maxShrubs;
 
@@ -478,7 +546,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
 
   // 가로등
-  const globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type !== 'globe');
+  const mastLamps = P.lamps.filter((l) => l.type === 'mast'), globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard');
   const globePole = mergeGeometries([colored(cyl(0.16, 0.13, 0.6, 8), '#33373b'), colored(cyl(0.065, 0.055, 3.7, 8, 0.6), '#3a3e43'), colored(cyl(0.1, 0.12, 0.18, 8, 4.25), '#2c3034')]);
   const globeGeo = new THREE.SphereGeometry(0.27, 16, 10); globeGeo.translate(0, 4.68, 0);
   const tallPole = mergeGeometries([colored(cyl(0.13, 0.09, 7.5, 8), '#7d8288'), colored(box(0.08, 0.08, 1.6, 0, 7.4, 0.75), '#7d8288'), colored(box(0.32, 0.12, 0.6, 0, 7.36, 1.55), '#5e6267')]);
@@ -489,12 +557,35 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const globes = instanced(globeGeo, lampMat, globeLamps, terrain, opts); globes.castShadow = false; group.add(globes);
   group.add(instanced(tallPole, solid, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })));
   const heads = instanced(tallHead, lampMat, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })); heads.castShadow = false; group.add(heads);
+  // 광장 높은 등 (mast, 12.5m): 회색 기둥, 위에 둥근 삿갓 등 머리 (밑면이 밤에 빛남)
+  if (mastLamps.length) {
+    const mastPole = mergeGeometries([colored(cyl(0.3, 0.3, 0.5, 10), '#6f7378'), colored(cyl(0.2, 0.12, 12.0, 10, 0.5), '#8a8f94'), colored(cyl(0.6, 0.3, 0.28, 16, 12.42), '#5a5e63')]);
+    const mastHead = new THREE.CylinderGeometry(0.55, 0.55, 0.05, 16); mastHead.translate(0, 12.4, 0);
+    group.add(instanced(mastPole, solid, mastLamps, terrain, opts));
+    const mh = instanced(mastHead, lampMat, mastLamps, terrain, opts); mh.castShadow = false; group.add(mh);
+  }
+  // 볼라드 등: 검은 기둥 0.7m, 그 위 짧은 등 통(밤에 빛남), 검은 삿갓
+  const bollardGeo = mergeGeometries([colored(cyl(0.07, 0.06, 0.7, 10), '#1e2023'), colored(cyl(0.035, 0.035, 0.1, 6, 0.7), '#1e2023'), colored(cyl(0.17, 0.02, 0.12, 12, 0.8), '#1e2023')]);
+  const bollardLit = new THREE.CylinderGeometry(0.065, 0.065, 0.1, 10); bollardLit.translate(0, 0.75, 0);
+  group.add(instanced(bollardGeo, solid, bollards, terrain, opts));
+  const blit = instanced(bollardLit, lampMat, bollards, terrain, opts); blit.castShadow = false; group.add(blit);
   // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
   const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'globe' ? 9 : 13, dy: 0.08 }));
+  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' || l.type === 'bollard' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' || l.type === 'bollard' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'bollard' ? 3 : l.type === 'globe' ? 9 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
-  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: 0.25 });
+  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' ? 0.15 : l.type === 'mast' ? 0.3 : 0.25 });
+
+  // 철망 공 화분 (opts.wireBalls: [x, z, 반지름]): 검은 쇠살 공(세로 고리 넷, 가로 고리 셋) 안에 둥근 풀포기 (하늘못 동쪽 정원 사진)
+  for (const [bx, bz, r] of opts.wireBalls || []) {
+    const parts = [];
+    for (let k = 0; k < 4; k++) { const t = new THREE.TorusGeometry(r, 0.014, 4, 28); t.rotateY(k * Math.PI / 4); parts.push(colored(t, '#26282a')); }
+    for (const lat of [-0.55, 0, 0.55]) { const t = new THREE.TorusGeometry(r * Math.cos(lat), 0.014, 4, 28); t.rotateX(Math.PI / 2); t.translate(0, r * Math.sin(lat), 0); parts.push(colored(t, '#26282a')); }
+    const leaf = new THREE.IcosahedronGeometry(r * 0.72, 1); leaf.translate(0, -r * 0.12, 0); parts.push(colored(leaf, '#5d7d36'));
+    const g = mergeGeometries(parts); g.translate(bx, terrain.heightAt(bx, bz) + r * 0.92, bz);
+    const m = new THREE.Mesh(g, solid); m.castShadow = !!opts.shadows; m.receiveShadow = true; group.add(m);
+    colliders.push({ x: bx, z: bz, r });
+  }
 
   // 벤치: 나무 판 + 콘크리트 다리
   const benchGeo = mergeGeometries([
@@ -707,6 +798,43 @@ function buildLandmarks(terrain, opts, colliders) {
     g.add(a);
     colliders.push({ x: t.x, z: t.z, r: 1.0, h: 10 });
     { const c = Math.cos(a.rotation.y), sn = Math.sin(a.rotation.y); colliders.push({ x: t.x + 0.75 * c + 1.55 * sn, z: t.z - 0.75 * sn + 1.55 * c, r: 0.6, h: 1 }); } // 머릿돌
+  }
+  // '갤러리 빨간벽돌' 담: 앞(북쪽)에서 보아 왼쪽(동쪽) 2/5 에 두 아이가 담 위에 앉아 다리를 앞으로 늘어뜨린다 (큰 아이는 내려다보고 작은 아이는 올려다본다)
+  {
+    const W = L.galleryWall, len = W.x1 - W.x0, cx = (W.x0 + W.x1) / 2, front = W.z - W.t / 2;
+    const gy = [W.x0, cx, W.x1].map((x) => terrain.heightAt(x, W.z)), base = Math.min(...gy) - 0.3, top = Math.max(...gy) + W.h;
+    const box = new THREE.BoxGeometry(len, top - base, W.t), uv = box.attributes.uv;
+    const dims = [[W.t, top - base], [W.t, top - base], [len, W.t], [len, W.t], [len, top - base], [len, top - base]]; // +x -x +y -y +z -z
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 1.2, uv.getY(i) * dims[f][1] / 1.2); }
+    const wall = shadow(new THREE.Mesh(box, new THREE.MeshStandardMaterial({ map: brickTexture(), color: new THREE.Color().setRGB(1.25, 1.18, 1.12), roughness: 0.9 }))); // 사진의 밝은 주황 벽돌
+    wall.position.set(cx, (top + base) / 2, W.z); g.add(wall);
+    for (let s = 0.2; s < len; s += 0.45) colliders.push({ x: W.x0 + s, z: W.z, r: 0.28, h: top - base });
+    // 쇠 글자: 앞면 오른쪽 가운데
+    {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+      const x2 = c.getContext('2d'); x2.fillStyle = '#3a2f27'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.font = 'bold 44px sans-serif';
+      x2.fillText('갤러리 빨간벽돌', 256, 34);
+      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.15), new THREE.MeshStandardMaterial({ map: tx, transparent: true, roughness: 0.6, metalness: 0.3, depthWrite: false }));
+      lab.rotation.y = Math.PI; lab.position.set(W.x1 - 0.64 * len, top - 0.36, front - 0.006); g.add(lab);
+    }
+    const patina = new THREE.MeshStandardMaterial({ color: '#8f927e', roughness: 0.55, metalness: 0.15 }); // 녹청 든 옷
+    const skin = new THREE.MeshStandardMaterial({ color: '#937454', roughness: 0.5, metalness: 0.15 });
+    const limb = (r, l, m, x, y, z, rx = 0, rz = 0) => { const q = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 8), m); q.position.set(x, y, z); q.rotation.set(rx, 0, rz); return shadow(q); };
+    const child = (x, s, up) => {
+      const k = new THREE.Group(), zc = W.z - 0.02;
+      k.add(limb(0.12 * s, 0.26 * s, patina, 0, top + 0.31 * s, zc + 0.02, up ? -0.12 : 0.18));              // 몸통 (셔츠)
+      const head = shadow(new THREE.Mesh(new THREE.SphereGeometry(0.1 * s, 12, 10), skin));
+      head.position.set(0, top + 0.63 * s, zc + (up ? 0.03 : -0.05)); k.add(head);
+      for (const sd of [-1, 1]) {
+        k.add(limb(0.058 * s, 0.24 * s, patina, sd * 0.07 * s, top + 0.07 * s, zc - 0.14 * s, Math.PI / 2));  // 넓적다리 (반바지)
+        k.add(limb(0.045 * s, 0.3 * s, skin, sd * 0.075 * s, top - 0.17 * s, front - 0.06));                 // 정강이: 담 앞으로 늘어뜨림
+        k.add(limb(0.035 * s, 0.3 * s, skin, sd * 0.17 * s, top + 0.2 * s, zc - 0.02, 0, sd * 0.12));       // 팔: 담 위를 짚는다
+      }
+      k.position.x = x; g.add(k);
+    };
+    child(W.x1 - 0.2 * len, 1.0, false);
+    child(W.x1 - 0.33 * len, 0.85, true);
   }
   return g;
 }
