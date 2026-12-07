@@ -106,7 +106,7 @@ export async function runTroika(g) {
   cheer = true;
   let hit = 0;
   for (let i = 0; i < 3; i++) {
-    const p = await gauge({ title: `응원 ${i + 1}/3 · "시립대!"`, hint: g.input.isTouch ? '바늘이 박자 칸에 올 때 화면을 누르세요' : '박자 칸에서 Space · Enter · E', ms: 1000, zone: [0.62, 0.8], left: '하나', mid: '둘', right: '셋!' });
+    const p = await gauge({ title: `응원 ${i + 1}/3 · "시립대!"`, hint: g.input.isTouch ? '바늘이 박자 칸에 올 때 화면을 누르세요' : '박자 칸에서 Space · Enter', ms: 1000, zone: [0.62, 0.8], left: '하나', mid: '둘', right: '셋!' });
     const ok = p >= 0.62 && p <= 0.8;
     if (ok) hit++;
     D.shake(ok ? 0.35 : 0); await wait(260); D.shake(0);

@@ -63,7 +63,7 @@ export function hasSave() {
 }
 
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob' };
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife' };
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -955,7 +955,7 @@ export class Game {
       }
       case 'volley': { // 동아리 배구 (story_volley.js): JUMP 회원만, 요일·시각 조건 없이 (사용자 2026-12-07)
         const mine = this.fun.club()?.id === VOLLEY.club, open = true, did = s.flags.volley === this.day;
-        return { label: a.label, sub: !mine ? '동아리 박람회에서 JUMP(중앙 배구 동아리)에 들면 수요일 저녁마다 해요' : did ? '오늘 운동은 끝났어요' : open ? '수요일 저녁 7시 · 6대6 미니 게임 · 체력 20' : '수요일 저녁 7시에 모여요 (6시 반부터)',
+        return { label: a.label, sub: !mine ? '동아리 박람회에서 JUMP(중앙 배구 동아리)에 들면 할 수 있어요' : did ? '오늘 운동은 끝났어요' : '6대6 미니 게임 · 체력 20',
           disabled: !mine || !open || did || s.energy < 20 || this.cineOpen, onClick: async () => { s.flags.volley = this.day; await runVolley(this); this.emit('action', { type: 'volley', place: P.id }); this.refreshHUD(); this.save(); } };
       }
       case 'teammeet': { // 팀플 스터디룸 회의 (story_team.js): 1장 팀플 조를 짠 뒤 3~7주차 10~21시
@@ -1457,6 +1457,7 @@ export class Game {
     const kind = q.goal.did?.startsWith('meet_') ? q.goal.did.slice(5) : null;
     if (kind) { this.chat.meet(kind); return true; }
     if (q.id === 'starlight') { this.starlightScene(); return true; }
+    if (q.id === 'dungeon') { startDungeon(this); return true; }
     const a = P.actions.find((o) => o.type === SIDE_ACT[q.id]);
     if (!a) return true;
     const b = this.actionButton(P, a);

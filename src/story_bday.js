@@ -109,7 +109,7 @@ export async function runBirthday(g, inv) {
   await D.blink({ hold: 900 });
   // 촛불 끄기: 한 번 누르면 후—
   const el = $('mt-game') || ($('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>'), $('mt-game'));
-  el.innerHTML = `<b>촛불을 꺼요!</b><small>${g.input.isTouch ? '화면을 눌러 후—' : 'Space · Enter · E 로 후—'}</small>`;
+  el.innerHTML = `<b>촛불을 꺼요!</b><small>${g.input.isTouch ? '화면을 눌러 후—' : 'Space · Enter 로 후—'}</small>`;
   el.classList.remove('hidden');
   await new Promise((done) => { const off = press(() => { off(); done(); }); setTimeout(() => { off(); done(); }, 8000); });
   el.classList.add('hidden');

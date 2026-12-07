@@ -69,7 +69,7 @@ export async function runJeonnong(g) {
   await D.fade(false, { ms: 900 });
   await D.caption('전농체전 · 학과 대항 축구', { sub: `${g.timeText()} · 대운동장 · ${myDept}`, ms: 2400 });
   await say([{ who: mates[0], text: '우리 과 축구팀 막내 투입! 긴장하지 말고 패스만 잘 받아.' }]);
-  const hint = (w) => `${w} · ${g.input.isTouch ? '바늘이 초록 칸에 올 때 화면을 누르세요' : '초록 칸에서 Space · Enter · E'}`;
+  const hint = (w) => `${w} · ${g.input.isTouch ? '바늘이 초록 칸에 올 때 화면을 누르세요' : '초록 칸에서 Space · Enter'}`;
   const results = [];
   for (const [label, opp, tries] of rounds) {
     await D.caption(`${label} · ${myDept} vs ${opp}`, { sub: '', ms: 1800 });

@@ -76,7 +76,7 @@ export async function runVolley(g) {
   await D.fade(false, { ms: 900 });
   await D.caption('100주년기념관 체육관', { sub: `${g.timeText()} · JUMP 정기 운동`, ms: 2200 });
   await say([{ who: 'JUMP 주장', text: '자 스트레칭 끝! 오늘은 6대6 미니 게임. 신입은 리시브부터 해 보자.' }]);
-  const touch = g.input.isTouch, hint = (w) => `${w} · ${touch ? '바늘이 초록 칸에 올 때 화면을 누르세요' : '초록 칸에서 Space · Enter · E'}`;
+  const touch = g.input.isTouch, hint = (w) => `${w} · ${touch ? '바늘이 초록 칸에 올 때 화면을 누르세요' : '초록 칸에서 Space · Enter'}`;
   let pts = 0;
   for (let rally = 0; rally < 3; rally++) {
     const me = R.me.root.position, setter = R.setter.root.position;

@@ -77,10 +77,10 @@ function step(balls, dt, hits) {
   }
 }
 
-// 방향 고르기: ◀ ▶ (또는 ← → · A D) 로 돌리고 Space · Enter · E 로 정한다
+// 방향 고르기: ◀ ▶ (또는 ← → · A D) 로 돌리고 Space · Enter 로 정한다
 function aimInput(touch, onTurn) {
   const el = $('mt-game');
-  el.innerHTML = `<b>방향 정하기</b><div class="pl-aim"><button data-d="-1">◀</button><button data-ok="1">여기로!</button><button data-d="1">▶</button></div><small>${touch ? '◀ ▶ 를 누르고 있으면 돌아가요' : '← → (A · D) 로 돌리고 Space · Enter · E'}</small>`;
+  el.innerHTML = `<b>방향 정하기</b><div class="pl-aim"><button data-d="-1">◀</button><button data-ok="1">여기로!</button><button data-d="1">▶</button></div><small>${touch ? '◀ ▶ 를 누르고 있으면 돌아가요' : '← → (A · D) 로 돌리고 Space · Enter'}</small>`;
   el.classList.remove('hidden');
   return new Promise((done) => {
     let dir = 0;
@@ -127,7 +127,7 @@ export async function runPool(g) {
   for (let k = 0; k < 3; k++) {
     R.aim.visible = true; drawAim();
     await aimInput(g.input.isTouch, (d) => { angle += d; drawAim(); });
-    const p = await gauge({ title: `${k + 1}/3번째 · 힘`, hint: g.input.isTouch ? '원하는 힘에서 화면을 누르세요' : '원하는 힘에서 Space · Enter · E', ms: 1600, zone: [0.4, 0.7], left: '살살', mid: '적당히', right: '세게' });
+    const p = await gauge({ title: `${k + 1}/3번째 · 힘`, hint: g.input.isTouch ? '원하는 힘에서 화면을 누르세요' : '원하는 힘에서 Space · Enter', ms: 1600, zone: [0.4, 0.7], left: '살살', mid: '적당히', right: '세게' });
     R.aim.visible = false;
     hits.clear();
     R.balls[0].v.set(Math.cos(angle), Math.sin(angle)).multiplyScalar(0.6 + Math.min(1, p) * 3.0);

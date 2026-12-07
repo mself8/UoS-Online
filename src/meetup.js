@@ -225,7 +225,7 @@ function glasses(P, c, r, h) {
 }
 
 // ------------------------------------------------------------ 작은 놀이 (화면 위 막대)
-// 누르기: 스페이스·엔터·E·화면 누르기. 이야기 대사 넘기기 키와 겹치지 않게 창(window)에서 직접 받는다
+// 누르기: 스페이스·엔터·화면 누르기. 이야기 대사 넘기기 키와 겹치지 않게 창(window)에서 직접 받는다
 // (게임 키 입력까지 가지 않게 막는다: 다음 대사가 바로 넘어가지 않도록)
 export function press(onPress) {
   const key = (e) => { const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) onPress(); } };
@@ -259,7 +259,7 @@ export function gauge({ title, hint, ms, zone, left, mid, right, onMove }) {
 // 건배: 잔 둘이 가운데로 다가와 부딪히는 순간에 누른다
 function clink(touch) {
   const el = $('mt-game');
-  el.innerHTML = `<b>건배! 잔이 가운데서 만날 때 누르세요</b><div class="mt-clink"><i class="l">🍻</i><i class="m"></i><i class="r">🍻</i></div><small>${touch ? '화면을 누르세요' : 'Space · Enter · E'}</small>`;
+  el.innerHTML = `<b>건배! 잔이 가운데서 만날 때 누르세요</b><div class="mt-clink"><i class="l">🍻</i><i class="m"></i><i class="r">🍻</i></div><small>${touch ? '화면을 누르세요' : 'Space · Enter'}</small>`;
   el.classList.remove('hidden');
   const L = el.querySelector('.l'), R = el.querySelector('.r'), ms = 1500;
   return new Promise((done) => {
@@ -393,7 +393,7 @@ export async function runMeetup(g, inv) {
     let good = 0;
     for (let i = 0; i < 3; i++) {
       const piece = R.meat[i];
-      const p = await gauge({ title: `고기 뒤집기 ${i + 1}/3`, hint: g.input.isTouch ? '노릇할 때 화면을 누르세요' : '노릇할 때 Space · Enter · E', ms: 2300,
+      const p = await gauge({ title: `고기 뒤집기 ${i + 1}/3`, hint: g.input.isTouch ? '노릇할 때 화면을 누르세요' : '노릇할 때 Space · Enter', ms: 2300,
         zone: [0.55, 0.78], left: '생고기', mid: '노릇', right: '탐', onMove: (v) => piece.material.color.copy(v < 0.66 ? raw.clone().lerp(gold, v / 0.66) : gold.clone().lerp(coal, Math.min(1, (v - 0.66) / 0.39))) });
       const ok = p >= 0.55 && p <= 0.78;
       if (ok) good++;

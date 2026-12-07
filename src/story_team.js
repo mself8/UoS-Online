@@ -257,7 +257,7 @@ export async function runTeamPT(g, e, x) {
   for (let i = 0; i < 3; i++) {
     scr.material.map.dispose(); scr.material.map = slideTex(i, slides[i], e.name); scr.material.needsUpdate = true;
     await say([{ who: 'me', text: i === 0 ? '안녕하세요, 저희 조 발표 시작하겠습니다… (목소리가 떨린다)' : i === 1 ? `다음은 제가 맡은 ${role} 부분입니다.` : '마지막으로 정리하겠습니다.' }]);
-    const p = await gauge({ title: `숨 고르기 ${i + 1}/3`, hint: g.input.isTouch ? '바늘이 초록 칸에 올 때 화면을 눌러 숨을 고르세요' : '바늘이 초록 칸에 올 때 Space · Enter · E', ms: 1900,
+    const p = await gauge({ title: `숨 고르기 ${i + 1}/3`, hint: g.input.isTouch ? '바늘이 초록 칸에 올 때 화면을 눌러 숨을 고르세요' : '바늘이 초록 칸에 올 때 Space · Enter', ms: 1900,
       zone: [0.42, 0.64], left: '급함', mid: '차분', right: '늘어짐' });
     const ok = p >= 0.42 && p <= 0.64;
     if (ok) { calm++; amp *= 0.45; } else amp = Math.min(1.4, amp + 0.2);

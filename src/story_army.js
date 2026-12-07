@@ -272,7 +272,7 @@ export async function runDrill(g, { taxi = false } = {}) {
     const aim = W(V(-2 + i * 2, 0.8 + d / 220, -d));
     await D.moveEye(W(V(-2, 0.95, 0.9)), { yaw: Math.atan2(aim.x - fp.eye.x, aim.z - fp.eye.z), pitch: Math.atan2(aim.y - fp.eye.y, Math.hypot(aim.x - fp.eye.x, aim.z - fp.eye.z)), ms: 700 });
     D.zoom([12, 7, 6][i], 500);
-    const p = await gauge({ title: `사격 ${i + 1}/3 · ${d}m 표적`, hint: g.input.isTouch ? '조준선이 가운데 올 때 화면을 누르세요' : '조준선이 가운데 올 때 Space · Enter · E', ms: 1100, zone, left: '왼쪽', mid: '명중', right: '오른쪽',
+    const p = await gauge({ title: `사격 ${i + 1}/3 · ${d}m 표적`, hint: g.input.isTouch ? '조준선이 가운데 올 때 화면을 누르세요' : '조준선이 가운데 올 때 Space · Enter', ms: 1100, zone, left: '왼쪽', mid: '명중', right: '오른쪽',
       onMove: (v) => { fp.dy = (v - 0.5) * 0.06; } });
     const ok = p >= zone[0] && p <= zone[1];
     D.shake(0.06); await wait(160); D.shake(0);

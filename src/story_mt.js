@@ -302,7 +302,7 @@ function buildRoom(people) {
 function nunchi(names, touch) {
   const el = $('mt-game');
   el.className = '';
-  el.innerHTML = `<b>눈치 게임! 1부터 ${names.length + 1}까지, 남과 겹치지 않게 외치세요</b><div class="mt-nun"></div><small>${touch ? '화면을 눌러 외치기' : 'Space · Enter · E 로 외치기'} · 같이 외치거나 꼴찌면 벌칙</small>`;
+  el.innerHTML = `<b>눈치 게임! 1부터 ${names.length + 1}까지, 남과 겹치지 않게 외치세요</b><div class="mt-nun"></div><small>${touch ? '화면을 눌러 외치기' : 'Space · Enter 로 외치기'} · 같이 외치거나 꼴찌면 벌칙</small>`;
   el.classList.remove('hidden');
   const box = el.querySelector('.mt-nun');
   const times = [];
@@ -448,7 +448,7 @@ export async function runMT(g) {
   let good = 0;
   for (let i = 0; i < 3; i++) {
     const piece = R3.meat[i];
-    const p = await gauge({ title: `목살 뒤집기 ${i + 1}/3`, hint: g.input.isTouch ? '노릇할 때 화면을 누르세요' : '노릇할 때 Space · Enter · E', ms: 2200,
+    const p = await gauge({ title: `목살 뒤집기 ${i + 1}/3`, hint: g.input.isTouch ? '노릇할 때 화면을 누르세요' : '노릇할 때 Space · Enter', ms: 2200,
       zone: [0.55, 0.78], left: '생고기', mid: '노릇', right: '탐', onMove: (v) => piece.material.color.copy(v < 0.66 ? raw.clone().lerp(gold, v / 0.66) : gold.clone().lerp(char, Math.min(1, (v - 0.66) / 0.39))) });
     const ok = p >= 0.55 && p <= 0.78;
     if (ok) good++;

@@ -635,7 +635,8 @@ export const SIDE_QUESTS = [
   { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 서울을 내려다봐요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
   { id: 'food', title: '맛집 수첩 10곳', desc: '동네 맛집 10곳에서 먹어 맛집 수첩을 채워요', goal: { test: (g) => Object.keys(g.s.food || {}).length >= 10 }, reward: { xp: 60 } },
-  { id: 'dungeon', title: '후문던전', desc: '미니맵 없이 회기역에서 후문까지 4분 안에 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:backgate', reward: { xp: 40 } },
+  // 회기역에서 후문 찾아가기가 어려워서 나온 퀘스트 (사용자 2026-12-07): 수락하면 회기역으로 안내하고, 도착하면 바로 시작
+  { id: 'dungeon', title: '후문던전', desc: '수락하고 회기역에 가면 시작 · 미니맵 없이 4분 안에 후문을 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:hoegi', reward: { xp: 40 } },
   { id: 'gym', title: '땀 흘리기', desc: '법학관 웰니스센터나 운동장에서 운동해요', goal: { test: (g) => g.s.flags.exDay != null }, target: 'place:wellness', reward: { xp: 20 } },
   // 동기들과 (단톡방 번개에 콜!)
   { id: 'ilgu', title: '19에서 삼겹살', desc: '수락하고 일구19고깃집에 가면 동기들과 삼겹살 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_ilgu' }, target: 'place:food_n1603223353', now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },

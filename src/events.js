@@ -54,8 +54,6 @@ export function eventOf(day, snowing = false) {
   if (d.month === 5 && d.date === 1) return 'founding';
   if (d.month === 5 && d.date >= 18 && d.date <= 20) return 'festival';
   if (examWeek(day) && wd < 5) return 'snack';
-  const left = day % 112;
-  if (wd < 5 && left >= 7 && left <= 13) return 'clubfair';
   if (wd >= 5 && seasonOf(d.month, d.date) === 'blossom') return 'blossom';
   const r = rng(day * 131 + 7);
   if (snowing) return wd >= 5 ? null : pickR(r, ['foodtruck', 'quiz', 'foodtruck']);
@@ -413,8 +411,7 @@ export class Fun {
     this.ev = null;
     if (F.ev.day !== day) F.ev = { day, done: {} };
     const snowing = seasonState(day).snowing;
-    let key = eventOf(day, snowing);
-    if (key === 'clubfair') key = null; // 박람회는 위에서 늘 서 있다
+    const key = eventOf(day, snowing);
     const def = CAMPUS_EVENTS[key];
     const EP = def && this.g.placeById[def.places ? pickR(r, def.places) : def.place];
     if (EP && def.prop === 'tents') this.ev = this.fairTents(key, def, EP, r, day, fairAvoid);

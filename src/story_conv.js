@@ -78,7 +78,7 @@ export async function runConvJob(g, { vacation = false } = {}) {
   for (const [i, [name, price, color]] of basket.entries()) {
     R.item.material.color.set(color);
     const a = V(1.4, 1.12, 0.95), b = V(-1.2, 1.12, 0.95);
-    const p = await gauge({ title: `바코드 ${i + 1}/3 · ${name}`, hint: g.input.isTouch ? '물건이 스캐너 위에 올 때 화면을 누르세요' : '스캐너 위에서 Space · Enter · E', ms: 1400, zone: [0.38, 0.56], left: '아직', mid: '삑!', right: '지나침',
+    const p = await gauge({ title: `바코드 ${i + 1}/3 · ${name}`, hint: g.input.isTouch ? '물건이 스캐너 위에 올 때 화면을 누르세요' : '스캐너 위에서 Space · Enter', ms: 1400, zone: [0.38, 0.56], left: '아직', mid: '삑!', right: '지나침',
       onMove: (v) => R.item.position.lerpVectors(a, b, v) });
     const ok = p >= 0.38 && p <= 0.56;
     if (ok) { beep++; total += price; g.toast(`🔊 삑! ${name} ${won(price)}`, 'good'); } else { total += price; g.toast(`😅 다시 찍었어요 · ${name}`); }
