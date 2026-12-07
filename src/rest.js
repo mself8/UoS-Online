@@ -100,6 +100,8 @@ const JN_MID = { field: [13.26, 236.92], lanes: [[-10.8, 237.7], [-7.9, 242.3], 
 // V-World 항공사진은 북쪽 고리 길 안팎과 서쪽 비탈, 의용공학실 둘레가 빽빽한 나무 갓. 남쪽 큰 주차장(z -545 남쪽)과 북서 주차장은 뺀다.
 // 캠퍼스에서 멀어 큰 나무(scale)를 성기게: 나무 수를 아낀다
 const SY_WOOD = [[300, -668], [312, -700], [330, -735], [400, -740], [445, -742], [480, -762], [488, -762], [488, -545], [338, -548], [325, -581], [315, -614]];
+// 삼육치과병원 남쪽 마당 (OSM 테니스장, 캠퍼스 밖): V-World 봄 항공사진은 코트 선도 빛도 없는 회색 콘크리트 마당 (북쪽 가 울타리, 가운데 흐린 둥근 선) → 민 콘크리트
+const SY_YARD = [348.22, -461.13];
 const MUSIC_NORTH_WOOD = [[252, -74], [262, -66.5], [275, -64.5], [285, -63], [306, -58.5], [319, -57], [319, -113], [308, -105.5], [300, -106.8], [262, -116.8], [247, -118], [247, -104], [249, -92], [250.5, -84]];
 // 국제학사 본관 동쪽 숲: 본관 동쪽 면(3m 밖)과 OSM 배봉산 숲 경계((321.6,-97.1) → (380.7,-159.6)) 사이 띠, 생활관 남쪽 면(z -172.7) 앞까지.
 // V-World 항공사진은 본관 동쪽 면부터 빽빽한 숲(본관 지붕은 7층이라 10m 남짓 서쪽으로 기울어 찍힘), 게임은 잔디에 나무 몇 그루
@@ -183,6 +185,7 @@ export function planRest(data) {
   for (const a of data.areas) {
     if (a.t !== 'leisure=pitch' || a.campus) continue;
     const near = (q) => Math.hypot(a.c[0] - q[0], a.c[1] - q[1]) < 2;
+    if (a.sport === 'tennis' && near(SY_YARD)) { a.sport = null; a.surface = 'concrete'; continue; }
     if (!a.sport && near(JN_MID.field)) { a.surface = 'dirt'; a.lanes = [{ pts: JN_MID.lanes.map((q) => q.slice()), n: 4 }]; }
     if (a.sport === 'basketball' && near(JN_MID.bball)) a.palette = { surround: '#46678c', east: '#4f7299', west: '#4f7299', stripe: 0 };
   } // 맨 끝: 캠퍼스 숲 나무는 그대로
