@@ -273,6 +273,15 @@ function paintGround(data, rect, size) {
     'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'area:mulch': 5, 'amenity=parking': 6, 'leisure=track': 6.5, 'leisure=pitch': 7, 'natural=water': 9, // 트랙(속까지 찬 면)을 먼저, 그 안 경기장을 위에 (전일중 인조잔디)
   };
   const areas = data.areas.filter((a) => order[a.t]).sort((a, b) => order[a.t] - order[b.t]);
+  const mulch = (a) => { // 검은 덮개 흙, 사이사이 낮은 풀포기 (연두, 초록, 마른 풀빛)
+    fill(a.pts, '#3a342d', 'none');
+    const r = rng(4711), b = polyBounds(a.pts), cols = ['#9aa64a', '#6f8a3c', '#8c7a4e'];
+    for (let i = 0; i < 2500; i++) {
+      const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
+      if (!pointInPoly(x, z, a.pts)) continue;
+      g.fillStyle = cols[i % 3]; g.fillRect(X(x), Z(z), 1, 1);
+    }
+  };
   for (const a of areas) {
     switch (a.t) {
       case 'landuse=forest': case 'natural=wood': case 'natural=scrub': fill(a.pts, '#4c6a37'); break;
@@ -293,16 +302,7 @@ function paintGround(data, rect, size) {
       case 'leisure=sports_centre': fill(a.pts, '#b9b2a3', 'slab'); break;
       case 'area:paved': fill(a.pts, a.color || '#c3beb4', a.mat || 'slab'); break; // 건물 앞 포장 마당 (sunken.js, rest.js). color/mat: 다른 빛 띠. stripes 는 paths.js 가 판으로
       case 'area:dirt': fill(a.pts, '#a39275', 'none'); break; // 공터 흙바닥 (없어진 농구장 자리)
-      case 'area:mulch': { // 검은 덮개 흙 화단 (POND_GARDEN_BED), 사이사이 낮은 풀포기 (연두, 초록, 마른 풀빛)
-        fill(a.pts, '#3a342d', 'none');
-        const r = rng(4711), b = polyBounds(a.pts), cols = ['#9aa64a', '#6f8a3c', '#8c7a4e'];
-        for (let i = 0; i < 2500; i++) {
-          const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
-          if (!pointInPoly(x, z, a.pts)) continue;
-          g.fillStyle = cols[i % 3]; g.fillRect(X(x), Z(z), 1, 1);
-        }
-        break;
-      }
+      case 'area:mulch': mulch(a); break; // 검은 덮개 흙 화단 (POND_GARDEN_BED, rest.js)
       case 'amenity=parking': fill(a.pts, '#55575a', 'asphalt'); break;
       case 'leisure=pitch': {
         const nm = a.name || '';
@@ -340,6 +340,7 @@ function paintGround(data, rect, size) {
     if (b.campus) { stroke([...b.pts, b.pts[0]], '#bab6ad', 3.2, 'slab'); fill(b.pts, '#bab6ad', 'slab'); }
     else { stroke([...b.pts, b.pts[0]], '#9b9589', 2); fill(b.pts, '#9d978b'); }
   }
+  for (const a of areas) if (a.t === 'area:mulch' && a.wallBed) mulch(a); // 벽 밑 화단 (rest.js SIDAE_BED): 위 건물 앞 판석 띠(벽에서 1.6m)보다 나중에
 
   // 보행 광장(면)
   for (const r of data.roads.filter((r) => r.area && r.pts.length > 3)) {
@@ -2216,7 +2217,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes], deckAt: DK.at });
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes, ...RSP.holes], deckAt: DK.at });
   paths.group.name = '길'; scene.add(paths.group);
   const TAC = buildTactile(paths.zebra || [], terrain, { walkOn: paths.walkOn, carOn: paths.carOn, snowU: SEASON_U.uSnow }, opts); // 횡단보도 진입부 점자블록
   TAC.group.name = '점자블록'; scene.add(TAC.group);
