@@ -981,7 +981,7 @@ def main():
         if a < 0:  # 반시계 방향(x 동, z 남 기준)으로 맞춘다
             ring = ring[::-1]
         c = centroid(ring)
-        o = (ovb.get(f'id:{bid}') or (ovb.get(name, {}) if name else {})) if part is None else part  # 'id:번호': 이름 없는(수치지형도) 건물이나 흔한 이름 건물
+        o = (ovb.get(f'id:{bid}') or (ovb.get(name, {}) if name else {})) if part is None else {**part, **ovb.get(f'id:{bid}', {})}  # 'id:번호': 이름 없는(수치지형도) 건물·무벽 지붕이나 흔한 이름 건물
         if o.get('levels'):
             lv, h = o['levels'], None
         r = stable_rand(bid)
