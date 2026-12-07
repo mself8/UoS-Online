@@ -95,6 +95,7 @@ export class Game {
     this.photo = new PhotoMode(this); // 사진기 (C): 1인칭으로 찍어 앨범에
     this.giant = new WallGiant(this); // 창공관 벽 속 거인 (손으로 두드리기)
     this.bgm = new Bgm(); // 배경 음악 (첫 누름에 시작, ⚙️ 메뉴에서 끄기)
+    this.input.lockOK = () => this.running && !this.modalOpen && !this.mapOpen && !this.overlayOpen && !this.cineOpen && !this.photo.on && !this.chat.on; // 마우스 잡기 (player.js Input)
     this.chat = new Chat(this); // 우리 과 단톡방 (P): 공지, 수다, 번개 초대 → 모임 자리 (meetup.js)
     this.sugang = new Sugang(this); // PC방 수강신청 풀코스
     this.kiosk = new Kiosk(this); // 중앙도서관 좌석 발권기
@@ -332,12 +333,13 @@ export class Game {
     this.fun.roll(true);
     this.refreshHUD();
     this.running = true;
+    if (!this.input.isTouch) setTimeout(() => this.toast('🖱️ 게임 화면을 클릭하면 마우스로 방향을 돌려요 · Alt 둘러보기 · Esc 로 마우스 풀기'), 2500);
     if (this.s.name === '개발자') this.toast('🛠️ 개발자 모드: Enter = 주 퀘스트 건너뛰기');
     if (this.story.begin()) this.s.flags.welcomed = true; // 이야기 퀘스트가 첫 안내를 맡는다
     else if (this.s.quest === 0 && !this.s.flags.welcomed) {
       this.s.flags.welcomed = true;
       this.toast(`${this.s.name}님, 서울시립대에 오신 걸 환영해요!`, 'gold');
-      setTimeout(() => this.toast('정문 앞 선배에게 가서 E를 눌러 말을 걸어 보세요'), 1400);
+      setTimeout(() => this.toast('정문 앞 선배에게 가서 F를 눌러 말을 걸어 보세요'), 1400);
     }
   }
 
@@ -404,6 +406,7 @@ export class Game {
     this.fun.update(dt);
     this.giant.update(dt);
     $('aim').classList.toggle('off', paused || this.photo.on);
+    if (this.input.locked && !this.input.lockOK()) document.exitPointerLock(); // 창이 열리면 마우스를 풀어 단추를 누를 수 있게
     this.chat.update(dt);
     this.kiosk.update(dt);
 
@@ -413,20 +416,21 @@ export class Game {
     else if (this.chat.on) this.chat.keys(); // 단톡방: 닫기, 번개 콜
     else if (!paused) {
       if (this.s.name === '개발자' && k('enter')) { this.devQueued = true; if (this.story.busy) this.story.ff = true; } // 개발자 모드: 엔터 = 지금 주 퀘스트 건너뛰기 (E 는 그대로 상호작용)
-      if (k('e', 'ㄷ') || k('enter')) this.interact();
+      if (k('f')) this.interact(); // 상호작용은 F 만 (배틀그라운드식, 사용자 2026-12-07)
       if (k('tap')) this.hand();
       if (k('c', 'ㅊ')) this.photo.open();
       if (k('p', 'ㅔ')) this.chat.open();
       if (k('m', 'ㅡ')) this.openMap();
       if (k('b', 'ㅠ')) this.openStamps();
-      if (k('i', 'ㅑ')) this.openBag();
+      if (k('tab')) this.openBag(); // 가방은 Tab (배틀그라운드 인벤토리)
       if (k('t', 'ㅅ')) this.openTimetable();
       if (k('q', 'ㅂ')) this.foldQuest();
       if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
     } else if (k('escape')) { this.closeModal(); this.closeMap(); }
     else if (this.modalOpen) {
       for (let i = 1; i <= 9; i++) if (k(String(i))) { const b = $('m-btns').children[i - 1]; if (b && !b.disabled) b.click(); }
-      if (k('e', 'ㄷ') || k(' ') || k('enter')) { const b = $('m-btns').querySelector('.btn.def'); if (b && !b.disabled) b.click(); }
+      if (k(' ') || k('enter')) { const b = $('m-btns').querySelector('.btn.def'); if (b && !b.disabled) b.click(); } // 넘기기·확인은 Space·Enter 만
+      else if (k('tab')) this.closeModal(); // Tab 으로 연 가방은 Tab 으로 닫는다
     } else if (this.mapOpen) {
       if (k('m', 'ㅡ')) this.closeMap();
       else if (k('+') || k('=')) this.mapZoomBy(1.5);
@@ -516,7 +520,7 @@ export class Game {
     this.current = cur;
     const pr = $('prompt');
     if (cur && !this.modalOpen && !this.cineOpen) {
-      pr.innerHTML = `<kbd>${this.input.isTouch ? '👆' : 'E'}</kbd>${esc(cur.text)}`;
+      pr.innerHTML = `<kbd>${this.input.isTouch ? '👆' : 'F'}</kbd>${esc(cur.text)}`;
       pr.classList.remove('hidden');
     } else pr.classList.add('hidden');
   }
@@ -1498,7 +1502,7 @@ export class Game {
       };
       box.appendChild(el);
     }
-    // 기본 단추(엔터·스페이스·E로 누름): '다음·확인' 단추, 없으면 첫 번째 강조 단추. 지우기 같은 단추(nokey)는 빼서 실수로 눌리지 않게
+    // 기본 단추(엔터·스페이스로 누름): '다음·확인' 단추, 없으면 첫 번째 강조 단추. 지우기 같은 단추(nokey)는 빼서 실수로 눌리지 않게
     const bs = [...box.children].filter((b) => !b.disabled);
     (bs.find((b) => b.matches('.next')) || bs.find((b) => b.matches('.primary:not(.nokey)')))?.classList.add('def');
     $('modal').querySelector('[data-close]').style.visibility = opt.noClose ? 'hidden' : 'visible';

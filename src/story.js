@@ -49,7 +49,7 @@ export class Story {
       <div id="st-sub" class="hidden">
         <div class="st-line"><b id="st-name"></b><span id="st-text"></span></div>
         <div id="st-choices"></div>
-        <div id="st-hint"><kbd>E</kbd>다음</div>
+        <div id="st-hint"><kbd>Space</kbd>다음</div>
       </div>
       <div id="st-card" class="hidden"></div>
       <div id="st-done" class="hidden"></div>
@@ -351,7 +351,7 @@ export class Story {
     if (this.g.cineOpen) {
       if (c?.choice) { for (let i = 1; i <= c.choice; i++) if (inp.consume(String(i))) $('st-choices').children[i - 1]?.click(); }
       else if (this.g.s?.name === '개발자' && inp.consume('enter')) { this.ff = true; this.g.devQueued = true; this.advance(); } // 개발자 모드: 엔터 = 이 장면 빨리 감고 퀘스트 건너뛰기
-      else if (inp.consume('e') || inp.consume('ㄷ') || inp.consume(' ') || inp.consume('enter')) this.advance();
+      else if (inp.consume(' ') || inp.consume('enter')) this.advance(); // 넘기기는 Space·Enter 만 (사용자 2026-12-07)
       if (this.scene) this.scene(dt);
       else if (this.shot) {
         const k = 1 - Math.exp(-dt * 3.5);
@@ -464,7 +464,7 @@ export class Story {
       <div class="st-stats">${row('걸은 거리', walked >= 1000 ? (walked / 1000).toFixed(1) + 'km' : Math.round(walked) + 'm')}${this.ch.stats ? this.ch.stats(this.ctx()).map(([k, v]) => row(k, v)).join('') : row('먹은 학식', `${meals}번`) + row('새로 만난 사람', `${met}명`)}${row('알게 된 것', `${st.learned.length}개`)}</div>
       <h3>알게 된 것</h3><ol>${st.learned.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
       <p class="st-reward"><span>보상</span><b>${[r.xp ? `+${r.xp} XP` : '', r.money ? `₩${r.money.toLocaleString('ko-KR')}` : ''].filter(Boolean).join(' · ')}</b></p>
-      <button id="st-end-ok"><kbd>E</kbd>계속하기</button></div>`;
+      <button id="st-end-ok"><kbd>Space</kbd>계속하기</button></div>`;
     el.classList.remove('hidden');
     await new Promise((res) => { this.endOK = res; $('st-end-ok').onclick = () => { this.endOK = null; res(); }; });
     el.classList.add('hidden');

@@ -514,7 +514,7 @@ export const PEOPLE = [
     talk: [
       '어서 와, 시립대는 처음이지? 나는 오리엔테이션 도우미 정송윤이야.',
       '움직이는 건 WASD나 방향키, 화면을 끌면 둘러볼 수 있어. 휴대폰이면 왼쪽을 누른 채로 밀면 돼.',
-      '건물 가까이 가서 E를 누르면 수업도 듣고 밥도 먹을 수 있어. M을 누르면 캠퍼스 지도가 나와.',
+      '건물 가까이 가서 F를 누르면 수업도 듣고 밥도 먹을 수 있어. M을 누르면 캠퍼스 지도가 나와.',
       '명소에 가면 도장이 찍혀. 다 모으면 진짜 시립대 사람이지. 먼저 대학본부에 가서 학생증부터 받아 와!',
     ],
   },
@@ -637,7 +637,7 @@ export const SIDE_QUESTS = [
   { id: 'starlight', title: '별빛 영화제', desc: '밤 7시 반~10시 반, 하늘못 나무 데크 앞 잔디 계단에서 야외 영화 보기', goal: { test: (g) => g.hour >= 19.5 && g.hour < 22.5 && Math.hypot(g.player.pos.x - 192.5, g.player.pos.z + 64) < 45 },
     now: (g) => g.hour >= 19 && g.hour < 22.5, target: 'place:deck', reward: { xp: 20 } },
   // 골라서
-  { id: 'cc', title: '씨씨', desc: '가방(I)에서 마음에 드는 동기를 고르고, 친해지면 오는 연락에 세 번 나가 봐요', goal: { test: (g) => (g.s.cc?.seen || 0) >= 3 }, reward: { xp: 60 } },
+  { id: 'cc', title: '씨씨', desc: '가방(Tab)에서 마음에 드는 동기를 고르고, 친해지면 오는 연락에 세 번 나가 봐요', goal: { test: (g) => (g.s.cc?.seen || 0) >= 3 }, reward: { xp: 60 } },
   { id: 'volley', title: '동아리 배구', desc: '배구 동아리 JUMP에 들면 수요일 저녁 100주년기념관 체육관에서 정기 운동', goal: { action: 'volley' }, target: 'place:centennial', reward: { xp: 20 } },
   { id: 'jobs', title: '첫 알바', desc: 'GS25 휘경럭키점이나 학생회관 서점에서 아르바이트', goal: { test: (g) => !!g.s.flags.conv || g.s.did?.job != null }, target: 'place:gs25', reward: { xp: 20 } },
   { id: 'dorm', title: '생활관 생활', desc: '생활관(기숙사)에 들어가 살아 보기 · 외박 신청을 잊으면 벌점', goal: { test: (g) => !!g.s.dorm }, target: 'place:dorm', reward: { xp: 20 } },

@@ -228,7 +228,7 @@ function glasses(P, c, r, h) {
 // 누르기: 스페이스·엔터·E·화면 누르기. 이야기 대사 넘기기 키와 겹치지 않게 창(window)에서 직접 받는다
 // (게임 키 입력까지 가지 않게 막는다: 다음 대사가 바로 넘어가지 않도록)
 export function press(onPress) {
-  const key = (e) => { const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter' || k === 'e' || k === 'ㄷ') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) onPress(); } };
+  const key = (e) => { const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) onPress(); } };
   const tap = (e) => { e.preventDefault(); e.stopImmediatePropagation(); onPress(); };
   window.addEventListener('keydown', key, true);
   window.addEventListener('pointerdown', tap, true);

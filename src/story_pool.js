@@ -85,7 +85,7 @@ function aimInput(touch, onTurn) {
   return new Promise((done) => {
     let dir = 0;
     const off = () => { window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); el.onpointerdown = el.onpointerup = el.onpointerleave = null; clearInterval(iv); el.classList.add('hidden'); };
-    const kd = (e) => { const k = e.key.toLowerCase(); if (['arrowleft', 'a', 'ㅁ'].includes(k)) dir = -1; else if (['arrowright', 'd', 'ㅇ'].includes(k)) dir = 1; else if ([' ', 'enter', 'e', 'ㄷ'].includes(k)) { if (!e.repeat) { off(); done(); } } else return; e.preventDefault(); e.stopImmediatePropagation(); };
+    const kd = (e) => { const k = e.key.toLowerCase(); if (['arrowleft', 'a', 'ㅁ'].includes(k)) dir = -1; else if (['arrowright', 'd', 'ㅇ'].includes(k)) dir = 1; else if ([' ', 'enter'].includes(k)) { if (!e.repeat) { off(); done(); } } else return; e.preventDefault(); e.stopImmediatePropagation(); };
     const ku = (e) => { const k = e.key.toLowerCase(); if (['arrowleft', 'a', 'ㅁ', 'arrowright', 'd', 'ㅇ'].includes(k)) { dir = 0; e.stopImmediatePropagation(); } };
     window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
     el.onpointerdown = (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); if (b.dataset.ok) { off(); done(); } else dir = +b.dataset.d; };

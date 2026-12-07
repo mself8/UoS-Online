@@ -64,7 +64,7 @@ export async function takePhoto(g, text, { blur = 0, quiet = false } = {}) {
   catch { g.toast('사진을 앨범에 저장하지 못했어요 (브라우저 저장 공간)'); }
   if (quiet) return shot;
   await showPolaroid(shot);
-  g.toast('📷 사진을 앨범에 넣었어요. 가방(I) → 앨범에서 볼 수 있어요', 'good');
+  g.toast('📷 사진을 앨범에 넣었어요. 가방(Tab) → 앨범에서 볼 수 있어요', 'good');
   return shot;
 }
 export async function showPolaroid(c) {

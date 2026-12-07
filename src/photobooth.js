@@ -121,7 +121,7 @@ export async function runBooth(g) {
   D.end();
   g.advance(20);
   await D.fade(false, { ms: 600 });
-  g.toast('📸 네 컷 사진을 앨범에 넣었어요. 가방(I) → 앨범', 'good');
+  g.toast('📸 네 컷 사진을 앨범에 넣었어요. 가방(Tab) → 앨범', 'good');
   runBooth.on = false;
   g.refreshHUD(); g.save();
 }

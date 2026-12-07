@@ -92,7 +92,7 @@ export class Input {
       byCode.set(e.code, k);
       if (!this.keys.has(k)) this.pressed.add(k);
       this.keys.add(k);
-      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'alt'].includes(k)) e.preventDefault(); // alt: 창 메뉴로 초점이 가지 않게
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'alt', 'tab'].includes(k)) e.preventDefault(); // alt: 창 메뉴로 초점이 가지 않게, tab: 가방 (초점 옮기기 말고)
       if (e.altKey && letter) e.preventDefault(); // 윈도 크롬 Alt+D(주소창)·Alt+F(메뉴)가 게임 화면의 초점을 가져가 키가 안 먹지 않게
       // 게임 화면의 단추에 초점이 남아 있으면 엔터·스페이스가 그 단추를 다시 누른다. 게임이 받게 막는다 (창의 기본 단추·점프). 처음 화면은 그대로
       if ((k === 'enter' || k === ' ') && e.target.tagName === 'BUTTON' && !e.target.closest('#title')) e.preventDefault();
@@ -103,23 +103,33 @@ export class Input {
     });
     addEventListener('blur', () => this.keys.clear());
 
-    // 마우스로 카메라 돌리기
+    // 마우스 (배틀그라운드식, 사용자 2026-12-07 "방향은 마우스 움직임으로"): 게임 화면을 클릭하면 마우스가 화면에 잡혀서(pointer lock)
+    //   움직이기만 해도 방향이 돈다. Esc 를 누르거나 창이 열리면 풀린다(game.js). 잡히지 않았을 때(이야기 1인칭 장면 등)는 끌어서 돌린다.
+    //   오른쪽 단추를 누르고 있으면 어깨 너머로 당겨 본다(조준, FollowCam)
+    this.locked = false; this.aim = false; this.lockOK = () => false; // lockOK: 지금 잡아도 되나 (game.js 가 정한다)
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     let drag = null;
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
+      if (e.button === 2) { this.aim = true; return; }
+      if (this.locked) return;
+      if (this.lockOK()) { canvas.requestPointerLock()?.catch?.(() => {}); return; }
       drag = { x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
-      if (!drag) { if (this.keys.has('alt')) { this.look.dx += e.movementX; this.look.dy += e.movementY; } return; } // Alt 둘러보기: 끌지 않아도
+      if (this.locked) { this.look.dx += e.movementX * 0.6; this.look.dy += e.movementY * 0.6; return; }
+      if (!drag) return;
       this.look.dx += e.clientX - drag.x; this.look.dy += e.clientY - drag.y;
       drag = { x: e.clientX, y: e.clientY };
     });
-    canvas.addEventListener('pointerup', () => { drag = null; });
-    // 손 (game.js hand): 끌지 않고 짧게 누르면 '누름' 한 번. 터치는 카메라 쪽(오른쪽 반)만 (왼쪽 반은 조이스틱)
+    canvas.addEventListener('pointerup', (e) => { drag = null; if (e.button === 2) this.aim = false; });
+    addEventListener('blur', () => { this.aim = false; });
+    // 손 (game.js hand): 마우스는 잡힌 뒤 왼쪽 클릭, 터치는 카메라 쪽(오른쪽 반, 왼쪽 반은 조이스틱)을 끌지 않고 짧게 톡
     let tap0 = null;
-    canvas.addEventListener('pointerdown', (e) => { tap0 = e.button === 0 && (e.pointerType !== 'touch' || e.clientX > innerWidth / 2) ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+    canvas.addEventListener('pointerdown', (e) => { tap0 = e.button === 0 && (e.pointerType === 'touch' ? e.clientX > innerWidth / 2 : this.locked) ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
     canvas.addEventListener('pointerup', (e) => { if (tap0 && Math.hypot(e.clientX - tap0.x, e.clientY - tap0.y) < 7 && performance.now() - tap0.t < 350) this.pressed.add('tap'); tap0 = null; });
     canvas.addEventListener('wheel', (e) => { this.zoom += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
 
@@ -183,7 +193,7 @@ export class Input {
       el.addEventListener('touchend', () => this.keys.delete(key));
       el.addEventListener('click', () => this.pressed.add(key));
     };
-    hold('t-act', 'e');
+    hold('t-act', 'f');
     hold('t-jump', ' ');
     document.getElementById('t-run').addEventListener('click', (e) => {
       this.runToggle = !this.runToggle;
@@ -275,9 +285,8 @@ export class Player {
       else { this.moved = 0; this.running = false; this.sync(); return; }
     }
     const mv = input.enabled ? input.move() : { x: 0, y: 0, run: false };
-    // 방향키를 누르고 있는 동안은 누르기 시작할 때의 카메라 방향을 기준으로 걷는다. 걷다가 카메라를 돌려도 가던 길 그대로 (docs/보수공사.md)
-    if (Math.hypot(mv.x, mv.y) < 0.05) this.moveYaw = camYaw; else this.moveYaw ??= camYaw;
-    const yaw = this.moveYaw;
+    // 걷는 방향은 늘 지금 카메라 방향 (배틀그라운드식: 마우스로 방향을 꺾는다, 사용자 2026-12-07). Alt 둘러보기 중엔 누를 때 방향 (FollowCam.moveYaw)
+    const yaw = camYaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     let dx = rx * mv.x - fx * mv.y, dz = rz * mv.x - fz * mv.y;
     const amt = Math.hypot(dx, dz);
@@ -380,8 +389,8 @@ export class FollowCam {
     this.world = world;
     this.yaw = -Math.PI / 2; // 동쪽을 바라보게 (카메라는 서쪽 뒤에)
     this.pitch = 0.32;
-    this.dist = 9;
-    this.cur = 9;
+    this.dist = 5.5; // 배틀그라운드식: 어깨 너머 가까이 (휠로 3~40m)
+    this.cur = 5.5;
     this.target = new THREE.Vector3();
   }
   // 걷는 방향의 기준: Alt 둘러보기 중이면 누를 때의 방향 (main.js → Player.update)
@@ -398,19 +407,21 @@ export class FollowCam {
       if (Math.abs(d) < 0.01 && Math.abs(this.free.pitch - this.pitch) < 0.01) { this.yaw = this.free.yaw; this.pitch = this.free.pitch; this.free = null; }
     }
     this.dist = Math.min(40, Math.max(3, this.dist + input.zoom * 1.2));
-    this.target.lerp(new THREE.Vector3(focus.x, focus.y + 1.6, focus.z), Math.min(1, dt * 12));
+    // 어깨 너머 (배틀그라운드식): 바라보는 점을 캐릭터 오른쪽 0.55m 로 옮겨 화면 가운데 점이 머리에 겹치지 않게. 오른쪽 단추(조준)면 2.4m 로 당긴다
+    const sh = 0.55;
+    this.target.lerp(new THREE.Vector3(focus.x + Math.cos(this.yaw) * sh, focus.y + 1.6, focus.z - Math.sin(this.yaw) * sh), Math.min(1, dt * 12));
     // 카메라와 캐릭터 사이에 건물이 끼면 당긴다
     const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     // 0.5m 마다 본다 (예전 14칸은 멀리 뺐을 때 3m 가까이 건너뛰어 얇은 벽을 놓쳤다)
-    let allowed = this.dist;
-    const n = Math.min(80, Math.ceil(this.dist / 0.5));
+    let allowed = input.aim ? Math.min(this.dist, 2.4) : this.dist;
+    const n = Math.min(80, Math.ceil(allowed / 0.5)), far = allowed;
     for (let s = 1; s <= n; s++) {
-      const d = (this.dist * s) / n;
+      const d = (far * s) / n;
       const x = this.target.x + dir.x * d, y = this.target.y + dir.y * d, z = this.target.z + dir.z * d;
       const c = this.world.isBlocked(x, z, 0.3);
       if ((c && !c.water && y < c.top + 0.5) || y < this.world.terrain.heightAt(x, z) + 0.4) { allowed = Math.max(1.2, d - 0.6); break; }
     }
-    this.cur += (allowed - this.cur) * Math.min(1, dt * (allowed < this.cur ? 18 : 4));
+    this.cur += (allowed - this.cur) * Math.min(1, dt * (allowed < this.cur ? 18 : input.aim === false && this.cur < 2.6 ? 10 : 4));
     this.camera.position.copy(this.target).addScaledVector(dir, this.cur);
     this.camera.lookAt(this.target);
   }
