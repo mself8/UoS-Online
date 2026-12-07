@@ -87,6 +87,12 @@ const SEC21_BEDS = [
 // (갓 3 ~ 4m, 2 ~ 3층 창 높이), 서쪽 끝 계단탑 옆에 둥근 떨기나무 하나. 자리는 사진의 벽 기둥·창고 모서리와 견준 방위각으로 어림 (±1.5m)
 const SIDAE_BED = [[104.0, -196.45], [120.0, -197.43], [120.0, -199.75], [104.0, -198.52]];
 const SIDAE_TREES = [[108.2, -197.5, 'zelkova', 0.5], [115.4, -198.05, 'zelkova', 0.55], [118.8, -198.3, 'zelkova', 0.48], [104.9, -197.35, 'boxwood', 1.5]];
+// 시대인재관 서쪽 끝 동 (학군단) 서쪽 벽·북서 둥근 모서리 앞 상록 침엽수와 둥글게 다듬은 관목.
+// 근거: 캠퍼스맵 13번 사진 2 (서쪽에서 동쪽으로: 둥근 벽 앞에 뾰족한 침엽수 넷이 2 ~ 3층 높이, 왼쪽 앞에 층층이 다듬은 둥근 관목 무리),
+//   사진 3 (2026, 남서쪽 건널목에서: 서쪽 벽 왼쪽에 3층 높이 침엽수 무리). 게임은 넓은 잎 나무가 저절로 났었다 (world.js NO_TREES 로 막음).
+// 자리는 사진으로 어림 (벽에서 2.3 ~ 5m, 서쪽 차도·북서쪽 붉은 보도에서 비켜). 크기 s 는 사진의 층 높이로 어림
+const SIDAE_WEST_TREES = [[91.0, -201.6, 'conifer', 0.6], [91.8, -207.6, 'conifer', 0.85], [94.8, -211.8, 'conifer', 0.7], [88.3, -205.0, 'conifer', 1.0],
+  [89.0, -209.8, 'boxwood', 1.6], [87.2, -208.0, 'boxwood', 1.4], [90.8, -211.8, 'boxwood', 1.3]];
 const SCI_YARD = [[-2.6, 76.8], [-1.6, 65.1], [7.6, 65.75], [7.5, 69.4], [7.0, 75.0], [1.1, 74.7], [0.6, 80.4], [-2.9, 80.4]];
 // 100주년기념관 북쪽 뒷마당: 서쪽 담 옹벽(수치지형도 …961 상단, 높이 1.5m), 본관 북쪽 벽, 남쪽 동 서쪽 벽 사이 세모꼴.
 // V-World 항공사진: 이음 없는 밝은 콘크리트 판 (남쪽 z -180 ~ -173 은 본관 그늘이지만 같은 판). 게임은 잔디에 나무였다
@@ -249,7 +255,7 @@ export function planRest(data) {
   ISLE_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
   MUS_TREES.forEach(([x, z, sp]) => trees.push({ sp, x, z, s: 1.15 }));
   JN_STRIP_TREES.forEach(([x, z], i) => trees.push({ sp: 'zelkova', x, z, s: 0.66 + (i % 3) * 0.05 })); // 위키미디어 '100주년기념관.jpg'(2026-05): 길 건너 정문 마당 가로수(GATE_TREES)만 한 어린 나무 (갓 4 ~ 5m)
-  SIDAE_TREES.forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
+  [...SIDAE_TREES, ...SIDAE_WEST_TREES].forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
   const walls21 = data.buildings.filter((b) => !b.canopy && b.pts.length >= 3 && b.pts.some(([x, z]) => x > -100 && x < -35 && z > -45 && z < 25));
   for (const P of SEC21_BEDS) { // 21세기관 안뜰 화단 회양목: 가장자리에서 0.45m 안쪽 0.9m 격자
     const xs = P.map((q) => q[0]), zs = P.map((q) => q[1]);
