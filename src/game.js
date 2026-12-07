@@ -825,7 +825,7 @@ export class Game {
       }
       case 'pool': { // 당구 내기 (story_pool.js): 오후~밤, 동기 한 명
         const open = h >= 13 && h < 24;
-        return { label: a.label, sub: open ? `1시간 · 지면 음료수 ${won(POOL.bet)}` : '오후 1시부터 열어요', disabled: !open || this.cineOpen || !s.chat,
+        return { label: a.label, sub: !s.chat ? '동기 단톡방이 생기면 같이 칠 수 있어요' : open ? `1시간 · 지면 음료수 ${won(POOL.bet)}` : '오후 1시부터 열어요', disabled: !open || this.cineOpen || !s.chat,
           onClick: async () => { await runPool(this); this.emit('action', { type: 'pool', place: P.id }); this.refreshHUD(); this.save(); } };
       }
       case 'troika': { // 트로이카 (story_troika.js): 봄 학기 12주차 금요일 18시 반~20시 반 회기역
