@@ -2162,7 +2162,7 @@ export async function buildWorld(data, opts, progress) {
   HOLES.push(...garageHoles(GAR));
   HOLES.push(...wellHoles(WLP)); // 미래관 동쪽 선큰 마당 (lightwell.js)
   HOLES.push(...LVP.holes); // 옹벽 마당에서 바깥이 더 높은 가장자리 띠 (levels.js)
-  const NH = 24;
+  const NH = 32; // 2026-12-08 자주터 북서 계단 위 띠로 27개 (three r187 은 WebGL2 라 조각 셰이더 uniform 벡터가 224 넘게 보장)
   if (HOLES.length > NH) console.warn('지형 구멍이 셰이더 한도보다 많다', HOLES.length);
   const HOLE_U = { uHoleO: { value: [] }, uHoleT: { value: [] }, uHoleR: { value: [] } };
   for (let i = 0; i < NH; i++) {
