@@ -22,7 +22,7 @@ import { POOL, runPool } from './story_pool.js';
 import { openLife, openAudit, lifeAction, startDungeon } from './uoslife.js';
 import { drillAction } from './story_army.js';
 import { JJAJANG, runJjajang } from './story_jjajang.js';
-import { Router, RouteLine, WALK_SPEED } from './route.js';
+import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
 import { Story } from './story.js';
@@ -64,6 +64,8 @@ export function hasSave() {
 
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob' };
+// 지도 위 길·목표 색: 주 퀘스트 노랑, 서브 파랑
+const MAP_MAIN = '#f2b51c', MAP_SUB = '#2f86ff';
 // 퀘스트 행동 이름 → 그 장소 단추 이름 (다른 것만, game.ringDo)
 const RING_BTN = { enroll: 'sugang' };
 
@@ -91,7 +93,9 @@ export class Game {
     this.fun = new Fun(this); // 이루매 숨바꼭질, 분실물, 하루 행사 (events.js)
     this.catCount = CATS.length; // 업적 '고양이 박사' (achievements.js)
     this.buildMapBase();
-    this.routeLine = new RouteLine(this.scene, this.world);
+    // 길 두 갈래 (사용자 2026-12-07): 주 퀘스트 = 노랑 questLine, 서브 퀘스트·번개·지도에서 고른 곳 = 파랑 routeLine (this.dest). 겹치면 파랑이 위
+    this.routeLine = new RouteLine(this.scene, this.world, ROUTE_FILL.sub, 0.19); this.routeLine.mesh.renderOrder = 4;
+    this.questLine = new RouteLine(this.scene, this.world, ROUTE_FILL.main);
     this.buildDestinations();
     this.bindUI();
     this.cineOpen = false; // 이야기 대화, 장 시작·완료 화면 (story.js)
@@ -295,18 +299,32 @@ export class Game {
   }
 
   // ---------------------------------------------------------- 목표 표시 기둥
+  // 주 퀘스트는 노란 기둥·원 (beacon, ring), 서브 퀘스트·번개·지도에서 고른 곳은 파란 기둥·원 (beacon2, ring2). 같은 자리면 파란 원이 바깥을 두른다
   buildBeacon() {
-    const geo = new THREE.CylinderGeometry(1.1, 1.1, 90, 16, 1, true);
-    geo.translate(0, 45, 0);
-    const mat = new THREE.MeshBasicMaterial({ color: '#ffb547', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-    this.beacon = new THREE.Mesh(geo, mat);
-    this.beacon.visible = false;
-    this.scene.add(this.beacon);
-    // 바닥 노란 원: 가까이 가도 사라지지 않게 (사용자 2026-12-07 "가까이 가면 노란색 원이 없어지는 거 같은데 더 잘 보이게 계속 유지해줘")
-    const rg = new THREE.RingGeometry(1.55, 2.05, 48); rg.rotateX(-Math.PI / 2);
-    this.ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: '#ffc93c', transparent: true, opacity: 0.7, depthWrite: false, fog: false, toneMapped: false }));
-    this.ring.renderOrder = 2; this.ring.visible = false;
-    this.scene.add(this.ring);
+    const make = (pillar, color, r0, r1) => {
+      const geo = new THREE.CylinderGeometry(1.1, 1.1, 90, 16, 1, true);
+      geo.translate(0, 45, 0);
+      const B = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: pillar, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+      B.visible = false; this.scene.add(B);
+      // 바닥 원: 가까이 가도 사라지지 않게 (사용자 2026-12-07 "가까이 가면 노란색 원이 없어지는 거 같은데 더 잘 보이게 계속 유지해줘")
+      const rg = new THREE.RingGeometry(r0, r1, 48); rg.rotateX(-Math.PI / 2);
+      const R = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false, fog: false, toneMapped: false }));
+      R.renderOrder = 2; R.visible = false; this.scene.add(R);
+      return [B, R];
+    };
+    [this.beacon, this.ring] = make('#ffb547', '#ffc93c', 1.55, 2.05);
+    [this.beacon2, this.ring2] = make('#4f9dff', '#3c8cff', 2.2, 2.65);
+  }
+  // 기둥·원 한 벌을 tg 에 (없으면 숨김)
+  showMark(B, R, tg) {
+    if (!tg) { B.visible = R.visible = false; return; }
+    const p = this.player.pos, near = Math.hypot(tg[0] - p.x, tg[1] - p.z), pulse = Math.sin(performance.now() / 300);
+    B.visible = near > 2.5; // 기둥은 가까이서도 옅게 남긴다
+    B.position.set(tg[0], this.world.terrain.heightAt(tg[0], tg[1]), tg[1]);
+    B.material.opacity = (0.22 + pulse * 0.08) * Math.min(1, Math.max(0.4, (near - 2.5) / 30));
+    R.visible = !this.cineOpen;
+    R.position.set(tg[0], this.world.groundAt(tg[0], tg[1], this.world.terrain.heightAt(tg[0], tg[1]) + 0.5) + 0.06, tg[1]);
+    R.material.opacity = 0.62 + pulse * 0.18; R.scale.setScalar(1 + pulse * 0.04);
   }
 
   // ---------------------------------------------------------- 새로 시작, 불러오기, 저장
@@ -372,7 +390,8 @@ export class Game {
     this.running = false;
     this.forceCloseModal(); this.closeMap();
     if (this.dest || this.waypoint) this.clearDest();
-    this.beacon.visible = this.ring.visible = false;
+    this.beacon.visible = this.ring.visible = this.beacon2.visible = this.ring2.visible = false;
+    this.questLine.hide();
     this.fun.hideAll();
     for (const id of ['hud', 'touch', 'prompt']) $(id).classList.add('hidden');
     $('toasts').replaceChildren();
@@ -462,34 +481,27 @@ export class Game {
     // 개발자 모드: 이야기가 도는 중이면 빨리 감아 끝낸 뒤 건너뛴다 (사용자 2026-12-07 "엔터 눌러도 퀘스트 안 깨져": 대사 중 엔터는 대사 넘기기로만 쓰였다)
     if (this.devQueued && !this.story.busy && !this.cineOpen && !this.modalOpen) { this.devQueued = false; this.story.ff = false; this.devSkip(); }
 
-    // 목표 기둥
+    // 목표 기둥·원: 주 퀘스트 노랑, 서브 파랑 (둘이 함께 뜰 수 있다)
     const tg = this.targetPos();
-    if (tg) {
-      const near = Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z);
-      const pulse = Math.sin(performance.now() / 300);
-      this.beacon.visible = near > 2.5; // 기둥은 가까이서도 옅게 남긴다
-      this.beacon.position.set(tg[0], this.world.terrain.heightAt(tg[0], tg[1]), tg[1]);
-      this.beacon.material.opacity = (0.22 + pulse * 0.08) * Math.min(1, Math.max(0.4, (near - 2.5) / 30));
-      this.ring.visible = !this.cineOpen;
-      this.ring.position.set(tg[0], this.world.groundAt(tg[0], tg[1], this.world.terrain.heightAt(tg[0], tg[1]) + 0.5) + 0.06, tg[1]);
-      this.ring.material.opacity = 0.62 + pulse * 0.18; this.ring.scale.setScalar(1 + pulse * 0.04);
-    } else this.beacon.visible = this.ring.visible = false;
-    // 길 안내: 1초마다 지금 자리에서 다시 찾는다
+    this.showMark(this.beacon, this.ring, tg);
+    this.showMark(this.beacon2, this.ring2, this.waypoint);
+    // 파란 길 (서브 퀘스트·번개·지도에서 고른 곳): 1초마다 지금 자리에서 다시 찾는다
     if (this.waypoint) {
       this.routeTimer -= dt;
       if (this.routeTimer <= 0) { this.routeTimer = 1; this.updateRoute(); }
       this.routeLine.tick(dt);
-    } else if (tg && !this.cineOpen && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) > 10) {
-      // 주 퀘스트 길 (사용자 2026-12-07 "주 퀘스트는 길찾기가 자동으로, 바닥에 뜨게"): 길 안내를 켜지 않아도 목표까지 바닥 화살표. 1.5초마다 다시 찾는다
+    }
+    if (tg && !this.cineOpen && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) > 10) {
+      // 노란 길 = 주 퀘스트 (사용자 2026-12-07 "주 퀘스트는 길찾기가 자동으로, 바닥에 뜨게"): 서브 길이 켜져 있어도 늘 같이. 1.5초마다 다시 찾는다
       this.questRouteT = (this.questRouteT || 0) - dt;
       if (this.questRouteT <= 0) {
         this.questRouteT = 1.5;
         this.router ||= new Router(this.data, this.world);
-        const r = this.router.route(p.pos.x, p.pos.z, [tg]);
-        if (r) this.routeLine.set(r.pts); else this.routeLine.hide();
+        const r = this.questRoute = this.router.route(p.pos.x, p.pos.z, [tg]);
+        if (r) this.questLine.set(r.pts); else this.questLine.hide();
       }
-      this.routeLine.tick(dt);
-    } else { this.routeLine.hide(); this.questRouteT = 0; }
+      this.questLine.tick(dt);
+    } else { this.questLine.hide(); this.questRoute = null; this.questRouteT = 0; }
 
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); if (!paused && !this.sideTick()) this.ringTick(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
@@ -1343,19 +1355,21 @@ export class Game {
   //   주 퀘스트·이야기 단계가 할 일을 정해 두었으면 그 단추를 바로 누르고, 아니거나 지금 못 하면 F 를 누른 것처럼 그 자리 메뉴를 연다.
   //   사람 원은 말을 걸고, 번개 가게는 동기를 부르고, 지도에서 고른 곳은 도착하면 그곳 메뉴. 원에서 나갔다 다시 오면 또. 서브 퀘스트 원은 sideTick
   ringTick() {
-    const d = this.dest, tg = this.targetPos(), p = this.player.pos;
-    if (d?.side || !tg) { this.ringLatch = null; return; }
-    const dist = Math.hypot(tg[0] - p.x, tg[1] - p.z);
-    if (this.waypoint) { // 지도에서 고른 곳, 번개 가게 (chat.js)
-      const R = d?.name === '고른 곳' ? 8 : 3, near = Math.min(dist, ...(d?.doors || []).map(([x, z]) => Math.hypot(x - p.x, z - p.z)));
-      if (near > R || this.ringBusy()) return;
-      const P = d && (d.kind === 'bld' ? this.placeOfBuilding(d.name) : d.kind === 'place' ? this.places.find((o) => o.name === d.name) : null);
-      this.clearDest(`${d ? d.name + '에 ' : '목적지에 '}도착했어요`);
-      this.ringDo({ P });
-      const t2 = this.targetPos(); // 같은 자리가 주 퀘스트 원이기도 하면 메뉴를 닫은 뒤 또 열지 않게
-      if (t2) this.ringLatch = this.ringGoal(t2)?.key;
-      return;
+    const d = this.dest, p = this.player.pos;
+    if (this.waypoint && !d?.side) { // 파란 원: 지도에서 고른 곳, 번개 가게 (chat.js). 서브 퀘스트 파란 원은 sideTick
+      const R = d?.name === '고른 곳' ? 8 : 3, near = Math.min(...[this.waypoint, ...(d?.doors || [])].map(([x, z]) => Math.hypot(x - p.x, z - p.z)));
+      if (near <= R && !this.ringBusy()) {
+        const P = d && (d.kind === 'bld' ? this.placeOfBuilding(d.name) : d.kind === 'place' ? this.places.find((o) => o.name === d.name) : null);
+        this.clearDest(`${d ? d.name + '에 ' : '목적지에 '}도착했어요`);
+        this.ringDo({ P });
+        const t2 = this.targetPos(); // 같은 자리가 노란 원이기도 하면 메뉴를 닫은 뒤 또 열지 않게
+        if (t2) this.ringLatch = this.ringGoal(t2)?.key;
+        return;
+      }
     }
+    const tg = this.targetPos(); // 노란 원: 주 퀘스트
+    if (!tg) { this.ringLatch = null; return; }
+    const dist = Math.hypot(tg[0] - p.x, tg[1] - p.z);
     if (dist > 4) { this.ringLatch = null; return; }
     const g = this.ringGoal(tg);
     if (!g || dist > 3 || this.ringLatch === g.key || this.ringBusy()) return;
@@ -1456,8 +1470,8 @@ export class Game {
     jongAgain(this); // 종강총회를 놓쳤으면 다시 부른다 (story_end.js)
   }
 
+  // 노란 원 자리 = 주 퀘스트 목표 (파란 원은 this.waypoint)
   targetPos() {
-    if (this.waypoint) return this.waypoint;
     const s = this.s, q0 = MAIN_QUESTS[s.quest];
     if (!q0) return null;
     let q = q0;
@@ -1532,7 +1546,8 @@ export class Game {
     return q.desc;
   }
   // 퀘스트 전체 (왼쪽 칸 '전체 보기'): 주 퀘스트는 순서대로, 서브는 언제든
-  openQuestList() {
+  // sideOnly: 왼쪽 서브 칸의 '서브 퀘스트 보기' 단추 → 서브만
+  openQuestList(sideOnly = false) {
     const s = this.s;
     const row = (icon, t, sub) => `<div class="tt-item"><div>${icon} <b>${esc(t)}</b>${sub ? `<br><small>${sub}</small>` : ''}</div></div>`;
     const main = MAIN_QUESTS.map((q, i) => {
@@ -1541,7 +1556,7 @@ export class Game {
       return row('▶️', q.title, esc(this.questDesc(q)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : ''));
     }).join('');
     const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
-    this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list">${side}</div>`, [{ label: '닫기' }], { wide: true });
+    this.modal(sideOnly ? '📋 서브 퀘스트' : '📋 퀘스트', `${sideOnly ? '' : `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div>`}<h4 style="margin:${sideOnly ? 4 : 14}px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list">${side}</div>`, [{ label: '닫기' }], { wide: true });
     $('m-body').onclick = (e) => { const r = e.target.closest('[data-side]'); if (r) this.openSide(r.dataset.side); };
   }
 
@@ -1567,26 +1582,25 @@ export class Game {
     $('t-gpa').textContent = `평점 ${s.gc ? (s.gp / s.gc).toFixed(2) : '-'}`;
     $('c-time').textContent = this.timeText();
     $('c-date').textContent = this.dateText();
-    const q = MAIN_QUESTS[s.quest], sq = q?.target === 'story' ? this.story.hud() : null;
-    if (sq && !this.waypoint) { $('q-title').textContent = sq.title; $('q-desc').textContent = sq.desc; }
+    // 주 퀘스트 칸은 늘 주 퀘스트 (사용자 2026-12-07 "주 퀘스트는 계속 유지 … 노란색으로"). 서브·번개·지도 길 안내는 아래 서브 칸에 파랑으로
+    const q = MAIN_QUESTS[s.quest], sq = q?.target === 'story' ? this.story.hud() : null, p = this.player.pos;
+    if (sq) { $('q-title').textContent = sq.title; $('q-desc').textContent = sq.desc; }
     else {
-      $('q-title').textContent = this.waypoint ? `${this.dest ? (this.dest.short || this.dest.name) + '(으)로 ' : ''}길 안내 중` : q ? q.title : '모든 퀘스트 완료!';
-      $('q-desc').textContent = this.waypoint ? '바닥의 주황 화살표를 따라가요. 지도(M)에서 다른 곳을 고르거나 "길 안내 끄기"로 끝내요.'
-        : q && q.goal.action === 'class' && !s.tt.list.length ? '먼저 정문 앞 레드포스 PC방에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? this.questDesc(q) : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
+      $('q-title').textContent = q ? q.title : '모든 퀘스트 완료!';
+      $('q-desc').textContent = q && q.goal.action === 'class' && !s.tt.list.length ? '먼저 정문 앞 레드포스 PC방에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? this.questDesc(q) : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
     }
     const tg = this.targetPos();
-    if (tg) {
-      const d = Math.hypot(tg[0] - this.player.pos.x, tg[1] - this.player.pos.z);
-      $('q-dist').textContent = this.waypoint && this.route ? `길 따라 ${fmtDist(this.route.len)} · 실제 걸음으로 약 ${walkMin(this.route.len)}분`
-        : `목표까지 ${fmtDist(d)} · 바닥 화살표를 따라가요`;
-    } else $('q-dist').textContent = '';
-    // 서브는 수락한 것, 지금 할 수 있는 것 먼저 네 개만 (사용자 2026-12-07). 나머지는 '전체 보기' 창. 줄을 누르면 수락·길 안내 창
-    const open = this.sideOpen(), on = open.find((q) => q.id === s.sideOn), now = open.filter((q) => q !== on && q.now?.(this));
-    const shown = [on, ...now, ...open.filter((q) => q !== on && !now.includes(q))].filter(Boolean).slice(0, 4), more = open.length - shown.length;
-    const sideHTML = [this.chat?.sideLine(), this.sugang?.sideLine(), ...shown].filter(Boolean).map((q) => open.includes(q)
-      ? `<li data-side="${q.id}"${q === on ? ' class="on"' : ''} title="${esc(q.desc)} · 누르면 수락·길 안내">${q === on ? '▶️ ' : now.includes(q) ? '⚡ ' : ''}${esc(q.title)}</li>`
-      : `<li title="${esc(q.desc)}">${esc(q.title)}</li>`).join('')
-      + `<li class="side-more" data-qlist="1">${more > 0 ? `＋ 서브 ${more}개 더 · 전체 보기` : '📋 퀘스트 전체 보기'}</li>`;
+    $('q-dist').textContent = tg ? `목표까지 ${fmtDist(Math.hypot(tg[0] - p.x, tg[1] - p.z))} · 노란 화살표를 따라가요` : '';
+    // 서브 칸: 지금 하고 있는 것만 + '서브 퀘스트 보기' (사용자 2026-12-07). 줄을 누르면 길 안내·그만두기 창
+    const d = this.dest, on = SIDE_QUESTS.find((o) => o.id === s.sideOn && s.side?.[o.id] == null);
+    const far = this.waypoint ? ` · 파란 화살표로 ${fmtDist(this.route ? this.route.len : Math.hypot(this.waypoint[0] - p.x, this.waypoint[1] - p.z))}` : '';
+    const meet = this.chat?.sideLine(), bill = this.sugang?.sideLine(), row = (t, sub, attr = '') => `<li class="on"${attr}>${esc(t)}<small>${sub}</small></li>`;
+    const sideHTML = [
+      on && row(on.title, esc(on.desc) + (d?.side === on.id ? far : ''), ` data-side="${on.id}" title="누르면 길 안내·그만두기"`),
+      meet && !on?.goal.did?.startsWith('meet_') && row(meet.title, esc(meet.desc) + (d?.meet ? far : '')), // 번개 서브 퀘스트를 수락해 온 연락이면 위 줄과 같다
+      bill && row(bill.title, esc(bill.desc)),
+      d && !d.side && !d.meet && row(`📌 ${d.short || d.name}(으)로 길 안내`, `지도(M)에서 '길 안내 끄기'로 끝내요${far}`),
+    ].filter(Boolean).join('') + '<li class="side-more" data-qlist="1">📋 서브 퀘스트 보기</li>';
     if (sideHTML !== this._sideH) { this._sideH = sideHTML; $('side').innerHTML = sideHTML; }
     const tb = this.ttBar();
     if (tb.html !== this._ttb) { this._ttb = tb.html; $('tt-bar').innerHTML = tb.html; } // 바뀔 때만 (0.25초마다 다시 쓰면 마우스 올린 설명이 깜빡인다)
@@ -1892,7 +1906,7 @@ export class Game {
     $('side').addEventListener('click', (e) => {
       if (this.modalOpen || this.cineOpen) return;
       const li = e.target.closest('[data-side]');
-      if (li) this.openSide(li.dataset.side); else if (e.target.closest('[data-qlist]')) this.openQuestList();
+      if (li) this.openSide(li.dataset.side); else if (e.target.closest('[data-qlist]')) this.openQuestList(true);
     });
     $('q-fold').addEventListener('click', (e) => { e.stopPropagation(); this.foldQuest(); });
     this.foldQuest(localStorage.getItem('uos.questFold') ?? (this.input.isTouch ? '1' : '0')); // 휴대폰은 처음에 접어 둔다
@@ -1984,22 +1998,23 @@ export class Game {
       g.fillText(m.icon, mx, my + 1);
     }
     g.textBaseline = 'alphabetic';
-    // 길 안내 선
-    if (this.route) {
-      g.lineCap = 'round'; g.lineJoin = 'round';
-      for (const [w, c] of [[6, '#ffffff'], [3.5, '#ff8a00']]) {
+    // 길: 주 퀘스트 노랑, 서브·지도 길 안내 파랑 (파랑이 위)
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const [rt, col] of [[this.questRoute, MAP_MAIN], [this.waypoint && this.route, MAP_SUB]]) {
+      if (!rt) continue;
+      for (const [w, c] of [[6, '#ffffff'], [3.5, col]]) {
         g.strokeStyle = c; g.lineWidth = w; g.beginPath();
-        this.route.pts.forEach(([x, z], i) => { const [mx, my] = toMini(x, z); if (i) g.lineTo(mx, my); else g.moveTo(mx, my); });
+        rt.pts.forEach(([x, z], i) => { const [mx, my] = toMini(x, z); if (i) g.lineTo(mx, my); else g.moveTo(mx, my); });
         g.stroke();
       }
     }
-    // 목표
-    const tg = this.targetPos();
-    if (tg) {
-      let [mx, my] = toMini(tg[0], tg[1]);
+    // 목표 점: 가장자리 밖이면 가장자리에
+    for (const [t, col] of [[this.targetPos(), MAP_MAIN], [this.waypoint, MAP_SUB]]) {
+      if (!t) continue;
+      let [mx, my] = toMini(t[0], t[1]);
       const dx = mx - R, dy = my - R, L = Math.hypot(dx, dy);
       if (L > R - 10) { mx = R + dx / L * (R - 10); my = R + dy / L * (R - 10); }
-      g.fillStyle = '#ff9f1c'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+      g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 2;
       g.beginPath(); g.arc(mx, my, 6, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     // 시야
@@ -2106,11 +2121,12 @@ export class Game {
       g.fillText(label, x, y + fs * 0.75);
       g.fillStyle = '#000';
     }
-    if (this.route) { // 길은 행사 아이콘 밑으로
-      g.lineCap = 'round'; g.lineJoin = 'round';
-      for (const [w, c] of [[7, '#ffffff'], [4, '#ff8a00']]) {
+    g.lineCap = 'round'; g.lineJoin = 'round'; // 길은 행사 아이콘 밑으로. 주 퀘스트 노랑, 서브·지도 길 안내 파랑
+    for (const [rt, col] of [[this.questRoute, MAP_MAIN], [this.waypoint && this.route, MAP_SUB]]) {
+      if (!rt) continue;
+      for (const [w, c] of [[7, '#ffffff'], [4, col]]) {
         g.strokeStyle = c; g.lineWidth = w * dpr; g.beginPath();
-        this.route.pts.forEach(([x, z], i) => { const [sx, sy] = toS(x, z); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
+        rt.pts.forEach(([x, z], i) => { const [sx, sy] = toS(x, z); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); });
         g.stroke();
       }
     }
@@ -2132,12 +2148,12 @@ export class Game {
       g.strokeText(lab, x, y + fs * 1.9); g.fillStyle = '#a5640c'; g.fillText(lab, x, y + fs * 1.9);
       g.globalAlpha = 1; g.fillStyle = '#000';
     }
-    const tg = this.targetPos();
-    if (tg) { // 목표 고리: 행사 아이콘 자리면 아이콘을 가리지 않게 아이콘 바깥으로 두른다
+    for (const [tg, col, r0] of [[this.targetPos(), MAP_MAIN, 14], [this.waypoint, MAP_SUB, 19]]) {
+      if (!tg) continue; // 목표 고리 (파랑은 한 둘레 크게): 행사 아이콘 자리면 아이콘을 가리지 않게 아이콘 바깥으로 두른다
       const [x, y] = toS(tg[0], tg[1]), es = ev && toS(ev.x, ev.z);
-      const r = es && Math.hypot(es[0] - x, es[1] - y) < fs * 1.15 ? Math.hypot(es[0] - x, es[1] - y) + fs * 1.15 + 4 * dpr : 14 * dpr;
-      const [cx, cy] = r > 14 * dpr ? es : [x, y];
-      g.strokeStyle = '#ff9f1c'; g.lineWidth = 4 * dpr;
+      const r = es && Math.hypot(es[0] - x, es[1] - y) < fs * 1.15 ? Math.hypot(es[0] - x, es[1] - y) + fs * 1.15 + (r0 - 10) * dpr : r0 * dpr;
+      const [cx, cy] = r > r0 * dpr ? es : [x, y];
+      g.strokeStyle = col; g.lineWidth = 4 * dpr;
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
     }
     const [px, py] = toS(this.player.pos.x, this.player.pos.z);

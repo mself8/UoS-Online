@@ -106,8 +106,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #q-dist { margin-top: 3px; padding-left: 15px; font-size: 12.5px; color: rgba(255,255,255,.72); font-variant-numeric: tabular-nums; }
 /* 시간표 막대 (사용자 2026-12-07: 오늘의 할 일 자리에 내 시간표 막대): 칸 = 수업(색은 시간표 창과 같다), 흰 세로 줄 = 지금 */
 #tt-bar { cursor: pointer; pointer-events: auto; margin-bottom: 4px; }
-/* 서브 퀘스트 '전체 보기' 줄 (사용자 2026-12-07: 서브는 네 개만, 나머지는 창으로) */
-#side .side-more { cursor: pointer; pointer-events: auto; color: #f2c75c; font-weight: 700; }
+/* 서브 칸 = 지금 하는 것 + '서브 퀘스트 보기' 단추, 서브는 파랑 (사용자 2026-12-07: 주 퀘스트 노랑, 서브 파랑) */
+#side .side-more { cursor: pointer; pointer-events: auto; color: #8fc4ff; font-weight: 700; }
 /* 화면 가운데 기준점 (손, game.js hand): 누르면 퍼지는 고리, 무언가에 닿으면 노랗게 */
 #aim { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; z-index: 5; }
 #aim.off { display: none; }
@@ -115,11 +115,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #aim.miss::after { animation: aimp .35s ease-out; }
 #aim.hit::after { border-color: #ffd34d; animation: aimp .5s ease-out; }
 @keyframes aimp { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
-/* 서브 퀘스트 줄을 누르면 수락·길 안내 창 (사용자 2026-12-07), 수락한 줄은 노랗게 맨 위에 */
+/* 서브 퀘스트 줄을 누르면 길 안내·그만두기 창 (사용자 2026-12-07), 하고 있는 줄은 파랗게 */
 #side li[data-side] { cursor: pointer; pointer-events: auto; }
 #side li[data-side]:hover { text-decoration: underline; }
-#side li.on { padding-left: 0; color: #ffd98a; font-weight: 700; }
-#side li.on::before { content: none; }
+#side li.on { color: #9cc9ff; font-weight: 700; }
+#side li.on small { display: block; font-weight: 400; font-size: 12px; color: rgba(255,255,255,.72); line-height: 1.4; }
 #m-body .side-row { cursor: pointer; }
 #m-body .side-row:hover { background: rgba(255,255,255,.06); }
 #tt-bar p { margin: 0; }

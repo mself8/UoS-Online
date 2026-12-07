@@ -174,11 +174,11 @@ export class Router {
 }
 
 // 땅 위 화살표 띠 (경로를 따라 흐르는 갈매기 무늬)
-function chevronTexture() {
+function chevronTexture(fill) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
   const g = c.getContext('2d');
   g.clearRect(0, 0, 64, 64);
-  g.fillStyle = 'rgba(255,170,40,0.35)'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = fill; g.fillRect(0, 0, 64, 64);
   g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';
   g.beginPath(); g.moveTo(14, 44); g.lineTo(32, 22); g.lineTo(50, 44); g.stroke();
   const t = new THREE.CanvasTexture(c);
@@ -186,10 +186,12 @@ function chevronTexture() {
   return t;
 }
 
+// 색: 주 퀘스트는 노랑, 서브 퀘스트·번개·지도에서 고른 곳은 파랑 (사용자 2026-12-07 "동시에 노란, 파란색 길찾기가 있을 수 있는")
+export const ROUTE_FILL = { main: 'rgba(255,196,40,0.42)', sub: 'rgba(50,140,255,0.42)' };
 export class RouteLine {
-  constructor(scene, world) {
-    this.world = world;
-    this.tex = chevronTexture();
+  constructor(scene, world, fill = ROUTE_FILL.main, lift = 0.16) {
+    this.world = world; this.lift = lift;
+    this.tex = chevronTexture(fill);
     this.mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, fog: false });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.renderOrder = 3; this.mesh.frustumCulled = false; this.mesh.visible = false;
@@ -210,7 +212,7 @@ export class RouteLine {
       const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * W / 2, nz = dx / l * W / 2;
       if (i > 0) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
       const [x, z] = P[i];
-      const yl = this.world.groundAt(x + nx, z + nz) + 0.16, yr = this.world.groundAt(x - nx, z - nz) + 0.16;
+      const yl = this.world.groundAt(x + nx, z + nz) + this.lift, yr = this.world.groundAt(x - nx, z - nz) + this.lift;
       pos.push(x + nx, yl, z + nz, x - nx, yr, z - nz);
       uv.push(0, s / W, 1, s / W); // 갈매기 꼭짓점이 도착 쪽을 보게
       if (i > 0) { const o = (i - 1) * 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }

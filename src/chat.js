@@ -271,7 +271,8 @@ export class Chat {
     const inv = this.invite();
     if (!inv || inv.st !== 'go') return null;
     const m = MEETS[inv.kind];
-    return { title: `⚡ 번개: ${m.name} ${hhmm(m.hour)}`, desc: `${inv.who.map((o) => CAST[o].name).join(', ')}${wa(CAST[inv.who[inv.who.length - 1]].name)} 번개. 시간 맞춰 가게 앞에서 E` };
+    const now = inv.quest || inv.now;
+    return { title: `⚡ 번개: ${m.name} ${now ? '지금 바로' : hhmm(m.hour)}`, desc: `${inv.who.map((o) => CAST[o].name).join(', ')}${wa(CAST[inv.who[inv.who.length - 1]].name)} 번개. ${now ? '' : '시간 맞춰 '}가게 앞 파란 원으로 가요` };
   }
   // 가게 앞 (game.checkZones): 모이는 시각 한 시간 반 뒤까지. 한 시간 넘게 일찍 오면 그 시각까지 기다렸다가 모인다 (사용자 2026-12-07 "19 일찍 갔는데 왜 같이 안 먹지")
   zone() {
