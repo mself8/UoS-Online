@@ -544,7 +544,7 @@ function mansardShape(pts, w, rise, open) {
 // 건물 터: 1층 바닥(base)은 둘레 땅 높이의 가운데값 + 입구 단 높이. 캠퍼스 건물은 둘레 땅을 그 높이로 다진다
 // (실제 캠퍼스처럼 건물 앞은 평평하다). 깎고 메우는 깊이는 1.5m 까지: 큰 비탈에 걸친 건물은 낮은 쪽에 지하층(창)이
 // 드러나고, 한 층이 안 되는 틈은 창 없는 기단이다.
-function perimeterHeights(b, terrain, out = 1.5) {
+function perimeterHeights(b, terrain, out = 1.5, skip = null) { // skip(x, z): 그 자리 표본은 뺀다 (붙은 조각 속)
   let pts = b.pts;
   if (polyArea(pts) < 0) pts = pts.slice().reverse();
   const hs = [];
@@ -552,7 +552,10 @@ function perimeterHeights(b, terrain, out = 1.5) {
     const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % pts.length], L = Math.hypot(x1 - x0, z1 - z0);
     if (L < 0.01) continue;
     const nx = (z1 - z0) / L, nz = -(x1 - x0) / L;
-    for (let s = 0; s < L; s += 2) hs.push(terrain.heightAt(x0 + (x1 - x0) * s / L + nx * out, z0 + (z1 - z0) * s / L + nz * out));
+    for (let s = 0; s < L; s += 2) {
+      const x = x0 + (x1 - x0) * s / L + nx * out, z = z0 + (z1 - z0) * s / L + nz * out;
+      if (!skip || !skip(x, z)) hs.push(terrain.heightAt(x, z));
+    }
   }
   return hs.sort((a, c) => a - c);
 }
@@ -567,6 +570,21 @@ function gradeSites(data, terrain, waters) {
     b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15); // 1층 바닥 (fixBase: 단 위 건물, levels.js)
     b.grade = b.campus && b.area >= 80 && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
     b.span = Math.max(med - hs[0], hs[hs.length - 1] - med);
+  }
+  // sameBase: 한 덩어리를 외관 따라 나눈 조각들(building_overrides split, 생활관 8층 동의 창 모양이 다른 서쪽 끝과 계단 유리 띠)은
+  // 나누기 전처럼 바깥 둘레 전체(붙은 조각 속 표본은 뺌)의 가운데값 하나로 1층 바닥과 다짐 높이를 같게 둔다. 작은 조각도 다진다
+  const SB = new Map();
+  for (const b of list) if (b.sameBase) { if (!SB.has(b.id)) SB.set(b.id, []); SB.get(b.id).push(b); }
+  for (const grp of SB.values()) {
+    const hs = grp.flatMap((b) => perimeterHeights(b, terrain, 1.5, (x, z) => grp.some((o) => o !== b && pointInPoly(x, z, o.pts)))).sort((a, c) => a - c);
+    if (!hs.length) continue;
+    const med = hs[Math.floor(hs.length / 2)], span = Math.max(med - hs[0], hs[hs.length - 1] - med);
+    for (const b of grp) {
+      b.ground = b.fixGround ?? med;
+      b.base = b.fixBase ?? med + (b.campus ? (LOOKS[b.name]?.rise ?? 0.3) : 0.15);
+      b.grade = b.campus && b.style !== 'glass' && b.style !== 'shed' && !b.canopy && !b.noGrade && !nearWater(b);
+      b.span = span;
+    }
   }
   // 1층을 뚫은 통로가 있는 건물(building_overrides split, lift 조각): 높이가 같은 조각은 가장 큰 조각의 1층 바닥에 맞춰 층이 이어지게
   // alignBase: 같은 건물(id)의 모든 조각을 가장 큰 조각의 1층 바닥에 (앞으로 조금 내민 조각 등)

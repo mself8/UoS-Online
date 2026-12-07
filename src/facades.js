@@ -239,6 +239,12 @@ export const FACADES = {
     glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', surround: '#f2f0ea', ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone', ground2: 'round',
     parapet: '#e6e6e2', roof: '#8d8a84', tint: 0.02, bay: 2.8,
   },
+  // 생활관 8층 동 서쪽 끝(계단 유리 띠 서쪽): 같은 벽돌에 흰 틀 네모 창, 창 밑 흰 판 (캠퍼스맵 22번 사진 2: 띠 서쪽 열 칸)
+  dormRect: {
+    wall: '#b8694b', mat: 'brick', joint: '#d8c2b0', win: 'punched', winW: 0.46, winH: 0.42, split: 2,
+    glass: ['#3f6a72', '#8fc0c4'], frame: '#f2f0ea', apron: '#ecebe6', apronH: 0.22, ground: 'solid', groundWall: '#dcdedb', groundMat: 'stone', ground2: 'round',
+    parapet: '#e6e6e2', roof: '#8d8a84', tint: 0.02, bay: 3.0,
+  },
   // 생활관 둥근 로비와 동쪽 날개(2층): 흰 화강석, 진한 틀의 네모 창 (캠퍼스맵 22번 사진 안뜰 쪽)
   dormWhite: {
     wall: '#dfe0dc', mat: 'stone', joint: '#c9cbc6', tileW: 48, tileH: 30, win: 'punched', winW: 0.56, winH: 0.5, split: 2,
