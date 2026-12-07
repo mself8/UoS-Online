@@ -32,6 +32,8 @@ export const FOOD_SPOTS = [
   { id: 'juya', type: 'food', name: '주야식탁', kind: '한식', area: '쪽문', icon: '🥘', why: '매장에서 먹으면 1천 원 더 깎아 줘요', poi: '주야식탁',
     menu: [{ name: '제육 정식', icon: '🍚', price: 8000, est: true }] },
   { id: 'mara', type: 'food', name: '마라대국', kind: '마라탕', area: '전농동', icon: '🍲', why: '근처 마라탕 가운데 가장 만족스럽다는 평', poi: '마라대국 전농점',
+    // OSM 점(-201.8, 451.5) 둘레 12m 안에 건물 자료가 없어 간판이 안 붙었다 (2026-12-07 점검): 전농로20길 같은 쪽 가장 가까운 건물의 길 쪽 벽 앞으로 (어림)
+    fix: [-208.5, 430],
     menu: [{ name: '마라탕', icon: '🍲', price: 10000, est: true }] },
   { id: 'n35368305', type: 'food', name: '전주콩나물국밥 회기점', kind: '국밥', area: '회기역 쪽', icon: '🍲', poi: '전주콩나물국밥', cat: 'restaurant',
     menu: [{ name: '콩나물해장국', price: 7000 }, { name: '얼큰콩나물국밥', price: 7000 }] },

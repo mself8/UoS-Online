@@ -569,6 +569,7 @@ export const foodEnergy = (m) => Math.min(60, Math.round(m.price / 250));
 PLACES.push(...FOOD_SPOTS.map((f) => ({ id: `food_${f.id}`, name: f.name, icon: f.icon, poi: { cat: f.cat || 'restaurant', name: f.poi, campus: false }, r: 7, food: f.id, actions: f.menu.map((m) => ({ type: 'food', spot: f.id, dish: m.name })) })));
 // 지도 자료(OSM)에 간판이 없는 집은 그 자리(p)에 가게 점을 넣는다 → 간판(signs.js)과 장소 자리가 생긴다. world 를 짓기 전에 부른다 (main.js)
 export function addFoodPois(data) {
+  for (const f of FOOD_SPOTS) if (f.fix) for (const o of data.pois) if (o.name === f.poi) o.p = f.fix.slice(); // 지도 점을 옮긴 가게 (food_spots.js fix)
   for (const f of FOOD_SPOTS) if (f.p && !data.pois.some((o) => o.name === f.poi && o.cat === f.cat)) data.pois.push({ cat: f.cat, name: f.poi, p: f.p, campus: false, cuisine: null });
   // 이야기 가게(PC방·당구장·아워에라 …)도 지도 자료에 간판이 없으면 그 자리에 가게 점을 넣는다 (사용자 2026-12-07 "간판이 없는 경우도 있네 (아워에라)")
   for (const P of PLACES) if (P.sign && P.point && !signPoi(data, P)) data.pois.push({ cat: P.sign.cat, name: P.sign.name, p: P.point, campus: false, cuisine: null });
