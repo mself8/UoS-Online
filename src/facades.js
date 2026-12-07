@@ -169,7 +169,7 @@ export const FACADES = {
   // 시대융합관(2023): 유리 커튼월 앞에 흰 세로 루버
   finsWhite: {
     wall: '#e9e9e4', mat: 'plain', win: 'fins', fins: 6, finW: 10, fin: '#f8f8f4',
-    glass: ['#5d9cbc', '#c2e3f0'], frame: '#a9b3b8', band: '#e4e6e5', ground: 'glass', groundFrame: '#6c7479',
+    glass: ['#5d9cbc', '#c2e3f0'], frame: '#a9b3b8', band: '#e4e6e5', ground: 'arcade', groundFrame: '#4e5759', // 1층: 짙은 유리가 안으로 물러나 흰 기둥이 드러난다 (위키미디어 2026 사진)
     parapet: '#efefea', roof: '#6c7074', tint: 0.01, bay: 3.6,
   },
   // 새 음악관(2016): 짙은 회색 석재 + 맨 위층은 세로 루버 유리
