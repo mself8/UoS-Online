@@ -18,7 +18,7 @@ export const POST = [
   { id: 'reg', icon: '📮', name: '등기 편지', price: 2900, desc: '보통 500원 + 등기 2,400원. 받는 사람 서명까지 확인' },
   { id: 'parcel', icon: '📦', name: '소포', price: 2700, desc: '3kg·80cm 이하 창구 일반소포' },
 ];
-export const postOpen = (g) => g.weekday < 5 && g.hour >= 9 && g.hour < 18;
+export const postOpen = (g) => g.mainTurn('post') || (g.weekday < 5 && g.hour >= 9 && g.hour < 18); // 주 퀘스트 차례면 언제든 (game.mainTurn)
 
 // 무인 증명서 발급기
 export function openCert(g, where) {

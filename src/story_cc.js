@@ -53,9 +53,9 @@ export function ccZone(g) {
   const s = g.s, c = s.cc;
   if (!c || c.end) return null;
   if (!c.want) { ccCheck(g); return null; }
-  const step = CC_STEPS[c.seen], h = g.hour;
-  if (g.day > c.want.day || (g.day === c.want.day && h > step.hour + 1.5)) { c.want.day = g.day + (h > step.hour - 1 ? 1 : 0); g.chat.dm(c.id, `${step.name}에서 못 봤네 ㅠ ${c.want.day === g.day ? '오늘' : '내일'} 같은 시간 어때?`); return null; }
-  if (g.day !== c.want.day || h < step.hour - 1) return null;
+  const step = CC_STEPS[c.seen], h = g.hour, any = s.sideOn === 'cc'; // 서브 퀘스트 '씨씨'를 수락했으면 아무 때나 (runCC 가 약속 시각으로 넘긴다)
+  if (!any && (g.day > c.want.day || (g.day === c.want.day && h > step.hour + 1.5))) { c.want.day = g.day + (h > step.hour - 1 ? 1 : 0); g.chat.dm(c.id, `${step.name}에서 못 봤네 ㅠ ${c.want.day === g.day ? '오늘' : '내일'} 같은 시간 어때?`); return null; }
+  if (!any && (g.day !== c.want.day || h < step.hour - 1)) return null;
   const P = g.placeById[step.place], p = g.player.pos;
   if (!P || Math.hypot(P.spot[0] - p.x, P.spot[1] - p.z) > 9) return null;
   return { kind: 'cc', text: `💘 ${CAST[c.id].name} 만나기 (${step.name})` };
@@ -127,6 +127,13 @@ export async function runCC(g) {
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   const choose = async (opts) => { $('st-sub').classList.remove('hidden'); const o = await st.ask(opts); $('st-sub').classList.add('hidden'); if (o.bond) st.bond(o.bond); if (o.lines) await say(o.lines); return o; };
   g.player.setRiding(false);
+  // 서브 퀘스트 '씨씨'를 수락했으면 아무 때나 와도 만난다: 약속 시각이 아니면 다음 약속 시각까지 시계를 넘긴다 (사용자 2026-12-07 "2 예", 별빛 영화제처럼)
+  const h0 = g.hour;
+  if (s.sideOn === 'cc' && (h0 < step.hour - 1 || h0 > step.hour + 1.5)) {
+    const dh = (step.hour - h0 + 24) % 24;
+    g.advance(Math.round(dh * 60));
+    g.toast(`⏩ 약속 시각(${g.timeText()})까지 기다렸어요`);
+  }
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);
   if (c.seen === 0) {
     D.begin({ hour: 12.5 });

@@ -194,7 +194,7 @@ export function jongInvite(g) {
   c.jong = g.term;
   const today = g.minuteOfDay < 17.5 * 60, d = today ? g.day : g.day + 1, base = d * 1440;
   const B0 = s.bonds || {}, who = ['dakyung', ...['harin', 'jungin', 'seyeon', 'seohyun'].sort((a, b) => (B0[b] || 0) - (B0[a] || 0)).slice(0, 2)].filter((id) => CAST[id]);
-  g.chat.queue(Math.max(s.t + 3, base + (today ? 0 : 10 * 60)), 'dakyung', `🎉 종강!!! ${today ? '오늘' : '내일'} 저녁 7시 19고깃집에서 종강총회 하자! 다들 와~`, { inv: { kind: 'jong', who, at: base + 19 * 60 } });
+  g.chat.queue(Math.max(s.t + 3, base + (today ? 0 : 10 * 60)), 'dakyung', `🎉 종강!!! ${today ? '오늘' : '내일'} 저녁 7시 19고깃집에서 종강총회 하자! 다들 와~`, { inv: { kind: 'jong', who, at: base + 19 * 60, main: g.mainQuest()?.id === 'termend' } });
 }
 
 // 주 퀘스트 '기말고사와 종강'인데 종강총회를 놓쳤으면 (game.js rollDaily) 그날 저녁 7시로 다시 부른다 (사용자 2026-12-07: 주 퀘스트는 놓침 없이)
@@ -204,5 +204,5 @@ export function jongAgain(g) {
   c.jongAgain = g.day;
   const base = g.day * 1440, B0 = s.bonds || {};
   const who = ['dakyung', ...['harin', 'jungin', 'seyeon', 'seohyun'].sort((a, b) => (B0[b] || 0) - (B0[a] || 0)).slice(0, 2)].filter((id) => CAST[id]);
-  g.chat.queue(Math.max(s.t + 3, base + 10 * 60), 'dakyung', '🎉 종강총회 못 온 사람 많아서 오늘 저녁 7시 19고깃집에서 한 번 더! 이번엔 꼭 와~', { inv: { kind: 'jong', who, at: base + 19 * 60 } });
+  g.chat.queue(Math.max(s.t + 3, base + 10 * 60), 'dakyung', '🎉 종강총회 못 온 사람 많아서 오늘 저녁 7시 19고깃집에서 한 번 더! 이번엔 꼭 와~', { inv: { kind: 'jong', who, at: base + 19 * 60, main: true } });
 }

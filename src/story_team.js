@@ -46,7 +46,7 @@ export function meetState(g) {
   if (!f.teamRole && g.s.quest <= MAIN_QUESTS.findIndex((q) => q.id === 'story1')) return { ok: false, why: "1장 '팀플 조원 구하기'를 마치면 열려요" }; // 옛 저장은 역할이 이야기 기록에만 남아 지워졌다 → 1장을 마쳤으면 연다
   if (!e) return { ok: false, why: '시간표에 수업이 있어야 해요' };
   if ((w < 3 || w > 7) && g.mainQuest()?.id !== 'teampt') return { ok: false, why: '3~7주차에 모여요' }; // 주 퀘스트 '팀플' 차례면 언제든 (순서대로, 놓침 없이)
-  if (g.hour < 10 || g.hour >= 21) return { ok: false, why: '오전 10시~오후 9시에 모여요' };
+  if ((g.hour < 10 || g.hour >= 21) && g.mainQuest()?.id !== 'teampt') return { ok: false, why: '오전 10시~오후 9시에 모여요' };
   if (!ptDayOf(e, g.day)) return { ok: false, why: '이번 학기엔 발표할 수업 날이 남지 않았어요' };
   return { ok: true, e };
 }

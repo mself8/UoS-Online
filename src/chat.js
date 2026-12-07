@@ -233,7 +233,7 @@ export class Chat {
     }
     // 번개가 지나갔다
     const inv = this.invite();
-    if (inv && !inv.quest && s.t > inv.at + 90) {
+    if (inv && !inv.quest && !inv.main && s.t > inv.at + 90) { // main: 주 퀘스트 종강총회는 늦어도 그대로 (사용자 2026-12-07)
       if (inv.st === 'go') { this.post(inv.who[0], '어디야? 다음 번개엔 꼭 와 ㅠㅠ'); if (g.dest?.meet) g.clearDest(); }
       inv.st = inv.st === 'go' ? 'miss' : inv.st === 'open' ? 'past' : inv.st;
       c.inv = null; c.n++;
@@ -277,7 +277,7 @@ export class Chat {
   // 가게 앞 (game.checkZones): 모이는 시각 한 시간 반 뒤까지. 한 시간 넘게 일찍 오면 그 시각까지 기다렸다가 모인다 (사용자 2026-12-07 "19 일찍 갔는데 왜 같이 안 먹지")
   zone() {
     const g = this.g, inv = this.invite();
-    if (!inv || inv.st !== 'go' || (!inv.quest && g.s.t > inv.at + 90)) return null;
+    if (!inv || inv.st !== 'go' || (!inv.quest && !inv.main && g.s.t > inv.at + 90)) return null;
     const P = g.placeById[placeOf(MEETS[inv.kind])], p = g.player.pos;
     if (!P || Math.hypot(P.spot[0] - p.x, P.spot[1] - p.z) > 9) return null;
     const who = inv.who.map((o) => CAST[o].name.slice(-2)).join('·');

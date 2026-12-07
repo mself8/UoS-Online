@@ -63,6 +63,8 @@ export function hasSave() {
 }
 
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
+// 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
+const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4] };
 const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife' };
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
@@ -125,6 +127,15 @@ export class Game {
     this.peakView = new PeakView(this); // 배봉산 정상 야경 연출 (seoulview.js)
   }
   mainQuest() { return this.s ? MAIN_QUESTS[this.s.quest] : null; }
+  // 지금 주 퀘스트가 기다리는 행동인가. 차례면 영업시간·시각·체력 조건 없이 한다 (사용자 2026-12-07 "1 예": 주 퀘스트는 놓침 없이)
+  mainTurn(type) {
+    const q = this.mainQuest(), G = q?.goal;
+    if (!G) return false;
+    if (G.action === type) return true;
+    if (G.tour) return this.questParts(q).some((o, i) => !o.done && G.tour[i].includes(type));
+    const k = MAIN_PART_ACT[type];
+    return !!k && k[0] === q.id && !this.questParts(q)[k[1]]?.done;
+  }
   deptName() { return deptOf(this.s).name; }
 
   // ---------------------------------------------------------- 장소 찾기
@@ -912,7 +923,7 @@ export class Game {
         return { label: a.label, sub: open ? '편지 ₩500 · 등기 ₩2,900 · 소포 ₩2,700부터' : '평일 09:00~18:00에 열어요', disabled: !open, keep: true, onClick: () => openPost(this) };
       }
       case 'scholar': { // 학생서비스센터 장학 창구: 평일 09~18시, 증명서를 뗀 뒤
-        const open = this.weekday < 5 && h >= 9 && h < 18;
+        const open = this.mainTurn('scholar') || (this.weekday < 5 && h >= 9 && h < 18);
         return { label: a.label, sub: !open ? '평일 09:00~18:00에 열어요' : s.flags.cert ? '외부 장학 신청서 내기 · 10분' : '먼저 무인 증명서 발급기에서 재학증명서를 떼 오세요',
           disabled: !open || !s.flags.cert, onClick: () => {
             this.advance(10);
@@ -1002,7 +1013,7 @@ export class Game {
       case 'photobooth': // 아워에라 시대네컷 (photobooth.js): 친한 동기 셋과 네 컷
         return { label: a.label, sub: `${won(BOOTH.price)} · 친한 동기 셋과 네 컷, 앨범에 저장`, disabled: s.money < BOOTH.price, onClick: async () => { await runBooth(this); this.emit('action', { type: 'photobooth', place: P.id }); } };
       case 'gohome': // 통학: 역에서 집에 가면 내일 아침 등교 길을 고른다 (commute.js)
-        return { label: a.label, sub: h >= 17 || h < 4 ? '집에서 자고 내일 아침 회기역·청량리역·시립대입구 중 골라 등교' : '저녁 5시부터 집에 갈 수 있어요', disabled: !(h >= 17 || h < 4), onClick: () => goHome(this) };
+        return { label: a.label, sub: h >= 17 || h < 4 || this.mainTurn('gohome') ? '집에서 자고 내일 아침 회기역·청량리역·시립대입구 중 골라 등교' : '저녁 5시부터 집에 갈 수 있어요', disabled: !(h >= 17 || h < 4 || this.mainTurn('gohome')), onClick: () => goHome(this) };
       case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
         const n = s.tt.list.length;
         return { label: a.label, sub: n ? `이번 학기는 이미 ${n}과목 신청했어요` : '장바구니에 담고, 서버시간 10시 정각에 광클', disabled: !!n, onClick: async () => {
@@ -1015,7 +1026,7 @@ export class Game {
         } };
       }
       case 'print': { // 학생회관 지하 복사실: 학기 중 평일 09:00~19:30 (학교 편의시설 안내)
-        const open = this.day % 7 < 5 && h >= 9 && h < 19.5;
+        const open = this.mainTurn('print') || (this.day % 7 < 5 && h >= 9 && h < 19.5);
         return { label: a.label, sub: open ? `${won(a.price)}, 10분` : '평일 09:00~19:30에 열어요', disabled: !open || s.money < a.price, onClick: () => {
           s.money -= a.price; s.inv.printout = (s.inv.printout || 0) + 1; this.advance(10);
           this.toast('🖨️ 과제 10장 출력 완료. 아직 따끈따끈하다');

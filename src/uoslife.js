@@ -327,7 +327,7 @@ export function lifeAction(g, P, a) {
   const s = g.s, h = g.hour, wd = g.weekday, weekday = wd < 5, F = s.flags;
   switch (a.type) {
     case 'clinic': { // 보건소: 학생회관 2층, 평일 9~18 (점심 12~13), 진료 무료 (14-1)
-      const open = weekday && h >= 9 && h < 18 && !(h >= 12 && h < 13);
+      const open = g.mainTurn('clinic') || (weekday && h >= 9 && h < 18 && !(h >= 12 && h < 13)); // 주 퀘스트 차례면 언제든
       return { label: a.label, sub: !open ? '평일 09~18시 (점심 12~13시 쉼)' : F.clinic === g.day ? '오늘은 이미 진료받았어요' : '학생증만 있으면 무료 · 체력 +25 · 30분', disabled: !open || F.clinic === g.day,
         onClick: () => {
           F.clinic = g.day; s.energy = Math.min(s.maxEnergy, s.energy + 25); g.advance(30);
@@ -338,11 +338,11 @@ export function lifeAction(g, P, a) {
         } };
     }
     case 'career': { // 대학일자리플러스센터: 학생회관 2층 205호 (15-1), 교환학생 (15-4)
-      const open = weekday && h >= 9 && h < 18;
+      const open = g.mainTurn('career') || (weekday && h >= 9 && h < 18);
       return { label: a.label, sub: open ? '자소서 · 면접 연습, 교환학생 안내 · UOStory 마일리지' : '평일 09~18시', disabled: !open, onClick: () => { g.emit('action', { type: 'career', place: P.id }); careerMenu(g); } }; // 주 퀘스트 '2학기 준비'
     }
-    case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기
-      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy, onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.emit('action', { type: 'lounge', place: P.id }); g.toast('🛋️ 라운지에서 잠깐 쉬었다. 체력 +10', 'good'); } };
+    case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기. 주 퀘스트 차례면 체력이 가득이어도 (mainTurn)
+      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy && !g.mainTurn('lounge'), onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.emit('action', { type: 'lounge', place: P.id }); g.toast('🛋️ 라운지에서 잠깐 쉬었다. 체력 +10', 'good'); } };
     case 'dormlife': return { label: a.label, sub: s.dorm?.in ? `벌점 ${s.dorm.pen || 0} / 10점` : s.dorm?.out ? '퇴거됐어요 (다음 학기에 다시 신청)' : '입사 신청 (건강진단서 필요)', onClick: () => dormMenu(g) };
     case 'snackline': { // 시험기간 학생회 야식사업: 중간·기말 주 저녁 8~10시. 줄 서기 → 학생증 확인 → 간식 (해마다 학생회 공지라 시간은 게임 값, 20장 10번)
       const ex = examOf(g.day), open = ex && h >= 20 && h < 22;
