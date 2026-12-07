@@ -7,6 +7,20 @@ import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
 import { Catalog, clash, gridHTML, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
 import { EXAM, examOf, heldOf, gradeOfCourse, runExam, runAllNight } from './exam.js';
 import { openCert, openPost, postOpen, CERT_FEE } from './errands.js';
+import { MT, mtDay, runMT } from './story_mt.js';
+import { runSpeaking } from './speaking.js';
+import { meetState, runTeamMeet, runTeamPT } from './story_team.js';
+import { openCC, ccZone, runCC, wa } from './story_cc.js';
+import { VOLLEY, runVolley } from './story_volley.js';
+import { jeonnongDay, runJeonnong } from './story_sports.js';
+import { FEST, festNight, runFest } from './story_fest.js';
+import { troikaDay, runTroika } from './story_troika.js';
+import { termDone, openPortal, runTermEnd, openVacation, jongInvite } from './story_end.js';
+import { CONV, convPay, runConvJob, quickConvJob } from './story_conv.js';
+import { POOL, runPool } from './story_pool.js';
+import { openLife, openAudit, lifeAction, startDungeon } from './uoslife.js';
+import { drillAction } from './story_army.js';
+import { JJAJANG, runJjajang } from './story_jjajang.js';
 import { Router, RouteLine, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
@@ -453,6 +467,8 @@ export class Game {
     if (this.nearPlaces.length) offer(2, 3, { kind: 'place', ref: this.nearPlaces, text: this.nearPlaces.map((P) => P.name).join(', ') });
     const meet = this.chat?.zone(); // 콜 한 번개 가게 앞 (모이는 시각 앞뒤)
     if (meet) offer(1, 2, meet);
+    const cc = ccZone(this); // 씨씨: 만나자고 한 시각에 그 장소 앞 (story_cc.js)
+    if (cc) offer(1, 2, cc);
     const bill = this.sugang?.zone(); // 빌넣: 정원이 차서 놓친 과목 건물 앞 (수강신청 변경 기간)
     if (bill) offer(1.5, 2, bill);
     if (!this.player.seat && !this.player.riding) for (const st of this.world.seats || []) { // 벤치 앉기, 선베드 눕기 (장소보다 가까울 때)
@@ -523,6 +539,7 @@ export class Game {
     else if (c.kind === 'fun') this.fun.interact(c.ref);
     else if (c.kind === 'seat') this.sitOn(c.ref);
     else if (c.kind === 'meet') this.chat.meet();
+    else if (c.kind === 'cc') runCC(this);
     else if (c.kind === 'bill') this.sugang.beg(c.ref);
     else this.placeMenu(c.ref);
   }
@@ -642,7 +659,13 @@ export class Game {
           continue;
         }
         const Q = placeOf(e.b), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 출석 ${e.att}/${heldOf(e, this.day, m)}`;
-        const went = e.last === `${this.day}:${x.s}`;
+        const went = e.last === `${this.day}:${x.s}`, T = s.flags?.team;
+        // 팀플 발표 날 (story_team.js): 출석 대신 발표 (발표하면 출석으로 친다)
+        if (T && !T.done && T.day === this.day && T.course === e.name && Q && !went && m >= x.s - EARLY && m <= x.s + LATE) {
+          out.push({ label: `🎤 ${e.name} 팀플 발표하기`, sub: `${info} · 우리 조 차례 · 체력 12`, cls: 'primary', disabled: s.energy < 12 || this.cineOpen,
+            onClick: async () => { s.energy -= 12; await runTeamPT(this, e, x); this.emit('action', { type: 'teampt', place: Q.id }); this.emit('action', { type: 'class', place: Q.id }); this.refreshHUD(); this.save(); } });
+          continue;
+        }
         if (m >= x.s - EARLY && m <= x.s + LATE) {
           if (Q) out.push({ label: `📗 ${e.name} 출석하기${m > x.s ? ' (지각)' : ''}`, sub: went ? '이번 수업은 출석했어요' : `${info} · 체력 12`, cls: 'primary', keep: true,
             disabled: went || s.energy < 12, onClick: () => this.lecture(Q, e.subj, e.name, e.cat === 'major', { e, x }) });
@@ -662,7 +685,11 @@ export class Game {
     e[kind] = score;
     this.gainXP(this.boost(20 + Math.round(score / 4)));
     this.emit('action', { type: 'exam', kind });
-    if (kind === 'fin') this.finishCourse(e);
+    if (kind === 'fin') {
+      this.finishCourse(e);
+      // 마지막 기말고사: 성적 카드를 닫으면 포털 성적 조회, 단톡방엔 종강총회 (story_end.js)
+      if (termDone(this)) { jongInvite(this); const iv = setInterval(() => { if (!this.modalOpen && !this.cineOpen) { clearInterval(iv); openPortal(this); } }, 300); }
+    }
     else this.toast(`📝 ${e.name} 중간고사 ${score}점 · 기말고사는 ${EXAM.fin.week}주차예요`, score >= 70 ? 'good' : '');
     this.refreshHUD(); this.save();
   }
@@ -673,7 +700,7 @@ export class Game {
     e.done = true; e.grade = r.grade; e.gpts = r.pts; e.total = Math.round(r.total);
     s.gp += r.pts * e.cr; s.gc += e.cr;
     if (r.grade !== 'F') s.credits += e.cr;
-    s.tt.hist.push({ term: s.tt.term, code: e.code, name: e.name, cr: e.cr, grade: r.grade });
+    s.tt.hist.push({ term: s.tt.term, code: e.code, name: e.name, cr: e.cr, grade: r.grade, kind: e.kind }); // kind: 졸업사정(uoslife.js)에서 교양·전공 학점을 나눈다
     if (quiet) return;
     const rows = [['출석', `${e.att} / ${held}`], ['중간고사', e.mid != null ? `${e.mid}점` : '못 봄'], ['기말고사', e.fin != null ? `${e.fin}점` : '못 봄'], ['총점', `${e.total} / 100`]];
     this.modal('📊 성적이 나왔어요', `<div class="grade">${r.grade}</div><p style="text-align:center"><b>${esc(e.name)}</b> ${e.cr}학점</p>`
@@ -725,6 +752,11 @@ export class Game {
           this.emit('study', 1); this.emit('action', { type: 'study', place: P.id });
         } };
       }
+      case 'mt': { // 총MT (story_mt.js): 봄 학기 4주차 금요일 15시 청량리역, 14시부터 16시 반까지 모인다
+        const d = mtDay(this.day), today = d === this.day, open = today && h >= 14 && h < 16.5, dt = dateOfDay(d);
+        return { label: a.label, sub: open ? `오후 3시 집합 · 회비 ₩${MT.fee.toLocaleString('ko-KR')} · 다음 날 낮에 돌아와요` : today && h < 14 ? '오후 3시 집합 (2시부터 모여요)' : `다음 총MT: ${dt.month}월 ${dt.date}일(금) 오후 3시`,
+          disabled: !open || this.cineOpen, onClick: async () => { await runMT(this); this.emit('action', { type: 'mt' }); s.energy = Math.min(s.energy, s.maxEnergy * 0.3); this.refreshHUD(); this.save(); } }; // 밤샘: 레벨이 올라 체력이 차도 다시 바닥으로
+      }
       case 'cert': // 무인 증명서 발급기 (errands.js): 24시간
         return { label: a.label, sub: `재학·성적증명서 한 통 ₩${CERT_FEE} · 24시간`, disabled: s.money < CERT_FEE, onClick: () => openCert(this, a.where || P.name) };
       case 'post': { // 우편취급국 (errands.js): 평일 09~18시
@@ -739,6 +771,49 @@ export class Game {
             this.toast('🎓 장학 신청서를 냈어요. "결과는 문자로 알려 드려요"', 'good');
             this.emit('action', { type: 'scholar', place: P.id }); this.refreshHUD(); this.save();
           } };
+      }
+      case 'clinic': case 'career': case 'lounge': case 'dormlife': case 'snackline': return lifeAction(this, P, a); // uoslife.js
+      case 'drillbus': return drillAction(this, P, a); // 학생예비군 버스 (story_army.js)
+      case 'jjajang': { // 짜장면 배달 (story_jjajang.js): 동기가 있어야, 배달 시간에만
+        const open = h >= JJAJANG.open && h < JJAJANG.close;
+        return { label: a.label, sub: !s.chat ? '동기들과 친해지면 열려요' : !open ? '배달 11:00~21:30' : `${JJAJANG.price.toLocaleString('ko-KR')}원 (1/n) · 1시간 · 체력 +30`,
+          disabled: !s.chat || !open || s.money < JJAJANG.price || this.cineOpen, onClick: () => runJjajang(this) };
+      }
+      case 'dungeon': return { label: a.label, sub: s.flags.backgate ? `공략 ${s.flags.backgate}번 · 다시 도전` : '미니맵 없이 4분 안에 강의실 찾기', disabled: this.cineOpen, onClick: () => startDungeon(this) };
+      case 'convjob': { // 편의점 알바 (story_conv.js): 9~22시, 4시간. 처음 한 번은 장면
+        const open = h >= 9 && h < 22;
+        return { label: a.label, sub: `+${won(convPay())} (시급 ${won(CONV.wage)}), 체력 ${CONV.cost}${s.flags.conv ? '' : ' · 첫 출근'}`, disabled: !open || s.energy < CONV.cost || this.cineOpen,
+          onClick: async () => { if (s.flags.conv) quickConvJob(this); else await runConvJob(this); this.emit('action', { type: 'convjob', place: P.id }); this.refreshHUD(); this.save(); } };
+      }
+      case 'pool': { // 당구 내기 (story_pool.js): 오후~밤, 동기 한 명
+        const open = h >= 13 && h < 24;
+        return { label: a.label, sub: open ? `1시간 · 지면 음료수 ${won(POOL.bet)}` : '오후 1시부터 열어요', disabled: !open || this.cineOpen || !s.chat,
+          onClick: async () => { await runPool(this); this.emit('action', { type: 'pool', place: P.id }); this.refreshHUD(); this.save(); } };
+      }
+      case 'troika': { // 트로이카 (story_troika.js): 봄 학기 12주차 금요일 18시 반~20시 반 회기역
+        const d = troikaDay(this.day), today = d === this.day, open = today && h >= 18.5 && h < 20.5, did = s.flags.troika === this.day, dt = dateOfDay(d);
+        return { label: a.label, sub: did ? '오늘 트로이카에 다녀왔어요' : open ? '저녁 7시 · 회기역 앞 거리 · 세 학교 응원 대결' : today && h < 18.5 ? '저녁 7시 시작 (6시 반부터 모여요)' : `다음 트로이카: ${dt.month}월 ${dt.date}일(금) 저녁 7시`,
+          disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.troika = this.day; await runTroika(this); this.emit('action', { type: 'troika', place: P.id }); this.refreshHUD(); this.save(); } };
+      }
+      case 'fest': { // 대동제 마지막 밤 대강당 앞 공연 (story_fest.js): 5월 20일 20시 반~22시
+        const today = festNight(this.day), open = today && h >= 20.5 && h < 22, did = s.flags.fest === this.day;
+        return { label: a.label, sub: did ? '공연을 봤어요' : open ? `밤 9시 · 초대 가수 ${FEST.star}` : today ? '오늘 밤 9시 공연 (8시 반부터 들어가요)' : '대동제 마지막 날(5월 20일) 밤 9시',
+          disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.fest = this.day; await runFest(this); this.emit('action', { type: 'fest', place: P.id }); this.refreshHUD(); this.save(); } };
+      }
+      case 'jeonnong': { // 전농체전 축구 (story_sports.js): 봄 학기 10주차 목요일 13시 반~15시 대운동장
+        const d = jeonnongDay(this.day), today = d === this.day, open = today && h >= 13.5 && h < 15, did = s.flags.jeonnong === this.day, dt = dateOfDay(d);
+        return { label: a.label, sub: did ? '올해 경기는 끝났어요' : open ? '오후 2시 킥오프 · 8강부터 결승까지 · 체력 30' : today && h < 13.5 ? '오후 2시 킥오프 (1시 반부터 모여요)' : `다음 전농체전: ${dt.month}월 ${dt.date}일(목) 오후 2시`,
+          disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.jeonnong = this.day; await runJeonnong(this); this.emit('action', { type: 'jeonnong', place: P.id }); this.refreshHUD(); this.save(); } };
+      }
+      case 'volley': { // 동아리 배구 (story_volley.js): JUMP 회원만, 수요일 18시 반~21시 (체육관은 주중 21시까지)
+        const mine = this.fun.club()?.id === VOLLEY.club, open = this.weekday === VOLLEY.wd && h >= VOLLEY.hour - 0.5 && h < 21, did = s.flags.volley === this.day;
+        return { label: a.label, sub: !mine ? '동아리 박람회에서 JUMP(중앙 배구 동아리)에 들면 수요일 저녁마다 해요' : did ? '오늘 운동은 끝났어요' : open ? '수요일 저녁 7시 · 6대6 미니 게임 · 체력 20' : '수요일 저녁 7시에 모여요 (6시 반부터)',
+          disabled: !mine || !open || did || s.energy < 20 || this.cineOpen, onClick: async () => { s.flags.volley = this.day; await runVolley(this); this.emit('action', { type: 'volley', place: P.id }); this.refreshHUD(); this.save(); } };
+      }
+      case 'teammeet': { // 팀플 스터디룸 회의 (story_team.js): 1장 팀플 조를 짠 뒤 3~7주차 10~21시
+        const m = meetState(this);
+        return { label: a.label, sub: m.ok ? `${m.e.name} 팀플 · 두 시간 · 발표 날을 정해요` : m.why, disabled: !m.ok || this.cineOpen,
+          onClick: async () => { await runTeamMeet(this, m.e); this.emit('action', { type: 'teammeet', place: P.id }); this.refreshHUD(); this.save(); } };
       }
       case 'allnight': { // 시험 전날 밤샘 (exam.js runAllNight): 다음 날 시험이 있는 밤 9시~새벽 3시
         const next = this.minuteOfDay < 6 * 60 ? this.day : this.day + 1, ex = examOf(next), wdN = next % 7;
@@ -944,11 +1019,12 @@ export class Game {
     s.energy -= cls ? 12 : 8;
     const pool = shuffle(QUIZ[subject] || QUIZ.liberal).slice(0, 3);
     if (Math.random() < 0.25) pool[2] = pick(QUIZ.uos);
-    const useNote = (s.inv.note || 0) > 0;
-    if (useNote) s.inv.note--;
     const late = cls && this.minuteOfDay > cls.x.s;
     if (cls) cls.e.last = `${this.day}:${cls.x.s}`;
     let n = 0, right = 0;
+    const speak = /^대학영어/.test(course); // 대학영어(R·S·W): 퀴즈 대신 영어 문장 소리 내어 읽기 (speaking.js). 요약 노트는 쓰지 않는다
+    const useNote = !speak && (s.inv.note || 0) > 0;
+    if (useNote) s.inv.note--;
     const ask = () => {
       const q = pool[n];
       const order = shuffle(q.a.map((t, i) => ({ t, ok: i === q.c })));
@@ -996,7 +1072,8 @@ export class Game {
       if (s.credits >= this.catalog.gradCredits(s) && !s.graduated) { s.graduated = true; setTimeout(() => this.graduate(), 900); }
       this.save();
     };
-    ask();
+    if (speak) runSpeaking(this, { course, tag: cls ? ' · 교양' : ' · 청강', title: `${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}` }).then((r) => { right = r; finish(); });
+    else ask();
   }
 
   museum() {
@@ -1393,6 +1470,9 @@ export class Game {
     }
     const btns = [];
     if (!list.length) btns.push({ label: '✨ 추천 시간표 채우기', sub: `${year}학년 전공${year === 1 ? ' + 교양필수' : ''}, ${C.rule.std}학점 안팎`, keep: true, onClick: () => { this.autoFill(); this.openTimetable('grid', f); } });
+    btns.push({ label: '🎓 졸업사정', sub: '졸업 요건 · 우주공강 · 조교 한마디', onClick: () => openAudit(this) });
+    if (list.length && list.every((e) => e.done)) btns.push({ label: '🖥️ 포털 성적 조회', sub: '평점·재수강·성적 확인 메일', onClick: () => openPortal(this) },
+      { label: '🏖️ 방학 보내기', sub: '을왕리·평택·계절학기·알바 중에 골라요', cls: 'primary', onClick: () => (this.s.vac?.term === term ? openVacation(this) : runTermEnd(this)) });
     if (list.length && list.every((e) => e.done)) btns.push({ label: '🏖️ 방학 건너뛰고 다음 학기로', sub: `${this.termText(term + 1)} 첫날 아침`, cls: 'primary', onClick: () => this.nextTerm() });
     this.modal(`🗓️ ${this.termText()} 시간표`, html, btns, { wide: true });
     $('m-body').onclick = (ev) => {
@@ -1429,6 +1509,8 @@ export class Game {
     const mates = bonds.length ? `<p class="small">동기 ${bonds.map(([id, n]) => `${esc(CAST[id]?.name || id)} ${'💛'.repeat(Math.min(5, n))}`).join(' · ')}</p>` : '';
     this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}${ttl ? ` · 칭호 「${esc(ttl.name)}」` : ''}</p>${mates}${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, [
       { label: '📷 앨범', sub: '찍은 사진 보기', keep: true, onClick: () => openAlbum(this) },
+      { label: '📱 학교생활', sub: '졸업사정 · 등록금 · 장학 · 다전공 · 공강 맛집 · 후문던전', keep: true, onClick: () => openLife(this) },
+      { label: '💘 마음에 드는 사람', sub: s.cc?.end === 'couple' ? `${CAST[s.cc.id].name}${wa(CAST[s.cc.id].name)} 사귀는 중` : s.cc ? `${CAST[s.cc.id].name} · 친해지면 연락이 와요` : '고르면 친해질 때마다 장면이 열려요', keep: true, onClick: () => openCC(this) },
     ].concat(rows.map(([id, n]) => {
       const it = ITEMS[id] || { name: id, icon: '📦' };
       const u = it.use, hugged = u?.daily && s.fun?.hug === this.day;

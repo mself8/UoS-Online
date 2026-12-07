@@ -30,7 +30,16 @@ export const MEETS = {
   gongsa: { spot: 'n37021094', name: '공사판', short: '공사판', icon: '🍲', hour: 21, cost: 12000, table: 'pot', drink: '소주',
     ask: ['오늘 공사판 콜? 닭백숙 땡긴다', '정문 공사판에서 한잔 할 사람!'] },
 };
-export const placeOf = (m) => `food_${m.spot}`;
+// 수업 째고 한강 (story_hangang.js): 번개처럼 초대·콜·길 안내를 쓰지만 모이는 곳은 회기역이고 장면은 따로. 번개 순서에는 안 든다 (special)
+MEETS.hangang = { place: 'hoegi', name: '회기역 → 뚝섬 한강', short: '한강', icon: '🌸', hour: 15, special: true,
+  ask: ['날씨 미쳤다 🌸 오후 수업 째고 뚝섬 한강 갈 사람?? 3시 회기역!'] };
+// 생일 (story_bday.js): 내 생일 저녁, 명석이가 학생회관 앞으로 부른다 (깜짝 파티라 이름에 티를 내지 않는다)
+MEETS.bday = { place: 'sc', name: '학생회관 앞 (명석이가 부름)', short: '학생회관', icon: '👀', hour: 19, special: true,
+  ask: ['저녁 7시에 학생회관 앞에서 잠깐 볼 수 있어? 줄 게 있어서 ㅎㅎ'] };
+// 종강총회 (story_end.js): 마지막 기말고사를 본 날 방장이 단톡방에 올린다. 자리는 19고깃집 고기 불판
+MEETS.jong = { ...MEETS.ilgu, name: '종강총회 (일구19고깃집)', short: '종강총회', icon: '🎉', hour: 19, special: true, sub: '종강총회',
+  ask: ['🎉 종강!!! 저녁 7시 19고깃집에서 종강총회 하자! 다들 와~'] };
+export const placeOf = (m) => m.place || `food_${m.spot}`;
 
 // 둘러앉는 자리 (테이블 가운데가 원점, 앞쪽 +z). 0 = 나
 const SEATS = [[-0.42, 0.72, Math.PI], [-0.42, -0.72, 0], [0.42, -0.72, 0], [0.42, 0.72, Math.PI]];
@@ -367,7 +376,7 @@ export async function runMeetup(g, inv) {
   let tt = 0;
   D.tick = (dt) => { tt += dt; for (const [id, ch] of Object.entries(R.chars)) if (id !== 'me') ch.root.rotation.z = Math.sin(tt * 1.3 + id.length) * 0.015; };
   await D.fade(false, { ms: 1200 });
-  await D.caption(m.name, { sub: `${g.timeText()} · 동기 번개`, ms: 2200 });
+  await D.caption(m.name, { sub: `${g.timeText()} · ${m.sub || '동기 번개'}`, ms: 2200 });
 
   const hello = {
     grill: [{ who: A, text: '왔다! 여기 앉아. 고기 방금 올렸어.' }, { who: B, text: '여기 통삼겹 진짜 두껍다. 잘 구워야 돼.' }],

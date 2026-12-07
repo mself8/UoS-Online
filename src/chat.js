@@ -7,6 +7,12 @@
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf, runMeetup } from './meetup.js';
 import { dateOfDay } from './season.js';
+import { mtDay } from './story_mt.js';
+import { hangangDay, runHangang } from './story_hangang.js';
+import { runBirthday } from './story_bday.js';
+import { jeonnongDay } from './story_sports.js';
+import { troikaDay } from './story_troika.js';
+import { drillNotices, syncDrillAction } from './story_army.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -119,14 +125,36 @@ export class Chat {
   // 새 날 (game.rollDaily): 공지, 수다, 번개 초대를 오늘 시각에 줄 세운다
   daily() {
     const g = this.g, c = this.c;
+    syncDrillAction(g); // 예비군 버스 단추 (story_army.js): 불러온 뒤에도 대강당에 있게
     if (!c || c.rolled === g.day) return; // 불러오기마다 rollDaily 가 다시 불려도 하루 한 번
     c.rolled = g.day;
+    drillNotices(g, g.day); // 학생예비군 문자 (story_army.js)
     const d = g.day, base = d * 1440, dt = dateOfDay(d), key = `${dt.month}-${dt.date}`;
     for (const x of NOTICES[key] || []) this.queue(base + 8 * 60 + 20 + Math.random() * 40, 'dakyung', x, { keep: true });
+    // 총MT (story_mt.js): 열하루 전·전날·당일
+    const mt = mtDay(d), md = (k) => { const o = dateOfDay(k); return `${o.month}/${o.date}`; };
+    const mtSay = { [mt - 11]: `📢 총MT 공지! ${md(mt)}(금)~${md(mt + 1)}(토) 대성리 1박 2일 🚆 ${md(mt)} 오후 3시 청량리역 집합, 회비 4만원. MT는 공결 아니니까 금요일 오후 수업은 알아서!`,
+      [mt - 1]: '📢 내일 총MT! 오후 3시 청량리역. 늦으면 두고 간다 🚆', [mt]: '📢 오늘 총MT! 3시 청량리역에서 봐 🎒 지도에서 청량리역 찾아서 와!' }[d];
+    if (mtSay) this.queue(base + 8 * 60 + 35, 'dakyung', mtSay, { keep: true });
+    // 학사 (uoslife.js): 개강 날 등록금 고지서, 11주차 첫날 국가장학금 신청 기간
+    const tday = d % 112;
+    if (tday === 0) this.queue(base + 9 * 60, 'dakyung', '🧾 이번 학기 등록금 고지서 나왔대! 가방 → 📱 학교생활에서 장학금 빠진 금액 확인해 봐', { keep: true });
+    if (tday === 70) this.queue(base + 9 * 60 + 5, 'dakyung', '💰 다음 학기 국가장학금 신청 기간이야 (13주차까지)! 안 하면 교내 경제지원장학도 못 받는대. 가방 → 📱 학교생활', { keep: true });
+    // 전농체전 (story_sports.js): 사흘 전·당일
+    const jn = jeonnongDay(d), jnSay = { [jn - 3]: `⚽ 이번 주 목요일(${md(jn)}) 오후 2시 전농체전! 우리 과 축구팀 대운동장으로 모여~ 응원도 환영 📣`, [jn]: '⚽ 오늘 전농체전! 2시 대운동장. 선수들 1시 반까지 와!' }[d];
+    if (jnSay) this.queue(base + 8 * 60 + 40, 'dakyung', jnSay, { keep: true });
+    // 트로이카 (story_troika.js): 이틀 전·당일
+    const tk = troikaDay(d), tkSay = { [tk - 2]: `🎉 금요일(${md(tk)}) 저녁 7시 트로이카! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 와~`, [tk]: '🎉 오늘 저녁 7시 트로이카! 회기역 앞에서 만나자 🙌' }[d];
+    if (tkSay) this.queue(base + 8 * 60 + 45, 'dakyung', tkSay, { keep: true });
+    // 팀플 발표 날 아침 (story_team.js): 준호가 단톡방에 (팀플 조 단톡은 따로 없어서 과 단톡에)
+    const T = g.s.flags?.team;
+    if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 시간에 우리 조 발표야! 떨지 말고 하던 대로 💪`, { keep: true });
     const bd = g.s.birthday; // 내 생일 (새 게임에서 고름): 아침에 동기들 축하
     if (bd && bd.m === dt.month && bd.d === dt.date) {
       this.queue(base + 8 * 60 + 5, 'dakyung', `🎂 오늘 ${g.s.name} 생일이래!! 다들 축하해 줘 🎉`, { keep: true });
       ['harin', 'seyeon', 'jungin'].forEach((f, i) => this.queue(base + 8 * 60 + 7 + i * 2, f, ['생일 축하해!! 🎂', '생축생축 🥳 오늘 하루 행복해!', 'HBD!! 맛있는 거 먹어 🍰'][i], { keep: true }));
+      // 저녁 깜짝 파티 초대 (story_bday.js): 명석이 부르고, 정인과 친한 동기 하나가 같이 준비한다. 다른 번개보다 먼저 자리를 잡는다
+      if (c.inv == null) { c.bday = d; this.queue(base + 16 * 60 + 30, 'harin', MEETS.bday.ask[0], { inv: { kind: 'bday', who: ['harin', 'jungin', this.friend(['harin', 'jungin'])], at: base + MEETS.bday.hour * 60 } }); }
     }
     if (Math.random() < 0.55) {
       const [h, x, y] = pick(CHATTER), a = pick(GROUP), b = pick(GROUP.filter((o) => o !== a));
@@ -134,9 +162,14 @@ export class Chat {
       this.queue(at, a, x); this.queue(at + 2 + Math.random() * 4, b, y);
     }
     // 번개: 개강 다음 날 첫 번개, 그 뒤로 이틀에 한 번쯤 (기말 주간은 쉰다)
-    const termDay = d % 112;
-    if (c.inv == null && termDay >= 1 && termDay < 98 && (termDay === 1 || (d - c.last >= 2 && Math.random() < 0.6))) {
-      const kinds = Object.keys(MEETS), kind = kinds[c.n % kinds.length];
+    const termDay = d % 112, term = Math.floor(d / 112);
+    // 수업 째고 한강: 봄 학기 6주차 수요일 낮 (story_hangang.js). 한 학기에 한 번
+    if (c.bday === d) { /* 생일 파티 날엔 다른 번개를 안 연다 */ } else if (c.inv == null && term % 2 === 0 && d === hangangDay(term) && c.hangang !== term) {
+      const A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
+      this.queue(base + 12 * 60 + 40, A, MEETS.hangang.ask[0], { inv: { kind: 'hangang', who: [A, B, C], at: base + MEETS.hangang.hour * 60 } });
+      c.hangang = term; c.last = d;
+    } else if (c.inv == null && termDay >= 1 && termDay < 98 && (termDay === 1 || (d - c.last >= 2 && Math.random() < 0.6))) {
+      const kinds = Object.keys(MEETS).filter((k) => !MEETS[k].special), kind = kinds[c.n % kinds.length];
       const m = MEETS[kind], A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
       this.queue(base + (14 + Math.random() * 3) * 60, A, pick(m.ask), { inv: { kind, who: [A, B, C], at: base + m.hour * 60 } });
       c.last = d;
@@ -225,7 +258,7 @@ export class Chat {
     this.busy = true;
     if (g.dest?.meet) g.clearDest();
     g.player.setRiding(false);
-    const r = await runMeetup(g, inv);
+    const r = await (inv.kind === 'hangang' ? runHangang(g, inv) : inv.kind === 'bday' ? runBirthday(g, inv) : runMeetup(g, inv));
     const c = this.c;
     inv.st = 'done'; c.inv = null; c.n++;
     c.q = c.q.filter((e) => e.at >= g.s.t); // 모임 동안 밀린 말은 버린다 (다음 날 아침에 어제 답장이 뒤늦게 뜨지 않게)

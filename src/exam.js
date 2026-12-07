@@ -43,11 +43,16 @@ export function totalOf(e, held) {
   const quiz = e.att ? e.pts / (e.att * 3) : 0;
   return 20 * attRate(e, held) + 10 * quiz + 0.35 * (e.mid || 0) + 0.35 * (e.fin || 0);
 }
+// 학점 등급표 (2026 학점관리): A+ 96~100, A0 91~95, B+ 86~90 … D0 61~65, 60점 이하 F
+export function gradeOfTotal(total) {
+  if (total < 61) return { grade: 'F', pts: 0 };
+  const [grade, pts] = gradeOf(Math.min(4.5, 1 + (total - 61) * 0.1));
+  return { grade, pts };
+}
 export function gradeOfCourse(e, held) {
   const total = totalOf(e, held);
-  if (attRate(e, held) < 0.75 || total < 60) return { total, grade: 'F', pts: 0, why: attRate(e, held) < 0.75 ? '출석 미달' : '' };
-  const [grade, pts] = gradeOf(Math.min(4.5, 1 + (total - 60) * 0.1)); // 95↑ A+, 90 A0, 85 B+ … 60 D0
-  return { total, grade, pts, why: '' };
+  if (attRate(e, held) < 0.75) return { total, grade: 'F', pts: 0, why: '출석 미달' };
+  return { total, ...gradeOfTotal(total), why: '' };
 }
 // 시험 준비 정도 (0~1)
 export function prepOf(g, e, held) {
@@ -58,12 +63,13 @@ export function prepOf(g, e, held) {
 }
 
 // ------------------------------------------------------------ 강의실 세트
-// 학생은 -z 쪽 칠판을 본다. 원점 = 방 가운데 바닥
-const RW = 5.6, RD = 6.2, RH = 3.0;
+// 학생은 -z 쪽 칠판을 본다. 원점 = 방 가운데 바닥. kind 가 시험(mid·fin)이 아니면 그 글을 칠판에 쓰고 수업 자리로 (팀플 발표, story_team.js)
+export const RW = 5.6, RD = 6.2, RH = 3.0;
 const ROW_Z = (i) => -2.6 + i * 1.05; // 줄마다 책상 앞 가장자리
-function buildRoom(course, kind, me, seed) {
+export function buildRoom(course, kind, me, seed) {
   const grp = new THREE.Group();
-  grp.name = '강의실 시험 (세트)';
+  const exam = !!EXAM[kind];
+  grp.name = exam ? '강의실 시험 (세트)' : '강의실 (세트)';
   const B = Boxes();
   // 벽·천장 (마루와 옆벽 무늬는 그림)
   B.box(RW * 2, RH, 0.1, 0, RH / 2, -RD, '#eceae4'); B.box(RW * 2, RH, 0.1, 0, RH / 2, RD, '#e6e3dc');
@@ -129,19 +135,19 @@ function buildRoom(course, kind, me, seed) {
   const lamp = new THREE.MeshBasicMaterial({ color: '#fffdf6', toneMapped: false });
   for (const lx of [-3.2, 0, 3.2]) for (const lz of [-3.6, -0.8, 2.0, 4.6]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.03, 0.3), lamp); m.position.set(lx, RH - 0.03, lz); grp.add(m); }
   // 가운데 칠판 글씨, TV 화면
-  const kname = EXAM[kind].name;
+  const kname = exam ? EXAM[kind].name : kind;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.05), new THREE.MeshLambertMaterial({ emissive: '#1d3a2b', map: canvasTex(1024, 284, (x, w, h) => {
     x.fillStyle = '#2f5a43'; x.fillRect(0, 0, w, h);
     x.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 40; i++) x.fillRect((i * 173) % w, (i * 61) % h, 90, 6);
     x.fillStyle = '#f4f1e6'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = `700 76px ${FONT}`; x.fillText(kname, w / 2, h * 0.3);
     x.font = `500 40px ${FONT}`; x.fillText(course.length > 18 ? `${course.slice(0, 17)}…` : course, w / 2, h * 0.6);
-    x.font = `400 32px ${FONT}`; x.fillStyle = '#e9e2a8'; x.fillText('휴대폰은 가방에 · 시험 시간 75분', w / 2, h * 0.84);
+    x.font = `400 32px ${FONT}`; x.fillStyle = '#e9e2a8'; x.fillText(exam ? '휴대폰은 가방에 · 시험 시간 75분' : '조별 발표 · 한 조 10분', w / 2, h * 0.84);
   }) }));
   board.position.set(0, 1.55, -RD + 0.115); grp.add(board);
   const tvTex = canvasTex(384, 224, (x, w, h) => {
     x.fillStyle = '#123a73'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `700 40px ${FONT}`; x.fillText(kname, w / 2, h * 0.42); x.font = `400 22px ${FONT}`; x.fillText('부정행위 금지 · 휴대폰 OFF', w / 2, h * 0.7);
+    x.font = `700 40px ${FONT}`; x.fillText(kname, w / 2, h * 0.42); x.font = `400 22px ${FONT}`; x.fillText(exam ? '부정행위 금지 · 휴대폰 OFF' : course.slice(0, 14), w / 2, h * 0.7);
   });
   for (const sx of [-1, 1]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.78), new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false }));
@@ -149,34 +155,36 @@ function buildRoom(course, kind, me, seed) {
   }
   // 내 자리: 4번째 줄 오른쪽 덩어리 둘째 칸. 책상 위 시험지·답안지·펜·학생증
   const mine = seats.find((o) => o.i === 3 && o.sx === 1 && o.k === 1);
-  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.42), new THREE.MeshLambertMaterial({ emissive: '#5a5852', map: canvasTex(360, 504, (x, w, h) => {
-    x.fillStyle = '#fbfaf5'; x.fillRect(0, 0, w, h); x.fillStyle = '#1b1b1b'; x.textAlign = 'center';
-    x.font = `700 22px ${FONT}`; x.fillText(`${kname} 문제지`, w / 2, 40);
-    x.font = `500 15px ${FONT}`; x.fillText(course.length > 20 ? `${course.slice(0, 19)}…` : course, w / 2, 66);
-    x.strokeStyle = '#333'; x.lineWidth = 1.5; x.strokeRect(20, 84, w - 40, 34);
-    x.textAlign = 'left'; x.font = `400 13px ${FONT}`; x.fillText(`학번 ${me.sid}   이름 ${me.name}`, 30, 106);
-    for (let i = 0; i < QN; i++) {
-      const y = 150 + i * 70; x.font = `600 14px ${FONT}`; x.fillText(`${i + 1}.`, 24, y);
-      x.fillStyle = '#8a8a8a'; for (let l = 0; l < 2; l++) x.fillRect(46, y - 6 + l * 18, w - 80 - l * 60, 3);
-      x.fillStyle = '#1b1b1b';
-    }
-  }) }));
-  paper.rotation.x = -Math.PI / 2; paper.position.set(mine.x - 0.05, 0.763, mine.z - 0.4); paper.rotation.z = 0.06; grp.add(paper);
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshLambertMaterial({ color: '#f3f0e6', emissive: '#4a4842' }));
-  sheet.rotation.x = -Math.PI / 2; sheet.rotation.z = -0.12; sheet.position.set(mine.x + 0.25, 0.762, mine.z - 0.42); grp.add(sheet);
-  const B2 = Boxes();
-  B2.box(0.012, 0.012, 0.15, mine.x + 0.2, 0.775, mine.z - 0.33, '#1d3f8a', 0.4); // 펜
-  B2.box(0.085, 0.004, 0.054, mine.x - 0.32, 0.768, mine.z - 0.42, '#e8eef6'); // 학생증
-  grp.add(B2.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#333' })));
-  // 다른 학생: 한 칸씩 띄어 앉아(시험 자리) 고개 숙이고 쓴다
+  if (exam) {
+    const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.42), new THREE.MeshLambertMaterial({ emissive: '#5a5852', map: canvasTex(360, 504, (x, w, h) => {
+      x.fillStyle = '#fbfaf5'; x.fillRect(0, 0, w, h); x.fillStyle = '#1b1b1b'; x.textAlign = 'center';
+      x.font = `700 22px ${FONT}`; x.fillText(`${kname} 문제지`, w / 2, 40);
+      x.font = `500 15px ${FONT}`; x.fillText(course.length > 20 ? `${course.slice(0, 19)}…` : course, w / 2, 66);
+      x.strokeStyle = '#333'; x.lineWidth = 1.5; x.strokeRect(20, 84, w - 40, 34);
+      x.textAlign = 'left'; x.font = `400 13px ${FONT}`; x.fillText(`학번 ${me.sid}   이름 ${me.name}`, 30, 106);
+      for (let i = 0; i < QN; i++) {
+        const y = 150 + i * 70; x.font = `600 14px ${FONT}`; x.fillText(`${i + 1}.`, 24, y);
+        x.fillStyle = '#8a8a8a'; for (let l = 0; l < 2; l++) x.fillRect(46, y - 6 + l * 18, w - 80 - l * 60, 3);
+        x.fillStyle = '#1b1b1b';
+      }
+    }) }));
+    paper.rotation.x = -Math.PI / 2; paper.position.set(mine.x - 0.05, 0.763, mine.z - 0.4); paper.rotation.z = 0.06; grp.add(paper);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshLambertMaterial({ color: '#f3f0e6', emissive: '#4a4842' }));
+    sheet.rotation.x = -Math.PI / 2; sheet.rotation.z = -0.12; sheet.position.set(mine.x + 0.25, 0.762, mine.z - 0.42); grp.add(sheet);
+    const B2 = Boxes();
+    B2.box(0.012, 0.012, 0.15, mine.x + 0.2, 0.775, mine.z - 0.33, '#1d3f8a', 0.4); // 펜
+    B2.box(0.085, 0.004, 0.054, mine.x - 0.32, 0.768, mine.z - 0.42, '#e8eef6'); // 학생증
+    grp.add(B2.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#333' })));
+  }
+  // 다른 학생: 시험이면 한 칸씩 띄어 앉아 고개 숙이고 쓴다. 수업이면 붙어 앉아 앞을 본다
   let r0 = seed >>> 0 || 7;
   const r = () => { r0 = (r0 * 16807) % 2147483647; return r0 / 2147483647; };
   const people = [];
   for (const o of seats) {
-    if (o === mine || (o.k + o.i) % 2 === 1 || r() < 0.18) continue;
+    if (o === mine || (exam ? (o.k + o.i) % 2 === 1 || r() < 0.18 : r() < 0.3)) continue;
     const ch = makeCharacter({ ...randomLook(r), bag: null, shadows: false });
     ch.root.position.set(o.x, SIT_DROP, o.z); ch.root.rotation.y = Math.PI; sit(ch);
-    ch.armL.rotation.x = ch.armR.rotation.x = -1.25; ch.body.rotation.x = 0.22;
+    if (exam) { ch.armL.rotation.x = ch.armR.rotation.x = -1.25; ch.body.rotation.x = 0.22; } else ch.armL.rotation.x = ch.armR.rotation.x = -0.85;
     grp.add(ch.root); people.push(ch);
   }
   // 감독하는 교수님 (앞에서 천천히 오간다)

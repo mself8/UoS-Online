@@ -24,6 +24,9 @@ export const ACHIEVEMENTS = [
   { id: 'fest', icon: '🎆', name: '대동제 즐긴 사람', desc: '대동제 손목밴드 받기', ok: (s) => !!s.inv.fest },
   { id: 'blossom', icon: '🌸', name: '벚꽃 엔딩', desc: '벚꽃 주말에 사진 찍기', ok: (s) => !!s.inv.blossom_photo },
   { id: 'grad', icon: '🎓', name: '졸업생', desc: '졸업 학점 다 채우기', ok: (s) => !!s.graduated },
+  { id: 'tuition0', icon: '🧾', name: '실질 등록금 0원', desc: '장학금으로 등록금 고지서를 0원으로 (uoslife.js)', ok: (s) => !!s.flags?.tuition0 },
+  { id: 'army', icon: '🎖️', name: '돌아온 예비역', desc: '전역하고 복학 신청하기 (story_army.js)', ok: (s) => !!s.army?.applied },
+  { id: 'backgate', icon: '🗝️', name: '후문던전 공략자', desc: '미니맵 없이 후문에서 강의실 찾기 (uoslife.js)', ok: (s) => !!s.flags?.backgate },
 ];
 const XP = 30;
 

@@ -1,0 +1,480 @@
+// 학사·생활 심화 (docs/구현계획.md 6단계): 가방의 '📱 학교생활' 한 곳에 모은 화면들과 몇몇 장소 행동
+//   졸업사정 · 등록금 고지서 · 국가장학금 · UOStory 마일리지 · 복수전공·부전공·전과 · 공강 맛집 추천 · 후문던전
+//   장소 행동: 보건소 · 대학일자리플러스센터(교환학생 포함) · 학생라운지 · 생활관 생활(입사·택배·외박·벌점) · 시험기간 야식사업
+// 근거는 조사 파일 /workspace/uos-online-research/info/student_info.md 의 절 번호로 적는다. 학교 자료에 없는 값은 '게임 값'이라고 적었다
+import * as THREE from 'three';
+import { COLLEGES, deptOf, ITEMS } from './content.js';
+import { Router } from './route.js';
+import { canvasTex } from './set_hall.js';
+import { FOOD_SPOTS } from './food_spots.js';
+import { examOf, heldOf } from './exam.js';
+import { dateOfDay } from './season.js';
+import { openRooms } from './story_room.js';
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+const TERM = 112;
+const eul = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '을' : '를'; };
+const week = (day) => Math.floor((day % TERM) / 7) + 1;
+const MAJOR = (k) => /^전/.test(k || ''), GEN = (k) => /^교/.test(k || '');
+export const TUITION = 2156000; // 2026 인문사회계열 한 학기 (12-1). 다른 계열 금액은 못 찾아 같은 값을 쓴다
+const KOSAF = 1000000; // 국가장학금: 소득분위마다 다름 → 게임 값
+const LIFE = { uostory: 100, uostoryWon: 200000 };
+
+// ------------------------------------------------------------ 허브
+export function openLife(g) {
+  const s = g.s, w = week(g.day), kos = kosafOpen(g);
+  g.modal('📱 학교생활', `<p class="muted small">${esc(g.termText())} ${w}주차 · UOStory 마일리지 ${s.uostory || 0}점${s.dorm?.in ? ` · 생활관 벌점 ${s.dorm.pen || 0}점` : ''}</p>`, [
+    { label: '🎓 졸업사정', sub: '졸업 요건을 지금 얼마나 채웠나', onClick: () => openAudit(g) },
+    { label: '🧾 등록금 고지서', sub: '이번 학기 등록금과 장학금', onClick: () => openBill(g) },
+    { label: '💰 국가장학금 신청 (한국장학재단)', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.save(); openLife(g); } },
+    { label: '🎓 복수전공 · 부전공 · 전과', sub: s.major2 ? `${s.major2.type}: ${s.major2.dept}` : '조건과 신청 기간 보기', onClick: () => openMajor(g) },
+    { label: '🏠 자취방 구하기', sub: s.home ? `지금: ${s.home.area} 원룸` : '동네 셋 비교 · 하자 찾기 · 계약 상식', disabled: g.cineOpen, onClick: () => openRooms(g) },
+    { label: '📝 출석인정 신청 (이루넷)', sub: '유고결석·공결 · 증빙 서류를 붙여 종강 전까지', onClick: () => openExcuse(g) },
+    { label: '🍽️ 공강 맛집 추천', sub: '다음 수업 전에 갔다 오기 좋은 곳 · 맛집 전체 가성비 표', onClick: () => openFood(g) },
+    { label: '🗝️ 후문던전', sub: s.flags.backgate ? '공략 완료! 다시 도전할 수 있어요' : '미니맵 없이 후문에서 강의실 찾기', disabled: g.cineOpen, onClick: () => startDungeon(g) },
+  ]);
+}
+
+// ------------------------------------------------------------ 출석인정 신청 (유고결석·공결)
+// 서울시립대학교 출석인정에 관한 지침 (학사내규 제40조): 학부생은 이루넷 → 대학행정으로 종강일 전까지 신청, 기한이 지나면 인정 안 됨.
+//   사유별 증빙을 붙인다 (예비군훈련 관련 서류, 가족관계증명서, 진단서는 '격리 필요' 문구가 있어야 함, 행사 참석 확인서 등).
+//   기말고사 기간에 생긴 사유는 이루넷으로 못 내고 담당 교원에게 직접. 온라인 강좌는 원칙적으로 빠진다.
+// 게임: 증빙 = s.proofs [{ day, kind, name }] — 예비군 훈련(story_army.js)은 인정, 보건소 진료확인서는 '격리 필요' 문구가 없어 반려
+const mdOf = (day) => { const d = dateOfDay(day); return `${d.month}월 ${d.date}일`; };
+function openExcuse(g) {
+  const s = g.s, m = Math.floor(g.minuteOfDay), t0 = Math.floor(g.day / TERM) * TERM;
+  const list = s.tt.list.filter((e) => !e.done);
+  const fin = examOf(g.day) === 'fin';
+  // 그날 이 과목 수업 (예비군은 훈련 시간 07:40~퇴소 사이 수업만)
+  const slots = (e, p) => e.days.filter((x) => x.d === p.day % 7 && (p.day < g.day || x.s + x.dur <= m) && (p.kind !== 'drill' || (x.s >= 7 * 60 && x.s + x.dur <= (p.end || 18) * 60)));
+  const rows = [];
+  for (const p of (s.proofs || []).filter((q) => q.day >= t0 && q.day <= g.day && !q.used))
+    for (const e of list) if (!examOf(p.day) && slots(e, p).length && !(e.exc || []).includes(p.day)) rows.push({ p, e, n: slots(e, p).length });
+  const html = `<div class="pt-head"><b>이루넷</b><span>대학행정 · 출석인정 신청</span></div>
+    <p class="small">질병·예비군·가족 경조사처럼 피할 수 없는 사정으로 빠진 수업은 <b>증빙 서류</b>를 붙여 출석인정을 신청해요. 담당 교수님이 보고 승인해요.</p>
+    <p class="muted small">· 신청은 <b>종강일 전</b>까지. 기한이 지나면 인정되지 않아요.<br>· 기말고사 기간에 생긴 일은 이루넷으로 못 내고 교수님께 직접 내요.<br>· 질병은 '격리가 필요하다'는 문구가 있는 진단서여야 해요. 일반 진료확인서로는 안 돼요.<br>· 온라인 강좌는 원칙적으로 대상이 아니에요.</p>
+    ${rows.length ? '' : `<p>${list.length ? '이번 학기에 낼 수 있는 증빙이 없어요.' : '이번 학기 수업이 없어요.'}</p>`}`;
+  const btns = rows.map(({ p, e, n }) => ({ label: `${mdOf(p.day)} · ${e.name}`, sub: `${p.name} 첨부 · 수업 ${n}회`, keep: true, disabled: fin,
+    onClick: () => {
+      const miss = heldOf(e, g.day, m) - e.att;
+      if (p.kind !== 'drill' || miss <= 0) {
+        if (p.kind !== 'drill') p.used = true;
+        return g.modal('📝 반려', p.kind !== 'drill' ? `<p><b>${esc(e.name)}</b> 출석인정이 반려됐어요.</p><p class="muted small">담당 교수님: "일반 진료확인서로는 출석인정이 어려워요. 격리가 필요하다는 진단서가 있어야 해요."</p>`
+          : `<p>${mdOf(p.day)} <b>${esc(e.name)}</b>은 이미 출석으로 처리돼 있어요.</p>`, [{ label: '돌아가기', cls: 'primary', onClick: () => openExcuse(g) }]);
+      }
+      const k = Math.min(n, miss);
+      e.att += k; (e.exc ||= []).push(p.day);
+      if (list.every((x) => !slots(x, p).length || (x.exc || []).includes(p.day))) p.used = true;
+      g.save();
+      g.modal('📝 승인', `<p><b>${esc(e.name)}</b> ${mdOf(p.day)} 결석 ${k}회가 <b>공결</b>로 인정됐어요.</p><p class="muted small">출석 ${e.att} / ${heldOf(e, g.day, m)}</p>`, [{ label: '돌아가기', cls: 'primary', onClick: () => openExcuse(g) }]);
+    } }));
+  if (fin && rows.length) btns.unshift({ label: '기말고사 기간이에요', sub: '이 기간엔 담당 교수님께 직접 내요', disabled: true });
+  btns.push({ label: '닫기' });
+  g.modal('📝 출석인정 신청', html, btns, { wide: true });
+}
+
+// ------------------------------------------------------------ 졸업사정 (11-1 · 11-2 · 11-3 · 2-11) + 우주공강 + 조교 한마디
+export function openAudit(g) {
+  const s = g.s, C = g.catalog, hist = s.tt.hist.filter((h) => !h.re && h.grade !== 'F');
+  const total = s.credits, need = C.gradCredits(s);
+  const genCap = ['biz', 'hum'].includes(s.college) ? 51 : 48;
+  const gen = hist.filter((h) => GEN(h.kind)).reduce((a, h) => a + h.cr, 0), maj = hist.filter((h) => MAJOR(h.kind)).reduce((a, h) => a + h.cr, 0);
+  const gpa = s.gc ? s.gp / s.gc : 0;
+  const terms = new Set(s.tt.hist.filter((h) => !h.season).map((h) => h.term)).size + (s.tt.list.length && !s.tt.list.every((e) => e.done) ? 1 : 0);
+  const eng = s.cert?.eng, vol = s.cert?.vol || 0;
+  // 11-3: 자연·공학 650, 인문 700, 사회 750, 영어영문학과 800. 도시과학대학은 학과로 나누고, 예술체육·자유융합은 못 찾아 700
+  const dn = deptOf(s).name;
+  const engNeed = /영어영문/.test(dn) ? 800 : s.college === 'urb' ? (/행정|사회/.test(dn) ? 750 : 650) : { nat: 650, eng: 650, ai: 650, hum: 700, soc: 750, biz: 750 }[s.college] || 700;
+  const row = (k, have, needTxt, ok) => `<tr><th>${k}</th><td>${have}</td><td class="muted small">${needTxt}</td><td>${ok == null ? '·' : ok ? '✅' : '⬜'}</td></tr>`;
+  const rows = [
+    row('졸업 학점', `${total}학점`, `${need}학점`, total >= need),
+    row('교양', `${gen}학점${gen > genCap ? ` (${genCap}까지만 인정)` : ''}`, `졸업학점엔 ${genCap}학점까지`, true),
+    row('전공', `${maj}학점`, '학과 요람의 전공 최저학점', null),
+    row('전체 평점', gpa.toFixed(2), '2.00 이상', gpa >= 2),
+    row('등록 학기', `${terms}학기`, '8학기 이상', terms >= 8),
+    row('외국어 인증', eng ? `TOEIC ${eng}` : '아직', `TOEIC ${engNeed} (계열 기준)`, eng >= engNeed),
+    row('사회봉사', `${vol}시간`, '30시간', vol >= 30),
+  ];
+  if (s.major2?.type === '복수전공') rows.push(row('복수전공', s.major2.dept, '두 학과 졸업요건·인증 모두', null));
+  if (s.major2?.type === '부전공') rows.push(row('부전공', s.major2.dept, '그 학과 전공 21학점', null));
+  // 우주공강: 같은 날 수업 사이 3시간 넘게 빈 곳
+  const gaps = [];
+  for (let d = 0; d < 5; d++) {
+    const xs = s.tt.list.filter((e) => !e.done).flatMap((e) => e.days.filter((x) => x.d === d).map((x) => [x.s, x.s + x.dur, e.name])).sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < xs.length; i++) if (xs[i][0] - xs[i - 1][1] >= 180) gaps.push(`${'월화수목금'[d]} ${Math.floor(xs[i - 1][1] / 60)}시~${Math.floor(xs[i][0] / 60)}시`);
+  }
+  const tip = total < need * 0.25 && terms <= 2 ? '1학년 땐 교양필수부터 챙기세요. 대학영어 S·W, 글쓰기, UOS미래디자인이에요.'
+    : !eng ? '영어 인증은 2년 안의 정기시험만 돼요. 미리 한 번 봐 두면 편해요.'
+    : vol < 30 ? '사회봉사 30시간도 졸업 요건이에요. 방학에 몰아서 채우는 사람이 많아요.'
+    : gen > genCap ? `교양은 ${genCap}학점 넘게 들으면 졸업학점에 안 들어가요. 이제 전공 위주로!` : '좋아요. 이대로 쭉 가면 돼요.';
+  g.modal('🎓 졸업사정', `<table class="pt-tab"><tr><th>요건</th><th>지금</th><th>기준</th><th></th></tr>${rows.join('')}</table>
+    ${gaps.length ? `<p>🌌 우주공강: ${gaps.map(esc).join(', ')}</p>` : ''}
+    <p class="small"><b>학과 조교</b> ${esc(tip)}</p>
+    <p class="muted small">졸업 = 8학기 등록 · 교양·전공 최저학점 · 평점 2.00 · 졸업자격인증(외국어 + 사회봉사 30시간). 전공 최저학점은 학과마다 달라 요람을 봐야 해요.</p>`, [
+    { label: '📝 TOEIC 보기 (응시료 52,500원)', sub: eng ? `지금 ${eng}점 · 다시 보기` : '외국어 인증용', disabled: s.money < 52500, keep: true, onClick: () => { s.money -= 52500; s.cert = { ...(s.cert || {}), eng: Math.max(eng || 0, 600 + Math.round(Math.random() * 8) * 25 + Math.min(100, (s.xp || 0) / 50)) }; g.toast(`📝 TOEIC ${s.cert.eng}점`, 'good'); openAudit(g); } },
+    { label: '🤝 사회봉사 하루 (5시간)', sub: `지금 ${vol}시간 · 체력 25`, disabled: s.energy < 25 || g.cineOpen, keep: true, onClick: () => { s.energy -= 25; g.advance(5 * 60); s.cert = { ...(s.cert || {}), vol: vol + 5 }; s.uostory = (s.uostory || 0) + 5; g.toast('🤝 사회봉사 5시간 · UOStory +5', 'good'); openAudit(g); } },
+    { label: '닫기', cls: 'primary next' },
+  ], { wide: true });
+}
+
+// ------------------------------------------------------------ 등록금 고지서 (12-1 · 12-5 · 12-6) + UOStory 마일리지 (15-3)
+export function scholarOf(g) {
+  const s = g.s, prev = s.tt.prev;
+  // 교내장학은 한 학기에 하나 (12-5). 성적장학 금액은 못 찾아 게임 값: 직전 학기 평점 4.0↑ 수업료 전액, 3.5↑ 반액
+  const warn = prev && (prev.gpa < 1.75 || prev.f >= 3);
+  const list = [];
+  if (prev && !warn && prev.cr >= 12) { if (prev.gpa >= 4.0) list.push(['학업우수장학 Ⅰ종 (게임 값: 전액)', TUITION]); else if (prev.gpa >= 3.5) list.push(['학업우수장학 Ⅱ종 (게임 값: 반액)', TUITION / 2]); }
+  if (!warn && (s.uostory || 0) >= LIFE.uostory) list.push(['UOStory 비교과 장학 (게임 값)', LIFE.uostoryWon]);
+  const inner = list.sort((a, b) => b[1] - a[1])[0];
+  const out = inner ? [inner] : [];
+  if (s.kosaf === g.term) out.push(['국가장학금 (한국장학재단, 게임 값)', KOSAF]);
+  return { out, warn };
+}
+export function openBill(g) {
+  const s = g.s, { out, warn } = scholarOf(g);
+  const sum = out.reduce((a, [, v]) => a + v, 0), pay = Math.max(0, TUITION - sum);
+  if (pay === 0 && !s.flags.tuition0) { s.flags.tuition0 = true; g.toast('🏆 실질 등록금 0원!', 'gold'); }
+  g.modal('🧾 등록금 고지서', `<div class="pt-head"><b>UOS 포털</b><span>등록 · 등록금 고지서</span></div>
+    <p class="muted small">${esc(g.termText())} · ${esc(s.dept)} · ${esc(s.name)}</p>
+    <table class="pt-tab"><tr><th>등록금 (인문사회계열 기준)</th><td>${won(TUITION)}</td></tr>
+    ${out.map(([k, v]) => `<tr><th>− ${esc(k)}</th><td>${won(v)}</td></tr>`).join('')}
+    <tr><th><b>실제 낼 돈</b></th><td><b>${won(pay)}</b></td></tr></table>
+    ${warn ? '<p class="pt-warn">지난 학기 학사경고라 교내장학을 받을 수 없어요.</p>' : ''}
+    <p class="muted small">· 교내장학은 한 학기에 하나만, 고지서에서 미리 빠져요. 성적장학은 신청 없이 뽑혀요.<br>· 국가장학금은 한국장학재단에 따로 신청해야 해요. 안 하면 교내 경제지원장학에서도 빠져요.<br>· 납부는 우리은행 가상계좌나 카드 (신입생은 카드 안 됨). 재학생은 4번 나눠 낼 수 있어요.<br>· 게임에선 등록금이 가진 돈에서 빠지지 않아요.</p>`, [{ label: '확인', cls: 'primary next' }], { wide: true });
+}
+const kosafOpen = (g) => { const w = week(g.day); return w >= 11 && w <= 13; };
+
+// ------------------------------------------------------------ 복수전공·부전공·전과 (8-1 · 8-2 · 8-3)
+function openMajor(g) {
+  const s = g.s, gpa = s.gc ? s.gp / s.gc : 0, terms = new Set(s.tt.hist.filter((h) => !h.season).map((h) => h.term)).size;
+  const w = week(g.day), fall = g.term % 2 === 1;
+  const win = { 복수전공: w >= 10 && w <= 11, 부전공: (fall ? w >= 12 && w <= 13 : w >= 13 && w <= 14), 전과: fall && w >= 11 && w <= 12 };
+  const C = g.catalog, need = C.gradCredits(s), yr = Math.max(1, Math.min(4, terms / 2 + 1));
+  const why = {
+    복수전공: terms < 1 ? '1학기 이상 다녀야 해요' : !win.복수전공 ? '신청 기간: 매 학기 10~11주차 (5월 중순 · 11월 초)' : s.major2 ? '이미 신청했어요' : '',
+    부전공: terms < 1 ? '1학기 이상 다녀야 해요' : !win.부전공 ? '신청 기간: 복수전공보다 조금 늦게 (6월 초 · 11월 말)' : s.major2 ? '이미 신청했어요' : '',
+    전과: !win.전과 ? '신청 기간: 2학기 11~12주차 (11월 중순)' : terms < 1 ? '1학년 2학기 말부터' : gpa < 2.5 ? `평점 2.50 이상 (지금 ${gpa.toFixed(2)})` : s.credits < need * ((yr - 1) / 4) ? '졸업학점 × 학년/4 이상' : s.major2?.type === '전과' ? '이미 신청했어요' : '',
+  };
+  g.modal('🎓 복수전공 · 부전공 · 전과', `<table class="pt-tab">
+    <tr><th>복수전공</th><td class="small">2학년부터 하나만. 두 학과 졸업요건·졸업자격인증을 모두 채워야 해요. 건축학(5년제)·음악·조각·디자인은 안 받아요.</td></tr>
+    <tr><th>부전공</th><td class="small">그 학과 전공 21학점. 복수전공과 같이는 안 돼요. 포기하면 일반선택으로 인정될 수 있어요.</td></tr>
+    <tr><th>전과</th><td class="small">1학년 2학기 말~2학년 말. 교양필수·전공필수 이수, 졸업학점 × 학년/4, 평점 2.50 이상. 입학정원 20% 안에서 뽑아요.</td></tr>
+    <tr><th>모듈형</th><td class="small">가볍게: 마이크로디그리 12학점, 나노디그리 6학점.</td></tr></table>
+    <p class="muted small">지금 평점 ${gpa.toFixed(2)} · ${s.credits}학점 · ${terms}학기 이수</p>`,
+  ['복수전공', '부전공', '전과'].map((t) => ({ label: `${t} 신청`, sub: why[t] || '학업계획서를 써요', disabled: !!why[t], onClick: () => pickDept(g, t) })).concat([{ label: '닫기' }]), { wide: true });
+}
+function pickDept(g, type) {
+  const s = g.s, mine = deptOf(s).name, no = /건축학|음악|조각|디자인/;
+  const all = COLLEGES.flatMap((c) => c.depts.map((d) => d.name)).filter((n) => n !== mine && !(type === '복수전공' && no.test(n)));
+  const show = all.sort(() => Math.random() - 0.5).slice(0, 6);
+  g.modal(`🎓 ${type}: 어느 학과?`, '<p class="muted small">관심 있는 학과를 골라요</p>', show.map((d) => ({ label: d, onClick: () => writePlan(g, type, d) })).concat([{ label: '돌아가기', onClick: () => openMajor(g) }]));
+}
+function writePlan(g, type, dept) {
+  const s = g.s, gpa = s.gc ? s.gp / s.gc : 0;
+  const Q = [
+    ['지원 동기', [[`${dept} 수업을 교양으로 들어 보고, 내 전공과 이어서 더 깊게 공부하고 싶어졌습니다.`, 1], ['그냥 취업이 잘 될 것 같아서요.', 0]]],
+    ['학업 계획', [['2학년엔 전공기초, 3학년엔 전공심화를 듣고 졸업 프로젝트로 두 전공을 잇겠습니다.', 1], ['들을 수 있는 대로 들어 보겠습니다.', 0]]],
+    ['마무리', [['계획대로 학점과 졸업요건을 모두 채우겠습니다.', 1], ['잘 부탁드립니다!', 0]]],
+  ];
+  const got = [];
+  const step = () => {
+    if (got.length === Q.length) return done();
+    const [head, opts] = Q[got.length];
+    g.modal(`📝 학업계획서 · ${head} (${got.length + 1}/3)`, `<div class="mail"><div class="mail-to">${type} 신청 · ${esc(dept)}</div>${got.map((x) => `<p>${esc(x[0])}</p>`).join('') || '<p class="muted small">문장을 골라 계획서를 써요</p>'}</div>`,
+      [...opts].sort(() => Math.random() - 0.5).map((o) => ({ label: o[0], keep: true, onClick: () => { got.push(o); step(); } })), { noClose: true });
+  };
+  const done = () => {
+    const good = got.reduce((a, x) => a + x[1], 0);
+    // 선발: 학교 자료엔 학과·단과대 전형으로만 나와 기준 점수는 게임 값 (복수전공 평점 3.0, 전과 2.5 + 계획서)
+    const pass = type === '부전공' ? true : type === '전과' ? gpa >= 2.5 && good >= 2 : gpa >= 3.0 && good >= 2;
+    if (pass) s.major2 = { type, dept, term: g.term };
+    g.modal(pass ? '🎉 합격' : '😢 이번엔 아쉽게', `<p>${esc(dept)} ${type} ${pass ? '신청이 받아들여졌어요.' : '선발되지 못했어요.'}</p>${pass ? `<p class="muted small">${type === '전과' ? '다음 학기부터 새 학과 소속이에요 (게임에선 졸업사정에만 적어 둬요).' : '졸업사정 표에 요건이 더해졌어요.'}</p>` : `<p class="muted small">${gpa < (type === '전과' ? 2.5 : 3.0) ? '평점을 올려 다음 기간에 다시 도전해요.' : '학업계획서를 더 구체적으로 써 봐요.'}</p>`}`, [{ label: '확인', cls: 'primary next' }]);
+    g.gainXP(20); g.save();
+  };
+  step();
+}
+
+// ------------------------------------------------------------ 공강 맛집 추천 (가성비: 값 · 포만감 · 가는 시간)
+const FULL = [[/국밥|순대|백반|한식|고기|육류|돈가스|짜장|중식|부대|찌개|분식|김밥|라면|면|맘스터치|버거|치킨/, 3], [/카페|디저트|베이커리|빵|커피/, 1]];
+const fullOf = (k) => (FULL.find(([re]) => re.test(k || '')) || [0, 2])[1];
+function openFood(g) {
+  const s = g.s, P = g.player.pos, m = Math.floor(g.minuteOfDay), wd = g.weekday;
+  const next = s.tt.list.filter((e) => !e.done).flatMap((e) => e.days.filter((x) => x.d === wd && x.s > m).map((x) => [x.s, e.name])).sort((a, b) => a[0] - b[0])[0];
+  const free = next ? next[0] - m : 180;
+  const spots = FOOD_SPOTS.filter((f) => f.p && f.menu?.length && f.type !== 'bar').map((f) => {
+    const walk = Math.max(1, Math.round(Math.hypot(f.p[0] - P.x, f.p[1] - P.z) / 75)); // 한 사람 걸음 분당 약 75m
+    const price = Math.min(...f.menu.map((x) => x.price)), full = fullOf(f.kind), eat = f.type === 'cafe' ? 20 : 30;
+    return { f, walk, price, full, need: walk * 2 + eat, score: full * 10000 / price - walk * 0.4 };
+  }).filter((x) => x.need <= free).sort((a, b) => b.score - a.score).slice(0, 6);
+  const star = (n) => '🍚'.repeat(n) + '·'.repeat(3 - n);
+  g.modal('🍽️ 공강 맛집 추천', `<p>${next ? `다음 수업 <b>${esc(next[1])}</b>까지 ${free}분` : '오늘 남은 수업이 없어요 (세 시간 안에 갔다 오기)'}</p>
+    ${spots.length ? `<table class="pt-tab"><tr><th>가게</th><th>값</th><th>포만감</th><th>걸어서</th></tr>${spots.map((x) => `<tr><td>${x.f.icon} ${esc(x.f.name)}<br><small class="muted">${esc(x.f.kind)} · ${esc(x.f.area || '')}</small></td><td>${won(x.price)}${x.f.menu[0].est ? '<small class="muted">쯤</small>' : ''}</td><td>${star(x.full)}</td><td>${x.walk}분</td></tr>`).join('')}</table>` : '<p class="muted">갔다 오기엔 시간이 빠듯해요. 학생식당(C코너 3,800원)이나 편의점은 어때요?</p>'}
+    <p class="muted small">값은 가게 메뉴의 가장 싼 값 (일부는 어림). 걸어서 = 지금 자리에서 곧장 갈 때 어림 시간. 먹는 시간 30분(카페 20분)을 더해 맞췄어요.</p>`, [{ label: '📋 맛집 전체 가성비 표', sub: `${FOOD_SPOTS.filter((f) => f.p && f.menu?.length).length}곳 · 값 · 포만감 · 걸어서`, onClick: () => openFoodAll(g) }, { label: '닫기', cls: 'primary next' }], { wide: true });
+}
+// 맛집 전체 표 (2-B '식당 가성비 스탯': 맛집마다 값·포만감·가는 시간). 정렬: 가성비 · 가까운 · 싼
+function openFoodAll(g, by = 'value') {
+  const P = g.player.pos;
+  const rows = FOOD_SPOTS.filter((f) => f.p && f.menu?.length).map((f) => {
+    const walk = Math.max(1, Math.round(Math.hypot(f.p[0] - P.x, f.p[1] - P.z) / 75));
+    const price = Math.min(...f.menu.map((x) => x.price)), full = fullOf(f.kind);
+    return { f, walk, price, full, est: f.menu.some((x) => x.est), value: full * 10000 / price - walk * 0.4 };
+  }).sort(by === 'near' ? (a, b) => a.walk - b.walk : by === 'cheap' ? (a, b) => a.price - b.price : (a, b) => b.value - a.value);
+  const star = (n) => '🍚'.repeat(n) + '·'.repeat(3 - n);
+  const tab = (k, t) => ({ label: `${by === k ? '✅ ' : ''}${t}`, keep: true, onClick: () => openFoodAll(g, k) });
+  g.modal('📋 맛집 가성비 표', `<p class="muted small">값 = 메뉴 중 가장 싼 값 (* 는 어림값) · 포만감 = 음식 종류로 어림 · 걸어서 = 지금 자리에서 곧장 갈 때</p>
+    <div style="max-height:52vh;overflow:auto"><table class="pt-tab"><tr><th>가게</th><th>값</th><th>포만감</th><th>걸어서</th></tr>${rows.map((x) => `<tr><td>${x.f.icon} ${esc(x.f.name)}<br><small class="muted">${esc(x.f.kind)} · ${esc(x.f.area || '')}</small></td><td>${won(x.price)}${x.est ? '*' : ''}</td><td>${star(x.full)}</td><td>${x.walk}분</td></tr>`).join('')}</table></div>`,
+    [tab('value', '가성비 순'), tab('near', '가까운 순'), tab('cheap', '싼 순'), { label: '닫기', cls: 'primary next' }], { wide: true });
+}
+
+// ------------------------------------------------------------ 후문던전: 미니맵·지도 없이 후문에서 강의실 찾기
+const BACKGATE = [68.1, -215.1]; // 서울시립대 후문 따릉이 대여소 (OSM)
+// 표지판: 후문→목표 길찾기 경로가 꺾이는 갈림길마다 화살표 판, 경로 둘레의 막다른 길 끝에 빨간 판. 던전이 끝나면 치운다
+function signBoard(text, color, arrow) {
+  return canvasTex(512, 128, (x, w, h) => {
+    x.fillStyle = color; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 6; x.strokeRect(5, 5, w - 10, h - 10);
+    x.fillStyle = '#fff'; x.font = '800 52px "Pretendard Variable", Pretendard, "Noto Sans KR", sans-serif'; x.textBaseline = 'middle';
+    if (arrow === 'r') { x.textAlign = 'left'; x.fillText(text, 30, h / 2 + 3); x.beginPath(); x.moveTo(w - 30, h / 2); x.lineTo(w - 90, h / 2 - 36); x.lineTo(w - 90, h / 2 + 36); x.fill(); }
+    else if (arrow === 'l') { x.textAlign = 'right'; x.fillText(text, w - 30, h / 2 + 3); x.beginPath(); x.moveTo(30, h / 2); x.lineTo(90, h / 2 - 36); x.lineTo(90, h / 2 + 36); x.fill(); }
+    else { x.textAlign = 'center'; x.fillText(text, w / 2, h / 2 + 3); }
+  });
+}
+function buildSigns(g, P) {
+  const grp = new THREE.Group(); grp.name = '후문던전 표지판';
+  const r = (g.router ||= new Router(g.data, g.world)).route(BACKGATE[0], BACKGATE[1], [P.spot]);
+  if (!r) return grp;
+  const pts = r.pts, postM = new THREE.MeshLambertMaterial({ color: '#5b6068' }), y0 = (x, z) => g.world.groundAt(x, z);
+  const posts = [], near = (x, z, d = 12) => posts.some(([px, pz]) => Math.hypot(px - x, pz - z) < d);
+  const post = (x, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), postM); m.position.set(x, y0(x, z) + 1.3, z); grp.add(m); posts.push([x, z]); };
+  // 판 두 장을 등지게: 앞면은 화살표가 오른쪽, 뒷면은 왼쪽에 그려서 어느 쪽에서 봐도 (dx, dz) 쪽을 가리키고 글자도 바로 읽힌다
+  const board = (x, z, dx, dz, text, color) => {
+    const yaw = Math.atan2(-dz, dx); // 판의 +x 가 (dx, dz)
+    for (const side of [0, 1]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.42), new THREE.MeshBasicMaterial({ map: signBoard(text, color, dx || dz ? (side ? 'l' : 'r') : null), toneMapped: false }));
+      m.position.set(x + dx * 0.75, y0(x, z) + 2.25, z + dz * 0.75); m.rotation.y = yaw + side * Math.PI;
+      grp.add(m);
+    }
+  };
+  let last = null, n = 0;
+  const name = P.name.length > 6 ? P.name.slice(0, 6) + '…' : P.name;
+  for (let i = 1; i < pts.length - 1 && n < 8; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+    const a1 = Math.atan2(bz - az, bx - ax), a2 = Math.atan2(cz - bz, cx - bx), turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
+    if (turn < 0.5 || (last && Math.hypot(bx - last[0], bz - last[1]) < 30) || Math.hypot(bx - BACKGATE[0], bz - BACKGATE[1]) < 10) continue;
+    const l = Math.hypot(cx - bx, cz - bz) || 1, dx = (cx - bx) / l, dz = (cz - bz) / l;
+    const sx = bx - dz * 2.2, sz = bz + dx * 2.2; // 길 옆으로 비켜 세운다
+    if (g.world.isBlocked(sx, sz, 0.3)) continue;
+    post(sx, sz); board(sx, sz, dx, dz, name, '#1f5fa8'); last = [bx, bz]; n++;
+  }
+  // 막다른 길: 길 끝점 가운데 다른 길과 안 닿는 점, 경로에서 10~60m
+  const key = (p) => `${Math.round(p[0])},${Math.round(p[1])}`, deg = new Map();
+  for (const rd of g.data.roads) if (!rd.area && rd.pts.length > 1) for (const p of rd.pts) deg.set(key(p), (deg.get(key(p)) || 0) + 1);
+  const dPath = (x, z) => Math.min(...pts.map(([px, pz]) => Math.hypot(px - x, pz - z)));
+  let m = 0;
+  for (const rd of g.data.roads) {
+    if (m >= 5 || rd.area || rd.pts.length < 2 || !['footway', 'path', 'service', 'pedestrian', 'steps'].includes(rd.t)) continue;
+    for (const p of [rd.pts[0], rd.pts.at(-1)]) {
+      if (m >= 5 || deg.get(key(p)) !== 1) continue;
+      const d = dPath(p[0], p[1]);
+      if (d < 10 || d > 60 || near(p[0], p[1]) || g.world.isBlocked(p[0], p[1], 0.3)) continue;
+      post(p[0], p[1]); board(p[0], p[1], 0, 0, '막다른 길', '#c0392b'); m++;
+    }
+  }
+  return grp;
+}
+export function startDungeon(g) {
+  const s = g.s, cands = Object.values(g.placeById).filter((P) => P.b && P.spot && !P.point && P.id !== 'dorm').map((P) => ({ P, d: Math.hypot(P.spot[0] - BACKGATE[0], P.spot[1] - BACKGATE[1]) })).filter((x) => x.d > 220 && x.d < 520);
+  if (!cands.length) { g.toast('찾아갈 건물이 없어요'); return; }
+  const { P } = cands[Math.floor(Math.random() * cands.length)], LIMIT = 240;
+  g.closeModal?.(); g.forceCloseModal?.();
+  g.clearDest?.();
+  g.player.setRiding(false);
+  g.player.place(BACKGATE[0], BACKGATE[1], Math.PI); // 방향 힌트는 주지 않는다
+  const mm = document.getElementById('minimap-wrap'); if (mm) mm.style.visibility = 'hidden';
+  const signs = buildSigns(g, P); g.scene.add(signs);
+  const hud = document.createElement('div'); hud.id = 'dg-hud'; hud.className = 'dg-hud'; document.body.appendChild(hud);
+  const t0 = performance.now();
+  const end = (ok) => {
+    clearInterval(iv); hud.remove(); if (mm) mm.style.visibility = '';
+    g.scene.remove(signs); signs.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    if (ok) { s.flags.backgate = (s.flags.backgate || 0) + 1; g.gainXP(g.boost ? g.boost(40) : 40); g.toast(`🗝️ 후문던전 공략! ${P.name}까지 ${Math.round((performance.now() - t0) / 1000)}초`, 'gold'); }
+    else g.toast('⌛ 시간 초과… 후문 길은 다음에 다시!', '');
+    g.save();
+  };
+  const iv = setInterval(() => {
+    if (g.mapOpen) { g.closeMap?.(); g.toast('🗝️ 던전에선 지도를 볼 수 없어요'); }
+    const left = LIMIT - (performance.now() - t0) / 1000, p = g.player.pos;
+    hud.innerHTML = `🗝️ 후문던전 · <b>${esc(P.name)}</b> 찾기 · ${Math.max(0, Math.ceil(left))}초`;
+    if (Math.hypot(p.x - P.spot[0], p.z - P.spot[1]) < 10) return end(true);
+    if (left <= 0) end(false);
+  }, 400);
+  g.toast(`🗝️ 후문에서 출발! 미니맵 없이 ${P.name}${eul(P.name)} ${LIMIT / 60}분 안에 찾아가요`, 'gold');
+}
+
+// ------------------------------------------------------------ 장소 행동
+export function lifeAction(g, P, a) {
+  const s = g.s, h = g.hour, wd = g.weekday, weekday = wd < 5, F = s.flags;
+  switch (a.type) {
+    case 'clinic': { // 보건소: 학생회관 2층, 평일 9~18 (점심 12~13), 진료 무료 (14-1)
+      const open = weekday && h >= 9 && h < 18 && !(h >= 12 && h < 13);
+      return { label: a.label, sub: !open ? '평일 09~18시 (점심 12~13시 쉼)' : F.clinic === g.day ? '오늘은 이미 진료받았어요' : '학생증만 있으면 무료 · 체력 +25 · 30분', disabled: !open || F.clinic === g.day,
+        onClick: () => {
+          F.clinic = g.day; s.energy = Math.min(s.maxEnergy, s.energy + 25); g.advance(30);
+          if (!F.healthCert) F.healthCert = true;
+          (s.proofs ||= []).push({ day: g.day, kind: 'clinic', name: '보건소 진료확인서' });
+          g.modal('🏥 보건소', `<p>진료를 받고 감기약을 받았어요. 체력 +25</p><p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+        } };
+    }
+    case 'career': { // 대학일자리플러스센터: 학생회관 2층 205호 (15-1), 교환학생 (15-4)
+      const open = weekday && h >= 9 && h < 18;
+      return { label: a.label, sub: open ? '자소서 · 면접 연습, 교환학생 안내 · UOStory 마일리지' : '평일 09~18시', disabled: !open, onClick: () => careerMenu(g) };
+    }
+    case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기
+      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy, onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.toast('🛋️ 라운지에서 잠깐 쉬었다. 체력 +10', 'good'); } };
+    case 'dormlife': return { label: a.label, sub: s.dorm?.in ? `벌점 ${s.dorm.pen || 0} / 10점` : s.dorm?.out ? '퇴거됐어요 (다음 학기에 다시 신청)' : '입사 신청 (건강진단서 필요)', onClick: () => dormMenu(g) };
+    case 'snackline': { // 시험기간 학생회 야식사업: 중간·기말 주 저녁 8~10시. 줄 서기 → 학생증 확인 → 간식 (해마다 학생회 공지라 시간은 게임 값, 20장 10번)
+      const ex = examOf(g.day), open = ex && h >= 20 && h < 22;
+      return { label: a.label, sub: !ex ? '중간·기말고사 주 저녁 8~10시' : !open ? '저녁 8~10시' : F.snackline === g.day ? '오늘은 받았어요' : '줄 서기 → 학생증 확인 → 간식', disabled: !open || F.snackline === g.day,
+        onClick: () => {
+          if (!s.inv.idcard) { g.toast('🪪 학생증이 없으면 못 받아요. 학생서비스센터에서 학생증부터!'); return; }
+          F.snackline = g.day; g.advance(20);
+          const id = Math.random() < 0.5 ? 'kimbap' : 'banana'; s.inv[id] = (s.inv[id] || 0) + 1;
+          g.modal('🍙 학생회 야식사업', `<p>20분 줄 서서 학생증 확인을 받고 ${ITEMS[id].icon} ${ITEMS[id].name}${eul(ITEMS[id].name)} 받았어요.</p><p class="muted small">"시험 잘 봐요! 화이팅!" 학생회 사람들이 응원해 줬어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+        } };
+    }
+  }
+  return null;
+}
+function careerMenu(g) {
+  const s = g.s;
+  g.modal('💼 대학일자리플러스센터', '<p>1:1 진로·취업 상담, 멘토링, 채용설명회를 해요. 연습할 때마다 UOStory 마일리지가 쌓여요.</p>', [
+    { label: '✍️ 자소서 문장 고르기', sub: '더 좋은 문장을 골라요 · 3문제', onClick: () => practice(g, 'cv') },
+    { label: '🎤 모의 면접', sub: '면접 질문에 답 고르기 · 3문제', onClick: () => practice(g, 'iv') },
+    { label: '🌏 교환학생 안내', sub: '75개국 654개교 · 등록금은 우리 학교에만', onClick: () => exchange(g) },
+    { label: '🏭 현장실습 지원', sub: s.intern ? (s.intern.done ? '다녀왔어요' : '합격! 이번 방학에 가요') : '방학 4주 · 학점 인정 · 실습지원비', onClick: () => internship(g) },
+    { label: '닫기' },
+  ]);
+}
+const PRACTICE = {
+  cv: [['어떤 경험을 쓸까요?', ['팀플에서 일정이 밀렸을 때 할 일을 다시 나눠 발표를 제때 끝냈습니다.', 1], ['저는 책임감이 강하고 성실한 사람입니다.', 0]],
+    ['지원 동기는?', ['이 회사의 데이터 분석 서비스를 써 보며, 사용자 기록을 정리하는 일에 관심이 생겼습니다.', 1], ['어릴 때부터 이 회사가 꿈이었습니다.', 0]],
+    ['끝맺음은?', ['입사 후 첫해에는 업무 도구를 익혀 팀 보고서를 혼자 만들 수 있게 하겠습니다.', 1], ['뽑아만 주신다면 뭐든 열심히 하겠습니다!', 0]]],
+  iv: [['"1분 자기소개 해 보세요."', ['전공에서 배운 것 하나와 그걸 쓴 경험 하나로 짧게 말한다', 1], ['태어난 곳부터 차례대로 말한다', 0]],
+    ['"우리 회사 단점이 뭐라고 생각해요?"', ['찾아본 사실을 하나 들고, 내가 도울 수 있는 점과 함께 말한다', 1], ['"단점은 없습니다!"', 0]],
+    ['"마지막으로 질문 있나요?"', ['"신입이 첫 석 달 동안 주로 맡는 일이 궁금합니다."', 1], ['"없습니다."', 0]]],
+};
+function practice(g, kind) {
+  const s = g.s, Q = PRACTICE[kind];
+  let i = 0, right = 0;
+  const ask = () => {
+    if (i === Q.length) {
+      s.uostory = (s.uostory || 0) + 10 + right * 5; g.gainXP(10 + right * 5); g.advance(30); s.flags[kind] = (s.flags[kind] || 0) + 1;
+      return g.modal('💼 연습 끝', `<p>${right} / ${Q.length} 좋은 답! UOStory 마일리지 +${10 + right * 5}점 (지금 ${s.uostory}점)</p><p class="muted small">마일리지가 ${LIFE.uostory}점을 넘으면 다음 등록금 고지서에서 비교과 장학(게임 값)을 받아요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+    }
+    const [q, ...opts] = Q[i];
+    g.modal(`💼 ${kind === 'cv' ? '자소서' : '모의 면접'} ${i + 1}/${Q.length}`, `<p><b>${esc(q)}</b></p>`, [...opts].sort(() => Math.random() - 0.5).map(([t, ok]) => ({ label: t, keep: true, onClick: () => { if (ok) right++; g.toast(ok ? '👍 상담 선생님: 좋아요, 구체적이에요!' : '🤔 상담 선생님: 조금 더 구체적으로 써 볼까요?', ok ? 'good' : ''); i++; ask(); } })), { noClose: true });
+  };
+  ask();
+}
+function exchange(g) {
+  const s = g.s, gpa = s.gc ? s.gp / s.gc : 0, eng = s.cert?.eng || 0;
+  g.modal('🌏 교환학생', `<p>협정 대학 75개국 654개교 (2026). 교환학생은 <b>등록금을 우리 학교에만</b> 내고, 상대 대학에선 기숙사비 등만 내요. 다녀와서 학과에 학점 인정을 신청해요.</p>
+    <p class="muted small">신청: 이루넷 → 대학행정 → 국제교류 → 파견교환학생. 국제학생증(ISIC)은 19,000원, 학생서비스센터에서 당일 발급.<br>학교마다 어학 점수 기준이 달라요. 게임에선 평점 3.0 · TOEIC 750 이상이면 선발돼요 (게임 값).</p>
+    <p>지금 평점 ${gpa.toFixed(2)} · TOEIC ${eng || '없음'}</p>`, [
+    { label: '지원하기', sub: s.flags.exchange ? '이미 선발됐어요' : '', disabled: !!s.flags.exchange, onClick: () => {
+      const ok = gpa >= 3.0 && eng >= 750;
+      if (ok) { s.flags.exchange = g.term; s.uostory = (s.uostory || 0) + 20; }
+      g.modal(ok ? '🌏 선발!' : '😢 이번엔 아쉽게', ok ? '<p>교환학생으로 뽑혔어요! UOStory +20점. (파견 학기는 이야기에서 이어져요)</p>' : `<p>${gpa < 3 ? '평점' : '어학 점수'}이 기준에 못 미쳤어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+    } },
+    { label: '닫기' },
+  ]);
+}
+// 현장실습 (15-4 '교환학생·현장실습에 지원'): 학교 누리집엔 '현장실습 온라인시스템' 메뉴만 확인, 학점·기간·지원비 규정은 못 찾음.
+//   게임 값: 2학년부터(30학점 이상), 자소서·면접 연습을 한 번씩 하면 합격, 방학 4주 계절제 · 3학점(P) · 실습지원비 80만 원
+export const INTERN = { minCr: 30, weeks: 4, cr: 3, pay: 800000 };
+function internship(g) {
+  const s = g.s, I = s.intern, ready = (s.flags.cv || 0) > 0 && (s.flags.iv || 0) > 0;
+  g.modal('🏭 현장실습', `<p>방학 동안 기업·기관에서 일해 보고 <b>학점</b>을 인정받는 제도예요. 신청은 학교 현장실습 온라인시스템에서 해요.</p>
+    <p class="muted small">게임에선 2학년(${INTERN.minCr}학점)부터, 방학 ${INTERN.weeks}주 · ${INTERN.cr}학점(P) · 실습지원비 ${won(INTERN.pay)}이에요. 자소서·면접 연습을 한 번씩 하고 가면 붙어요.</p>
+    <p>지금 ${s.credits}학점 · 자소서 연습 ${s.flags.cv || 0}번 · 모의 면접 ${s.flags.iv || 0}번</p>`, [
+    { label: '지원하기', sub: I ? (I.done ? '다녀왔어요' : '이미 합격했어요') : s.credits < INTERN.minCr ? `${INTERN.minCr}학점부터 지원할 수 있어요` : '', disabled: !!I || s.credits < INTERN.minCr, onClick: () => {
+      if (ready) { s.intern = { term: g.term, done: false }; s.uostory = (s.uostory || 0) + 10; g.save(); }
+      g.modal(ready ? '🏭 합격!' : '😢 서류 탈락', ready ? '<p>현장실습에 합격했어요! 이번 학기가 끝나면 방학 메뉴에서 실습을 갈 수 있어요. UOStory +10점</p>'
+        : '<p>자기소개서가 조금 아쉬웠대요. 일자리센터에서 자소서·면접 연습을 한 번씩 해 보고 다시 지원해요.</p>', [{ label: '확인', cls: 'primary' }]);
+    } },
+    { label: '닫기' },
+  ]);
+}
+// 방학 메뉴(story_end.js)에 넣는 단추
+export function internButtons(g, run, done) {
+  const I = g.s.intern;
+  if (!I || I.done || I.term !== g.term) return [];
+  return [{ label: `🏭 현장실습 ${INTERN.weeks}주`, sub: done ? '다녀왔어요' : `합격한 곳 · ${INTERN.cr}학점(P) · 실습지원비 ${won(INTERN.pay)}`, disabled: done, onClick: run }];
+}
+const TASKS = [['첫 주: 팀장님이 엑셀 자료 정리를 맡겼어요', ['빈 칸·중복부터 찾아 표시하고, 고친 내용을 따로 적어 둔다', 1], ['보기 좋게 색부터 칠한다', 0]],
+  ['둘째 주: 회의록을 써 달래요', ['정해진 것·할 일·담당자·기한 순서로 짧게 쓴다', 1], ['들은 말을 순서대로 다 받아 적는다', 0]],
+  ['셋째 주: 모르는 일이 생겼어요', ['찾아본 것과 막힌 곳을 정리해서 사수님께 묻는다', 1], ['혼자 끝까지 붙잡고 있는다', 0]]];
+export function runIntern(g) {
+  const s = g.s;
+  return new Promise((res) => {
+    let i = 0, right = 0;
+    const ask = () => {
+      if (i === TASKS.length) {
+        s.intern.done = true; s.money += INTERN.pay; s.credits += INTERN.cr; s.uostory = (s.uostory || 0) + 20;
+        s.tt.hist.push({ term: s.tt.term, code: 'INTERN', name: '현장실습 (계절제)', cr: INTERN.cr, grade: 'P', season: true, kind: '일선' });
+        g.gainXP(g.boost ? g.boost(40 + right * 10) : 40 + right * 10); g.save();
+        return g.modal('🏭 현장실습 끝', `<p>${INTERN.weeks}주 실습을 마쳤어요. 일 ${right} / ${TASKS.length} 잘 해냈어요!</p><p>${INTERN.cr}학점(P) 인정 · 실습지원비 ${won(INTERN.pay)} · UOStory +20점</p>`, [{ label: '확인', cls: 'primary', onClick: () => { g.forceCloseModal(); res(); } }], { noClose: true });
+      }
+      const [q, ...opts] = TASKS[i];
+      g.modal(`🏭 현장실습 ${i + 1}/${TASKS.length}`, `<p><b>${esc(q)}</b></p>`, [...opts].sort(() => Math.random() - 0.5).map(([t, ok]) => ({ label: t, keep: true, onClick: () => { if (ok) right++; g.toast(ok ? '👍 사수님: 잘했어요!' : '🤔 사수님: 다음엔 이렇게 해 봐요', ok ? 'good' : ''); i++; ask(); } })), { noClose: true });
+    };
+    ask();
+  });
+}
+// 생활관 (13장): 입사(추첨, 건강진단서) · 택배 · 외박 신청 · 저녁 자유시간 사건(벌점) · 벌점 10점 퇴거
+function dormMenu(g) {
+  const s = g.s, D = s.dorm || {}, F = s.flags;
+  if (!D.in) {
+    g.modal('🏠 생활관 입사', `<p>신청은 생활관 누리집에서, 신청자 중 <b>추첨</b>으로 뽑아요 (2026 약 1,190명).</p><p class="muted small">관리비 (학기당, 밥값 별도): 생활관 2·3인실 764,000원 · 국제학사 1,120,000원. 게임에선 가진 돈에서 빠지지 않아요.<br>서류: 건강진단서 (보건소에서 무료로).</p>`, [
+      { label: '입사 신청', sub: D.out === g.term ? '이번 학기엔 퇴거돼서 못 해요' : !F.healthCert ? '먼저 보건소에서 건강진단서를 떼요' : '추첨 결과는 바로', disabled: !F.healthCert || D.out === g.term, onClick: () => {
+        const ok = Math.random() < 0.7; // 추첨 당첨률은 못 찾아 게임 값
+        if (ok) s.dorm = { in: true, pen: 0, term: g.term };
+        g.modal(ok ? '🎉 당첨!' : '😢 낙첨', ok ? '<p>생활관에 들어왔어요. 벌점 10점이 쌓이면 퇴거예요. 방에서 요리 8점, 배달 음식 5점, 소음 5점…</p>' : '<p>이번 추첨엔 떨어졌어요. 다음에 다시!</p>', [{ label: '확인', cls: 'primary next' }]);
+        g.save();
+      } },
+      { label: '닫기' },
+    ]);
+    return;
+  }
+  const pen = D.pen || 0;
+  g.modal('🏠 생활관', `${pen >= 7 ? '<p class="pt-warn">⚠️ 퇴사 경고: 벌점이 10점이 되면 생활관에서 나가야 해요.</p>' : ''}<div class="dm-pen"><i style="width:${Math.min(100, pen * 10)}%"></i><span>벌점 ${pen} / 10</span></div>
+    <p class="muted small">2일 이상 외박은 하루 전에 외박신청서. 세탁실·체력단련실 06~01시. 이성 숙소 무단출입·부탄가스 반입은 바로 퇴실.</p>`, [
+    { label: '📦 택배실에서 택배 찾기', sub: F.parcel === g.day ? '오늘은 찾았어요' : '1층 택배실', disabled: F.parcel === g.day, onClick: () => { F.parcel = g.day; g.advance(10); const id = ['banana', 'kimbap'][Math.floor(Math.random() * 2)]; s.inv[id] = (s.inv[id] || 0) + 1; g.toast(`📦 집에서 온 택배! ${ITEMS[id].icon} ${ITEMS[id].name}`, 'good'); dormMenu(g); } },
+    { label: '📝 외박 신청서 내기', sub: F.overnight === g.day ? '냈어요' : '집에 자고 올 땐 미리', disabled: F.overnight === g.day, onClick: () => { F.overnight = g.day; g.toast('📝 외박 신청 완료'); dormMenu(g); } },
+    { label: '🏠 본가에서 자고 오기', sub: F.overnight === g.day ? '외박 신청했어요 · 체력 가득' : '외박 신청 안 하면 벌점!', disabled: g.hour < 17, onClick: () => goHome(g) },
+    { label: '🌙 저녁 자유시간', sub: F.dormEve === g.day ? '오늘은 끝' : '방에서 무엇을 할까?', disabled: F.dormEve === g.day || g.hour < 18, onClick: () => dormEvening(g) },
+    { label: '닫기' },
+  ]);
+}
+// 외박: 신청서를 냈으면 그냥 다녀오고, 안 냈으면 무단 외박 벌점 (게임 값 5점)
+function goHome(g) {
+  const s = g.s, D = s.dorm, ok = s.flags.overnight === g.day;
+  g.advance((g.day + 1) * 1440 + 8 * 60 - s.t); s.energy = s.maxEnergy;
+  if (!ok) D.pen = (D.pen || 0) + 5;
+  const out = D.pen >= 10;
+  if (out) s.dorm = { in: false, out: g.term, pen: D.pen };
+  g.modal(ok ? '🏠 집밥 먹고 왔다' : '⚠️ 무단 외박', ok ? '<p>엄마 밥 먹고 푹 잤다. 체력 가득!</p>' : `<p>외박 신청서를 안 내서 무단 외박 벌점 5점. 누적 ${D.pen}점</p>${out ? '<p class="pt-warn">벌점 10점이라 생활관에서 나가야 해요.</p>' : ''}`, [{ label: '확인', cls: 'primary next' }]);
+  g.refreshHUD(); g.save();
+}
+function dormEvening(g) {
+  const s = g.s, D = s.dorm;
+  s.flags.dormEve = g.day;
+  const opts = [['🍜 방에서 몰래 라면 끓이기', 8, '사감 선생님께 들켰다! 방 안 취사 벌점 8점'], ['🛵 배달 음식 방으로 시키기', 5, '배달은 1층에서 받아야 해요. 벌점 5점'], ['🎮 친구들 불러 밤새 게임', 5, '옆방 민원… 소음 벌점 5점'], ['📚 조용히 과제하고 자기', 0, '평화로운 밤. 체력 +10']];
+  g.modal('🌙 생활관 저녁', '<p>룸메이트: "배고프다… 뭐 할래?"</p>', opts.map(([t, p, msg]) => ({ label: t, onClick: () => {
+    if (p) { D.pen = (D.pen || 0) + p; } else s.energy = Math.min(s.maxEnergy, s.energy + 10);
+    const out = D.pen >= 10;
+    if (out) { s.dorm = { in: false, out: g.term, pen: D.pen }; }
+    g.modal(out ? '🚪 퇴거 통보' : p ? '⚠️ 벌점' : '🌙 굿나잇', `<p>${msg}</p>${out ? '<p class="pt-warn">누적 벌점 10점 이상이라 생활관에서 나가야 해요.</p>' : p ? `<p>누적 벌점 ${D.pen}점 (10점이면 퇴거)</p>` : ''}`, [{ label: '확인', cls: 'primary next' }]);
+    g.save();
+  } })));
+}

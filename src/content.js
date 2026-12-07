@@ -205,6 +205,7 @@ export const PLACES = [
   { id: 'lib', name: '중앙도서관', icon: '📚', b: '중앙도서관', stamp: true, actions: [
     { type: 'study', label: '열람실에서 공부하기' },
     { type: 'libseat', label: '🪑 좌석 발권기 (자리 잡기·연장)' },
+    { type: 'teammeet', label: '👥 3층 스터디룸 팀플 회의' },
     { type: 'allnight', label: '🌙 시험 전날 밤샘 공부' },
     { type: 'nap', label: '엎드려 잠깐 자기' },
   ] },
@@ -214,12 +215,17 @@ export const PLACES = [
     { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2, cost: 22 },
     { type: 'cert', label: '🖨️ 무인 증명서 발급기 (2층 학생서비스센터 앞)', where: '학생회관 2층' },
     { type: 'scholar', label: '🎓 학생서비스센터 장학 창구 (2층)' },
+    // 학사·생활 심화 (uoslife.js): 조사 파일 14-1 보건소(2층), 15-1 대학일자리플러스센터(205호), 시험기간 학생회 야식사업
+    { type: 'clinic', label: '🏥 보건소 진료 (2층, 무료)' },
+    { type: 'career', label: '💼 대학일자리플러스센터 (205호)' },
+    { type: 'snackline', label: '🍙 학생회 시험기간 야식사업' },
   ] },
   { id: 'it', name: '정보기술관', icon: '💻', b: '정보기술관', stamp: true, actions: [
     { type: 'lecture', subject: 'cs' }, { type: 'lecture', subject: 'eng' },
   ] },
   { id: 'c21', name: '21세기관', icon: '🏫', b: '21세기관', stamp: true, actions: [
     { type: 'lecture', subject: 'liberal' }, { type: 'lecture', subject: 'soc' },
+    { type: 'lounge', label: '🛋️ 학생라운지에서 쉬기 (101호)' }, // uoslife.js, 조사 파일 16-8
   ] },
   { id: 'mirae', name: '미래관', icon: '📈', b: '미래관', actions: [{ type: 'lecture', subject: 'biz' }, { type: 'lecture', subject: 'math' }, { type: 'cert', label: '🖨️ 무인 증명서 발급기 (1층 로비)', where: '미래관 1층 로비' }] },
   { id: 'law', name: '법학관', icon: '⚖️', b: '법학관', actions: [{ type: 'lecture', subject: 'soc' }] },
@@ -242,16 +248,17 @@ export const PLACES = [
   { id: 'fusion', name: '시대융합관', icon: '🧩', b: '시대융합관', actions: [{ type: 'lecture', subject: 'liberal' }, { type: 'lecture', subject: 'cs' }] },
   { id: 'changgong', name: '창공관', icon: '🚀', b: '창공관', actions: [{ type: 'lecture', subject: 'biz' }] },
   { id: 'media', name: '미디어관', icon: '🎬', b: '미디어관', actions: [{ type: 'lecture', subject: 'art' }] },
-  { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }, { type: 'eat', rest: 'irum' }] },
+  { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }, { type: 'eat', rest: 'irum' }, { type: 'volley', label: '🏐 체육관 JUMP 배구 정기 운동' }] },
   { id: 'museum', name: '박물관', icon: '🏺', b: '서울시립대학교박물관', stamp: true, actions: [{ type: 'museum', label: '전시 둘러보기' }] },
-  { id: 'hall', name: '대강당', icon: '🎭', b: '대강당', stamp: true, actions: [{ type: 'show', label: '공연 보기' }] },
+  { id: 'hall', name: '대강당', icon: '🎭', b: '대강당', stamp: true, actions: [{ type: 'show', label: '공연 보기' }, { type: 'fest', label: '🎤 대강당 앞 특설무대 (대동제 마지막 밤)' }] },
   { id: 'jajak', name: '자작마루', icon: '🪵', b: '자작마루', actions: [{ type: 'rest', label: '잠깐 쉬어 가기' }] },
   { id: 'greenhouse', name: '자동화온실', icon: '🪴', b: '자동화온실', actions: [{ type: 'rest', label: '식물 구경하기' }] },
   { id: 'dorm', name: '기숙사', icon: '🛏️', b: ['국제학사(본관)', '국제학사(신관)', '생활관'], stamp: true, actions: [
     { type: 'sleep', label: '내 방에서 자기' },
+    { type: 'dormlife', label: '🏠 생활관 생활 (입사 · 택배 · 외박 · 저녁)' },
   ] },
   { id: 'wellness', name: '웰니스센터', icon: '🏋️', b: '웰니스센터', actions: [{ type: 'exercise', label: '운동하기', gain: 2 }, { type: 'lecture', subject: 'sport' }] },
-  { id: 'field', name: '운동장', icon: '⚽', area: '운동장', campus: true, stamp: true, actions: [{ type: 'exercise', label: '트랙 달리기', gain: 1 }] },
+  { id: 'field', name: '운동장', icon: '⚽', area: '운동장', campus: true, stamp: true, actions: [{ type: 'exercise', label: '트랙 달리기', gain: 1 }, { type: 'jeonnong', label: '⚽ 전농체전 학과 대항 축구' }] },
   { id: 'pond', name: '하늘못', icon: '🌊', area: '하늘못', stamp: true, actions: [{ type: 'wish', label: '동전 던지고 소원 빌기' }] },
   { id: 'jajuteo', name: '자주터', icon: '🌳', area: '자주터', stamp: true, actions: [{ type: 'rest', label: '벤치에 앉아 쉬기' }] },
   { id: 'peak', name: '배봉산 정상', icon: '⛰️', poi: { cat: 'peak' }, r: 18, stamp: true, actions: [{ type: 'view', label: '서울 내려다보기' }] },
@@ -271,11 +278,19 @@ export const PLACES = [
   { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', price: 3500, energy: 18 }] },
   // 수강신청 풀코스 (sugang.js): 정문 앞 레드포스 PC방 시립대점 (전농로 222 3층, 네이버 플레이스 37.58394, 127.05362 → 게임 좌표)
   { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }] },
+  // 짜장면 배달 (story_jjajang.js): 하늘못 물가 나무 데크 (음악관 앞 가운데에서 반지름 11m, 방위 75°)
+  { id: 'deck', name: '하늘못 나무 데크', icon: '🥢', point: [195.3, -53.4], r: 8, actions: [{ type: 'jjajang', label: '🥢 짜장면 시켜 먹기 (돗자리 모임)' }] },
+  // 후문던전 (uoslife.js): 서울시립대 후문 따릉이 대여소 자리 (OSM)
+  { id: 'backgate', name: '후문', icon: '🗝️', point: [68.1, -215.1], r: 9, actions: [{ type: 'dungeon', label: '🗝️ 후문던전 도전 (미니맵 없이 강의실 찾기)' }] },
+  // 프라자당구장 (카카오맵: 전농로 222, 레드포스 PC방과 같은 건물 · 2026-12-07). 당구 내기는 story_pool.js
+  { id: 'billiards', name: '프라자당구장', icon: '🎱', point: [-516.5, -96.5], r: 7, actions: [{ type: 'pool', label: '🎱 동기와 당구 내기 (4구)' }] },
+  // GS25 휘경럭키점 (카카오맵: 전농로38길 89 · 2026-12-07). 게임 지도엔 OSM 의 이름 없는 GS25 중 전농로38길 위 한 곳. 알바는 story_conv.js
+  { id: 'gs25', name: 'GS25 휘경럭키점', icon: '🏪', point: [-289.6, -523.1], r: 7, actions: [{ type: 'convjob', label: '🏪 편의점 아르바이트 (4시간)' }] },
   // 아워에라 서울시립대본점 (셀프 사진관, 전농로36나길 4 · 네이버 플레이스 37.5849946, 127.0528810 → 게임 좌표). 네 컷은 photobooth.js
   { id: 'ourera', name: '아워에라 (시대네컷)', icon: '📸', point: [-584.0, -209.5], r: 7, actions: [{ type: 'photobooth', label: '📸 동기들과 시대네컷 찍기' }] },
   // 통학 역 (OSM 역 노드 옆 출입구 앞): 청량리역은 역사 북쪽 왕산로 쪽, 회기역은 캠퍼스 쪽 남쪽 출입구
-  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
-  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'mt', label: '🎒 총MT 출발 (대성리 1박 2일)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [{ type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
 ];
 
 export const SHOPS = {
@@ -561,6 +576,14 @@ export const SIDE_QUESTS = [
   // 교내 심부름 (구현계획 E '새내기 행정 투어'): 학교 시설을 직접 써 본다. tour = [행동, 장소] 셋을 순서 없이
   { id: 'q9', title: '새내기 행정 투어', desc: '학교 시설 써 보기: 중앙도서관 좌석 발권기로 자리 잡기 · 학생회관 지하 복사실에서 출력하기 · 전농관 카페 이룸에서 커피 사기 (이루매 굿즈도 구경)',
     goal: { tour: [['libseat'], ['print'], ['cafe', 'irum']], names: ['도서관 좌석 발권', '복사실 출력', '카페 이룸'] }, target: 'place:lib', reward: { xp: 60, money: 3000 } },
+  // 팀플 (story_team.js): 스터디룸 회의 → 정한 날 수업 시간에 발표
+  { id: 'teampt', title: '팀플 발표', desc: '1장에서 짠 팀플 조와 중앙도서관 스터디룸에서 회의하고(3~7주차), 정한 날 그 수업 시간에 강의실에서 발표해요', goal: { tour: [['teammeet'], ['teampt']], names: ['스터디룸 회의', '발표'], key: 'teampt', label: '팀플' }, target: 'place:lib', reward: { xp: 40 } },
+  // 트로이카 (story_troika.js): 봄 학기 12주차 금요일 저녁 7시 회기역
+  { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 밤 행사! 12주차 금요일 저녁 7시 회기역 앞 거리 (단톡방 공지)', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
+  // 전농체전 (story_sports.js): 봄 학기 10주차 목요일 오후 2시 대운동장
+  { id: 'jeonnong', title: '전농체전 축구', desc: '5월 학과 대항 체육대회 전농체전! 10주차 목요일 오후 2시, 대운동장에서 우리 과 축구팀으로 뛰어요 (단톡방 공지)', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
+  // 총MT (story_mt.js): 봄 학기 4주차 금요일 오후 3시 청량리역
+  { id: 'mt', title: '새내기 총MT', desc: '3월 넷째 주 금요일 오후 3시, 청량리역에 모여 경춘선을 타고 대성리로 1박 2일 MT를 떠나요 (단톡방 공지)', goal: { action: 'mt' }, target: 'place:cheongnyangni', reward: { xp: 40 } },
   // 교내 심부름 2 (errands.js): 무인 증명서 발급기 → 우편취급국 → 학생서비스센터 장학 창구
   { id: 'q11', title: '장학 서류 심부름', desc: '외부 장학금 서류 준비: 무인 증명서 발급기(학생회관 2층·미래관 1층)에서 재학증명서 떼기 · 자연과학관 1층 우편취급국에서 등기로 부치기 · 학생회관 2층 장학 창구에 신청서 내기',
     goal: { tour: [['cert'], ['post'], ['scholar']], names: ['증명서 발급', '우편취급국', '장학 창구'], key: 'scholar', label: '장학 서류 심부름' }, target: 'place:mirae', reward: { xp: 60, money: 5000 } },

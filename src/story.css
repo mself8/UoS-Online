@@ -370,3 +370,11 @@ body.cam-on #hud > :not(#toasts), body.cam-on #labels, body.cam-on #tbtns { opac
 #ex .ex-a button.picked { border-color: #1d3a6b; background: #dfe8f6; }
 #ex .ex-a kbd { flex: none; font: 700 16px/1 inherit; color: #1d3a6b; background: none; border: 0; }
 #ex .ex-foot { margin: 10px 0 0; color: #777; font-size: 12px; }
+
+/* 총MT 밤 게임: 눈치 게임 (story_mt.js) */
+.mt-nun { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 64px; }
+.mt-nun span { display: flex; flex-direction: column; align-items: center; min-width: 54px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.1); font-size: 12px; animation: st-phone .3s cubic-bezier(.2,1.1,.4,1); }
+.mt-nun span i { font-style: normal; font-size: 22px; font-weight: 800; color: #ffd34d; }
+.mt-nun span.me { background: rgba(255,211,77,.22); outline: 1px solid #ffd34d; }
+.mt-nun span.x { background: rgba(229,72,77,.35); }
+.mt-nun span.x i { color: #ff8a8a; }
