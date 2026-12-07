@@ -34,7 +34,7 @@ export function openLife(g) {
     { label: '🏠 자취방 구하기', sub: s.home ? `지금: ${s.home.area} 원룸` : '동네 셋 비교 · 하자 찾기 · 계약 상식', disabled: g.cineOpen, onClick: () => openRooms(g) },
     { label: '📝 출석인정 신청 (이루넷)', sub: '유고결석·공결 · 증빙 서류를 붙여 종강 전까지', onClick: () => openExcuse(g) },
     { label: '🍽️ 공강 맛집 추천', sub: '다음 수업 전에 갔다 오기 좋은 곳 · 맛집 전체 가성비 표', onClick: () => openFood(g) },
-    { label: '🗝️ 후문던전', sub: s.flags.backgate ? '공략 완료! 다시 도전할 수 있어요' : '미니맵 없이 후문에서 강의실 찾기', disabled: g.cineOpen, onClick: () => startDungeon(g) },
+    { label: '🗝️ 후문던전', sub: s.flags.backgate ? '공략 완료! 다시 도전할 수 있어요' : '미니맵 없이 회기역에서 후문 찾아가기', disabled: g.cineOpen, onClick: () => startDungeon(g) },
   ]);
 }
 
@@ -235,9 +235,10 @@ function openFoodAll(g, by = 'value') {
     [tab('value', '가성비 순'), tab('near', '가까운 순'), tab('cheap', '싼 순'), { label: '닫기', cls: 'primary next' }], { wide: true });
 }
 
-// ------------------------------------------------------------ 후문던전: 미니맵·지도 없이 후문에서 강의실 찾기
+// ------------------------------------------------------------ 후문던전: 미니맵·지도 없이 회기역에서 후문 찾아가기
+// (사용자 2026-12-07: '후문던전'은 회기역에서 후문까지 가는 길이 어려워서 나온 말. 예전엔 후문에서 강의실 찾기였다)
 const BACKGATE = [68.1, -215.1]; // 서울시립대 후문 따릉이 대여소 (OSM)
-// 표지판: 후문→목표 길찾기 경로가 꺾이는 갈림길마다 화살표 판, 경로 둘레의 막다른 길 끝에 빨간 판. 던전이 끝나면 치운다
+// 표지판: 회기역→후문 길찾기 경로가 꺾이는 갈림길마다 화살표 판, 경로 둘레의 막다른 길 끝에 빨간 판. 던전이 끝나면 치운다
 function signBoard(text, color, arrow) {
   return canvasTex(512, 128, (x, w, h) => {
     x.fillStyle = color; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 6; x.strokeRect(5, 5, w - 10, h - 10);
@@ -247,9 +248,9 @@ function signBoard(text, color, arrow) {
     else { x.textAlign = 'center'; x.fillText(text, w / 2, h / 2 + 3); }
   });
 }
-function buildSigns(g, P) {
+function buildSigns(g, from) {
   const grp = new THREE.Group(); grp.name = '후문던전 표지판';
-  const r = (g.router ||= new Router(g.data, g.world)).route(BACKGATE[0], BACKGATE[1], [P.spot]);
+  const r = (g.router ||= new Router(g.data, g.world)).route(from[0], from[1], [BACKGATE]);
   if (!r) return grp;
   const pts = r.pts, postM = new THREE.MeshLambertMaterial({ color: '#5b6068' }), y0 = (x, z) => g.world.groundAt(x, z);
   const posts = [], near = (x, z, d = 12) => posts.some(([px, pz]) => Math.hypot(px - x, pz - z) < d);
@@ -264,11 +265,11 @@ function buildSigns(g, P) {
     }
   };
   let last = null, n = 0;
-  const name = P.name.length > 6 ? P.name.slice(0, 6) + '…' : P.name;
+  const name = '후문';
   for (let i = 1; i < pts.length - 1 && n < 8; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
     const a1 = Math.atan2(bz - az, bx - ax), a2 = Math.atan2(cz - bz, cx - bx), turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)));
-    if (turn < 0.5 || (last && Math.hypot(bx - last[0], bz - last[1]) < 30) || Math.hypot(bx - BACKGATE[0], bz - BACKGATE[1]) < 10) continue;
+    if (turn < 0.5 || (last && Math.hypot(bx - last[0], bz - last[1]) < 30) || Math.hypot(bx - from[0], bz - from[1]) < 10) continue;
     const l = Math.hypot(cx - bx, cz - bz) || 1, dx = (cx - bx) / l, dz = (cz - bz) / l;
     const sx = bx - dz * 2.2, sz = bz + dx * 2.2; // 길 옆으로 비켜 세운다
     if (g.world.isBlocked(sx, sz, 0.3)) continue;
@@ -291,32 +292,34 @@ function buildSigns(g, P) {
   return grp;
 }
 export function startDungeon(g) {
-  const s = g.s, cands = Object.values(g.placeById).filter((P) => P.b && P.spot && !P.point && P.id !== 'dorm').map((P) => ({ P, d: Math.hypot(P.spot[0] - BACKGATE[0], P.spot[1] - BACKGATE[1]) })).filter((x) => x.d > 220 && x.d < 520);
-  if (!cands.length) { g.toast('찾아갈 건물이 없어요'); return; }
-  const { P } = cands[Math.floor(Math.random() * cands.length)], LIMIT = 240;
+  const s = g.s, st = g.placeById.hoegi?.spot, LIMIT = 240; // 회기역 → 후문 길은 약 790m (달리면 1분 40초, 걸으면 3분)
+  if (!st) return;
   g.closeModal?.(); g.forceCloseModal?.();
   g.clearDest?.();
   g.player.setRiding(false);
-  g.player.place(BACKGATE[0], BACKGATE[1], Math.PI); // 방향 힌트는 주지 않는다
+  g.player.place(st[0], st[1], Math.random() * Math.PI * 2); // 방향 힌트는 주지 않는다
   const mm = document.getElementById('minimap-wrap'); if (mm) mm.style.visibility = 'hidden';
-  const signs = buildSigns(g, P); g.scene.add(signs);
-  const hud = document.createElement('div'); hud.id = 'dg-hud'; hud.className = 'dg-hud'; document.body.appendChild(hud);
+  const signs = buildSigns(g, st); g.scene.add(signs);
+  // 위 가운데 남은 시간 + 포기 단추 (사용자 2026-12-07 "후문 던전도 포기 버튼이 있어야 할 듯")
+  const hud = document.createElement('div'); hud.id = 'dg-hud'; hud.className = 'dg-hud'; hud.innerHTML = '<span></span><button type="button">포기</button>'; document.body.appendChild(hud);
+  const txt = hud.firstChild;
+  hud.lastChild.onclick = () => end(false, true);
   const t0 = performance.now();
-  const end = (ok) => {
+  const end = (ok, quit = false) => {
     clearInterval(iv); hud.remove(); if (mm) mm.style.visibility = '';
     g.scene.remove(signs); signs.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
-    if (ok) { s.flags.backgate = (s.flags.backgate || 0) + 1; g.gainXP(g.boost ? g.boost(40) : 40); g.toast(`🗝️ 후문던전 공략! ${P.name}까지 ${Math.round((performance.now() - t0) / 1000)}초`, 'gold'); }
-    else g.toast('⌛ 시간 초과… 후문 길은 다음에 다시!', '');
+    if (ok) { s.flags.backgate = (s.flags.backgate || 0) + 1; g.gainXP(g.boost ? g.boost(40) : 40); g.toast(`🗝️ 후문던전 공략! 회기역에서 후문까지 ${Math.round((performance.now() - t0) / 1000)}초`, 'gold'); }
+    else g.toast(quit ? '🏳️ 후문던전을 그만뒀어요. 다음에 다시 도전!' : '⌛ 시간 초과… 후문 가는 길은 다음에 다시!', '');
     g.save();
   };
   const iv = setInterval(() => {
     if (g.mapOpen) { g.closeMap?.(); g.toast('🗝️ 던전에선 지도를 볼 수 없어요'); }
     const left = LIMIT - (performance.now() - t0) / 1000, p = g.player.pos;
-    hud.innerHTML = `🗝️ 후문던전 · <b>${esc(P.name)}</b> 찾기 · ${Math.max(0, Math.ceil(left))}초`;
-    if (Math.hypot(p.x - P.spot[0], p.z - P.spot[1]) < 10) return end(true);
+    txt.innerHTML = `🗝️ 후문던전 · 회기역 → <b>후문</b> · ${Math.max(0, Math.ceil(left))}초`;
+    if (Math.hypot(p.x - BACKGATE[0], p.z - BACKGATE[1]) < 10) return end(true);
     if (left <= 0) end(false);
   }, 400);
-  g.toast(`🗝️ 후문에서 출발! 미니맵 없이 ${P.name}${eul(P.name)} ${LIMIT / 60}분 안에 찾아가요`, 'gold');
+  g.toast(`🗝️ 회기역에서 출발! 미니맵 없이 ${LIMIT / 60}분 안에 시립대 후문을 찾아가요`, 'gold');
 }
 
 // ------------------------------------------------------------ 장소 행동

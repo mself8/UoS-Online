@@ -241,8 +241,25 @@ export class Chat {
     if (g.s.t < inv.at - 60) return { kind: 'meet', text: `⚡ ${hhmm(MEETS[inv.kind].hour)} 번개까지 기다리기 (${who})` };
     return { kind: 'meet', text: `⚡ 번개 자리로 (${who})` };
   }
-  async meet() {
-    const g = this.g, inv = this.invite();
+  // 번개 서브 퀘스트(19에서 삼겹살 …)를 아직 못 했는데 그 번개가 안 왔을 때: 가게 메뉴 맨 위 단추로 그 자리에서 동기들을 부른다
+  // (사용자 2026-12-07 "19 퀘스트 하는데 자꾸 오겹살 버튼만 누르면 먹었다 하고 걍 끝나": 번개가 와야만 깨지던 것)
+  meetButtons(list) {
+    const g = this.g, s = g.s;
+    if (!this.c || this.invite() || this.busy) return [];
+    return Object.keys(MEETS).filter((k) => !MEETS[k].special && s.did?.[`meet_${k}`] == null && list.some((Q) => Q.id === placeOf(MEETS[k]))).map((k) => ({
+      label: '⚡ 동기들 불러서 같이 먹기', sub: `서브 퀘스트 · 단톡방에 번개 치기 · 한 사람 ${MEETS[k].cost.toLocaleString('ko-KR')}원쯤`, disabled: g.cineOpen,
+      onClick: () => { g.closeModal?.(); this.meet(k); },
+    }));
+  }
+  async meet(now) {
+    const g = this.g;
+    let inv = this.invite();
+    if (!inv && now && this.c && !this.busy) { // 가게 앞에서 바로 부름: 내가 단톡방에 올리고 동기 셋이 온다
+      const m = MEETS[now], A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
+      inv = { kind: now, who: [A, B, C], at: g.s.t, st: 'go', now: true };
+      this.c.inv = this.post('me', `지금 ${m.name} 앞인데 같이 먹을 사람? ⚡`, { inv });
+      this.post(A, '콜!! 바로 갈게');
+    }
     if (!inv || this.busy) return;
     this.busy = true;
     if (g.dest?.meet) g.clearDest();
@@ -334,7 +351,7 @@ export class Chat {
     const m = MEETS[inv.kind], d = Math.floor(inv.at / 1440);
     const when = d === this.g.day ? '오늘' : `${dateOfDay(d).month}/${dateOfDay(d).date}`;
     const state = { open: '', go: '✅ 간다고 했어요 · 지도에 길 안내 중', no: '이번엔 쉬기로 했어요', done: '🎉 다녀왔어요', miss: '⏰ 못 갔어요', past: '⏰ 지난 번개' }[inv.st] || '';
-    return `<div class="ph-inv"><small>⚡ 번개</small><b>${m.icon} ${esc(m.name)}</b><span>${when} ${hhmm(m.hour)} · ${esc(inv.who.map((o) => CAST[o].name).join(', '))}</span>`
+    return `<div class="ph-inv"><small>⚡ 번개</small><b>${m.icon} ${esc(m.name)}</b><span>${when} ${hhmm(inv.now ? (inv.at % 1440) / 60 : m.hour)} · ${esc(inv.who.map((o) => CAST[o].name).join(', '))}</span>`
       + (inv.st === 'open' && this.invite() === inv ? '<div class="ph-btns"><button data-go="1" type="button" class="go">콜!</button><button data-no="1" type="button">다음에</button></div>' : `<em>${state}</em>`)
       + '</div>';
   }

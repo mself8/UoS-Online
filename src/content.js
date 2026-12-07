@@ -281,8 +281,8 @@ export const PLACES = [
   { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
   // 짜장면 배달 (story_jjajang.js): 하늘못 물가 나무 데크 (음악관 앞 가운데에서 반지름 11m, 방위 75°)
   { id: 'deck', name: '하늘못 나무 데크', icon: '🥢', point: [195.3, -53.4], r: 8, actions: [{ type: 'jjajang', label: '🥢 짜장면 시켜 먹기 (돗자리 모임)' }] },
-  // 후문던전 (uoslife.js): 서울시립대 후문 따릉이 대여소 자리 (OSM)
-  { id: 'backgate', name: '후문', icon: '🗝️', point: [68.1, -215.1], r: 9, actions: [{ type: 'dungeon', label: '🗝️ 후문던전 도전 (미니맵 없이 강의실 찾기)' }] },
+  // 후문던전 (uoslife.js): 서울시립대 후문 따릉이 대여소 자리 (OSM). 회기역에서 여기까지 찾아온다
+  { id: 'backgate', name: '후문', icon: '🗝️', point: [68.1, -215.1], r: 9, actions: [{ type: 'dungeon', label: '🗝️ 후문던전 도전 (회기역에서 후문 찾아오기)' }] },
   // 프라자당구장 (카카오맵: 전농로 222, 레드포스 PC방과 같은 건물 · 2026-12-07). 당구 내기는 story_pool.js
   { id: 'billiards', name: '프라자당구장', icon: '🎱', point: [-516.5, -96.5], r: 7, actions: [{ type: 'pool', label: '🎱 동기와 당구 내기 (4구)' }] },
   // GS25 휘경럭키점 (카카오맵: 전농로38길 89 · 2026-12-07). 게임 지도엔 OSM 의 이름 없는 GS25 중 전농로38길 위 한 곳. 알바는 story_conv.js
@@ -621,13 +621,13 @@ export const SIDE_QUESTS = [
   { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 서울을 내려다봐요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
   { id: 'food', title: '맛집 수첩 10곳', desc: '동네 맛집 10곳에서 먹어 맛집 수첩을 채워요', goal: { test: (g) => Object.keys(g.s.food || {}).length >= 10 }, reward: { xp: 60 } },
-  { id: 'dungeon', title: '후문던전', desc: '미니맵 없이 후문에서 강의실까지 4분 안에 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:backgate', reward: { xp: 40 } },
+  { id: 'dungeon', title: '후문던전', desc: '미니맵 없이 회기역에서 후문까지 4분 안에 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:backgate', reward: { xp: 40 } },
   { id: 'gym', title: '땀 흘리기', desc: '법학관 웰니스센터나 운동장에서 운동해요', goal: { test: (g) => g.s.flags.exDay != null }, target: 'place:wellness', reward: { xp: 20 } },
   // 동기들과 (단톡방 번개에 콜!)
-  { id: 'ilgu', title: '19에서 삼겹살', desc: '단톡방 번개에 콜하고 일구19고깃집에서 동기들과 삼겹살', goal: { did: 'meet_ilgu' }, now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },
-  { id: 'pajeon', title: '파전골목 막걸리', desc: '단톡방 번개에 콜하고 회기 파전골목에서 파전에 막걸리', goal: { did: 'meet_pajeon' }, now: (g) => inv(g, 'pajeon'), reward: { xp: 20 } },
-  { id: 'bonggu', title: '봉구비어 뿅맥', desc: '단톡방 번개에 콜하고 봉구비어에서 뿅맥', goal: { did: 'meet_bonggu' }, now: (g) => inv(g, 'bonggu'), reward: { xp: 20 } },
-  { id: 'gongsa', title: '공사판에서 한잔', desc: '단톡방 번개에 콜하고 정문 술집 공사판으로', goal: { did: 'meet_gongsa' }, now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
+  { id: 'ilgu', title: '19에서 삼겹살', desc: '일구19고깃집에서 동기들을 불러 삼겹살 (단톡방 번개에 콜해도 돼요)', goal: { did: 'meet_ilgu' }, target: 'place:food_n1603223353', now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },
+  { id: 'pajeon', title: '파전골목 막걸리', desc: '회기 파전골목 버드나무파전에서 동기들을 불러 파전에 막걸리 (단톡방 번개에 콜해도 돼요)', goal: { did: 'meet_pajeon' }, target: 'place:food_n19873214', now: (g) => inv(g, 'pajeon'), reward: { xp: 20 } },
+  { id: 'bonggu', title: '봉구비어 뿅맥', desc: '봉구비어에서 동기들을 불러 뿅맥 (단톡방 번개에 콜해도 돼요)', goal: { did: 'meet_bonggu' }, target: 'place:food_n1189862594', now: (g) => inv(g, 'bonggu'), reward: { xp: 20 } },
+  { id: 'gongsa', title: '공사판에서 한잔', desc: '정문 술집 공사판에서 동기들을 불러 한잔 (단톡방 번개에 콜해도 돼요)', goal: { did: 'meet_gongsa' }, target: 'place:food_n37021094', now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
   { id: 'jjajang', title: '데크에서 짜장면', desc: '하늘못 나무 데크에서 동기들과 짜장면 시켜 먹기', goal: { test: (g) => (g.s.flags.jjajang || 0) >= 1 }, target: 'place:deck', reward: { xp: 20 } },
   { id: 'pool', title: '당구 내기', desc: '정문 앞 프라자당구장에서 동기와 4구 한 판', goal: { action: 'pool' }, target: 'place:billiards', reward: { xp: 20 } },
   { id: 'booth', title: '시대네컷', desc: '아워에라에서 동기들과 네 컷 사진', goal: { action: 'photobooth' }, target: 'place:ourera', reward: { xp: 20 } },

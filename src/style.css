@@ -445,3 +445,5 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 .dm-pen i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #f2c14e, #e5484d); }
 .dm-pen span { position: relative; display: block; text-align: center; font-size: 13px; line-height: 22px; font-weight: 700; }
 .dg-hud { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 8px 16px; border-radius: 14px; background: rgba(20,22,28,.82); color: #fff; font-size: 14px; pointer-events: none; }
+.dg-hud { display: flex; align-items: center; gap: 10px; }
+.dg-hud button { pointer-events: auto; padding: 3px 10px; border: 1px solid rgba(255,255,255,.5); border-radius: 9px; background: rgba(255,255,255,.12); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }

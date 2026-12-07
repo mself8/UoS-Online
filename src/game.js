@@ -654,7 +654,7 @@ export class Game {
 
   placeMenu(list) {
     const P = list[0], multi = list.length > 1;
-    const btns = [...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
+    const btns = [...this.chat.meetButtons(list), ...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
       const b = this.actionButton(Q, a);
       if (multi) b.label = `${Q.icon} ${b.label}`;
       return b;
@@ -848,7 +848,7 @@ export class Game {
         return { label: a.label, sub: !s.chat ? '동기들과 친해지면 열려요' : !open ? '배달 11:00~21:30' : `${JJAJANG.price.toLocaleString('ko-KR')}원 (1/n) · 1시간 · 체력 +30`,
           disabled: !s.chat || !open || s.money < JJAJANG.price || this.cineOpen, onClick: () => runJjajang(this) };
       }
-      case 'dungeon': return { label: a.label, sub: s.flags.backgate ? `공략 ${s.flags.backgate}번 · 다시 도전` : '미니맵 없이 4분 안에 강의실 찾기', disabled: this.cineOpen, onClick: () => startDungeon(this) };
+      case 'dungeon': return { label: a.label, sub: s.flags.backgate ? `공략 ${s.flags.backgate}번 · 다시 도전` : '미니맵 없이 회기역에서 4분 안에 후문 찾아가기', disabled: this.cineOpen, onClick: () => startDungeon(this) };
       case 'convjob': { // 편의점 알바 (story_conv.js): 9~22시, 4시간. 처음 한 번은 장면
         const open = h >= 9 && h < 22;
         return { label: a.label, sub: `+${won(convPay())} (시급 ${won(CONV.wage)}), 체력 ${CONV.cost}${s.flags.conv ? '' : ' · 첫 출근'}`, disabled: !open || s.energy < CONV.cost || this.cineOpen,
