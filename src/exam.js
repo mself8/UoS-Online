@@ -11,6 +11,7 @@ import { makeCharacter } from './player.js';
 import { randomLook } from './figure.js';
 import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
 import { QUIZ } from './content.js';
+import { quizTopic, QUIZ_TOPIC } from './quiz_topics.js';
 import { gradeOf, LATE } from './timetable.js';
 import { wait } from './cine.js';
 
@@ -239,7 +240,7 @@ function examSheet(title, course, qs) {
 export async function runExam(g, e, x, kind) {
   const s = g.s, D = g.cine, st = g.story, K = EXAM[kind];
   const held = heldOf(e, g.day, g.minuteOfDay), prep = prepOf(g, e, held);
-  const pool = [...(QUIZ[e.subj] || QUIZ.liberal)].sort(() => Math.random() - 0.5);
+  const tp = quizTopic(e.name), pool = [...(QUIZ_TOPIC[tp] || QUIZ[tp] || QUIZ[e.subj] || QUIZ.liberal)].sort(() => Math.random() - 0.5); // 과목 이름에 맞는 세부 주제 (quiz_topics.js)
   for (const q of [...QUIZ.liberal].sort(() => Math.random() - 0.5)) if (pool.length < QN && !pool.includes(q)) pool.push(q);
   const qs = pool.slice(0, QN).map((q) => ({ ...q, order: q.a.map((t, i) => ({ t, ok: i === q.c })).sort(() => Math.random() - 0.5) }));
   g.player.setRiding(false);

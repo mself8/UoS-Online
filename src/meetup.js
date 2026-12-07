@@ -282,7 +282,7 @@ export function meter(D, v) {
   const el = $('mt-meter');
   el.classList.toggle('hidden', v == null);
   if (v == null) return;
-  el.querySelector('i').style.height = `${Math.min(100, v)}%`;
+  el.querySelector('i').style.width = `${Math.min(100, v)}%`; // 가로 막대 (story.css)
   el.classList.toggle('hot', v >= 70);
   D.blur(v > 55 ? Math.min(3.5, ((v - 55) / 45) * 2.6) : 0);
   D.shake(v > 65 ? Math.min(1.8, ((v - 65) / 35) * 1.5) : 0);

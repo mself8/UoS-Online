@@ -36,6 +36,7 @@ import { runBooth, BOOTH } from './photobooth.js';
 import { openAlbum } from './photo.js';
 import { openFeedback } from './feedback.js';
 import { WallGiant } from './wallgiant.js';
+import { quizTopic, QUIZ_TOPIC } from './quiz_topics.js';
 import { Bgm } from './bgm.js';
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf } from './meetup.js';
@@ -659,12 +660,20 @@ export class Game {
     const step = () => {
       const last = i >= lines.length - 1;
       this.modal(pp.name, `<p><span class="speaker">${esc(pp.name)}</span>${esc(lines[i])}</p>`, [
-        { label: last ? '고마워요' : '다음', cls: 'primary next', keep: !last, onClick: () => { if (last) { this.emit('talk', pp.id); } else { i++; step(); } } },
+        { label: last ? '고마워요' : '다음', cls: 'primary next', keep: !last, onClick: () => { if (last) { this.emit('talk', pp.id); this.npcGift(pp); } else { i++; step(); } } },
       ]);
     };
     step();
   }
 
+  // 인물 선물 (content.js PEOPLE gift): 처음 말을 끝까지 들으면 한 번만 입금 (고상기 교수님 이스터에그)
+  npcGift(pp) {
+    const f = this.s.flags ||= {}, k = `gift_${pp.id}`;
+    if (!pp.gift || f[k] != null) return;
+    f[k] = this.day; this.s.money += pp.gift;
+    this.refreshHUD(); this.save();
+    this.toast(`💰 ${pp.name}이 ${pp.gift.toLocaleString('ko-KR')}원을 입금해 주셨어요!`, 'gold');
+  }
   // 지나가는 사람(population.js): 신분, 학번, 오늘 일정을 보여 주고 인사할 수 있다
   passerMenu(n) {
     const P = n.P, cr = this.crowd, ck = cr.clockNow(), s = this.s;
@@ -677,10 +686,12 @@ export class Game {
       : P.kind === 'staff' ? pick(['안녕하세요! 무슨 일로 오셨어요?', '안녕하세요. 좋은 하루 보내세요.'])
         : P.kind === 'exch' ? pick(['Hi! 안녕하세요!', '안녕하세요! 한국어 공부 중이에요.', 'Nice to meet you!'])
           : pick(['안녕하세요!', '앗, 안녕하세요!', '반가워요!', '혹시 같은 수업 듣지 않아요?']);
-    this.modal(`${personTitle(P)} · ${role}`, profile(P, this.population, ck.day, ck.wd, Math.floor(ck.m), cr.walking(n)), [
-      { label: '인사하기', sub: done ? '오늘은 이미 인사했어요' : '경험치 +3', cls: 'primary', disabled: done, onClick: () => {
+    const title = `${personTitle(P)} · ${role}`, body = profile(P, this.population, ck.day, ck.wd, Math.floor(ck.m), cr.walking(n));
+    this.modal(title, body, [
+      { label: '인사하기', sub: done ? '오늘은 이미 인사했어요' : '경험치 +3', cls: 'primary', disabled: done, keep: true, onClick: () => {
         M.ids.push(P.id); this.gainXP(3);
-        this.toast(`${personTitle(P)}: "${hi}"`);
+        // 인사말은 작은 알림 대신 창 맨 위에 대사로 (사용자 2026-12-07 "행인과 말할 때도 좀 더 크게 대화창")
+        this.modal(title, `<p class="say-line"><span class="speaker">${esc(personTitle(P))}</span>"${esc(hi)}"</p>${body}`, [{ label: '인사하기', sub: '오늘은 이미 인사했어요', disabled: true }]);
       } },
     ]);
   }
@@ -1187,7 +1198,7 @@ export class Game {
   lecture(P, subject, course, major, cls) {
     const s = this.s;
     s.energy -= cls ? 12 : 8;
-    const pool = shuffle(QUIZ[subject] || QUIZ.liberal).slice(0, 3);
+    const t = quizTopic(course), pool = shuffle(QUIZ_TOPIC[t] || QUIZ[t] || QUIZ[subject] || QUIZ.liberal).slice(0, 3); // 과목 이름에 맞는 세부 주제 (quiz_topics.js)
     if (Math.random() < 0.25) pool[2] = pick(QUIZ.uos);
     const late = cls && this.minuteOfDay > cls.x.s;
     if (cls) cls.e.last = `${this.day}:${cls.x.s}`;

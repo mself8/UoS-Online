@@ -552,6 +552,16 @@ export const PEOPLE = [
       '체력이 바닥나면 걸음이 느려져. 학식 먹고, 밤엔 기숙사에서 푹 자.',
     ],
   },
+  // 이스터에그 (사용자 2026-12-07 "고상기 교수님(창공관 근처)이랑 대화하면 오백만 원 입금"): 창공관 남쪽 광장. 연구 분야·연구실은 professors_data.js
+  {
+    id: 'kosangki', name: '고상기 교수님', place: 'changgong', at: [129, -149.5], face: 0, gift: 5000000,
+    look: { shirt: '#3a4556', pants: '#2a2b30', hair: '#2a2420', bag: null, hairStyle: 0, outer: 2, inner: '#e9e7e1' },
+    talk: [
+      '오, 여기까지 찾아왔네요. 창공관 217호 고상기예요.',
+      '인공지능이랑 스포츠 데이터 분석을 연구해요. 궁금한 거 있으면 연구실로 와요.',
+      '캠퍼스 구석구석 다니느라 고생 많았죠? 장학금이라 생각하고 받아요!',
+    ],
+  },
   {
     id: 'hiker', name: '등산하는 주민', place: 'peak', at: null,
     look: { shirt: '#c0392b', pants: '#5a4a3c', hair: '#8a8a8a', bag: '#20262e', hairStyle: 4, outer: 2, inner: '#e8e0c8', shoe: '#6b4a33' },

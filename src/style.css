@@ -19,7 +19,7 @@ body { word-break: keep-all; overflow-wrap: break-word; text-wrap: pretty; }
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
-.small { font-size: 12px; }
+.small { font-size: 13px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 
 /* 화면 */
@@ -44,7 +44,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .title-card .bday { display: flex; gap: 8px; } /* 생일: 월·일 나란히 */
 .row { display: flex; gap: 10px; }
 .row .btn { flex: 1; }
-.btn { display: block; width: 100%; padding: 12px 16px; margin: 8px 0; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); font-size: 15px; font-weight: 600; transition: background .15s, transform .1s; }
+.btn { display: block; width: 100%; padding: 12px 16px; margin: 8px 0; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); font-size: 16.5px; font-weight: 600; transition: background .15s, transform .1s; }
 .btn:hover { background: rgba(255,255,255,.16); }
 .btn.link { background: none; border-color: transparent; font-weight: 500; font-size: 14px; color: var(--muted); padding: 8px; margin: 2px 0; }
 .btn.link:hover { color: var(--text); background: rgba(255,255,255,.06); }
@@ -141,10 +141,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pill { position: absolute; left: 50%; transform: translateX(-50%); padding: 8px 16px; background: rgba(0,0,0,.72); white-space: nowrap; font-size: 14px; }
 #where { top: max(12px, env(safe-area-inset-top)); background: none; font-size: 16px; font-weight: 700; text-shadow: 0 0 2px #000, 0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.55); }
 #where:empty { display: none; }
-#prompt { bottom: 96px; font-size: 15px; cursor: pointer; }
+#prompt { bottom: 96px; font-size: 16px; cursor: pointer; }
 #prompt kbd { display: inline-block; min-width: 24px; padding: 1px 7px; margin-right: 10px; background: #f5f5f5; color: #000; font-weight: 800; font-family: inherit; text-align: center; }
 #toasts { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.toast { padding: 9px 16px 9px 13px; background: rgba(0,0,0,.78); border-left: 3px solid rgba(255,255,255,.55); font-size: 14.5px; animation: toast 3.2s forwards; }
+.toast { padding: 10px 18px 10px 14px; background: rgba(0,0,0,.78); border-left: 3px solid rgba(255,255,255,.55); font-size: 16px; animation: toast 3.2s forwards; }
 .toast.good { border-left-color: #6fd39a; }
 .toast.gold { border-left-color: #f2c75c; color: #ffe2b0; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -169,20 +169,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* 겹창 */
 .overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.5); }
-.modal-box { width: min(460px, 92vw); max-height: 86vh; overflow: auto; padding: 18px 20px 16px; background: rgba(10,12,16,.96); border-top: 3px solid #f2c75c; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+/* 글씨 크게 (사용자 2026-12-07 "글씨들이 더 컸으면"), 높이는 실제 보이는 화면(dvh) 기준: 휴대폰 주소창 때문에 위가 잘리지 않게 */
+.modal-box { width: min(540px, 94vw); max-height: 86vh; max-height: 86dvh; overflow: auto; padding: 18px 20px 16px; background: rgba(10,12,16,.96); border-top: 3px solid #f2c75c; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
 .modal-head, .map-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.modal-head b, .map-head b { font-size: 19px; font-weight: 800; }
+.modal-head b, .map-head b { font-size: 21px; font-weight: 800; }
 .map-head .muted { flex: 1; }
 .modal-head b { flex: 1; }
 .x { border: 0; background: transparent; font-size: 18px; color: var(--muted); padding: 4px 6px; }
-#m-body { font-size: 14.5px; line-height: 1.65; }
+#m-body { font-size: 16.5px; line-height: 1.65; }
 #m-body p { margin: 0 0 10px; }
 #m-body .fb-l { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }
 #m-body .fb-l input, #m-body .fb-l textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; font: inherit; font-size: 15px; color: #f2f2f2; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; resize: vertical; }
 #m-body .speaker { color: var(--warm); font-weight: 700; margin-right: 6px; }
+#m-body .say-line { font-size: 19px; font-weight: 600; padding: 10px 14px; margin-bottom: 14px; background: rgba(255,255,255,.07); border-left: 3px solid var(--warm); }
 #m-btns { display: flex; flex-direction: column; gap: 0; margin-top: 8px; }
 #m-btns .btn { text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 4px 0; }
-#m-btns .btn small { color: var(--muted); font-weight: 500; font-size: 12px; text-align: right; }
+#m-btns .btn small { color: var(--muted); font-weight: 500; font-size: 13.5px; text-align: right; }
 /* 단어 가운데서 줄을 바꾸지 않는다('회기/역'). 설명이 붙은 단추는 이름 칸을 먼저 한 줄로 두고, 넘치는 건 설명 쪽이 줄을 바꾼다 */
 #m-btns .btn span, #m-btns .btn small { word-break: keep-all; }
 #m-btns .btn > span:not(:only-child) { flex: none; max-width: 62%; }
@@ -198,8 +200,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .stamp.ach.on { box-shadow: 0 0 0 3px rgba(224,180,60,.6); }
 .list { list-style: none; padding: 0; margin: 0; }
 .list li { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid var(--line); }
-.quiz-q { font-size: 16px; font-weight: 600; margin: 4px 0 6px; }
-.quiz-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.quiz-q { font-size: 18px; font-weight: 600; margin: 4px 0 6px; }
+.quiz-meta { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--muted); }
 .grade { font-size: 44px; font-weight: 800; text-align: center; color: var(--warm); margin: 6px 0; }
 
 .map-box { width: min(920px, 96vw); height: min(760px, 92vh); display: flex; flex-direction: column; padding: 14px 16px; background: rgba(10,12,16,.97); border-top: 3px solid #f2c75c; }
@@ -278,7 +280,7 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
 
 @media (max-width: 760px), (pointer: coarse) {
   #hotkeys, #where { display: none; }
-  #profile { width: 210px; padding: 6px 14px 8px 22px; font-size: 11px; }
+  #profile { width: 220px; padding: 6px 14px 8px 22px; font-size: 12px; }
   #profile .who b { font-size: 13px; }
   #profile .who span { font-size: 10px; }
   .bar-row { grid-template-columns: 30px 1fr 40px; gap: 5px; margin-top: 5px; font-size: 10.5px; }
@@ -291,21 +293,21 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   #minimap-wrap { padding: 4px; }
   #minimap { width: 92px; height: 92px; }
   #minimap-wrap small { display: none; }
-  #quest { top: 150px; width: 210px; padding: 6px 14px 8px 22px; font-size: 11px; }
+  #quest { top: 150px; width: 220px; padding: 6px 14px 8px 22px; font-size: 12px; }
   #quest.folded { width: auto; max-width: 210px; padding-right: 34px; }
   #q-fold { top: 3px; right: 3px; width: 24px; height: 24px; line-height: 24px; }
-  #q-title { font-size: 13.5px; }
+  #q-title { font-size: 14.5px; }
   #q-desc { display: none; }
-  #q-dist { font-size: 10.5px; }
+  #q-dist { font-size: 11.5px; }
   .q-head.daily { margin-top: 8px; }
-  #side { font-size: 11px; }
+  #side { font-size: 12px; }
   #menu-btns { top: 178px; bottom: auto; right: 12px; flex-direction: column; gap: 6px; }
   #menu-btns button { width: 38px; height: 38px; font-size: 17px; }
   #menu-btns button::after { content: none; }
   #toasts { top: auto; bottom: 47%; width: 86vw; }
-  .toast { font-size: 12.5px; padding: 7px 12px; white-space: normal; text-align: center; }
-  #prompt { bottom: 250px; font-size: 14px; }
-  .lbl { font-size: 10.5px; padding: 2px 7px; }
+  .toast { font-size: 14px; padding: 8px 13px; white-space: normal; text-align: center; }
+  #prompt { bottom: 250px; font-size: 15px; }
+  .lbl { font-size: 11.5px; padding: 2px 7px; }
   .map-box { padding: 10px; }
   .map-head .muted { display: none; }
   #map-search { flex: 1; width: auto; min-width: 0; }
