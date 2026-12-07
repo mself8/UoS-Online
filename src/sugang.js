@@ -5,7 +5,7 @@
 //   2) 서버시간 탭: 09:59:40 부터 초 시계. 59분이면 빨간 글씨, 51초부터 배경이 점점 분홍 (네이비즘 화면 연출)
 //   3) 10:00:00 수강신청(학생): [장바구니조회] → 줄마다 [수강신청]. 수강인원이 장바구니 경쟁만큼 빠르게 차오른다. 처리 중 → 신청결과 표 또는 알림
 //   4) 너무 빨리 연타하면 '수강매크로방지' 그림 글자 입력
-//   5) 로그아웃: 신청한 과목은 시간표에 들어간다. 놓친 과목은 수강신청 변경 기간에 시간표(T)에서 다른 과목으로
+//   5) 로그아웃: 신청한 과목은 시간표에 들어간다. 놓친 과목은 PC방 '시간표 고치기'에서 다른 과목으로
 // 화면 모양·열·색은 학교 사용자 지침서(2024.7 차세대) 캡처 묘사를 보고 닮게 그렸다 (/workspace/uos-online-research/info/sugang_screen.md).
 // 정원 초과·시간 중복·학점 초과 알림 문구는 공개 자료에서 찾지 못해 지어낸 문구다. 정원·장바구니인원은 게임 값이다.
 import * as THREE from 'three';
@@ -243,7 +243,7 @@ export class Sugang {
     } else {
       const hint = !why ? '음… 그렇게 부탁하면 곤란해요. 정원은 강의실 크기에 맞춘 거라 이번엔 어렵겠어요.' : why.startsWith('시간') ? `시간표를 보니 ${why.slice(7)} 수업이랑 겹치네요. 이번엔 어렵겠어요.` : why.startsWith('학점') ? '학점이 이미 꽉 찼네요. 이번엔 어렵겠어요.' : '미안하지만 강의실이 꽉 차서 더는 못 늘려요. 다음 학기에 꼭 들어요.';
       await say([{ who: '교수님', text: hint }, { who: 'me', text: '네… 알겠습니다. 감사합니다.' }]);
-      g.toast(`${e.name} 빌넣은 안 됐어요. 시간표(T)에서 다른 과목을 찾아봐요`);
+      g.toast(`${e.name} 빌넣은 안 됐어요. PC방 '시간표 고치기'에서 다른 과목을 찾아봐요`);
     }
     g.gainXP(10);
     await D.fade(true, { ms: 600 });
@@ -370,7 +370,7 @@ export class Sugang {
       if (st.page === 'end') {
         const miss = rows.filter((r) => st.cart.has(r.i) && st.done.get(r.i) !== 'ok');
         return `<div class="sg-title">수강신청 결과</div><div class="sg-end"><b>${s.tt.list.length}과목 ${used()}학점 신청</b>
-          ${miss.length ? `<p>놓친 과목: ${miss.map((r) => esc(r.c.name)).join(', ')}</p><p class="muted">빈자리는 시간표(T)에서 다른 과목으로 채울 수 있어요.${this.changing() ? '<br>정원이 찬 과목은 개강 첫 주(수강신청 변경 기간)에 그 건물 교수님 연구실을 찾아가 증원을 부탁해 볼 수 있어요 (빌넣).' : ''}</p>` : '<p>🎉 올클! 담은 과목을 모두 신청했어요.</p>'}
+          ${miss.length ? `<p>놓친 과목: ${miss.map((r) => esc(r.c.name)).join(', ')}</p><p class="muted">빈자리는 이 PC방 '시간표 고치기'에서 다른 과목으로 채울 수 있어요.${this.changing() ? '<br>정원이 찬 과목은 개강 첫 주(수강신청 변경 기간)에 그 건물 교수님 연구실을 찾아가 증원을 부탁해 볼 수 있어요 (빌넣).' : ''}</p>` : '<p>🎉 올클! 담은 과목을 모두 신청했어요.</p>'}
           ${ttHTML()}<button class="sg-b big" data-out="1">로그아웃하고 일어나기</button></div>`;
       }
       return mainPage();

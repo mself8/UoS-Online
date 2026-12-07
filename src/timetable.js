@@ -163,7 +163,7 @@ export function clash(a, b) {
 }
 
 // 시간표 격자 HTML (월~금, 09~18시를 10분 칸으로)
-const COLORS = ['#3f7fd6', '#e07b39', '#21a37a', '#8e5bd6', '#d0504a', '#12b5c9', '#d6569a', '#5a9b3c', '#e0b43c', '#7d8794'];
+export const COLORS = ['#3f7fd6', '#e07b39', '#21a37a', '#8e5bd6', '#d0504a', '#12b5c9', '#d6569a', '#5a9b3c', '#e0b43c', '#7d8794'];
 export function gridHTML(list, nowInfo) {
   const rows = (DAY1 - DAY0) / 10;
   let h = `<div class="tt-grid" style="grid-template-rows: 22px repeat(${rows}, minmax(3px, 1fr))"><div class="tt-corner"></div>`;

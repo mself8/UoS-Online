@@ -278,7 +278,7 @@ export const PLACES = [
   { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', price: 2500, energy: 15 }] },
   { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', price: 3500, energy: 18 }] },
   // 수강신청 풀코스 (sugang.js): 정문 앞 레드포스 PC방 시립대점 (전농로 222 3층, 네이버 플레이스 37.58394, 127.05362 → 게임 좌표)
-  { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }] },
+  { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
   // 짜장면 배달 (story_jjajang.js): 하늘못 물가 나무 데크 (음악관 앞 가운데에서 반지름 11m, 방위 75°)
   { id: 'deck', name: '하늘못 나무 데크', icon: '🥢', point: [195.3, -53.4], r: 8, actions: [{ type: 'jjajang', label: '🥢 짜장면 시켜 먹기 (돗자리 모임)' }] },
   // 후문던전 (uoslife.js): 서울시립대 후문 따릉이 대여소 자리 (OSM)
@@ -588,18 +588,6 @@ export const SIDE_QUESTS = [
   // 교내 심부름 2 (errands.js): 무인 증명서 발급기 → 우편취급국 → 학생서비스센터 장학 창구
   { id: 'q11', title: '장학 서류 심부름', desc: '외부 장학금 서류 준비: 무인 증명서 발급기(학생회관 2층·미래관 1층)에서 재학증명서 떼기 · 자연과학관 1층 우편취급국에서 등기로 부치기 · 학생회관 2층 장학 창구에 신청서 내기',
     goal: { tour: [['cert'], ['post'], ['scholar']], names: ['증명서 발급', '우편취급국', '장학 창구'], key: 'scholar', label: '장학 서류 심부름' }, target: 'place:mirae', reward: { xp: 60, money: 5000 } },
-];
-
-export const DAILY = [
-  { id: 'lec2', text: '수업 2개 듣기', count: 2, ev: 'lecture' },
-  { id: 'eat', text: '밥 한 끼 먹기', count: 1, ev: 'eat' },
-  { id: 'cat', text: '고양이 쓰다듬기', count: 1, ev: 'pet' },
-  { id: 'study', text: '도서관에서 공부하기', count: 1, ev: 'study' },
-  { id: 'walk', text: '캠퍼스 800m 걷기', count: 800, ev: 'walk' },
-  { id: 'bike', text: '따릉이로 500m 달리기', count: 500, ev: 'bike' },
-  { id: 'visit', text: '명소 3곳 들르기', count: 3, ev: 'visit' },
-  { id: 'ex', text: '운동 한 번 하기', count: 1, ev: 'exercise' },
-  { id: 'food', text: '동네 맛집에서 밥 먹기', count: 1, ev: 'food' },
 ];
 
 export const WISHES = [

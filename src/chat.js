@@ -244,13 +244,15 @@ export class Chat {
     const m = MEETS[inv.kind];
     return { title: `⚡ 번개: ${m.name} ${hhmm(m.hour)}`, desc: `${inv.who.map((o) => CAST[o].name).join(', ')}${wa(CAST[inv.who[inv.who.length - 1]].name)} 번개. 시간 맞춰 가게 앞에서 E` };
   }
-  // 가게 앞 (game.checkZones): 모이는 시각 한 시간 전부터 한 시간 반 뒤까지
+  // 가게 앞 (game.checkZones): 모이는 시각 한 시간 반 뒤까지. 한 시간 넘게 일찍 오면 그 시각까지 기다렸다가 모인다 (사용자 2026-12-07 "19 일찍 갔는데 왜 같이 안 먹지")
   zone() {
     const g = this.g, inv = this.invite();
-    if (!inv || inv.st !== 'go' || g.s.t < inv.at - 60 || g.s.t > inv.at + 90) return null;
+    if (!inv || inv.st !== 'go' || g.s.t > inv.at + 90) return null;
     const P = g.placeById[placeOf(MEETS[inv.kind])], p = g.player.pos;
     if (!P || Math.hypot(P.spot[0] - p.x, P.spot[1] - p.z) > 9) return null;
-    return { kind: 'meet', text: `⚡ 번개 자리로 (${inv.who.map((o) => CAST[o].name.slice(-2)).join('·')})` };
+    const who = inv.who.map((o) => CAST[o].name.slice(-2)).join('·');
+    if (g.s.t < inv.at - 60) return { kind: 'meet', text: `⚡ ${hhmm(MEETS[inv.kind].hour)} 번개까지 기다리기 (${who})` };
+    return { kind: 'meet', text: `⚡ 번개 자리로 (${who})` };
   }
   async meet() {
     const g = this.g, inv = this.invite();
@@ -258,6 +260,7 @@ export class Chat {
     this.busy = true;
     if (g.dest?.meet) g.clearDest();
     g.player.setRiding(false);
+    if (g.s.t < inv.at - 60) g.advance(inv.at - 10 - g.s.t); // 일찍 왔으면 모이는 시각 10분 전까지 기다린다
     const r = await (inv.kind === 'hangang' ? runHangang(g, inv) : inv.kind === 'bday' ? runBirthday(g, inv) : runMeetup(g, inv));
     const c = this.c;
     inv.st = 'done'; c.inv = null; c.n++;
