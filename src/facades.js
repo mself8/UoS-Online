@@ -30,7 +30,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
   floor     층 높이(m)        bay  칸 너비(m)        roof  지붕 색      rough  거칠기
   ac        창 아래 실외기 확률   tint  건물마다 밝기 차이 (0.04 = ±4%)
-  surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기)     gridPier  grid 창의 기둥 굵기
+  surround  창 둘레 판 색      piers  칸 경계 세로 날개 색 (pierW 굵기, groundPiers 1층까지)     gridPier  grid 창의 기둥 굵기
   glassBay  4칸 중 통유리로 채울 칸 번호 (bayGlass 유리 색)   accentBay, accent  색을 달리할 칸과 그 색
   boards    노출 콘크리트 거푸집 세로 무늬
   groundCap 1층 위 끝 난간 띠 색 (1층 위 테라스의 돌 난간)
@@ -558,6 +558,7 @@ function paintGlassFloor(g, ge, r, o, y0, fins) {
 
 function paintGround(g, ge, r, o, y0) {
   paintGroundBody(g, ge, r, o, y0);
+  if (o.piers && o.groundPiers) paintPiers(g, o, y0, FLOOR); // 세로 날개가 1층 유리 사이로도 땅까지 (배봉관 가운데 현관 사진)
   if (o.groundCap) { // 돌 난간: 위 손잡이, 동자 사이 틈, 아래 띠
     const h = FLOOR * 0.17;
     g.fillStyle = o.groundCap; g.fillRect(0, y0, FW, h);
