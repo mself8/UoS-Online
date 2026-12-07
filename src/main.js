@@ -359,7 +359,7 @@ async function boot() {
       input.endFrame();
     } else {
       setNear(0.3);
-      player.update(dt, input, cam.yaw, game.s.energy);
+      player.update(dt, input, cam.moveYaw, game.s.energy); // Alt 둘러보기 중이면 누를 때 방향 (FollowCam.moveYaw)
       cam.update(dt, input, player.pos);
       crowd.update(dt, camera, { hour: game.hour, wd: game.weekday, t: game.s.t, term: game.term });
       cats.update(dt, player.pos);

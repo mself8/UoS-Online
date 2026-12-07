@@ -2,8 +2,9 @@
 // 1) 자주터 동쪽 벽돌길의 퍼걸러: OSM 지붕(building=roof, 5 x 23m)을 회색 판 대신 나무 기둥과 살대, 등나무 덮개로.
 //    V-World 위성사진 z19: 판 대신 격자 무늬와 짙은 초록(등나무), 양옆으로 1.7m 남짓한 네모(탁자 자리) 서쪽 셋, 동쪽 다섯.
 //    밑에는 양쪽 기둥 사이마다 안쪽을 보는 벤치, 네모 자리에는 탁자와 양옆 걸상.
-// 2) 학생회관 앞 공터 (없어진 농구장 자리, building_overrides.json area:dirt) 가운데 둥근 분수: 화강석 수반, 가운데 받침 접시와 물줄기,
-//    가장자리에서 가운데로 휘는 물줄기 여덟, 둘레 판석 바닥과 분수를 보는 벤치 여섯. (분수 자리는 사진이 없어 공터 가운데로 대략)
+// 2) 학생회관 앞 잔디밭 (없어진 농구장 자리, building_overrides.json landuse=grass) 가운데 큰 크리스마스 트리.
+//    사용자 2026-12-07: "물 나오는 건 없고, 지금은 크리스마스 기념 큰 트리가 있어" → 분수를 빼고 트리. 블로그 사진(2026-10)도 분수 없는 닳은 잔디밭.
+//    트리 크기·장식은 사진이 없어 어림: 짙은 초록 층층 원뿔, 빨강·금·은·파랑 방울, 꼬마전구 줄(깜빡임), 꼭대기 금별, 밑에 선물 상자
 // 3) 대강당과 21세기관 사이 광장 가운데 남북 줄 화단: 수치지형도 37705063 기타콘크리트구조물(G003) 둥근 화단 다섯(…438~442, 지름 3.2~3.4m)과
 //    그 사이 폭 0.6m 띠(…443~448, 북쪽 끝 띠는 공터 북쪽 가까지 20m), 동쪽 큰 둥근 화단(…466, 지름 5.6m). 항공사진: 둥근 화단마다
 //    큰 나무 한 그루(겨울 사진에 잎 없는 가지), 띠는 짙은 줄. 위키미디어 대강당.jpg(2011): 둥근 화단은 낮은 붉은 벽돌 둘레,
@@ -37,8 +38,8 @@ import { lawnGrassMaterial } from './music.js';
 const PERGOLA_NEAR = [-29.4, -83.5];
 // 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
 const TABLES = [[-92.9, -1], [-88.9, -1], [-84.6, -1], [-93.6, 1], [-88.7, 1], [-85.8, 1], [-81.8, 1], [-76.2, 1]];
-const FOUNTAIN = { x: -5.0, z: -82.3, r: 2.4, plaza: 6.3 }; // 공터(둘레 화단 틀 안 네모) 가운데
-// 학생회관 앞 공터 안 나무: 항공사진(V-World)의 나무 갓 자리. 남쪽 절반과 동쪽에 빽빽하고 북쪽은 맨흙 (분수 판석 둘레 밖만)
+const XMAS = { x: -5.0, z: -82.3, h: 9.5, r: 3.0, clear: 6.7 }; // 잔디밭(둘레 화단 틀 안 네모) 가운데, 높이, 밑 반지름, 나무를 두지 않는 둘레
+// 학생회관 앞 잔디밭 안 나무: 항공사진(V-World)의 나무 갓 자리. 남쪽 절반과 동쪽에 빽빽하고 북쪽은 빈 잔디 (트리 둘레 밖만)
 const DIRT_TREES = [[3.8, -86.0, 'pine'], [5.6, -80.0, 'zelkova'], [4.2, -74.3, 'pine'], [-0.8, -73.6, 'zelkova'], [-6.0, -73.2, 'pine'], [-11.0, -74.2, 'pine'], [1.5, -90.4, 'zelkova']];
 // 학생회관 서쪽 벽돌 마당 가운데 나무 줄 (항공사진 나무 갓, x 19~23)
 const YARD_TREES = [[22.5, -94.0, 'zelkova'], [19.2, -86.0, 'zelkova'], [21.2, -78.0, 'zelkova'], [22.4, -70.5, 'cherry'], [19.6, -67.4, 'zelkova']];
@@ -163,7 +164,7 @@ const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Mat
 
 // 지형 다지기 전에: 퍼걸러가 될 OSM 지붕에 표시 (world.js 가 판 지붕을 그리지 않게), 나무를 두지 않을 자리
 export function planRest(data) {
-  const keep = [circle(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.plaza + 0.4)];
+  const keep = [circle(XMAS.x, XMAS.z, XMAS.clear)];
   // 인문학관 서쪽 정원: 포장 띠와 마당 (나무를 두지 않는다), 돌 테두리 원 자리
   for (const P of [INMUN.walk, INMUN.plaza]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:dirt', pts: JAJU_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_YARD.map((q) => q.slice())); // walkOpen: 안을 지나는 보행로 띠도 안 깐다 (paths.js)
@@ -269,17 +270,6 @@ function leafTexture() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-// 분수 둘레 판석 (밝은 화강석, 60cm 줄눈)
-function slabTexture() {
-  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d');
-  g.fillStyle = '#9d9a93'; g.fillRect(0, 0, N, N);
-  let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { const k = 0.92 + r() * 0.1; g.fillStyle = `rgb(${Math.round(196 * k)},${Math.round(192 * k)},${Math.round(184 * k)})`; g.fillRect(x * 64 + 1, y * 64 + 1, 62, 62); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 export function buildRest(data, terrain, opts = {}) {
   const group = new THREE.Group(), props = [], colliders = [];
   const H = (x, z) => terrain.heightAt(x, z);
@@ -346,61 +336,70 @@ export function buildRest(data, terrain, opts = {}) {
     }
   }
 
-  // 2) 학생회관 앞 공터 분수
+  // 2) 학생회관 앞 잔디밭 크리스마스 트리
   {
-    const { x: fx, z: fz, r: R, plaza } = FOUNTAIN;
-    const gy = Math.min(...circle(fx, fz, plaza, 16).map((p) => H(...p)), H(fx, fz));
-    // 둘레 판석: 땅을 따라 둥근 판 (가운데부터 고리마다)
-    {
-      const pos = [], uv = [], NR = 6, NA = 40, ring = (k) => (k / NR) * plaza;
-      const V = (r, a) => { const x = fx + Math.cos(a) * r, z = fz + Math.sin(a) * r; return [x, Math.max(H(x, z), gy) + 0.04, z]; };
-      for (let k = 0; k < NR; k++) for (let j = 0; j < NA; j++) {
-        const a0 = (j / NA) * Math.PI * 2, a1 = ((j + 1) / NA) * Math.PI * 2;
-        const q = [V(ring(k), a0), V(ring(k + 1), a0), V(ring(k + 1), a1), V(ring(k), a1)];
-        for (const i of [0, 2, 1, 0, 3, 2]) { pos.push(...q[i]); uv.push(q[i][0] / 1.2, q[i][2] / 1.2); }
+    const { x: cx, z: cz, h: TH, r: TR } = XMAS;
+    const gy = Math.min(...circle(cx, cz, 1.6, 12).map((p) => H(...p)), H(cx, cz));
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    // 받침 (빨간 둥근 화분 + 금띠), 줄기
+    parts.push(colored(new THREE.CylinderGeometry(1.25, 1.35, 0.7, 28).translate(cx, gy + 0.35, cz), '#8c1d22'));
+    parts.push(colored(new THREE.CylinderGeometry(1.27, 1.27, 0.1, 28).translate(cx, gy + 0.55, cz), '#c9a23a'));
+    parts.push(colored(new THREE.CylinderGeometry(0.22, 0.28, 1.2, 10).translate(cx, gy + 1.2, cz), '#5a3b26'));
+    // 잎: 위로 갈수록 좁은 원뿔 일곱 층. 가장자리를 톱니처럼(가지 끝은 바깥·아래로) — 밑면 뚜껑도 같은 각도면 같이 움직여 틈이 없다
+    const SEG = 22, N = 7, y0 = gy + 1.3, top = gy + TH - 0.7, tiers = [], leaf = [];
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1), r = TR * (1 - t * 0.82), hh = 3.3 - t * 1.3, yb = y0 + (top - hh - y0) * t;
+      const g = new THREE.ConeGeometry(r, hh, SEG, 3), P = g.attributes.position;
+      for (let k = 0; k < P.count; k++) {
+        const x = P.getX(k), y = P.getY(k), z = P.getZ(k);
+        if (Math.hypot(x, z) < 1e-4) continue;
+        const tip = Math.round((Math.atan2(z, x) / (Math.PI * 2)) * SEG) % 2 === 0, sc = tip ? 1.1 : 0.88;
+        P.setXYZ(k, x * sc, y - (tip && y < -hh / 2 + 1e-3 ? 0.22 : 0), z * sc);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-      const m = mesh(g, new THREE.MeshStandardMaterial({ map: slabTexture(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), '분수광장', false);
-      m.renderOrder = 1;
+      g.rotateY(i * 0.7).translate(cx, yb + hh / 2, cz);
+      leaf.push(colored(g, i % 2 ? '#1f4b2c' : '#245431'));
+      tiers.push({ r, hh, yb });
     }
-    const granite = new THREE.MeshStandardMaterial({ color: '#b9b5ad', roughness: 0.55 });
-    const rimH = 0.45, wy = gy + rimH - 0.1;
-    // 수반 테두리 (고리), 물 바닥, 물
-    const rim = new THREE.LatheGeometry([[R - 0.38, -0.3], [R, -0.3], [R, rimH], [R - 0.03, rimH + 0.04], [R - 0.35, rimH + 0.04], [R - 0.38, rimH]].map(([r, y]) => new THREE.Vector2(r, y)), 48);
-    mesh(rim.translate(fx, gy, fz), granite, '분수테두리');
-    mesh(new THREE.CircleGeometry(R - 0.37, 40).rotateX(-Math.PI / 2).translate(fx, gy + 0.05, fz), new THREE.MeshStandardMaterial({ color: '#3d5157', roughness: 0.9 }), '분수바닥', false);
-    const water = new THREE.MeshStandardMaterial({ color: '#5f93a0', roughness: 0.04, metalness: 0.35, transparent: true, opacity: 0.8 });
-    mesh(new THREE.CircleGeometry(R - 0.37, 40).rotateX(-Math.PI / 2).translate(fx, wy, fz), water, '분수물', false);
-    // 가운데 받침 기둥과 접시, 꼭대기 작은 접시
-    const bowl = new THREE.LatheGeometry([[0, 0], [0.28, 0], [0.32, 0.55], [0.95, 0.8], [1.0, 0.92], [0.92, 0.94], [0.2, 0.86], [0.16, 1.15], [0.38, 1.32], [0.42, 1.4], [0.12, 1.38], [0.1, 1.5], [0, 1.52]].map(([r, y]) => new THREE.Vector2(r, y)), 32);
-    mesh(bowl.translate(fx, gy + 0.05, fz), granite, '분수접시');
-    mesh(new THREE.CircleGeometry(0.9, 28).rotateX(-Math.PI / 2).translate(fx, gy + 0.05 + 0.9, fz), water, '접시물', false);
-    colliders.push({ pts: circle(fx, fz, R, 16), minx: fx - R, maxx: fx + R, minz: fz - R, maxz: fz + R, top: gy + rimH + 0.6 });
-    // 물: 가운데 솟는 물줄기, 접시 가장자리에서 떨어지는 물막, 테두리에서 가운데로 휘는 물줄기 여덟
-    const jetMat = new THREE.MeshStandardMaterial({ color: '#eef6f8', transparent: true, opacity: 0.6, roughness: 0.2, depthWrite: false });
-    const jet = mesh(new THREE.CylinderGeometry(0.03, 0.09, 1, 10, 1, true).translate(0, 0.5, 0), jetMat, '물줄기', false);
-    jet.position.set(fx, gy + 1.55, fz);
-    const [cv, g2] = (() => { const c = document.createElement('canvas'); c.width = 16; c.height = 64; return [c, c.getContext('2d')]; })();
-    g2.fillStyle = 'rgba(235,245,250,0.5)'; g2.fillRect(0, 0, 16, 64);
-    for (let i = 0; i < 14; i++) { g2.fillStyle = `rgba(255,255,255,${0.3 + (i % 3) * 0.2})`; g2.fillRect((i * 5) % 16, (i * 23) % 64, 2, 18); }
-    const fall = new THREE.CanvasTexture(cv); fall.wrapS = fall.wrapT = THREE.RepeatWrapping; fall.repeat.set(10, 1);
-    const curtain = new THREE.CylinderGeometry(1.0, 1.12, gy + 0.97 - wy, 32, 1, true).translate(fx, (gy + 0.97 + wy) / 2, fz);
-    mesh(curtain, new THREE.MeshStandardMaterial({ map: fall, transparent: true, opacity: 0.8, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false }), '떨어지는물', false);
-    const arcs = [];
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r0 = R - 0.25, r1 = 1.15;
-      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(fx + c * r0, gy + rimH + 0.02, fz + s * r0), new THREE.Vector3(fx + c * (r0 + r1) / 2, gy + rimH + 1.5, fz + s * (r0 + r1) / 2), new THREE.Vector3(fx + c * r1, wy, fz + s * r1));
-      arcs.push(mesh(new THREE.TubeGeometry(curve, 14, 0.025, 5, false), jetMat, '휘는물줄기', false));
+    mesh(mergeGeometries(leaf), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }), '크리스마스트리');
+    // 바깥 둘레 (높이 y 에서 잎이 닿는 반지름)
+    const env = (y) => Math.max(0, ...tiers.map(({ r, hh, yb }) => (y >= yb && y <= yb + hh ? r * (1 - (y - yb) / hh) : 0)));
+    // 방울 (빨강·금·은·파랑)
+    const balls = [], BC = ['#c62828', '#d4a017', '#c3c7cc', '#1e5aa8', '#c62828', '#d4a017'];
+    for (let k = 0; k < 90; k++) {
+      const y = y0 + 0.5 + rnd() * (top - y0 - 1.0), a = rnd() * Math.PI * 2, br = 0.13 + rnd() * 0.07, R = env(y - br) + br * 0.6; // 잎 겉에 매단다
+      if (R < 0.3) continue;
+      balls.push(colored(new THREE.SphereGeometry(br, 10, 8).translate(cx + Math.cos(a) * R, y - br, cz + Math.sin(a) * R), BC[k % BC.length]));
     }
-    // 분수를 보는 벤치 여섯 (판석 가장자리 안쪽)
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 + Math.PI / 6, x = fx + Math.cos(a) * (plaza - 1.0), z = fz + Math.sin(a) * (plaza - 1.0);
-      putBench(x, Math.max(H(x, z), gy) + 0.04, z, Math.atan2(x - fx, z - fz));
+    mesh(mergeGeometries(balls), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.55 }), '트리방울', false);
+    // 꼬마전구: 밑에서 꼭대기로 감는 줄 여덟 바퀴, 두 묶음이 번갈아 깜빡인다 (흰 전구, 색 전구)
+    const bulbs = [[], []], LC = ['#ff5a4f', '#ffd34f', '#5fd0ff', '#7dff8a'];
+    for (let k = 0; k < 220; k++) {
+      const u = k / 220, y = y0 + 0.2 + u * (top - y0 - 0.3), a = u * Math.PI * 2 * 8, R = env(y) * 1.0 + 0.04;
+      if (R < 0.15) continue;
+      const b = new THREE.SphereGeometry(0.06, 6, 4).translate(cx + Math.cos(a) * R, y, cz + Math.sin(a) * R);
+      bulbs[k % 2].push(k % 2 ? colored(b, LC[(k >> 1) % LC.length]) : colored(b, '#fff1c4'));
     }
-    update = (t) => {
-      fall.offset.y = (t * 1.6) % 1;
-      jet.scale.y = 0.85 + 0.25 * Math.sin(t * 1.9);
-      arcs.forEach((m, i) => { m.visible = Math.sin(t * 0.7 + i * 0.4) > -0.85; }); // 가끔 하나씩 쉰다
+    const lamps = bulbs.map((B, k) => mesh(mergeGeometries(B), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), k ? '트리색전구' : '트리흰전구', false));
+    // 꼭대기 금별: 별 판 둘을 엇갈려 어느 쪽에서도 보이게
+    const sh = new THREE.Shape();
+    for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + (k / 10) * Math.PI * 2, r = k % 2 ? 0.24 : 0.58; k ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    const starG = new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false }).translate(0, 0, -0.05);
+    const starM = new THREE.MeshBasicMaterial({ color: '#ffd54a', toneMapped: false });
+    for (const ry of [0, Math.PI / 2]) mesh(starG.clone().rotateY(ry).translate(cx, top + 0.95, cz), starM, '트리별', false);
+    // 선물 상자 (리본 십자)
+    const GC = [['#b71c1c', '#f4e3a1'], ['#1b5e20', '#e8c34a'], ['#1e4f9a', '#f2f2f2'], ['#d4a017', '#b71c1c'], ['#f2f2f2', '#c62828'], ['#6a1b9a', '#f4e3a1'], ['#b71c1c', '#ffffff']];
+    GC.forEach(([c, rb], k) => {
+      const a = (k / GC.length) * Math.PI * 2 + 0.3, R = 1.75 + (k % 2) * 0.35, w = 0.45 + rnd() * 0.3, h = 0.35 + rnd() * 0.3, x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R, y = H(x, z);
+      const M = new THREE.Matrix4().makeRotationY(a).setPosition(x, y, z);
+      parts.push(colored(box(w, h, w, 0, h / 2, 0), c).applyMatrix4(M));
+      parts.push(colored(box(w + 0.02, h + 0.02, 0.09, 0, h / 2, 0), rb).applyMatrix4(M));
+      parts.push(colored(box(0.09, h + 0.02, w + 0.02, 0, h / 2, 0), rb).applyMatrix4(M));
+    });
+    colliders.push({ pts: circle(cx, cz, 2.5, 16), minx: cx - 2.5, maxx: cx + 2.5, minz: cz - 2.5, maxz: cz + 2.5, top: gy + TH, name: '크리스마스 트리' });
+    props.push({ x: cx, z: cz, r: 2.8, h: TH });
+    update = (t) => { // 두 묶음 전구가 번갈아 밝아진다
+      lamps[0].material.color.setScalar(0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.2)));
+      lamps[1].material.color.setScalar(0.55 + 0.45 * (0.5 - 0.5 * Math.sin(t * 2.2)));
     };
   }
   // 3) 광장 가운데 화단 줄

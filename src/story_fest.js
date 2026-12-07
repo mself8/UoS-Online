@@ -1,5 +1,6 @@
 // 축제 마지막 밤 (docs/구현계획.md C '축제(대강당 앞 무대)', 4단계 5월): 대동제(5월 18~20일, 운동장 무대는 events.js 그대로)에
 //   대강당 앞 무대를 하나 더 세운다. 마지막 날 밤 9시 초대 가수 공연: 무대 조명, 관객 떼, 불꽃.
+//   정한 날·시각 없이 주 퀘스트 '대동제 마지막 밤' 차례가 되면 대강당에 가서 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만")
 //   초대 가수 이름(비와이)은 포스터와 자막에만 쓰고 노래·가사는 넣지 않는다 (6장 4번: 사용자가 2022년 대동제에서 본 공연)
 // 세트는 대강당 앞 광장을 밤으로 (하늘은 그대로 두고 캠퍼스는 숨긴다). 무대 크기·조명은 어림
 import * as THREE from 'three';
@@ -8,15 +9,13 @@ import { Boxes, canvasTex } from './set_hall.js';
 import { randomLook } from './figure.js';
 import { takePhoto } from './photo.js';
 import { person, faceTo } from './story_mt.js';
-import { dateOfDay } from './season.js';
 import { wait } from './cine.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const lam = (o) => new THREE.MeshLambertMaterial(o);
-export const FEST = { month: 5, date: 20, hour: 21, star: '비와이' };
-export const festNight = (day) => { const d = dateOfDay(day); return d.month === FEST.month && d.date === FEST.date; };
+export const FEST = { hour: 21, star: '비와이' };
 
 // ------------------------------------------------------------ 세트: 대강당 앞 광장, 무대는 -z 쪽 (대강당을 등진다)
 function posterTex(w, h) {

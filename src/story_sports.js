@@ -1,5 +1,5 @@
 // 전농체전 축구 (docs/구현계획.md C '전농체전 축구', 4단계 5월): 체육회가 여는 학과 대항 체육대회 (조사 파일 student_info.md 18-2).
-//   봄 학기 10주차 목요일 오후 2시, 대운동장. 우리 과 축구팀 막내로 뛴다. 8강 → 4강 → 결승(스포츠과학과).
+//   정한 날·시각 없이 주 퀘스트 '전농체전 축구' 차례가 되면 대운동장에 가서 (사용자 2026-12-07, 장면은 오후 2시). 우리 과 축구팀 막내로 뛴다. 8강 → 4강 → 결승(스포츠과학과).
 //   경기마다 공격 몇 번: 동료가 뛰어들 때 패스 → 골키퍼 반대쪽으로 슛, 두 번 타이밍. 결승은 이야기상 아깝게 진다 (내가 넣어도 막판에 뒤집힌다).
 //   경기는 진짜 캠퍼스 운동장에서 (7대7로 줄여 그린다). 날짜·시각은 찾지 못해 정한 게임 값이다
 import * as THREE from 'three';
@@ -13,9 +13,7 @@ import { wait } from './cine.js';
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lam = (o) => new THREE.MeshLambertMaterial(o);
-const TERM = 112;
-export const JEONNONG = { week: 10, wd: 3, hour: 14 };
-export const jeonnongDay = (day) => { let t = Math.floor(day / TERM); if (t % 2) t++; let d = t * TERM + (JEONNONG.week - 1) * 7 + JEONNONG.wd; if (day > d) d += 2 * TERM; return d; };
+export const JEONNONG = { hour: 14 };
 // 운동장 좌표 (stadium.js 와 같은 값): 잔디 가운데, 긴 축 v (골대는 v = ±45 근처)
 const A = (3.9 * Math.PI) / 180, F = { cx: -248.6, cz: -249.0, ux: Math.cos(A), uz: -Math.sin(A), vx: Math.sin(A), vz: Math.cos(A) };
 const W2 = (u, v) => [F.cx + F.ux * u + F.vx * v, F.cz + F.uz * u + F.vz * v];

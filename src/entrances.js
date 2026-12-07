@@ -73,7 +73,10 @@ export const LOOKS = {
   // 박물관 (위키미디어 박물관 사진): 흰 박공 현관 안 뒷벽은 벽돌이 아니라 밝은 회색 판, 가운데 한 장짜리 반투명(간유리) 문 (폭 약 2.6m)
   '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'square', pierW: 0.55, rise: 0.35, backWall: '#dddcd6', frosted: true,
     shift: 1.5, mark: true, vsign: { u: -1.78, text: '박물관', sub: 'MUSEUM' }, wallPlanters: [{ u0: -5.45, u1: -2.75, d: 1.2, h: 0.5, kind: 'balls', plaque: true }, { u0: 2.65, u1: 4.3, d: 0.9, h: 0.45, kind: 'hedge' }] }, // 위키미디어 박물관 사진: 현관 지붕은 문보다 1.5m 남쪽, 문 왼쪽 짙은 세로 이름판, 문에 둥근 마크, 왼쪽(현관 밖) 벽돌 화단에 둥근 회양목과 검은 표석, 오른쪽(현관 지붕 밑) 산울타리 화단
-  '학생회관': { type: 'frame', color: '#8a4535', height: 7.4, depth: 4.4, extra: 9.4, soffit: '#3b3a38', panel: '#4a4440', text: '#d8b86a', rise: 0.45 }, // 캠퍼스맵 12번 사진 3, 사진 1(2025-05): 2층 높이 벽돌 기둥 둘과 윗보가 창 세 칸 넓이로 깊게, 어두운 천장, 문 위 짙은 띠에 금색 이름, 몇 단 계단
+  // 정문은 서쪽 회랑 안 (2026-12-07 사용자, building_overrides 학생회관): 바닥 단·계단·경사로·문 위 금색 글씨 띠는 stuhall.js 가 그리니 여기는 문만.
+  // side: 동쪽 벽돌 문틀은 1층 카페 쪽 보조 출입구 (모양은 예전 정문 그대로, 이름 글씨만 서쪽 정문으로)
+  '학생회관': { type: 'none', rise: 0.45, landW: 4.0, landD: 0.3, noCourt: true, // rise: 건물 1층 바닥 = 둘레 땅 + rise (world.js), 문은 그 바닥에
+    side: { type: 'frame', color: '#8a4535', height: 7.4, depth: 4.4, extra: 9.4, soffit: '#3b3a38', panel: '#4a4440', rise: 0.45, landD: 3.6 } }, // side: 캠퍼스맵 12번 사진 3, 사진 1(2025-05): 2층 높이 벽돌 기둥 둘과 윗보가 창 세 칸 넓이로 깊게, 어두운 천장, 문 위 짙은 띠에 금색 이름, 몇 단 계단
   '경농관': { type: 'none', rise: 0.45 }, // 캠퍼스맵 10번 사진: 북쪽 현관동 문 앞은 평지붕 차양(OSM 지붕 조각)과 계단뿐, 박공 포치를 따로 달지 않는다
   '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
   // 시대인재관 (캠퍼스맵 13번 2026년 사진): 서쪽 끝 동과 계단탑 사이 좁은 남쪽 벽에 1층 높이 짙은 회색 문틀, 흰 글자, 몇 단 계단
@@ -93,6 +96,7 @@ export const LOOKS = {
 // 사진이 없는 건물: 기둥 없이 얇은 판 하나 (외관 색에 맞춰 밝게 또는 어둡게), 옆문은 더 작게
 const lookOf = (b, main) => {
   if (main && LOOKS[b.name]) return LOOKS[b.name];
+  if (!main && LOOKS[b.name]?.side) return LOOKS[b.name].side; // 모양을 정해 준 작은 문 (학생회관 동쪽 문틀)
   const dark = DARK.has(b.style), classic = b.style === 'oldbrick' || b.style === 'stucco';
   if (classic) return { type: 'none', rise: main ? 0.3 : 0.15 };
   return main ? { type: 'slab', color: dark ? '#3e4349' : '#d3d1cb', depth: 1.8, extra: 1.6, thick: 0.22, rise: 0.3 }

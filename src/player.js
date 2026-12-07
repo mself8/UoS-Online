@@ -82,16 +82,25 @@ export class Input {
     this.pressed = new Set(); // 이번 프레임에 눌린 키
     this.enabled = true;
     this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    // 글자 키는 늘 키 자리(code)로 읽는다 (사용자 2026-12-07 "alt 누르면 방향키가 잘 안 먹는?"): 맥은 option 을 누르면 글자가 바뀌고(option+W = ∑),
+    // 한글 입력 중에는 'ㅈ' 으로 온다. 예전에는 Alt 를 누를 때만 자리로 읽어서, W 를 누른 채 Alt 를 누르고 떼면 같은 키가 'ㅈ'·'w' 두 이름으로 남아
+    // 저절로 걷거나(뗄 때 한 이름만 지움) 엇갈렸다. 뗄 때는 누를 때 적은 이름을 지운다
+    const byCode = new Map();
     addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-      const k = e.key.toLowerCase();
+      const letter = /^Key[A-Z]$/.test(e.code), k = letter ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+      byCode.set(e.code, k);
       if (!this.keys.has(k)) this.pressed.add(k);
       this.keys.add(k);
-      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'alt'].includes(k)) e.preventDefault(); // alt: 창 메뉴로 초점이 가지 않게
+      if (e.altKey && letter) e.preventDefault(); // 윈도 크롬 Alt+D(주소창)·Alt+F(메뉴)가 게임 화면의 초점을 가져가 키가 안 먹지 않게
       // 게임 화면의 단추에 초점이 남아 있으면 엔터·스페이스가 그 단추를 다시 누른다. 게임이 받게 막는다 (창의 기본 단추·점프). 처음 화면은 그대로
       if ((k === 'enter' || k === ' ') && e.target.tagName === 'BUTTON' && !e.target.closest('#title')) e.preventDefault();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('keyup', (e) => {
+      this.keys.delete(byCode.get(e.code) ?? e.key.toLowerCase()); byCode.delete(e.code);
+      if (e.key === 'Alt') e.preventDefault();
+    });
     addEventListener('blur', () => this.keys.clear());
 
     // 마우스로 카메라 돌리기
@@ -102,7 +111,8 @@ export class Input {
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!drag || e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch') return;
+      if (!drag) { if (this.keys.has('alt')) { this.look.dx += e.movementX; this.look.dy += e.movementY; } return; } // Alt 둘러보기: 끌지 않아도
       this.look.dx += e.clientX - drag.x; this.look.dy += e.clientY - drag.y;
       drag = { x: e.clientX, y: e.clientY };
     });
@@ -364,9 +374,19 @@ export class FollowCam {
     this.cur = 9;
     this.target = new THREE.Vector3();
   }
+  // 걷는 방향의 기준: Alt 둘러보기 중이면 누를 때의 방향 (main.js → Player.update)
+  get moveYaw() { return this.free ? this.free.yaw : this.yaw; }
   update(dt, input, focus) {
+    // Alt 를 누르고 있는 동안 둘러보기 (사용자 2026-12-07, 배틀그라운드 자유 시점): 카메라만 돌고 걷는 방향은 그대로, 떼면 제자리로
+    const alt = !!input.keys?.has('alt');
+    if (alt) this.free ||= { yaw: this.yaw, pitch: this.pitch };
     this.yaw -= input.look.dx * 0.005;
     this.pitch = Math.min(1.25, Math.max(-0.15, this.pitch + input.look.dy * 0.004));
+    if (!alt && this.free) {
+      const d = Math.atan2(Math.sin(this.free.yaw - this.yaw), Math.cos(this.free.yaw - this.yaw)), k = Math.min(1, dt * 12); // 가까운 쪽으로 돈다
+      this.yaw += d * k; this.pitch += (this.free.pitch - this.pitch) * k;
+      if (Math.abs(d) < 0.01 && Math.abs(this.free.pitch - this.pitch) < 0.01) { this.yaw = this.free.yaw; this.pitch = this.free.pitch; this.free = null; }
+    }
     this.dist = Math.min(40, Math.max(3, this.dist + input.zoom * 1.2));
     this.target.lerp(new THREE.Vector3(focus.x, focus.y + 1.6, focus.z), Math.min(1, dt * 12));
     // 카메라와 캐릭터 사이에 건물이 끼면 당긴다

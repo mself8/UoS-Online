@@ -1,6 +1,6 @@
 // 트로이카 (docs/구현계획.md B '트로이카', 4단계 5월): 경희대·한국외대·서울시립대, 회기 세 학교가 함께하는 밤 행사.
 //   회기역 앞 거리(세트)에 세 학교 학생들이 과잠 색으로 섞여 있다 → 다른 학교 새내기와 인사 → 세 학교 응원 대결(박자 맞추기) → 셋이 함께 사진.
-// 언제: 봄 학기 12주차 금요일 저녁 7시, 회기역 (단톡방 공지). 날짜·시각은 찾지 못해 정한 게임 값이다.
+// 언제: 정한 날·시각 없이 주 퀘스트 '트로이카' 차례가 되면 회기역에 가서 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만"). 장면은 저녁 7시 반
 // 과잠 색은 학교를 가르는 어림 색이고 학교 상징(로고)은 그리지 않는다
 import * as THREE from 'three';
 import { CAST } from './story_freshman.js';
@@ -15,9 +15,7 @@ const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const lam = (o) => new THREE.MeshLambertMaterial(o);
-const TERM = 112;
-export const TROIKA = { week: 12, wd: 4, hour: 19 };
-export const troikaDay = (day) => { let t = Math.floor(day / TERM); if (t % 2) t++; let d = t * TERM + (TROIKA.week - 1) * 7 + TROIKA.wd; if (day > d) d += 2 * TERM; return d; };
+export const TROIKA = { hour: 19 };
 const JACKET = { uos: '#1d3a6b', khu: '#8b1e2d', hufs: '#0f6f73' }; // 과잠 어림 색
 const KHU = '경희대 새내기', HUFS = '외대 새내기';
 

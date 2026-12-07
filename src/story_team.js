@@ -5,6 +5,7 @@
 // 출처: 중앙도서관 3층 스터디룸 (1장 대사, 학교 도서관 안내). 조별 기여도 평가는 많은 수업에서 쓰는 방식 (일반론)
 import * as THREE from 'three';
 import { CAST } from './story_freshman.js';
+import { MAIN_QUESTS } from './content.js';
 import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
 import { buildRoom, RD, examOf } from './exam.js';
 import { person, faceTo } from './story_mt.js';
@@ -42,7 +43,7 @@ export function reschedulePT(g) {
 export function meetState(g) {
   const s = g.s, f = s.flags || {}, w = termWeek(g.day), e = teamCourse(s);
   if (f.team) return { ok: false, why: f.team.done ? '팀플 발표를 마쳤어요' : `발표 날: ${md(f.team.day)} ${f.team.course} 수업 시간` };
-  if (!f.teamRole) return { ok: false, why: "1장 '팀플 조원 구하기'를 마치면 열려요" };
+  if (!f.teamRole && g.s.quest <= MAIN_QUESTS.findIndex((q) => q.id === 'story1')) return { ok: false, why: "1장 '팀플 조원 구하기'를 마치면 열려요" }; // 옛 저장은 역할이 이야기 기록에만 남아 지워졌다 → 1장을 마쳤으면 연다
   if (!e) return { ok: false, why: '시간표에 수업이 있어야 해요' };
   if ((w < 3 || w > 7) && g.mainQuest()?.id !== 'teampt') return { ok: false, why: '3~7주차에 모여요' }; // 주 퀘스트 '팀플' 차례면 언제든 (순서대로, 놓침 없이)
   if (g.hour < 10 || g.hour >= 21) return { ok: false, why: '오전 10시~오후 9시에 모여요' };

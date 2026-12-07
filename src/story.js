@@ -249,6 +249,7 @@ export class Story {
       if (L.choice) {
         const opt = await this.ask(L.choice);
         if (opt.set) Object.assign(this.st.flags, opt.set);
+        if (opt.set?.teamRole) this.g.s.flags.teamRole = opt.set.teamRole; // 팀플 역할은 장이 바뀌어도 남는다 (story_team.js meetState)
         if (opt.bond) this.bond(opt.bond);
         if (opt.lines) await this.runLines(opt.lines, last);
         continue;

@@ -1,6 +1,7 @@
 // 총MT (docs/구현계획.md B '총MT', 3단계 4월): 회기역에서 출발 → 상봉역 경춘선 승강장에 모여 → 기차 창밖 → 대성리 펜션
 //   (해 질 녘 바비큐 → 밤 게임(눈치 게임) → 단체 사진) → 북한강 해돋이 → 다음 날 낮 회기역.
-// 언제: 봄 학기 4주차 금요일 오후 3시 (게임 날짜 3월 27일). 단톡방 방장이 열하루 전·전날·당일에 공지한다 (chat.js).
+// 언제: 정한 날·시각 없이 주 퀘스트 '새내기 총MT' 차례가 되면 회기역에 가서 출발 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만").
+//   그 단계에 닿을 때 단톡방 방장이 한 번 알린다 (content.js MAIN_QUESTS 의 say).
 //   모이는 곳은 상봉역 경춘선 승강장 (사용자 2026-12-07: "엠티는 상봉역으로"). 상봉역은 게임 지도 동쪽 끝에서 1.8km 밖이라
 //   지도 안 회기역에서 출발 단추를 누르면 경의중앙선 두 정거장(회기 → 중랑 → 상봉)을 지나 상봉역 승강장 장면으로 간다.
 // 출처
@@ -23,17 +24,8 @@ const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rang = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '이랑' : '랑'; }; // 받침 있으면 '이랑'
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-const TERM = 112;
 const LINE = '#0c8e72'; // 경춘선 노선 색 (청록)
-export const MT = { week: 4, wd: 4, hour: 15, fee: 40000 };
-// 이번(또는 다음) 봄 학기 총MT 날
-export function mtDay(day) {
-  let t = Math.floor(day / TERM);
-  if (t % 2) t++;
-  let d = t * TERM + (MT.week - 1) * 7 + MT.wd;
-  if (day > d) d += 2 * TERM;
-  return d;
-}
+export const MT = { hour: 15, fee: 40000 };
 const GO = ['dakyung', 'harin', 'jungin', 'seyeon', 'seohyun']; // 같이 가는 동기 (방장 다경이 출석을 부른다)
 const SR = '2학년 선배';
 

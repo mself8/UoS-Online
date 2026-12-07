@@ -564,7 +564,8 @@ const did = (type) => (g) => g.s.did?.[type] != null;
 export const MAIN_QUESTS = [
   // 주 퀘스트 = 학교생활 정보 + 시간 흐름. 순서대로 모두 해야 하고 놓쳐서 막히는 단계가 없다
   //   (사용자 2026-12-07: "정보 제공 + 시간 흐름 잇는 건 주 퀘스트, 언제든 하는 놀거리는 서브", "놓치는 거 없이 순서대로").
-  // ev: 날짜 행사. 그 단계에 닿으면 날을 잡고, 놓치면 다음 같은 요일로 (schedule.js). 시험만 학사 달력을 따른다.
+  // 행사(총MT·전농체전·대동제·트로이카)는 날짜·시각 없이 그 단계에서 장소에 가면 열린다 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만").
+  //   say: 그 단계에 닿을 때 단톡방 방장이 한 번 하는 말 (game.js completeQuest). 시험만 학사 달력을 따른다.
   // tour: [행동, 장소] 여럿을 순서 없이 (game.js tourHit), at = 길 안내할 장소. parts: [이름, 다 했나(g), 길 안내] 여럿.
   // 순서를 바꾸면 game.js migrate 도 고친다
   { id: 'ceremony', title: '입학식', desc: '대강당 앞 부스를 둘러보고 입학식에 참석해 보세요', goal: { story: 'ceremony' }, target: 'story', reward: {} },
@@ -582,7 +583,8 @@ export const MAIN_QUESTS = [
     goal: { tour: [['cert'], ['post'], ['scholar'], ['nscholar'], ['bill']], names: ['무인 발급기에서 재학증명서 떼기', '자연과학관 우편취급국에서 등기 부치기', '학생회관 2층 장학 창구에 신청서 내기', '국가장학금 신청 (가방 → 📱 학교생활)', '등록금 고지서 보기 (가방 → 📱 학교생활)'],
       at: ['sc', 'natb', 'sc', null, null], key: 'scholar', label: '장학금·등록금' }, target: 'tour', reward: { xp: 60, money: 5000 } },
   // 총MT (story_mt.js)
-  { id: 'mt', title: '새내기 총MT', desc: '회기역에서 경의중앙선을 타고 상봉역 경춘선 승강장에 모여 대성리로 1박 2일', ev: 'mt', goal: { action: 'mt' }, target: 'place:hoegi', reward: { xp: 40 } },
+  { id: 'mt', title: '새내기 총MT', desc: '회기역에 가면 출발! 경의중앙선으로 상봉역에 가서 경춘선을 타고 대성리로 1박 2일',
+    say: '📢 총MT 간다!! 회기역으로 오면 바로 출발 🚆 상봉역에서 경춘선 타고 대성리 1박 2일, 회비 4만원!', goal: { action: 'mt' }, target: 'place:hoegi', reward: { xp: 40 } },
   // 팀플 (story_team.js): 스터디룸 회의 → 정한 날 수업 시간에 발표. 발표 날을 놓치면 다음 수업 날로 (game.js rollDaily)
   { id: 'teampt', title: '팀플', desc: '1장에서 짠 팀플 조와 중앙도서관 3층 스터디룸에서 회의하고, 정한 날 그 수업 시간에 발표해요',
     goal: { tour: [['teammeet'], ['teampt']], names: ['중앙도서관 스터디룸 회의', '정한 날 수업 시간에 발표'], at: ['lib', 'team'], key: 'teampt', label: '팀플' }, target: 'tour', reward: { xp: 40 } },
@@ -590,9 +592,12 @@ export const MAIN_QUESTS = [
   { id: 'midterm', title: '중간고사', desc: '8주차, 수업 시간에 그 강의실에서 시험을 봐요. 시험 주가 끝나면 다음 단계로 넘어가요',
     goal: { test: (g) => g.term > 0 || termWeek(g) >= 9 || ttDone(g, 'mid') }, target: 'college', reward: { xp: 30 } },
   // 전농체전 (story_sports.js), 대동제 마지막 밤 (story_fest.js), 트로이카 (story_troika.js)
-  { id: 'jeonnong', title: '전농체전 축구', desc: '학과 대항 체육대회! 대운동장에서 우리 과 축구팀으로 뛰어요', ev: 'jeonnong', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
-  { id: 'fest', title: '대동제 마지막 밤', desc: '대강당 앞 특설무대에서 초대 가수 공연을 봐요', ev: 'fest', goal: { action: 'fest' }, target: 'place:hall', reward: { xp: 30 } },
-  { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 밤 행사! 회기역 앞 거리', ev: 'troika', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
+  { id: 'jeonnong', title: '전농체전 축구', desc: '학과 대항 체육대회! 대운동장에 가면 우리 과 축구팀으로 뛰어요',
+    say: '⚽ 전농체전 한대! 우리 과 축구팀 대운동장으로 모여~ 응원도 환영 📣', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
+  { id: 'fest', title: '대동제 마지막 밤', desc: '대강당에 가면 앞 특설무대에서 초대 가수 공연을 봐요',
+    say: '🎤 대동제 마지막 밤! 대강당 앞 특설무대에 비와이 온대!! 같이 가자', goal: { action: 'fest' }, target: 'place:hall', reward: { xp: 30 } },
+  { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 행사! 회기역에 가면 시작해요',
+    say: '🎉 트로이카다! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 회기역으로~', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
   // 종강 (story_end.js): 마지막 기말고사 → 포털 성적 → 종강총회 (놓치면 다음 날 다시 부른다)
   { id: 'termend', title: '기말고사와 종강', desc: '16주차 기말고사를 보고, 포털에서 성적을 확인하고, 종강총회에 가요',
     goal: { parts: [['기말고사 보기', (g) => g.term > 0 || ttDone(g)], ['포털 성적 조회 (시간표 T)', (g) => g.term > 0 || g.s.did?.portal != null], ['종강총회 (단톡방 번개)', did('meet_jong'), 'jong']] }, target: 'parts', reward: { xp: 60 } },

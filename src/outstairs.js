@@ -7,6 +7,7 @@
 // 높이: 아래 끝은 땅, 위 끝은 건물 받침(OSM 원래 건물, id > 0) 지붕. 열린 가장자리에는 얇은 충돌 벽을 두어
 // 떨어지거나 옆·아래에서 들어오지 않게 한다 (걸을 수 있는 면은 높이만 보고 고르기 때문).
 import * as THREE from 'three';
+import { brickTexture } from './stuhall.js';
 
 export const OUT_STAIRS = [
   {
@@ -35,6 +36,16 @@ export const OUT_STAIRS = [
     wallColor: '#55585c', wallH: 1.0, rail: false,
     deck: [[251.92, -39.14], [245.97, -41.2], [248.93, -49.76], [254.88, -47.69]], // 뒤 남 → 앞 남 → 앞 북 → 뒤 북
     deckRails: [[[245.97, -41.2], [248.41, -48.24]]], deckGlass: true, deckCols: false, deckColor: '#4f5256', deckTh: 0.9,
+  },
+  {
+    // 학생회관 정문 오른쪽(남쪽) 바깥 계단 (src/stuhall.js 회랑 안): 블로그 사진(uos_everything 2024-11 "2층 아느칸으로 오르는 길", kimsun5670 2026-10,
+    // nana-0u0- 2025-05): 정문 칸 남쪽 기둥 뒤에서 안쪽 벽을 따라 남쪽으로 곧게 2층까지 오르는 계단, 바깥(서쪽)은 계단 따라 비스듬한 벽돌 벽 위 난간.
+    // 위 끝에서 2층 통로가 안쪽 벽을 따라 남쪽 끝까지 (앞 가장자리는 벽돌 띠 위 난간). 통로 밑은 1층 회랑이라 걸어 지나간다 (deckOver)
+    name: '학생회관 정문 옆 바깥 계단', building: '학생회관', rise: 3.5,
+    a: [31.97, -78.34], b: [31.6, -70.75], w: 2.0, wall: 1, landing: 0.35,
+    wallColor: '#8e4a3c', wallH: 1.0, wallBrick: true, endCap: true,
+    deck: [[32.11, -60.51], [29.91, -60.62], [30.41, -70.81], [32.6, -70.7]], // 뒤 남 → 앞 남 → 앞 북 → 뒤 북
+    deckCols: false, deckColor: '#8e4a3c', deckTh: 0.6, deckOver: true,
   },
   {
     // 법학관 구름다리 서쪽 잔디 비탈의 벽돌 계단 (캠퍼스맵 20번 사진 1, 위키미디어 '서울시립대학교 법학관.jpg' 2011): 다리 머리 옆에서
@@ -77,18 +88,20 @@ export function buildOutStairs(plans, terrain, opts = {}) {
   const conc = new THREE.MeshStandardMaterial({ color: '#bdbab3', roughness: 0.9 });
   const metal = new THREE.MeshStandardMaterial({ color: '#2b2d30', roughness: 0.5, metalness: 0.6 });
   const glassRail = new THREE.MeshStandardMaterial({ color: '#b9cbd2', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.35, depthWrite: false });
-  const wallC = (pts, top, name) => {
+  const wallC = (pts, top, name, bottom) => { // bottom: 그보다 낮으면 밑으로 지나간다 (플레이어)
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
-    colliders.push({ pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top, name });
+    colliders.push({ pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), top, name, ...(bottom !== undefined && { bottom }) });
   };
   const thin = (A, B, t) => { const dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * t / 2, nz = dx / l * t / 2; return [[A[0] - nx, A[1] - nz], [B[0] - nx, B[1] - nz], [B[0] + nx, B[1] + nz], [A[0] + nx, A[1] + nz]]; };
   for (const T of plans || []) {
     const { S, L, d, n, y0, y1, steps, P } = T, w = S.w, hw = w / 2, rise = (y1 - y0) / steps;
     const run = (L - S.landing) / (steps - 1);
     const pos = { stone: [], white: [], conc: [], metal: [], deck: [] };
-    const wallM = S.wallColor ? new THREE.MeshStandardMaterial({ color: S.wallColor, roughness: 0.75 }) : white, wh = S.wallH ?? 0.15;
+    // wallBrick: 옆벽과 데크 앞 띠를 벽돌 무늬로 (학생회관 회랑 계단, 사진: 벽돌 벽)
+    const brickM = S.wallBrick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.85 }) : null;
+    const wallM = brickM || (S.wallColor ? new THREE.MeshStandardMaterial({ color: S.wallColor, roughness: 0.75 }) : white), wh = S.wallH ?? 0.15;
     const treadM = S.treadColor ? new THREE.MeshStandardMaterial({ color: S.treadColor, roughness: 0.85 }) : stone;
-    const deckM = S.deckColor ? new THREE.MeshStandardMaterial({ color: S.deckColor, roughness: 0.75 }) : conc;
+    const deckM = brickM || (S.deckColor ? new THREE.MeshStandardMaterial({ color: S.deckColor, roughness: 0.75 }) : conc);
     const tri = (arr, a, b, c) => arr.push(...a, ...b, ...c);
     const quad = (arr, a, b, c, e) => { tri(arr, a, b, c); tri(arr, a, c, e); };
     const V = (s, v, y) => { const [x, z] = P(s, v); return [x, y, z]; };
@@ -123,6 +136,8 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       quad(pos.white, V(s0, ws - W / 2, t0), V(s1, ws - W / 2, t1), V(s1, ws + W / 2, t1), V(s0, ws + W / 2, t0));
     }
     quad(pos.white, V(0, ws - W / 2, yb), V(0, ws - W / 2, y0 + rise + wh), V(0, ws + W / 2, y0 + rise + wh), V(0, ws + W / 2, yb));
+    // endCap: 위 끝 밑을 막는 벽 (학생회관 회랑: 위 끝 너머가 건물이 아니라 2층 통로 밑이라 계단 덩어리 속이 들여다보였다)
+    if (S.endCap) quad(pos.white, V(L, -hw, yb), V(L, ws + W / 2, yb), V(L, ws + W / 2, y1), V(L, -hw, y1));
     // sideGlass: 옆벽 바깥 면 = 위 band m 콘크리트 띠 밑으로 짙은 유리 벽 (계단 밑 실내가 길을 본다), 세로 멀리언 1.5m 마다
     if (S.sideGlass) {
       const gv = ws + S.wall * (W / 2 + 0.02), band = S.sideGlass.band, glass = [], mull = [];
@@ -290,7 +305,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
         const m = new THREE.Matrix4();
         for (let k = 0; k <= nb; k++) { const t = k / nb; m.makeTranslation(A[0] + (B[0] - A[0]) * t, top + 0.525, A[1] + (B[1] - A[1]) * t); bars.setMatrixAt(k, m); }
         group.add(bars);
-        wallC(thin(A, B, 0.3), top + 1.1, S.name);
+        wallC(thin(A, B, 0.3), top + 1.1, S.name, S.deckOver ? top - th : undefined);
       }
       // 기둥 (동쪽 가장자리 안쪽 0.4m, 5m 마다). deckCols: false 면 없음 (음악관 테라스는 1층 유리 현관 위)
       const A = D[1], B = D[2], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
@@ -303,13 +318,18 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       const ux = D[3][0] - D[0][0], uz = D[3][1] - D[0][1], ul = Math.hypot(ux, uz), tx = -uz / ul, tz = ux / ul;
       const wid = Math.min(Math.abs((D[1][0] - D[0][0]) * tx + (D[1][1] - D[0][1]) * tz), Math.abs((D[2][0] - D[3][0]) * tx + (D[2][1] - D[3][1]) * tz));
       const xs = D.map((p) => p[0]), zs = D.map((p) => p[1]);
-      surfaces.push({ e: { x: D[0][0], z: D[0][1], tx: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tx, tz: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tz, nx: ux / ul, nz: uz / ul }, u0: 0, u1: wid, v0: 0, v1: ul, y: top, minx: Math.min(...xs) - 0.5, maxx: Math.max(...xs) + 0.5, minz: Math.min(...zs) - 0.5, maxz: Math.max(...zs) + 0.5 });
+      surfaces.push({ e: { x: D[0][0], z: D[0][1], tx: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tx, tz: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tz, nx: ux / ul, nz: uz / ul }, u0: 0, u1: wid, v0: 0, v1: ul, y: top, minx: Math.min(...xs) - 0.5, maxx: Math.max(...xs) + 0.5, minz: Math.min(...zs) - 0.5, maxz: Math.max(...zs) + 0.5, over: !!S.deckOver });
     }
     for (const [k, mat] of [['stone', treadM], ['white', wallM], ['conc', conc], ['deck', deckM]]) {
       if (!pos[k].length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos[k], 3));
       g.computeVertexNormals();
+      if (brickM && (k === 'white' || k === 'deck')) { // 벽돌 무늬 자리: 계단 방향 거리와 높이 (0.96m 마다 한 번)
+        const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+        for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) * (d[0] + n[0]) + p.getZ(i) * (d[1] + n[1])) / 0.96; /* 계단 방향 면과 끝 막이 면 둘 다 */ uv[i * 2 + 1] = p.getY(i) / 0.96; }
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      }
       const mesh = shadow(new THREE.Mesh(g, mat)); mesh.material.side = THREE.DoubleSide; mesh.name = `${S.name} ${k}`;
       group.add(mesh);
     }

@@ -22,6 +22,7 @@ import { gradeHqPlaza, buildHqPlaza, planHqJunction } from './hqplaza.js';
 import { prepLevels, gradeLevels, buildLevels } from './levels.js';
 import { planFountain, buildFountain, gradeBaebong, gradeBaebongEast } from './fountain.js';
 import { planRest, buildRest } from './rest.js';
+import { STU_KEEP, buildStuHall } from './stuhall.js';
 import { buildBanners } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planWells, wellHeights, wellHoles, wellHoleAt, courtAt, buildWells } from './lightwell.js';
@@ -1182,7 +1183,7 @@ function buildBuildings(data, terrain, opts) {
     if (roofType === 'flat') for (const pv of b.roofPave || []) { rc.set(pv.color); flatRoof(pv.pts, () => top + (pv.lift ?? 0.03)); }
 
     if (liftY !== null) { // 통로 천장 (아래를 보는 면), 충돌체 없음: 밑으로 걸어 지나간다
-      rc.set('#d9d7d1');
+      rc.set(b.liftCeil || '#d9d7d1'); // liftCeil: 천장 색 (학생회관 서쪽 회랑은 짙은 회색)
       try {
         const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
         for (const t of tris) for (const i of t) { roof.pos.push(pts[i][0], liftY, pts[i][1]); roof.nor.push(0, -1, 0); roof.col.push(rc.r, rc.g, rc.b); }
@@ -2087,7 +2088,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...WLP.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
-  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES]; // 나무, 관목을 두지 않는 자리
+  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES, ...STU_KEEP]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
@@ -2143,6 +2144,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const RS = buildRest(data, terrain, { ...opts, grassU: SEASON_U.uGrass, snowU: SEASON_U.uSnow }); // grassU: 광장 잔디 계절 색
   RS.group.name = '쉼터'; scene.add(RS.group);
   for (const c of RS.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 학생회관 서쪽 정문 회랑 (기둥, 바닥 단, 계단, 경사로, 금색 글씨, 이루매 조각상)과 동쪽 카페 테라스, 옥상 나무 데크
+  const SH = buildStuHall(terrain, EP.list, opts);
+  SH.group.name = '학생회관 회랑'; scene.add(SH.group);
+  for (const c of SH.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 현수막 게시대와 광장 현수막 줄 (지어낸 학교 행사 현수막)
   const BN = buildBanners(data, terrain, opts);
   BN.group.name = '현수막'; scene.add(BN.group);
@@ -2167,7 +2172,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of RB.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces, ...SH.surfaces]) surf.add(sf, sf);
   // yRef: 지금 발 높이 (플레이어). 밑으로 길이 지나는 다리 판(over)은 발보다 1m 넘게 위면 딛지 않는다 — 판 밑 길을 걷는다.
   // yRef 없이 부르면(차, 사람 무리, 소품) over 판은 보지 않는다
   const groundAt = (x, z, yRef) => {
@@ -2200,7 +2205,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     return d + (L.roadMask.on(x, z, 0, true) ? 0.08 : 0.05);
   };
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...BN.props, ...SIG.colliders]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...SH.props, ...BN.props, ...SIG.colliders]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
