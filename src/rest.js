@@ -91,8 +91,14 @@ const SIDAE_TREES = [[108.2, -197.5, 'zelkova', 0.5], [115.4, -198.05, 'zelkova'
 // 근거: 캠퍼스맵 13번 사진 2 (서쪽에서 동쪽으로: 둥근 벽 앞에 뾰족한 침엽수 넷이 2 ~ 3층 높이, 왼쪽 앞에 층층이 다듬은 둥근 관목 무리),
 //   사진 3 (2026, 남서쪽 건널목에서: 서쪽 벽 왼쪽에 3층 높이 침엽수 무리). 게임은 넓은 잎 나무가 저절로 났었다 (world.js NO_TREES 로 막음).
 // 자리는 사진으로 어림 (벽에서 2.3 ~ 5m, 서쪽 차도·북서쪽 붉은 보도에서 비켜). 크기 s 는 사진의 층 높이로 어림
-const SIDAE_WEST_TREES = [[91.0, -201.6, 'conifer', 0.6], [91.8, -207.6, 'conifer', 0.85], [94.8, -211.8, 'conifer', 0.7], [88.3, -205.0, 'conifer', 1.0],
+const SIDAE_WEST_TREES = [[91.0, -201.6, 'conifer', 0.6], [91.8, -207.6, 'conifer', 0.85], [94.8, -211.8, 'conifer', 0.7], [90.1, -205.2, 'conifer', 1.0],
   [89.0, -209.8, 'boxwood', 1.6], [87.2, -208.0, 'boxwood', 1.4], [90.8, -211.8, 'boxwood', 1.3]];
+// 그 침엽수 밑은 잔디가 아니라 연석 두른 흙 화단 (캠퍼스맵 13번 사진 3 확대: 남서 모서리 실외기 옆에서 길 쪽 연석이 비스듬히 북서쪽으로, 안은 맨흙에 드문 떨기나무).
+// 길 쪽 가 = 수치지형도 도로경계 …7552 (건물 남서 모서리) ~ …7704 (x 89.1, z -203 에서 북쪽으로). V-World 항공사진: 이 띠(x 88.5 ~ 94, z -216 ~ -200)가 짙은 상록수 갓.
+// 볼록 조각 셋 (paths.js 구멍은 볼록만), 벽 쪽 꼭짓점은 건물 안으로 조금 넣었다
+const SIDAE_WEST_BED = [[[93.6, -198.6], [93.6, -203.8], [89.5, -204.3], [91.0, -201.2]],
+  [[89.5, -204.3], [93.6, -203.8], [95.6, -208.4], [93.4, -211.6], [90.4, -210.3], [89.3, -207.0]],
+  [[95.6, -208.4], [97.8, -209.6], [97.8, -213.0], [95.4, -213.9], [93.4, -211.6]]];
 const SCI_YARD = [[-2.6, 76.8], [-1.6, 65.1], [7.6, 65.75], [7.5, 69.4], [7.0, 75.0], [1.1, 74.7], [0.6, 80.4], [-2.9, 80.4]];
 // 100주년기념관 북쪽 뒷마당: 서쪽 담 옹벽(수치지형도 …961 상단, 높이 1.5m), 본관 북쪽 벽, 남쪽 동 서쪽 벽 사이 세모꼴.
 // V-World 항공사진: 이음 없는 밝은 콘크리트 판 (남쪽 z -180 ~ -173 은 본관 그늘이지만 같은 판). 게임은 잔디에 나무였다
@@ -213,7 +219,8 @@ export function planRest(data) {
   const Y21 = LEVELS.find((L) => L.name === '21세기관 안뜰'); // 나무는 levels.js 마당이 이미 막는다 (keep 에 넣으면 화단 떨기나무도 막힌다)
   if (Y21) data.areas.push({ t: 'area:paved', pts: Y21.pts.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9a6a57', mat: 'brick' });
   for (const P of SEC21_BEDS) data.areas.push({ t: 'area:mulch', pts: P.map((q) => q.slice()), campus: true }); // 포장 뒤에 넣어 위에 그린다 (같은 순번)
-  data.areas.push({ t: 'area:mulch', pts: SIDAE_BED.map((q) => q.slice()), campus: true, wallBed: true }); keep.push(SIDAE_BED.map((q) => q.slice())); // 저절로 나는 나무는 막고 SIDAE_TREES 만
+  data.areas.push({ t: 'area:mulch', pts: SIDAE_BED.map((q) => q.slice()), campus: true, wallBed: true }); keep.push(SIDAE_BED.map((q) => q.slice()));
+  for (const P of SIDAE_WEST_BED) { data.areas.push({ t: 'area:mulch', pts: P.map((q) => q.slice()), campus: true, wallBed: true, soil: '#8a765c', tufts: 120 }); keep.push(P.map((q) => q.slice())); } // 사진: 마른 잎 깔린 밝은 맨흙 // 저절로 나는 나무는 막고 SIDAE_TREES 만
   for (const P of [LAB_YARD, JAJU_WEST, SCI_YARD]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:paved', pts: GATE_FORE.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
@@ -266,7 +273,7 @@ export function planRest(data) {
       trees.push({ sp: 'boxwood', x: x + (k - 0.5) * 0.12, z: z + (k - 0.5) * 0.1, s: 0.85 + k * 0.2 });
     }
   }
-  return { keep, trees, lamps: JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), holes: [SIDAE_BED.map((q) => q.slice())] }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
+  return { keep, trees, lamps: JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {

@@ -274,9 +274,9 @@ function paintGround(data, rect, size) {
   };
   const areas = data.areas.filter((a) => order[a.t]).sort((a, b) => order[a.t] - order[b.t]);
   const mulch = (a) => { // 검은 덮개 흙, 사이사이 낮은 풀포기 (연두, 초록, 마른 풀빛)
-    fill(a.pts, '#3a342d', 'none');
+    fill(a.pts, a.soil || '#3a342d', 'none'); // soil, tufts: 다른 흙빛·풀포기 수 (시대인재관 서쪽 맨흙 화단)
     const r = rng(4711), b = polyBounds(a.pts), cols = ['#9aa64a', '#6f8a3c', '#8c7a4e'];
-    for (let i = 0; i < 2500; i++) {
+    for (let i = 0; i < (a.tufts ?? 2500); i++) {
       const x = b.minx + r() * (b.maxx - b.minx), z = b.minz + r() * (b.maxz - b.minz);
       if (!pointInPoly(x, z, a.pts)) continue;
       g.fillStyle = cols[i % 3]; g.fillRect(X(x), Z(z), 1, 1);
