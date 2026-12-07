@@ -18,6 +18,34 @@ function pointInPoly(x, z, pts) {
   }
   return inside;
 }
+// 걸어서 선로 밑을 지나는 보행로 (OSM footway: 회기역 서쪽 토끼굴 → 파전골목 등)가 승강장을 가로지르면 그 자리 승강장을 3m 비운다.
+// 지형에 굴을 팔 수 없어서 길이 선로 위로 지난다 (사용자 2026-12-07 "파전골목 가는 토끼굴… 길찾기는 되는데 걍 벽으로 막혀 있네")
+const keepSide = (P, nx, nz, c) => { // n·p <= c 쪽만 (다각형 한 직선 자르기)
+  const out = [];
+  for (let i = 0; i < P.length; i++) {
+    const A = P[i], B = P[(i + 1) % P.length], fa = nx * A[0] + nz * A[1] - c, fb = nx * B[0] + nz * B[1] - c;
+    if (fa <= 0) out.push(A);
+    if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) { const t = fa / (fa - fb); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); }
+  }
+  return out;
+};
+const segHits = (ax, az, bx, bz, P) => pointInPoly(ax, az, P) || pointInPoly(bx, bz, P) || P.some((C, i) => {
+  const D = P[(i + 1) % P.length], cr = (px, pz, qx, qz, rx, rz) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  return cr(ax, az, bx, bz, ...C) * cr(ax, az, bx, bz, ...D) < 0 && cr(...C, ...D, ax, az) * cr(...C, ...D, bx, bz) < 0;
+});
+function cutByFootways(pts, roads, half = 1.5) {
+  let pieces = [pts];
+  for (const r of roads) {
+    if (r.t !== 'footway') continue;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.1) continue;
+      const nx = -(bz - az) / L, nz = (bx - ax) / L, c = nx * ax + nz * az;
+      pieces = pieces.flatMap((P) => (segHits(ax, az, bx, bz, P) ? [keepSide(P, nx, nz, c - half), keepSide(P, -nx, -nz, -(c + half))].filter((q) => q.length >= 3) : [P]));
+    }
+  }
+  return pieces;
+}
 function resample(pts, step) {
   const out = [{ x: pts[0][0], z: pts[0][1], s: 0 }];
   let s = 0;
@@ -238,8 +266,10 @@ export function buildRails(plan, data, terrain, opts) {
 
   // 승강장: 레일 윗면보다 높은 콘크리트 단, 가장자리 노란 점자 띠, 지붕(shelter)
   const plat = [], platSide = [], roofs = [], posts = [], yellow = [];
-  for (const a of data.areas) {
-    if (a.t !== 'railway=platform') continue;
+  for (const a0 of data.areas) {
+    if (a0.t !== 'railway=platform') continue;
+    for (const cut of cutByFootways(a0.pts, data.roads)) { // 보행로가 가로지르면 조각마다 (cutByFootways)
+    const a = { ...a0, pts: cut };
     const pts = a.pts, ys = pts.map(([x, z]) => H(x, z));
     // 안쪽 땅도 2m 간격으로 본다 (긴 승강장 가운데 땅이 볼록하면 윗면 위로 비친다)
     {
@@ -278,6 +308,7 @@ export function buildRails(plan, data, terrain, opts) {
       if (!pointInPoly(x, z, pts)) continue;
       const g = new THREE.BoxGeometry(0.28, rt - top, 0.28); g.translate(x, (top + rt) / 2, z);
       posts.push(g);
+    }
     }
   }
   const add = (list, mat, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list, false), mat); m.castShadow = shadow && opts.shadows; m.receiveShadow = opts.shadows; group.add(m); };
