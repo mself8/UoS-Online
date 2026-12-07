@@ -904,12 +904,17 @@ function buildBuildings(data, terrain, opts) {
     }
     // posts { at: [[x, z], …], w, color }: 사진에 맞춘 기둥만 세운다 (자동 가는 기둥 대신, 벽에 붙은 쪽엔 기둥 없음)
     if (b.posts) {
-      rc.set(b.posts.color || '#9ea3a5');
-      const hw = (b.posts.w ?? 0.5) / 2;
+      const hw = (b.posts.w ?? 0.5) / 2, F = b.posts.foot;
+      // foot { h, color, on: [x, z] }: 기둥 밑동 띠. 띠 위 끝 = on 점을 품은 건물 1층 바닥 + h (기둥은 그 건물 현관 단 위에 선다)
+      const fb = F && data.buildings.find((o) => !o.canopy && o.base !== undefined && pointInPoly(F.on[0], F.on[1], o.pts));
       for (const [cx, cz] of b.posts.at) {
-        const g = terrain.heightAt(cx, cz) - 0.1, t = hf(cx, cz) - th;
+        const g = terrain.heightAt(cx, cz) - 0.1, t = hf(cx, cz) - th, m = fb ? Math.min(t, fb.base + F.h) : g;
         const c = [[cx - hw, cz - hw], [cx + hw, cz - hw], [cx + hw, cz + hw], [cx - hw, cz + hw]];
-        for (let j = 0; j < 4; j++) { const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4]; side(ax, az, bx, bz, g, g, t, t); }
+        for (let j = 0; j < 4; j++) {
+          const [ax, az] = c[j], [bx, bz] = c[(j + 1) % 4];
+          if (fb) { rc.set(F.color); side(ax, az, bx, bz, g, g, m, m); }
+          rc.set(b.posts.color || '#9ea3a5'); side(ax, az, bx, bz, m, m, t, t);
+        }
       }
       return;
     }
