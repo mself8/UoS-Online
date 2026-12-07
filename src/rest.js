@@ -74,6 +74,9 @@ const MUS_TREES = [[-194.5, -17.0, 'zelkova']];
 const GH_WOOD = [[71, 92.5], [99, 92.5], [101, 87], [113, 87], [115, 97], [127, 99], [137, 98.5], [141, 95.5], [143, 89], [150, 89], [154, 91], [163, 91],
   [163, 103.5], [160, 106.6], [157.6, 108.8], [147.6, 108.8], [138.5, 107.2], [131, 106.7], [130.6, 113.1], [124.3, 112.7], [114.8, 113.2], [112.2, 112.6],
   [104, 109.8], [98.5, 109.0], [94.5, 108.0], [81.9, 103.2], [78.3, 101.9], [71, 96.2]];
+// 자동화온실 남쪽·동쪽 흙 마당: V-World 항공사진은 온실 동쪽 벽과 동쪽 비닐온실 줄 사이 남쪽 반(x 124.5 ~ 128.5, z 76.5 ~ 93)이 햇빛 받은 베이지 흙길,
+// 온실 남쪽 벽 앞(z 83.5 ~ 86.5) 흙 띠, 그 남동쪽 숲 가까지 짙은 격자 모판·텃밭. 게임은 잔디에 나무 몇 그루였다
+const GH_YARD = [[124.5, 76.5], [128.4, 76.5], [128.4, 96.4], [115.2, 96.6], [113.1, 86.8], [101.3, 86.8], [101.4, 83.3], [124.2, 83.9]];
 // 정보기술관 동쪽 숲 가: OSM 배봉산 숲 경계(x 170, z -13 선)와 노천극장 공원 남쪽 가 사이, 길 동쪽 띠가 게임은 트인 잔디였다.
 // V-World 항공사진은 길 동쪽 가부터 빽빽한 나무 (벚나무 무리 (170 ~ 185, -40 ~ -28), (195 ~ 210, -28 ~ -15)). 길·보도 위는 나무 심기가 피한다
 const IT_EAST_WOOD = [[163, -50], [178, -50], [180, -44], [182.3, -33.2], [185.7, -22.0], [196.4, -17.9], [223.4, -15.2], [231.5, -16.0], [240.6, -19.1],
@@ -178,6 +181,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_BRICK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9c6a58', mat: 'brick' }); keep.push(MUS_BRICK.map((q) => q.slice()));
   data.areas.push({ t: 'natural=wood', pts: GH_WOOD.map((q) => q.slice()), campus: true, c: [117, 101] });
+  data.areas.push({ t: 'area:dirt', pts: GH_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(GH_YARD.map((q) => q.slice()));
   data.areas.push({ t: 'natural=wood', pts: IT_EAST_WOOD.map((q) => q.slice()), campus: true, c: [180, -10] });
   data.areas.push({ t: 'natural=wood', pts: HQ_EAST_WOOD.map((q) => q.slice()), campus: true, c: [-124, -168], per: 14, pad: 0.5 });
   data.areas.push({ t: 'natural=wood', pts: MUSIC_NORTH_WOOD.map((q) => q.slice()), campus: true, c: [278, -88] });
