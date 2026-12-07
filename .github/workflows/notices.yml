@@ -1,0 +1,28 @@
+# 학교 공지 받기 (docs 아이디어 '학교 포털 공지를 게임에'): 매일 아침 서울시립대 누리집 일반공지·학사공지 목록
+# (제목, 부서, 날짜, 글 번호)을 받아 notices 브랜치의 notices.json 한 파일로 덮어쓴다 (tools/fetch_notices.py).
+# 게임 게시판(학생회관 앞, src/notices.js)이 raw.githubusercontent.com 에서 읽는다.
+# main 에는 커밋하지 않는다: 배포(GitHub Pages)와 다른 작업이 매일 공지 커밋과 겹치지 않게.
+name: 학교 공지 받기
+on:
+  schedule:
+    - cron: '0 21 * * *' # 매일 아침 6시 (한국 시각)
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch_notices.py > "$RUNNER_TEMP/notices.json"
+      - name: notices 브랜치에 덮어쓰기 (커밋 하나만 남긴다)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          D=$(mktemp -d) && cd "$D"
+          git init -q -b notices
+          cp "$RUNNER_TEMP/notices.json" .
+          git add notices.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "학교 공지 $(TZ=Asia/Seoul date +%F)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" notices
