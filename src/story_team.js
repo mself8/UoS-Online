@@ -1,7 +1,7 @@
 // 팀플 (docs/구현계획.md D '팀플', 3단계 4월): 1장에서 짠 팀플 조(안준호, 채명석)에 한 명이 더 있다 (최현우, 늘 빠지는 조원).
 //   1) 중앙도서관 3층 스터디룸 회의 (3~7주차): 또 안 온 현우를 어떻게 할지 고른다 → 역할표를 정하고 발표 날을 잡는다
-//   2) 발표 날 그 수업 시간: 강의실 앞 화면 옆에 서서 1인칭으로 발표. 떨려서 화면이 흔들리고, 숨을 고르는 타이밍 게임으로 가라앉힌다
-//      → 교수님 질문 → 결과. 발표한 날은 그 수업 출석으로 친다
+//   2) 그 수업 강의실에 가면 바로 (2026-12-07부터 날·시각 상관없이): 강의실 앞 화면 옆에 서서 1인칭으로 발표. 떨려서 화면이 흔들리고, 숨을 고르는 타이밍 게임으로 가라앉힌다
+//      → 교수님 질문 → 결과. 그 수업 요일에 발표하면 그 수업 출석으로 친다
 // 출처: 중앙도서관 3층 스터디룸 (1장 대사, 학교 도서관 안내). 조별 기여도 평가는 많은 수업에서 쓰는 방식 (일반론)
 import * as THREE from 'three';
 import { CAST } from './story_freshman.js';
@@ -10,7 +10,6 @@ import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
 import { buildRoom, RD, examOf } from './exam.js';
 import { person, faceTo } from './story_mt.js';
 import { gauge } from './meetup.js';
-import { dateOfDay } from './season.js';
 import { wait } from './cine.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,21 +27,17 @@ function ptDayOf(e, day) {
   for (let d = day + 5; d < day + 21; d++) if (Math.floor(d / TERM) === Math.floor(day / TERM) && !examOf(d) && e.days.some((x) => x.d === d % 7)) return d;
   return null;
 }
-// 주 퀘스트 '팀플' 중 발표 날을 놓쳤으면 (game.js rollDaily) 그 과목의 다음 수업 날로. 이번 학기에 남은 날이 없거나 과목이 없으면 회의부터 다시
+// 발표는 아무 날이나 그 강의실에 가면 한다 (사용자 2026-12-07 "강의실 가면 바로 발표하는 거로", game.js classButtons).
+// 과목이 없어졌으면 (학기가 바뀜) 회의부터 다시 (game.js rollDaily)
 export function reschedulePT(g) {
   const s = g.s, T = s.flags?.team;
-  if (!T || T.done || T.day >= g.day) return;
-  const e = (s.tt?.list || []).find((o) => o.name === T.course && !o.done);
-  let d = null;
-  if (e) for (let k = g.day; k < g.day + 21; k++) if (Math.floor(k / TERM) === Math.floor(g.day / TERM) && !examOf(k) && e.days.some((x) => x.d === k % 7)) { d = k; break; }
-  if (d == null) { s.flags.team = null; if (s.tours?.teampt) delete s.tours.teampt[0]; return; } // 회의부터 다시 (퀘스트 칸도)
-  T.day = d;
-  if (s.chat) g.chat?.queue(g.s.t + 2, 'junseo', `지난번 발표 못 해서 교수님이 ${md(d)} ${T.course} 시간에 하래! 이번엔 꼭 와 🙏`, { keep: true });
+  if (!T || T.done || (s.tt?.list || []).some((o) => o.name === T.course && !o.done)) return;
+  s.flags.team = null; if (s.tours?.teampt) delete s.tours.teampt[0]; // 회의부터 다시 (퀘스트 칸도)
 }
 // 회의를 열 수 있나: { ok, why }
 export function meetState(g) {
   const s = g.s, f = s.flags || {}, w = termWeek(g.day), e = teamCourse(s);
-  if (f.team) return { ok: false, why: f.team.done ? '팀플 발표를 마쳤어요' : `발표 날: ${md(f.team.day)} ${f.team.course} 수업 시간` };
+  if (f.team) return { ok: false, why: f.team.done ? '팀플 발표를 마쳤어요' : `발표: ${f.team.course} 강의실에 가면 바로 해요` };
   if (!f.teamRole && g.s.quest <= MAIN_QUESTS.findIndex((q) => q.id === 'story1')) return { ok: false, why: "1장 '팀플 조원 구하기'를 마치면 열려요" }; // 옛 저장은 역할이 이야기 기록에만 남아 지워졌다 → 1장을 마쳤으면 연다
   if (!e) return { ok: false, why: '시간표에 수업이 있어야 해요' };
   if ((w < 3 || w > 7) && g.mainQuest()?.id !== 'teampt') return { ok: false, why: '3~7주차에 모여요' }; // 주 퀘스트 '팀플' 차례면 언제든 (순서대로, 놓침 없이)
@@ -50,7 +45,6 @@ export function meetState(g) {
   if (!ptDayOf(e, g.day)) return { ok: false, why: '이번 학기엔 발표할 수업 날이 남지 않았어요' };
   return { ok: true, e };
 }
-const md = (d) => { const o = dateOfDay(d); return `${o.month}월 ${o.date}일`; };
 
 // 말하는 사람 비추기 (아무도 안 말하면 천천히 둘레를 돈다)
 function talkCam(D, cam, S) {
@@ -183,7 +177,7 @@ export async function runTeamMeet(g, e) {
   S.fix = null;
   const d = ptDayOf(e, g.day);
   await say([
-    { who: J, text: `발표는 ${md(d)} ${e.name} 시간이야. 각자 맡은 부분은 각자 발표하는 걸로!` },
+    { who: J, text: `발표는 ${e.name} 강의실(${e.b} ${e.room})에서 해. 준비되면 바로 가자! 각자 맡은 부분은 각자 발표하는 걸로!` },
     { who: 'me', text: `(${role} 맡은 거 잘 준비해야지…)` },
   ]);
   await D.fade(true, { ms: 800 });
@@ -193,7 +187,7 @@ export async function runTeamMeet(g, e) {
   D.end();
   await D.fade(false, { ms: 700 });
   g.gainXP(g.boost ? g.boost(25) : 25);
-  g.toast(`👥 팀플 회의 끝! 발표 날 ${md(d)} · ${e.name} 수업 시간`, 'gold');
+  g.toast(`👥 팀플 회의 끝! ${e.b} ${e.room}(${e.name} 강의실)에 가면 바로 발표해요`, 'gold');
 }
 
 // ------------------------------------------------------------ 2) 발표 날
@@ -285,9 +279,9 @@ export async function runTeamPT(g, e, x) {
   await D.caption(`발표 평가 ${grade}`, { sub: `숨 고르기 ${calm}/3 · 질문 ${q.good ? '잘 답함' : '아쉬움'} · ${T.rider === 'split' ? '모두 제 몫을 함' : T.rider === 'prof' ? '기여도는 평가에 적음' : '셋이서 해냄'}`, ms: 2600 });
   await D.fade(true, { ms: 700 });
   T.done = true; T.grade = grade;
-  e.att++; e.last = `${g.day}:${x.s}`; // 발표한 날 = 출석
+  if (x.d === g.weekday) { e.att++; e.last = `${g.day}:${x.s}`; } // 발표한 날 = 출석 (그 수업 요일일 때만: 주 퀘스트 차례면 아무 날이나 발표한다)
   D.end();
-  g.advance(Math.max(30, x.s + x.dur - Math.floor(g.minuteOfDay)));
+  g.advance(Math.max(30, Math.min(x.dur, x.s + x.dur - Math.floor(g.minuteOfDay)))); // 수업 중이면 끝날 때까지, 아니면 30분~수업 길이
   await D.fade(false, { ms: 600 });
   st.bond(Object.fromEntries(MATES.map((id) => [id, 1])));
   g.gainXP(g.boost ? g.boost(50) : 50);

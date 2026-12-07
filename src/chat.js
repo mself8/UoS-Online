@@ -177,7 +177,7 @@ export class Chat {
     if (tday === 70) this.queue(base + 9 * 60 + 5, 'dakyung', '💰 다음 학기 국가장학금 신청 기간이야 (13주차까지)! 안 하면 교내 경제지원장학도 못 받는대. 가방 → 📱 학교생활', { keep: true });
     // 팀플 발표 날 아침 (story_team.js): 준호가 단톡방에 (팀플 조 단톡은 따로 없어서 과 단톡에)
     const T = g.s.flags?.team;
-    if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 시간에 우리 조 발표야! 떨지 말고 하던 대로 💪`, { keep: true });
+    if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 강의실 가서 우리 조 발표하자! 떨지 말고 하던 대로 💪`, { keep: true });
     const bd = g.s.birthday; // 내 생일 (새 게임에서 고름): 아침에 동기들 축하
     if (bd && bd.m === dt.month && bd.d === dt.date) {
       this.queue(base + 8 * 60 + 5, 'dakyung', `🎂 오늘 ${g.s.name} 생일이래!! 다들 축하해 줘 🎉`, { keep: true });

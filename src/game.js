@@ -457,7 +457,7 @@ export class Game {
     this.input.enabled = !paused;
     if (!paused) {
       this.advance(dt * 1.0); // 현실 1초 = 게임 1분
-      const drain = p.running ? 0.35 : p.riding ? 0.03 : p.speed > 0.5 ? 0.04 : 0;
+      const drain = p.running ? 0.18 : p.pedaling ? 0.06 : p.riding ? 0.015 : p.speed > 0.5 ? 0.02 : 0; // 사용자 2026-12-07 "좀 느리게 떨어지게": 예전의 절반쯤
       s.energy = Math.max(0, s.energy - drain * dt);
       if (p.seat) s.energy = Math.min(s.maxEnergy, s.energy + dt * 0.25); // 벤치에 앉아 쉬기
       if (p.moved > 0 && p.moved < 5) {
@@ -508,12 +508,13 @@ export class Game {
     if (this.devQueued && !this.story.busy && !this.cineOpen && !this.modalOpen) { this.devQueued = false; this.story.ff = false; this.devSkip(); }
 
     // 목표 기둥·원: 주 퀘스트 노랑, 서브 파랑 (둘이 함께 뜰 수 있다)
-    const tg = this.targetPos();
+    // 후문던전 중 (uoslife.js startDungeon): 노란 기둥·길과 파란 길은 숨기고 후문 도착 원만 (기둥 빛은 80m 안에서만)
+    const dg = this.dgGoal, tg = dg ? null : this.targetPos();
     this.showMark(this.beacon, this.ring, tg);
-    if (this.waypoint || !this.dgGoal) this.showMark(this.beacon2, this.ring2, this.waypoint);
-    else this.showMark(this.beacon2, this.ring2, this.dgGoal, 80); // 후문던전 도착 원 (uoslife.js startDungeon)
+    if (dg) { this.showMark(this.beacon2, this.ring2, dg, 80); this.routeLine.hide(); }
+    else this.showMark(this.beacon2, this.ring2, this.waypoint);
     // 파란 길 (서브 퀘스트·번개·지도에서 고른 곳): 1초마다 지금 자리에서 다시 찾는다
-    if (this.waypoint) {
+    if (this.waypoint && !dg) {
       this.routeTimer -= dt;
       if (this.routeTimer <= 0) { this.routeTimer = 1; this.updateRoute(); }
       this.routeLine.tick(dt);
@@ -776,7 +777,14 @@ export class Game {
     const s = this.s, wd = this.weekday, m = Math.floor(this.minuteOfDay), out = [];
     const placeOf = (b) => list.find((Q) => [].concat(Q.b || []).includes(b));
     const nc = this.nextClass(), wait = this.waitButton(nc, placeOf, list);
-    if (wd >= 5) return wait ? [wait] : out;
+    // 주 퀘스트 '팀플' 차례면 발표 날·수업 시각·체력 없이 그 수업 건물(강의실)에 가면 바로 발표 (사용자 2026-12-07 "강의실 가면 바로 발표하는 거로")
+    const T0 = s.flags?.team, pe = T0 && !T0.done && this.mainQuest()?.id === 'teampt' && s.tt.list.find((o) => o.name === T0.course && !o.done), PQ = pe && placeOf(pe.b);
+    if (PQ) {
+      const x = pe.days.find((o) => o.d === wd) || pe.days[0];
+      out.push({ label: `🎤 ${pe.name} 팀플 발표하기`, sub: `${pe.room} · 우리 조 차례`, cls: 'primary', disabled: this.cineOpen,
+        onClick: async () => { s.energy = Math.max(0, s.energy - 12); await runTeamPT(this, pe, x); this.emit('action', { type: 'teampt', place: PQ.id }); this.emit('action', { type: 'class', place: PQ.id }); this.refreshHUD(); this.save(); } });
+    }
+    if (wd >= 5) return wait ? [wait, ...out] : out;
     const ex = examOf(this.day); // 8주차 중간고사, 16주차 기말고사: 그 주엔 수업 대신 시험 (exam.js)
     for (const e of s.tt.list) {
       if (e.done) continue;
@@ -794,6 +802,7 @@ export class Game {
         }
         const Q = placeOf(e.b), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 출석 ${e.att}/${heldOf(e, this.day, m)}`;
         const went = e.last === `${this.day}:${x.s}`, T = s.flags?.team;
+        if (PQ && e === pe) continue; // 위에서 발표 단추를 이미 넣었다
         // 팀플 발표 날 (story_team.js): 출석 대신 발표 (발표하면 출석으로 친다)
         if (T && !T.done && T.day === this.day && T.course === e.name && Q && !went && m >= x.s - EARLY && m <= x.s + LATE) {
           out.push({ label: `🎤 ${e.name} 팀플 발표하기`, sub: `${info} · 우리 조 차례 · 체력 12`, cls: 'primary', disabled: s.energy < 12 || this.cineOpen,

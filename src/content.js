@@ -283,8 +283,8 @@ export const PLACES = [
   { id: 'deck', name: '하늘못 나무 데크', icon: '🎬', point: [195.3, -53.4], r: 8, actions: [] }, // 별빛 영화제 자리 (starlight.js)
   // 음악관 앞 잔디 계단 (흰 공 조명, 배봉탕 옆): 짜장면 시켜 먹는 곳 (사용자 2026-12-07, story_jjajang.js)
   { id: 'lawn', name: '음악관 앞 잔디 계단', icon: '🥢', point: [216.6, -46.5], r: 9, actions: [{ type: 'jjajang', label: '🥢 짜장면 시켜 먹기 (돗자리 모임)' }] },
-  // 후문던전 (uoslife.js): 서울시립대 후문 따릉이 대여소 자리 (OSM). 회기역에서 여기까지 찾아온다
-  { id: 'backgate', name: '후문', icon: '🗝️', point: [68.1, -215.1], r: 9, actions: [{ type: 'dungeon', label: '🗝️ 후문던전 도전 (회기역에서 후문 찾아오기)' }] },
+  // 후문던전 (uoslife.js): 서울시립대 후문 바로 안 (망우로18다길 끝 캠퍼스 경계에서 학교 쪽 4m, 전주식당 북동쪽). 회기역에서 여기까지 찾아온다
+  { id: 'backgate', name: '후문', icon: '🗝️', point: [128.4, -240.0], r: 9, actions: [{ type: 'dungeon', label: '🗝️ 후문던전 도전 (회기역에서 후문 찾아오기)' }] },
   // 프라자당구장 (카카오맵: 전농로 222, 레드포스 PC방과 같은 건물 · 2026-12-07). 당구 내기는 story_pool.js
   { id: 'billiards', name: '프라자당구장', icon: '🎱', point: [-516.5, -96.5], r: 7, sign: { cat: 'billiards', name: '프라자당구장' }, actions: [{ type: 'pool', label: '🎱 동기와 당구 내기 (4구)' }] },
   // GS25 휘경럭키점 (카카오맵: 전농로38길 89 · 2026-12-07). 게임 지도엔 OSM 의 이름 없는 GS25 중 전농로38길 위 한 곳. 알바는 story_conv.js
@@ -606,9 +606,9 @@ export const MAIN_QUESTS = [
   // 총MT (story_mt.js)
   { id: 'mt', title: '새내기 총MT', desc: '회기역에 가면 출발! 경의중앙선으로 상봉역에 가서 경춘선을 타고 대성리로 1박 2일',
     say: '📢 총MT 간다!! 회기역으로 오면 바로 출발 🚆 상봉역에서 경춘선 타고 대성리 1박 2일, 회비 4만원!', goal: { action: 'mt' }, target: 'place:hoegi', reward: { xp: 40 } },
-  // 팀플 (story_team.js): 스터디룸 회의 → 정한 날 수업 시간에 발표. 발표 날을 놓치면 다음 수업 날로 (game.js rollDaily)
-  { id: 'teampt', title: '팀플', desc: '1장에서 짠 팀플 조와 중앙도서관 3층 스터디룸에서 회의하고, 정한 날 그 수업 시간에 발표해요',
-    goal: { tour: [['teammeet'], ['teampt']], names: ['중앙도서관 스터디룸 회의', '정한 날 수업 시간에 발표'], at: ['lib', 'team'], key: 'teampt', label: '팀플' }, target: 'tour', reward: { xp: 40 } },
+  // 팀플 (story_team.js): 스터디룸 회의 → 그 수업 강의실에 가면 바로 발표 (사용자 2026-12-07: 수업 날·시각을 기다리지 않게)
+  { id: 'teampt', title: '팀플', desc: '1장에서 짠 팀플 조와 중앙도서관 3층 스터디룸에서 회의하고, 그 수업 강의실에 가서 바로 발표해요',
+    goal: { tour: [['teammeet'], ['teampt']], names: ['중앙도서관 스터디룸 회의', '그 수업 강의실에서 발표'], at: ['lib', 'team'], key: 'teampt', label: '팀플' }, target: 'tour', reward: { xp: 40 } },
   // 중간고사 (exam.js): 8주차 수업 시간. 시험은 다시 볼 수 없어 시험 주가 끝나면 넘어간다 (사용자 2026-12-07 동의)
   { id: 'midterm', title: '중간고사', desc: '8주차, 수업 시간에 그 강의실에서 시험을 봐요. 시험 주가 끝나면 다음 단계로 넘어가요',
     goal: { test: (g) => g.term > 0 || termWeek(g) >= 9 || ttDone(g, 'mid') }, target: 'college', reward: { xp: 30 } },
