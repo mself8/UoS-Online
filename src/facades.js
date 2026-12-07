@@ -401,6 +401,12 @@ function glassRect(g, ge, r, o, x, y, w, h, litP, split = 1, frame = o.frame) {
   }
   g.fillStyle = frame;
   for (let s = 1; s < split; s++) g.fillRect(x + s * seg - 1.5, y, 3, h);
+  if (o.panes) { // panes { cols, rows, top, topCols, topRows }: 창살 격자 (top 위 칸 높이 비율, 그 밑 굵은 가로대)
+    const P = o.panes, ht = h * (P.top || 0);
+    const grid = (y0, hh, c, n) => { for (let k = 1; k < c; k++) g.fillRect(x + k * w / c - 1, y0, 2, hh); for (let k = 1; k < n; k++) g.fillRect(x, y0 + k * hh / n - 1, w, 2); };
+    if (ht) { grid(y, ht, P.topCols || 2, P.topRows || 2); g.fillRect(x, y + ht - 3, w, 6); }
+    grid(y + ht, h - ht, P.cols || 4, P.rows || 4);
+  }
   g.strokeStyle = frame; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
   // 안쪽 그림자(깊이)
   g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 3, y + 3, w - 6, 3); g.fillRect(x + 3, y + 3, 3, h - 6);
