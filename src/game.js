@@ -83,8 +83,8 @@ export class Game {
     this.routeTimer = 0;
     this.current = null; // 지금 상호작용할 대상
     this.nearPlaces = [];
+    this.buildBikes(); // 장소보다 먼저: 간판 가게 노란 원이 정류장을 피한다 (resolvePlaces)
     this.resolvePlaces();
-    this.buildBikes();
     this.buildBeacon();
     this.fun = new Fun(this); // 이루매 숨바꼭질, 분실물, 하루 행사 (events.js)
     this.catCount = CATS.length; // 업적 '고양이 박사' (achievements.js)
@@ -140,6 +140,12 @@ export class Game {
       } else P.anchor = P.point;
       P.spot = this.walkableNear(P);
       if (P.b) P.spot = this.mainDoor(P) || P.spot; // 건물은 주출입구 앞
+      if (P.signAt) { // 간판 가게는 노란 원도 간판 앞 (F 거리 2.6m 안. 비켜 잡으면 원에 서도 못 들어갔다, 사용자 2026-12-07 PC방)
+        const { x, z } = P.signAt;
+        const bikeNear = (a, b) => this.stations.some((st) => Math.hypot(st.x - a, st.z - b) < 2.3); // 따릉이 정류장 2m 안이면 F 가 '따릉이'로 간다 (김밥천국)
+        const free = [0, 0.7, 1.4, 2].flatMap((r) => Array.from({ length: r ? 12 : 1 }, (_, k) => [x + Math.cos(k * Math.PI / 6) * r, z + Math.sin(k * Math.PI / 6) * r])).find(([a, b]) => !this.world.isBlocked(a, b, 0.5) && !bikeNear(a, b));
+        if (free) P.spot = free;
+      }
       this.places.push(P);
     }
     this.placeById = Object.fromEntries(this.places.map((p) => [p.id, p]));
