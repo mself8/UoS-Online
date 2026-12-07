@@ -3,18 +3,22 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { pointInPoly, closestOnPoly } from './world.js';
 import { figureParts, paletteOf, bake, JOINT, makeBike } from './figure.js';
+import { wearGwajam, SLEEVE } from './gwajam.js';
 
 export { makeBike };
 
 // 사람 하나 (플레이어, 이름 있는 인물). 몸통은 한 덩어리, 팔과 다리(허벅지, 무릎 아래)만 따로 움직인다.
-// o: shirt, pants, hair, skin, bag(색, null이면 없음), hairStyle(0~5), outer(0 없음, 1 후드, 2 겉옷), inner, shoe, skirt, sling
+// o: shirt, pants, hair, skin, bag(색, null이면 없음), hairStyle(0~5), outer(0 없음, 1 후드, 2 겉옷), inner, shoe, skirt, sling,
+//    gwajam(과잠: { dept, uos, lite } → gwajam.js, 몸판은 shirt 색)
 const charMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 charMat.userData.shared = true; // 모든 사람이 같이 쓴다: 세트·소품을 치울 때 버리지 않는다 (cine.js)
 let HQ = null;
 export function makeCharacter(o = {}) {
   const P = (HQ ||= figureParts(1));
   const look = { ...o, bag: o.bag === undefined ? '#20262e' : o.bag };
-  const pal = paletteOf(look, o.season);
+  const gj = look.gwajam && (look.gwajam === true ? {} : look.gwajam);
+  if (gj) { look.outer = 2; look.inner = look.shirt; } // 과잠: 깃 선 겉옷, 앞섶은 몸판 색 (닫힌 똑딱단추)
+  const pal = paletteOf(look, o.season), palArm = gj ? paletteOf({ ...look, shirt: gj.sleeve || SLEEVE }, o.season) : pal; // 과잠 소매는 흰 가죽
   const root = new THREE.Group();
   const geos = [P.core, P.hair[look.hairStyle ?? 0] || P.hair[0]];
   if (look.outer === 1) geos.push(P.hood); else if (look.outer === 2) geos.push(P.jacket);
@@ -22,19 +26,21 @@ export function makeCharacter(o = {}) {
   if (look.bag) geos.push(look.sling ? P.sling : P.pack);
   const body = new THREE.Mesh(bake(mergeGeometries(geos.map((g) => g.clone())), pal), charMat);
   root.add(body);
-  const limb = (geo, x, y, parent) => {
+  const limb = (geo, x, y, parent, p = pal) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
-    pivot.add(new THREE.Mesh(bake(geo.clone(), pal), charMat));
+    pivot.add(new THREE.Mesh(bake(geo.clone(), p), charMat));
     parent.add(pivot);
     return pivot;
   };
   const J = JOINT;
   const legL = limb(P.thigh, -J.hipX, J.hipY, root), legR = limb(P.thigh, J.hipX, J.hipY, root);
   const kneeL = limb(P.shin, 0, -J.thigh, legL), kneeR = limb(P.shin, 0, -J.thigh, legR);
-  const armL = limb(P.armL, -J.armX, J.armY, root), armR = limb(P.armR, J.armX, J.armY, root);
+  const armL = limb(P.armL, -J.armX, J.armY, root, palArm), armR = limb(P.armR, J.armX, J.armY, root, palArm);
   root.traverse((m) => { if (m.isMesh) m.castShadow = !!o.shadows; });
-  return { root, legL, legR, kneeL, kneeR, armL, armR, body, phase: 0 };
+  const ch = { root, legL, legR, kneeL, kneeR, armL, armR, body, phase: 0 };
+  if (gj) wearGwajam(ch, look.shirt, gj);
+  return ch;
 }
 
 // 벽 너머 비침 (사용자 2026-12: "방향 전환하거나 할 때 건물 땜에 내 캐릭터 안 보이는 경우가 있음"): 내 캐릭터 윗몸(몸통, 팔)을

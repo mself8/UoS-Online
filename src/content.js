@@ -529,7 +529,7 @@ export const CATS = [
 export const PEOPLE = [
   {
     id: 'senior', name: '정송윤 선배', place: 'gate', at: [-372, -33], face: -Math.PI / 2,
-    look: { shirt: '#1d3a6b', pants: '#2d3440', hair: '#2e2420', bag: '#e3dccf', hairStyle: 0, outer: 2, inner: '#f2f2f0' },
+    look: { shirt: '#202a52', pants: '#2d3440', hair: '#2e2420', bag: null, hairStyle: 0, gwajam: {} }, // 과잠 (사용자 2026-12-07, gwajam.js). 등판이 보이게 가방은 뺐다
     talk: [
       '어서 와, 시립대는 처음이지? 나는 오리엔테이션 도우미 정송윤이야.',
       '움직이는 건 WASD나 방향키, 화면을 끌면 둘러볼 수 있어. 휴대폰이면 왼쪽을 누른 채로 밀면 돼.',
@@ -661,8 +661,8 @@ export const SIDE_QUESTS = [
   // 동기들과 (단톡방 번개에 콜!)
   { id: 'ilgu', title: '19에서 삼겹살', desc: '수락하고 일구19고깃집에 가면 동기들과 삼겹살 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_ilgu' }, target: 'place:food_n1603223353', now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },
   { id: 'pajeon', title: '파전골목 막걸리', desc: '수락하고 회기 파전골목 버드나무파전에 가면 동기들과 파전에 막걸리 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_pajeon' }, target: 'place:food_n19873214', now: (g) => inv(g, 'pajeon'), reward: { xp: 20 } },
-  { id: 'bonggu', title: '봉구비어 뿅맥', desc: '수락하고 봉구비어에 가면 동기들과 뿅맥 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_bonggu' }, target: 'place:food_n1189862594', now: (g) => inv(g, 'bonggu'), reward: { xp: 20 } },
-  { id: 'gongsa', title: '공사판에서 한잔', desc: '수락하고 정문 술집 공사판에 가면 동기들과 한잔 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_gongsa' }, target: 'place:food_n37021094', now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
+  { id: 'bonggu', title: '봉구비어 뿅맥', desc: '수락하고 봉구비어에 가면 동기들과 뿅맥 1~5단계 게임 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_bonggu' }, target: 'place:food_n1189862594', now: (g) => inv(g, 'bonggu'), reward: { xp: 20 } },
+  { id: 'gongsa', title: '공사판에서 한잔', desc: '수락하고 정문 술집 공사판에 가면 동기들과 요구르트 소주에 어목조동 게임 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_gongsa' }, target: 'place:food_n37021094', now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
   { id: 'jjajang', title: '잔디 계단에서 짜장면', desc: '수락하고 음악관 앞 잔디 계단(배봉탕 옆)에 가면 동기들과 짜장면 시켜 먹기', goal: { test: (g) => (g.s.flags.jjajang || 0) >= 1 }, target: 'place:lawn', reward: { xp: 20 } },
   { id: 'pool', title: '당구 내기', desc: '정문 앞 프라자당구장에서 동기와 4구 한 판', goal: { action: 'pool' }, target: 'place:billiards', reward: { xp: 20 } },
   { id: 'booth', title: '시대네컷', desc: '아워에라에서 동기들과 네 컷 사진', goal: { action: 'photobooth' }, target: 'place:ourera', reward: { xp: 20 } },

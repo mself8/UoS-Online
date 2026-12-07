@@ -1,7 +1,8 @@
 // 트로이카 (docs/구현계획.md B '트로이카', 4단계 5월): 경희대·한국외대·서울시립대, 회기 세 학교가 함께하는 밤 행사.
 //   회기역 앞 거리(세트)에 세 학교 학생들이 과잠 색으로 섞여 있다 → 다른 학교 새내기와 인사 → 세 학교 응원 대결(박자 맞추기) → 셋이 함께 사진.
 // 언제: 정한 날·시각 없이 주 퀘스트 '트로이카' 차례가 되면 회기역에 가서 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만"). 장면은 저녁 7시 반
-// 과잠 색은 학교를 가르는 어림 색이고 학교 상징(로고)은 그리지 않는다
+// 다들 과잠 (사용자 2026-12-07 "트로이카는 다들 과잠 입는 거로"): 시립대는 실제 시안 모양(gwajam.js: 남색 몸판·흰 소매·등판 UNIVERSITY OF SEOUL),
+//   다른 학교는 어림 색 몸판 + 흰 소매만이고 학교 상징(로고)은 그리지 않는다. 마지막 사진은 등판이 보이게 뒤돌아서 찍는다
 import * as THREE from 'three';
 import { CAST } from './story_freshman.js';
 import { Boxes, canvasTex } from './set_hall.js';
@@ -16,14 +17,14 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const lam = (o) => new THREE.MeshLambertMaterial(o);
 export const TROIKA = { hour: 19 };
-const JACKET = { uos: '#1d3a6b', khu: '#8b1e2d', hufs: '#0f6f73' }; // 과잠 어림 색
+const JACKET = { uos: '#202a52', khu: '#8b1e2d', hufs: '#0f6f73' }; // 과잠 몸판 색 (시립대는 시안의 남색, 둘은 어림)
 const KHU = '경희대 새내기', HUFS = '외대 새내기';
 
 // ------------------------------------------------------------ 세트: 회기역 앞 거리 (길은 x 방향, 가게는 양옆 z = ±7)
 function signTex(text, bg, fg) {
   return canvasTex(512, 128, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.font = `800 64px ${FONT}`; x.textAlign = 'center'; x.fillText(text, w / 2, 88); });
 }
-function buildStreet(look, mates) {
+function buildStreet(look, mates, dept) {
   const grp = new THREE.Group(); grp.name = '회기역 앞 거리 (트로이카 세트)';
   const B = Boxes();
   B.box(200, 0.1, 40, 0, -0.05, 0, '#55565a'); // 길
@@ -55,18 +56,19 @@ function buildStreet(look, mates) {
   for (let x = -40; x <= 38; x += 1.6) for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), bulb); b.position.set(x, 4.6 - Math.abs(Math.sin(x * 0.4)) * 0.4, s * 6.6); grp.add(b); }
   // 사람: 세 학교 학생 떼 (과잠 색)
   let r0 = 21; const r = () => { r0 = (r0 * 16807) % 2147483647; return r0 / 2147483647; };
-  const jk = (l, c) => ({ ...l, outer: 1, shirt: c, inner: '#f2f2f0', bag: null });
+  const jk = (l, c, gwajam) => ({ ...l, shirt: c, bag: null, gwajam });
+  const DEPTS = [null, '경영학부', '컴퓨터과학부']; // 군중 등판 글씨는 세 가지만 (그림 하나가 512×512라 휴대폰 메모리를 아낀다). null = Since 1918
   const crowd = [];
   for (let i = 0; i < 70; i++) {
     const x = -30 + r() * 60, z = -4.6 + r() * 9.2;
     if (Math.abs(x) < 3 && Math.abs(z) < 2.5) continue;
     const c = [JACKET.uos, JACKET.khu, JACKET.hufs][i % 3];
-    const ch = person(jk(randomLook(r), c), { x, z, bag: null }); ch.root.rotation.y = r() * Math.PI * 2; grp.add(ch.root); crowd.push(ch);
+    const ch = person(jk(randomLook(r), c, { uos: c === JACKET.uos, lite: true, dept: DEPTS[Math.floor(i / 3) % DEPTS.length] }), { x, z, bag: null }); ch.root.rotation.y = r() * Math.PI * 2; grp.add(ch.root); crowd.push(ch);
   }
   // 나와 동기들, 다른 학교 새내기 둘 (가운데)
-  const me = person(jk(look, JACKET.uos), { x: 0, z: 0.9, bag: null });
-  const fr = mates.map((id, i) => person(jk(CAST[id].look, JACKET.uos), { x: -1.0 + i * 0.4, z: 1.6 - i * 0.2, bag: null }));
-  const khu = person(jk(randomLook(r), JACKET.khu), { x: 1.1, z: -0.6, bag: null }), hufs = person(jk(randomLook(r), JACKET.hufs), { x: -0.9, z: -0.8, bag: null });
+  const me = person(jk(look, JACKET.uos, { dept }), { x: 0, z: 0.9, bag: null }); // 동기들도 같은 과 과잠
+  const fr = mates.map((id, i) => person(jk(CAST[id].look, JACKET.uos, { dept }), { x: -1.0 + i * 0.4, z: 1.6 - i * 0.2, bag: null }));
+  const khu = person(jk(randomLook(r), JACKET.khu, { uos: false }), { x: 1.1, z: -0.6, bag: null }), hufs = person(jk(randomLook(r), JACKET.hufs, { uos: false }), { x: -0.9, z: -0.8, bag: null });
   for (const ch of [me, ...fr, khu, hufs]) { faceTo(ch, 0, 0); grp.add(ch.root); }
   return { group: grp, me, fr, khu, hufs, crowd, signsM };
 }
@@ -81,7 +83,7 @@ export async function runTroika(g) {
   D.begin({ hour: 19.6, fog: [60, 400] });
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);
-  const R = buildStreet(s.look, mates); R.group.position.copy(base);
+  const R = buildStreet(s.look, mates, g.deptName()); R.group.position.copy(base);
   D.setPiece(R.group, { hideWorld: true, keepSky: true });
   g.player.obj.visible = false;
   let tt = 0, cheer = false;
@@ -115,12 +117,14 @@ export async function runTroika(g) {
   }
   cheer = false;
   await say([hit >= 2 ? { who: '사회자', text: '오~ 시립대 함성이 제일 컸습니다! 박수~' } : { who: '사회자', text: '세 학교 다 멋졌어요! 무승부~' }]);
-  // 세 학교가 함께 사진
-  for (const ch of [R.me, ...R.fr, R.khu, R.hufs]) { faceTo(ch, 0, 9); ch.armR.rotation.x = -2.7; }
-  R.khu.root.position.set(1.0, 0, 0.9); R.hufs.root.position.set(-1.0, 0, 0.9);
-  D.frame(W(V(0, 1.6, 4.4)), W(V(0, 1.3, 0.9)));
+  // 세 학교가 함께 사진: 과잠은 등판 샷 (사용자 2026-12-07 "사진 찍는 것도 과잠 입고 찍는 걸로(등판 나오게)"). 한 줄로 서서 뒤돌아 손을 든다
+  D.frame(W(V(0.4, 1.7, 4.6)), W(V(0, 1.3, 0.9)));
+  await say([{ who: mates[1], text: '과잠 사진은 등판이지! 다들 뒤돌아~ 손 들고!' }]);
+  [R.hufs, R.fr[0], R.me, R.fr[1], R.khu].forEach((ch, i) => { ch.root.position.set(-1.6 + i * 0.8, 0, 0.9); faceTo(ch, -1.6 + i * 0.8, -9); ch.armR.rotation.x = -2.7; });
+  for (const c of R.crowd) if (c.root.position.z > 1.3 && Math.abs(c.root.position.x) < 4.5) c.root.visible = false; // 사진기와 줄 사이에 선 사람은 비킨다
+  D.frame(W(V(0, 1.55, 4.4)), W(V(0, 1.25, 0.9)));
   await wait(1000);
-  await takePhoto(g, '🎉 트로이카 · 회기 세 학교');
+  await takePhoto(g, '🎉 트로이카 · 과잠 등판 샷');
   await D.fade(true, { ms: 900 });
   g.advance(Math.max(60, 22 * 60 - Math.floor(g.minuteOfDay)));
   D.end();

@@ -235,6 +235,13 @@ body.cam-on #hud > :not(#toasts), body.cam-on #labels, body.cam-on #tbtns { opac
 .mt-clink .m { left: 50%; top: 2px; width: 50px; height: 50px; margin-left: -25px; border: 2px dashed rgba(255,211,77,.8); border-radius: 50%; }
 #mt-game.hit .mt-clink .m { background: rgba(255,211,77,.5); }
 #mt-game.miss .mt-clink .m { border-color: #e5484d; }
+/* 시간 안에 고르기 (meetup.js quick: 어목조동). 숫자 키 1~4 */
+.mt-time { height: 8px; margin-bottom: 12px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; }
+.mt-time i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff8a3d, #ffd34d); }
+.mt-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mt-opts button { padding: 13px 8px; border: 0; border-radius: 12px; background: rgba(255,255,255,.12); color: #fff; font-family: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }
+.mt-opts button:hover { background: rgba(255,211,77,.32); }
+.mt-opts kbd { margin-right: 6px; font-size: 12px; opacity: .55; }
 /* 주량: 화면 위 가운데 가로 막대 (사용자 2026-12-07 "주량 게이지도 중앙에 위치하고 더 크게") */
 #mt-meter { position: fixed; left: 50%; top: 11%; z-index: 44; transform: translateX(-50%); width: min(520px, 80vw); height: 34px; padding: 5px; box-sizing: border-box; border-radius: 17px; background: rgba(14,17,22,.8); display: flex; align-items: stretch; }
 #mt-meter i { display: block; height: 100%; border-radius: 12px; background: linear-gradient(90deg, #ffd34d, #ff8a3d); transition: width .6s ease; }

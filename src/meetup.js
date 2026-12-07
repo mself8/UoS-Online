@@ -27,8 +27,9 @@ export const MEETS = {
   bonggu: { spot: 'n1189862594', name: '봉구비어', short: '봉구비어', icon: '🍺', hour: 21, cost: 9000, table: 'beer', drink: '뿅맥',
     ask: ['과제 끝! 봉구비어 갈 사람', '봉구비어에서 뿅맥 한잔 ㄱㄱ'] },
   // 공사판 (아이디어: "공사판에서 술 먹다 필름 끊기기"). 한 사람 계산은 메뉴 값으로 어림잡은 게임 값
-  gongsa: { spot: 'n37021094', name: '공사판', short: '공사판', icon: '🍲', hour: 21, cost: 12000, table: 'pot', drink: '소주',
-    ask: ['오늘 공사판 콜? 닭백숙 땡긴다', '정문 공사판에서 한잔 할 사람!'] },
+  //   명물은 요구르트 소주, 술게임은 어목조동 (사용자 2026-12-07 "공사판은 요구르트 소주를 먹는 거로 해줘 … 여기서 술게임 하자(어목조동 게임)")
+  gongsa: { spot: 'n37021094', name: '공사판', short: '공사판', icon: '🍲', hour: 21, cost: 12000, table: 'pot', drink: '요구르트 소주',
+    ask: ['오늘 공사판 콜? 요구르트 소주 땡긴다', '정문 공사판에서 요구르트 소주 한잔 할 사람!'] },
 };
 // 수업 째고 한강 (story_hangang.js): 번개처럼 초대·콜·길 안내를 쓰지만 모이는 곳은 회기역이고 장면은 따로. 번개 순서에는 안 든다 (special)
 MEETS.hangang = { place: 'hoegi', name: '회기역 → 뚝섬 한강', short: '한강', icon: '🌸', hour: 15, special: true,
@@ -181,7 +182,14 @@ function buildRoom(m, people) {
     P.add(new THREE.CylinderGeometry(0.09, 0.06, 0.06, 16).translate(-0.36, TOP + 0.03, 0.12), '#f4f2ee');
     P.add(new THREE.CylinderGeometry(0.082, 0.082, 0.005, 16).translate(-0.36, TOP + 0.058, 0.12), '#7a4a22');
     bottles(P, [[0.33, -0.24, '#2f8f4e'], [0.4, -0.18, '#2f8f4e'], [-0.32, -0.26, '#2f8f4e']]);
-    glasses(P, '#eef3f5', 0.03, 0.06);
+    // 명물 요구르트 소주: 뽀얀 술이 든 유리 주전자, 빈 요구르트 병 셋 (빨간 뚜껑)
+    P.add(new THREE.CylinderGeometry(0.075, 0.085, 0.2, 16).translate(0.12, TOP + 0.1, 0.27), '#f2ead4');
+    P.add(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12).translate(0.12, TOP + 0.21, 0.27), '#d9d4c8');
+    for (const [x, z] of [[-0.04, 0.32], [-0.1, 0.27], [-0.02, 0.4]]) {
+      P.add(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 10).translate(x, TOP + 0.035, z), '#f6f1e6');
+      P.add(new THREE.CylinderGeometry(0.023, 0.023, 0.006, 10).translate(x, TOP + 0.073, z), '#d8352f');
+    }
+    glasses(P, '#f4efe2', 0.03, 0.06);
   } else {
     // 500cc 잔, 감자튀김 바구니, 피처
     for (const [x, z] of SEATS) {
@@ -329,6 +337,100 @@ function wakeRoom() {
 }
 
 // 번개 모임 한 번. inv: 단톡방 초대 { kind, who: [A, B, C], at } / 끝나면 { blackout } 을 돌려준다
+// ------------------------------------------------------------ 술게임 (사용자 2026-12-07 "서브 퀘스트 중에 좀 재밋게 게임을 추가해보자")
+// 시간 안에 고르기: 단추 넷 + 줄어드는 시간 막대. 숫자 키 1~4 도 된다. 못 고르면 null
+function quick({ title, opts, ms }) {
+  const el = $('mt-game');
+  el.innerHTML = `<b>${title}</b><div class="mt-time"><i></i></div><div class="mt-opts">${opts.map((o, i) => `<button type="button" data-i="${i}"><kbd>${i + 1}</kbd>${o.label}</button>`).join('')}</div>`;
+  el.classList.remove('hidden');
+  const bar = el.querySelector('.mt-time i');
+  return new Promise((done) => {
+    const t0 = performance.now();
+    let raf = 0;
+    const key = (e) => { const n = +e.key; if (n >= 1 && n <= opts.length) { e.preventDefault(); e.stopImmediatePropagation(); finish(opts[n - 1]); } };
+    const finish = (o) => { cancelAnimationFrame(raf); removeEventListener('keydown', key, true); el.classList.add('hidden'); done(o); };
+    addEventListener('keydown', key, true);
+    el.querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); finish(opts[+b.dataset.i]); }; });
+    const step = () => { const p = (performance.now() - t0) / ms; bar.style.width = `${Math.max(0, 1 - p) * 100}%`; if (p >= 1) return finish(null); raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  });
+}
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const nameOf = (G, id) => (id === 'me' ? G.me : CAST[id].name.slice(-2));
+const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? a : b; };
+
+// 어목조동: 어 = 물고기, 목 = 나무, 조 = 새, 동 = 동물(물고기·새는 빼고). 이름과 함께 불리면 바로 그 무리 이름 하나. 겹치거나 틀리거나 늦으면 벌주.
+//   진 사람(맞힌 사람)이 다음 사람을 부른다. 함정 = 그럴듯하지만 그 무리가 아닌 것 (오징어·고래는 물고기가 아니다)
+const AMJD = {
+  어: { what: '물고기', ok: ['고등어', '연어', '참치', '꽁치', '갈치', '광어', '우럭', '붕어', '잉어', '금붕어', '상어', '멸치', '가오리', '복어', '장어', '농어'], trap: ['오징어', '고래', '문어', '새우', '조개'] },
+  목: { what: '나무', ok: ['소나무', '은행나무', '벚나무', '단풍나무', '느티나무', '전나무', '버드나무', '자작나무', '사과나무', '감나무', '밤나무', '참나무'], trap: ['해바라기', '튤립', '민들레', '코스모스', '국화'] },
+  조: { what: '새', ok: ['참새', '까치', '비둘기', '독수리', '앵무새', '부엉이', '펭귄', '타조', '닭', '오리', '갈매기', '제비', '까마귀', '공작'], trap: ['박쥐', '나비', '잠자리', '날다람쥐'] },
+  동: { what: '동물', ok: ['호랑이', '기린', '코끼리', '사자', '고양이', '강아지', '판다', '토끼', '다람쥐', '하마', '여우', '수달', '캥거루', '얼룩말'], trap: ['고등어', '참새', '독수리', '연어', '펭귄'] },
+};
+async function amjd(G, v) {
+  const { g, D, say, choose, who, drinking } = G, [A, B, C] = who, cats = Object.keys(AMJD), used = { 어: [], 목: [], 조: [], 동: [] };
+  const fresh = (cat) => pick(AMJD[cat].ok.filter((w) => !used[cat].includes(w)));
+  await say([{ who: B, text: '술게임 하자! 어목조동 알지?' },
+    { who: C, text: '어는 물고기, 목은 나무, 조는 새, 동은 동물! 이름이랑 같이 불리면 바로 대야 돼.' },
+    { who: A, text: '겹치거나 틀리거나 늦으면 벌주! 동물에 물고기나 새 넣으면 바로 걸린다 ㅋㅋ' }]);
+  const drink = async (id) => {
+    if (id !== 'me') { g.toast(`🍶 ${nameOf(G, id)} 벌주!`); return; }
+    if (drinking) { v += 24; meter(D, v); g.toast('🍶 벌주! 요구르트 소주 한 잔', ''); } else g.toast('🥤 벌칙: 사이다 원샷!', '');
+  };
+  let caller = B, to = 'me', miss = 0;
+  for (let turn = 0; turn < 8 && v < 100; turn++) {
+    const cat = pick(cats), K = AMJD[cat];
+    await say([{ who: caller, text: `어목조동 어목조동! ${nameOf(G, to)}, ${cat}!` }]);
+    if (to === 'me') {
+      const right = fresh(cat), dup = used[cat].length ? pick(used[cat]) : null, wrong = cats.filter((c) => c !== cat).map(fresh);
+      const opts = [{ label: right, word: right, ok: true }, { label: pick(K.trap), why: 'trap' }, { label: dup || wrong[2], why: dup ? 'dup' : 'cat' }, { label: wrong[0], why: 'cat' }, { label: wrong[1], why: 'cat' }]
+        .filter((o, i, a) => o.label && a.findIndex((x) => x.label === o.label) === i).slice(0, 4).sort(() => Math.random() - 0.5);
+      const o = await quick({ title: `${nameOf(G, caller)}: "${cat}!" — ${K.what} 이름 하나!`, opts, ms: 4200 });
+      if (o?.ok) { used[cat].push(o.word); await say([{ who: 'me', text: `${o.word}!` }, { who: pick(who.filter((id) => id !== caller)), text: pick(['오 빠르다!', '통과~', 'ㅇㅋ 인정!']) }]); }
+      else {
+        miss++;
+        const why = !o ? '늦었어!' : o.why === 'dup' ? `${o.label} 아까 나왔잖아!` : `${o.label}${josa(o.label, '은', '는')} ${K.what}${cat === '동' && (AMJD.어.ok.includes(o.label) || AMJD.조.ok.includes(o.label)) ? '에 안 들어가지! 물고기·새는 빼기로 했잖아' : `${josa(K.what, '이', '가')} 아니지!`}`;
+        if (o) await say([{ who: 'me', text: `${o.label}!` }]);
+        await say([{ who: pick(who), text: `땡~! ${why} 벌주! ㅋㅋㅋ` }]);
+        await drink('me');
+      }
+    } else if (Math.random() < 0.3) { // 친구가 틀린다
+      const w = used[cat].length && Math.random() < 0.5 ? pick(used[cat]) : pick(K.trap);
+      const why = used[cat].includes(w) ? '그거 나왔어!' : cat === '동' ? '물고기·새는 빼기로 했잖아!' : `${w}${josa(w, '은', '는')} ${K.what}${josa(K.what, '이', '가')} 아니잖아!`;
+      await say([{ who: to, text: `어… ${w}!` }, { who: caller, text: `땡! ${why} 마셔 마셔~` }]);
+      await drink(to);
+    } else { const w = fresh(cat); used[cat].push(w); await say([{ who: to, text: `${w}!` }]); }
+    caller = to; // 대답한 사람(틀렸으면 벌주 마신 사람)이 다음 사람을 부른다
+    if (caller === 'me') to = (await choose(who.map((id) => ({ label: `👉 ${nameOf(G, id)} 부르기`, id })))).id;
+    else to = Math.random() < 0.55 ? 'me' : pick(who.filter((id) => id !== caller));
+  }
+  if (v < 100) await say([miss ? { who: A, text: `벌주 ${miss}잔… 괜찮아? 물 마셔 ㅋㅋ` } : { who: A, text: '한 번도 안 걸렸어? 어목조동 장인이다 진짜.' }]);
+  return { v, out: v >= 100 };
+}
+
+// 뿅맥 1~5단계 (사용자 2026-12-07 "뿅맥은 1~5단계까지 있는데 5단계는 진짜 도수가 높아서 뿅가. 1~5단계 고르는 게임"): 세 판 동안 다 같이 단계를 고르고,
+//   제일 센 단계를 고른 사람이 그 판 왕. 고른 만큼 주량 막대가 차서 높게 부를수록 왕에 가깝지만 쓰러지기도 쉽다. 단계별 실제 도수는 몰라서 게임 값
+const PPM = [{ n: 1, label: '🍺 1단계 (순한 맛)', add: 8 }, { n: 2, label: '🍺 2단계', add: 13 }, { n: 3, label: '🍻 3단계', add: 19 }, { n: 4, label: '🍻 4단계', add: 27 }, { n: 5, label: '💥 5단계 (뿅 감)', add: 42 }];
+async function ppm(G, v) {
+  const { g, D, say, choose, who } = G, [A, B, C] = who;
+  await say([{ who: A, text: '봉구비어 왔으면 뿅맥이지! 1단계부터 5단계까지 있는데 5단계는 진짜 뿅 가.' },
+    { who: B, text: '게임하자. 판마다 다 같이 단계 고르고, 제일 센 거 고른 사람이 그 판 왕!' },
+    { who: C, text: '대신 고른 건 다 마시기 ㅋㅋ 쓰러지면 지는 거다.' }]);
+  let king = 0;
+  for (let r = 0; r < 3 && v < 100; r++) {
+    const fr = who.map((id, i) => Math.min(5, 1 + r + Math.floor(Math.random() * 2) + (r === 2 && i === 0 && Math.random() < 0.5 ? 1 : 0)));
+    const top = Math.max(...fr);
+    await say([{ who: B, text: `${r + 1}판! ${who.map((id, i) => `${nameOf(G, id)} ${fr[i]}단계`).join(', ')}… 너는?` }]);
+    const o = (await choose(PPM.map((p) => ({ label: p.label, p })))).p;
+    v += o.add; meter(D, v);
+    if (o.n === 5) { D.shake(2.6); D.blur(3.2); await D.caption('💥 뿅!', { ms: 900 }); meter(D, v); }
+    if (o.n >= top) { king++; await say([{ who: A, text: o.n > top ? '와 미쳤다 ㅋㅋ 이 판 왕!' : '같이 왕! 인정!' }]); }
+    else await say([{ who: C, text: `${top}단계 나왔는데 ${o.n}단계? 쫄보 ㅋㅋ` }]);
+  }
+  if (v < 100) { await say([{ who: B, text: king >= 2 ? `왕 ${king}번! 오늘 뿅맥 챔피언이다.` : '오늘은 내가 이겼다 ㅋㅋ 다음에 또 붙자.' }]); if (king >= 2) G.g.story.bond({ [B]: 1 }); }
+  return { v, out: v >= 100 };
+}
+
 export async function runMeetup(g, inv) {
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
   const m = MEETS[inv.kind], D = g.cine, st = g.story, s = g.s, cam = g.cam.camera;
@@ -382,7 +484,7 @@ export async function runMeetup(g, inv) {
     grill: [{ who: A, text: '왔다! 여기 앉아. 고기 방금 올렸어.' }, { who: B, text: '여기 통삼겹 진짜 두껍다. 잘 구워야 돼.' }],
     pajeon: [{ who: A, text: '왔어? 파전 방금 나왔어!' }, { who: B, text: '회기 파전골목은 막걸리랑 같이 먹어야 제맛이래.' }],
     beer: [{ who: A, text: '왔다! 감자튀김 시켜 놨어.' }, { who: B, text: '과제 끝난 기념이다. 오늘은 다 잊자!' }],
-    pot: [{ who: A, text: '왔다! 닭백숙 방금 끓기 시작했어.' }, { who: B, text: '여기 지하라 시간 가는 줄 몰라. 오늘 조심해 ㅋㅋ' }],
+    pot: [{ who: A, text: '왔다! 요구르트 소주 벌써 시켜 놨어. 공사판 왔으면 이거지!' }, { who: B, text: '달달해서 술술 넘어가는데 그게 함정이야 ㅋㅋ 오늘 조심해.' }],
   }[m.table];
   await say(hello);
 
@@ -421,9 +523,12 @@ export async function runMeetup(g, inv) {
   await say(T.ask(A, B));
   await choose(T.opts(A, B));
 
-  // 한 잔 더? (주량 막대)
+  // 한 잔 더? (주량 막대). 공사판은 어목조동, 봉구비어는 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서")
   let out = false;
-  if (drinking) {
+  const G = { g, D, say, choose, who: inv.who, me: s.name, drinking };
+  if (m.table === 'pot') ({ v, out } = await amjd(G, v));
+  else if (m.table === 'beer') { if (drinking) ({ v, out } = await ppm(G, v)); else await say([{ who: B, text: '다음엔 같이 뿅맥 게임 하자! 오늘은 감자튀김 담당 ㅋㅋ' }]); }
+  else if (drinking) {
     for (const who of [B, C, A]) {
       await say([{ who, text: v < 50 ? '한 잔 더 받아!' : v < 80 ? '오늘 잘 마시는데? 한 잔 더!' : '마지막으로 딱 한 잔만!' }]);
       const more = (await choose([{ label: '한 잔 더!', more: true }, { label: '천천히 마실게' }])).more;
