@@ -285,6 +285,9 @@ export const PLACES = [
   { id: 'lawn', name: '음악관 앞 잔디 계단', icon: '🥢', point: [216.6, -46.5], r: 9, actions: [{ type: 'jjajang', label: '🥢 짜장면 시켜 먹기 (돗자리 모임)' }] },
   // 후문던전 (uoslife.js): 서울시립대 후문 바로 안 (망우로18다길 끝 캠퍼스 경계에서 학교 쪽 4m, 전주식당 북동쪽). 회기역에서 여기까지 찾아온다
   { id: 'backgate', name: '후문', icon: '🗝️', point: [128.4, -240.0], r: 9, actions: [{ type: 'dungeon', label: '🗝️ 후문던전 도전 (회기역에서 후문 찾아오기)' }] },
+  // 자취방 (사용자 2026-12-07 "자취방은 그 망우로8길 15로 해줘 거기로 가면 자취방 퀘스트"): 망우로8길이 망우로10길을 건너 골목으로 이어지는 끝, 왼쪽 2층 집(OSM 건물 -1063014110) 서쪽 앞.
+  //   지도 자료엔 번지가 없어 도로명주소 기초번호(20m마다, 왼쪽 홀수)로 어림: 15 = 길 시작에서 140~160m 왼쪽. 방 보기·계약과 첫 밤은 story_room.js
+  { id: 'myroom', name: '자취방 (망우로8길 15)', icon: '🏠', point: [-230.5, -441.0], r: 7, actions: [{ type: 'myroom' }] },
   // 프라자당구장 (카카오맵: 전농로 222, 레드포스 PC방과 같은 건물 · 2026-12-07). 당구 내기는 story_pool.js
   { id: 'billiards', name: '프라자당구장', icon: '🎱', point: [-516.5, -96.5], r: 7, sign: { cat: 'billiards', name: '프라자당구장' }, actions: [{ type: 'pool', label: '🎱 동기와 당구 내기 (4구)' }] },
   // GS25 휘경럭키점 (카카오맵: 전농로38길 89 · 2026-12-07). 게임 지도엔 OSM 의 이름 없는 GS25 중 전농로38길 위 한 곳. 알바는 story_conv.js
@@ -634,9 +637,9 @@ export const MAIN_QUESTS = [
     goal: { parts: [['기말고사 보기', (g) => g.term > 0 || ttDone(g)], ['포털 성적 조회 (시간표 T)', (g) => g.term > 0 || g.s.did?.portal != null], ['종강총회 (단톡방 번개)', did('meet_jong'), 'jong']] }, target: 'parts', reward: { xp: 60 } },
   // 방학 (story_end.js openVacation) + 자취방 구하기 (story_room.js)
   { id: 'vacation', title: '방학 보내기', desc: '방학에 할 일을 하나 이상 하고, 2학기에 살 자취방을 구해요',
-    goal: { parts: [['방학 활동 하나 (시간표 T → 방학 보내기)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (가방 → 📱 학교생활)', (g) => !!g.s.home]] }, target: 'parts', reward: { xp: 50 } },
+    goal: { parts: [['방학 활동 하나 (시간표 T → 방학 보내기)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (망우로8길 15)', (g) => !!g.s.home, 'myroom']] }, target: 'parts', reward: { xp: 50 } },
   { id: 'sem2', title: '2학기 준비', desc: '자취방에서 첫 밤을 보내고, 2학기 수강신청과 졸업·진로를 알아봐요',
-    goal: { parts: [['자취방에서 첫 밤 (역에서 집에 가기)', (g) => g.s.flags.living != null, 'station'], ['2학기 수강신청 (정문 앞 PC방)', (g) => g.s.tt.term >= 1 && g.s.tt.list.length > 0, 'pcbang'],
+    goal: { parts: [['자취방에서 첫 밤 (망우로8길 15)', (g) => g.s.flags.living != null, 'myroom'], ['2학기 수강신청 (정문 앞 PC방)', (g) => g.s.tt.term >= 1 && g.s.tt.list.length > 0, 'pcbang'],
       ['졸업사정 보기 (시간표 T)', did('audit')], ['복수전공·부전공·전과 알아보기 (가방 → 📱 학교생활)', did('major')], ['학생회관 대학일자리플러스센터', did('career'), 'sc']] }, target: 'parts', reward: { xp: 60 } },
   // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)
   { id: 'q9', title: '1학년 수료', desc: '졸업 학점의 4분의 1을 채워 2학년이 되어 보세요', goal: { year: 2 }, target: 'college', reward: { xp: 150 } },

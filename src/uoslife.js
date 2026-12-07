@@ -31,7 +31,7 @@ export function openLife(g) {
     { label: '💰 국가장학금 신청 (한국장학재단)', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.emit('action', { type: 'nscholar' }); g.save(); openLife(g); } },
     { label: '🎓 복수전공 · 부전공 · 전과', sub: s.major2 ? `${s.major2.type}: ${s.major2.dept}` : '조건과 신청 기간 보기', onClick: () => openMajor(g) },
     ...(g.mainQuest()?.id === 'vacation' && !(s.vac?.done?.length > 0) && g.term > 0 ? [{ label: '🏖️ 지난 방학 돌아보기', sub: '주 퀘스트 · 방학에 할 일 하나 (계절학기·여행·알바 등)', disabled: g.cineOpen, onClick: () => openVacation(g, { late: true }) }] : []),
-    { label: '🏠 자취방 구하기', sub: s.home ? `지금: ${s.home.area} 원룸` : '동네 셋 비교 · 하자 찾기 · 계약 상식', disabled: g.cineOpen, onClick: () => openRooms(g) },
+    { label: '🏠 자취방 구하기', sub: s.home ? `지금: ${s.home.area} 원룸` : '망우로8길 15 원룸 · 하자 찾기 · 계약 상식', disabled: g.cineOpen, onClick: () => openRooms(g) },
     { label: '📝 출석인정 신청 (이루넷)', sub: '유고결석·공결 · 증빙 서류를 붙여 종강 전까지', onClick: () => openExcuse(g) },
     { label: '🍽️ 공강 맛집 추천', sub: '다음 수업 전에 갔다 오기 좋은 곳 · 맛집 전체 가성비 표', onClick: () => openFood(g) },
     { label: '🗝️ 후문던전', sub: s.flags.backgate ? '공략 완료! 다시 도전할 수 있어요' : '미니맵 없이 회기역에서 후문 찾아가기', disabled: g.cineOpen, onClick: () => startDungeon(g) },

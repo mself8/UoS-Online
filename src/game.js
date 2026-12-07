@@ -31,6 +31,7 @@ import { PhotoMode } from './photomode.js';
 import { Chat } from './chat.js';
 import { Sugang } from './sugang.js';
 import { goHome } from './commute.js';
+import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
 import { openAlbum } from './photo.js';
@@ -1033,6 +1034,11 @@ export class Game {
       }
       case 'photobooth': // 아워에라 시대네컷 (photobooth.js): 친한 동기 셋과 네 컷
         return { label: a.label, sub: `${won(BOOTH.price)} · 친한 동기 셋과 네 컷, 앨범에 저장`, disabled: s.money < BOOTH.price, onClick: async () => { await runBooth(this); this.emit('action', { type: 'photobooth', place: P.id }); } };
+      case 'myroom': { // 자취방 (story_room.js): 계약 전엔 방 보기·계약, 계약 뒤엔 집에 들어가 자기 (처음 밤은 자취 생활 장면)
+        if (!s.home) { const r = ROOMS[0]; return { label: '🏠 원룸 보러 들어가기', sub: `보증금 ${r.dep}만 · 월세 ${r.rent}만 원 · 하자 찾기 · 계약 상식`, disabled: this.cineOpen, onClick: () => runRoom(this, r) }; }
+        const ok = h >= 17 || h < 4 || this.mainTurn('gohome');
+        return { label: '🏠 집에 들어가기', sub: !ok ? '저녁 5시부터 들어가 잘 수 있어요' : s.flags.living == null ? '자취 첫 밤 (주 퀘스트)' : '자고 내일 아침 등교 길 고르기', disabled: !ok || this.cineOpen, onClick: () => goHome(this) };
+      }
       case 'gohome': // 통학: 역에서 집에 가면 내일 아침 등교 길을 고른다 (commute.js)
         return { label: a.label, sub: h >= 17 || h < 4 || this.mainTurn('gohome') ? '집에서 자고 내일 아침 회기역·청량리역·시립대입구 중 골라 등교' : '저녁 5시부터 집에 갈 수 있어요', disabled: !(h >= 17 || h < 4 || this.mainTurn('gohome')), onClick: () => goHome(this) };
       case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
@@ -1573,14 +1579,13 @@ export class Game {
   }
   // 퀘스트 칸의 길 안내 자리 (questParts 의 at)
   partPos(at) {
-    const s = this.s, p = this.player.pos;
+    const s = this.s;
     if (!at) return null;
     if (at === 'team') { // 팀플: 발표 날이 잡혔으면 그 수업 건물, 아니면 중앙도서관 스터디룸
       const T = s.flags?.team, e = T && !T.done && s.tt.list.find((o) => o.name === T.course);
       return (e && this.placeOfBuilding(e.b)?.spot) || this.placeById.lib?.spot || null;
     }
     if (at === 'jong') { const inv = this.chat?.invite(); return inv?.kind === 'jong' && inv.st === 'go' ? this.placeById[placeOf(MEETS.jong)]?.spot || null : null; }
-    if (at === 'station') return ['hoegi', 'cheongnyangni'].map((id) => this.placeById[id]?.spot).filter(Boolean).sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.z) - Math.hypot(b[0] - p.x, b[1] - p.z))[0] || null;
     return this.placeById[at]?.spot || null;
   }
   // 개발자 모드 (사용자 2026-12-07: 새 게임 이름을 '개발자'로 하면 엔터만 눌러 주 퀘스트를 계속 깬다, 시험용).

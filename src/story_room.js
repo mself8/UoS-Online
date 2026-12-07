@@ -1,4 +1,4 @@
-// 자취방 구하기 (docs/구현계획.md E '자취방 구하기', 6단계): 동네 셋 비교 → 원룸 세트에서 제한 시간 안에 하자 찾기 → 계약 상식 고르기
+// 자취방 구하기 (docs/구현계획.md E '자취방 구하기', 6단계): 망우로8길 15 집 앞에서 원룸 세트에 들어가 제한 시간 안에 하자 찾기 → 계약 상식 고르기
 //   시세 (게임 값, 매물 광고·대학가 평균 기사로 어림, 2026-12-07 확인):
 //     서울 주요 대학가 원룸 평균 월세 약 58~62만 원 (보증금 1,000만 원, 33㎡ 이하), 관리비 약 7.8만 원.
 //     휘경동 회기역 도보권 원룸 보증금 1,000만 / 월 60~65만 원 매물이 많고, 전농동은 반지하 등 더 싼 매물이 있다.
@@ -17,11 +17,9 @@ const man = (n) => `${n.toLocaleString('ko-KR')}만 원`;
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const LIMIT = 40; // 하자 찾기 제한 시간 (초)
 
-// 동네 셋: 자리(게임 좌표)는 그 동네 골목 어림. bad = 그 방의 하자
+// 자취방은 망우로8길 15 한 곳 (사용자 2026-12-07 "자취방은 그 망우로8길 15로 해줘 거기로 가면 자취방 퀘스트"). at = 집 앞 (content.js 'myroom'). bad = 그 방의 하자
 export const ROOMS = [
-  { id: 'hoegi', area: '회기동', at: [-150, -640], dep: 1000, rent: 60, fee: 7, note: '회기역 2분 · 맛집 많음 · 언덕길', bad: ['drain', 'fee'] },
-  { id: 'hwigyeong', area: '휘경동', at: [110, -300], dep: 1000, rent: 65, fee: 8, note: '후문 바로 앞 · 신축 풀옵션', bad: ['water', 'window'] },
-  { id: 'jeonnong', area: '전농동', at: [-540, 10], dep: 500, rent: 42, fee: 5, note: '정문 아래 · 반지하라 싸요', bad: ['mold', 'window', 'water'] },
+  { id: 'mangu8', area: '망우로8길 15', at: [-230.5, -441.0], dep: 1000, rent: 60, fee: 7, note: '회기역 남쪽 골목 · 맛집 많음', bad: ['drain', 'fee'] },
 ];
 const CHECKS = [
   { id: 'water', label: '🚿 수압 보기 (싱크대·샤워기 틀기)' },
@@ -34,21 +32,21 @@ const walkMin = (g, [x, z]) => { const P = g.placeById.c21 || g.placeById.pond; 
 
 export function openRooms(g) {
   const s = g.s;
-  g.modal('🏠 자취방 구하기', `<p>부동산 사장님이 원룸 세 곳을 보여 준대요. 어디부터 볼까요?</p>
+  g.modal('🏠 자취방 구하기', `<p>망우로8길 15에 원룸이 나왔대요. 그 집 앞에 가면 부동산 사장님이 방을 보여 줘요.</p>
     <table class="pt-tab"><tr><th>동네</th><th>보증금 / 월세</th><th>관리비</th><th>학교까지</th></tr>
     ${ROOMS.map((r) => `<tr><td>${r.area}<br><small class="muted">${esc(r.note)}</small></td><td>${man(r.dep)} / ${man(r.rent)}</td><td>${man(r.fee)}</td><td>걸어서 ${walkMin(g, r.at)}분</td></tr>`).join('')}</table>
     <p class="muted small">값은 대학가 원룸 시세로 어림한 게임 값이에요 (서울 대학가 평균 월세 약 60만 원, 보증금 1,000만 원 기준).${s.home ? `<br>지금 사는 곳: ${esc(s.home.area)} 원룸` : ''}</p>`,
-  ROOMS.map((r) => ({ label: `${r.area} 원룸 보러 가기`, sub: `${man(r.dep)} / ${man(r.rent)}`, disabled: g.cineOpen, onClick: () => runRoom(g, r) })).concat([{ label: '닫기' }]), { wide: true });
+  [{ label: '닫기' }], { wide: true });
 }
 
 // ------------------------------------------------------------ 원룸 세트: 4 × 5m. 원점은 방 가운데 바닥, 현관은 +z, 창문은 -z 벽
 function buildRoom(r) {
   const grp = new THREE.Group(); grp.name = `${r.area} 원룸 (세트)`;
-  const B = Boxes(), semi = r.id === 'jeonnong';
+  const B = Boxes();
   const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); grp.add(o); return o; };
   B.box(4, 0.06, 5, 0, -0.03, 0, '#c9a77c'); // 장판
   add(new THREE.PlaneGeometry(4, 5).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e4e2dc' }), 0, 2.4, 0); // 천장 (형광등에 밝게)
-  const wall = semi ? '#e6e2d8' : '#f1efe9';
+  const wall = '#f1efe9';
   B.box(0.08, 2.4, 5, -2, 1.2, 0, wall); B.box(0.08, 2.4, 5, 2, 1.2, 0, wall);
   B.box(1.2, 2.4, 0.08, -1.4, 1.2, -2.5, wall); B.box(1.2, 2.4, 0.08, 1.4, 1.2, -2.5, wall); B.box(1.6, 0.9, 0.08, 0, 0.45, -2.5, wall); B.box(1.6, 0.5, 0.08, 0, 2.15, -2.5, wall); // 창 둘레
   B.box(4, 2.4, 0.08, 0, 1.2, 2.5, wall);
@@ -69,9 +67,9 @@ function buildRoom(r) {
   grp.add(B.mesh(lam({ vertexColors: true })));
   // 창밖: 바로 옆 건물 벽(하자) 또는 골목 하늘
   const view = add(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ map: canvasTex(512, 340, (x, w, h) => {
-    if (r.bad.includes('window')) { x.fillStyle = semi ? '#6d675d' : '#9b8f80'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(0,0,0,.22)'; for (let y = 0; y < h; y += 16) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); for (let i = (y / 16) % 2 ? 0 : 24; i < w; i += 48) { x.beginPath(); x.moveTo(i, y); x.lineTo(i, y + 16); x.stroke(); } } if (semi) { x.fillStyle = '#3b3a37'; x.fillRect(0, 0, w, 60); x.fillStyle = '#5a5a58'; for (let i = 0; i < 6; i++) x.fillRect(30 + i * 85, 10, 40, 30); } }
+    if (r.bad.includes('window')) { x.fillStyle = '#9b8f80'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(0,0,0,.22)'; for (let y = 0; y < h; y += 16) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); for (let i = (y / 16) % 2 ? 0 : 24; i < w; i += 48) { x.beginPath(); x.moveTo(i, y); x.lineTo(i, y + 16); x.stroke(); } } if (semi) { x.fillStyle = '#3b3a37'; x.fillRect(0, 0, w, 60); x.fillStyle = '#5a5a58'; for (let i = 0; i < 6; i++) x.fillRect(30 + i * 85, 10, 40, 30); } }
     else { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#8fc0ea'); gr.addColorStop(1, '#dfeefa'); x.fillStyle = gr; x.fillRect(0, 0, w, h); x.fillStyle = '#c9c2b5'; x.fillRect(0, h * 0.62, w, h); x.fillStyle = '#b3a998'; for (let i = 0; i < 5; i++) x.fillRect(i * 110 + 10, h * 0.45 - (i % 2) * 30, 90, h); }
-  }), toneMapped: false }), 0, 1.4, semi ? -2.9 : -3.6);
+  }), toneMapped: false }), 0, 1.4, -3.6);
   // 곰팡이 (하자면 짙게, 아니면 없음): 창 옆 모서리 아래
   const mold = add(new THREE.PlaneGeometry(0.7, 0.9), new THREE.MeshBasicMaterial({ map: canvasTex(128, 160, (x, w, h) => { for (let i = 0; i < 140; i++) { x.fillStyle = `rgba(${30 + Math.random() * 30},${35 + Math.random() * 25},${25},${0.25 + Math.random() * 0.4})`; x.beginPath(); x.arc(w * (0.2 + Math.random() * 0.8) * (1 - Math.random() * 0.3), h * Math.random() ** 0.6, 3 + Math.random() * 9, 0, 7); x.fill(); } }), transparent: true, depthWrite: false }), -1.95, 1.75, -2.1); // 창 옆 위 모서리 (결로 자리)
   mold.rotation.y = Math.PI / 2; mold.visible = false;
@@ -98,7 +96,7 @@ export async function runRoom(g, r) {
   const fp = D.firstPerson(home, { yaw: Math.PI, pitch: -0.12, look: true, yawR: 1.6, pitchR: [-0.8, 0.5] });
   await D.fade(false, { ms: 800 });
   await D.caption(`${r.area} 원룸`, { sub: `보증금 ${man(r.dep)} · 월세 ${man(r.rent)} · 관리비 ${man(r.fee)}`, ms: 2200 });
-  await say([{ who: AG, text: r.id === 'jeonnong' ? '반지하지만 이 값에 이만한 방 없어요~ 천천히 봐요. 아, 근데 다음 손님이 금방 와요.' : '요즘 이 동네 방 금방 나가요. 다음 손님 오기 전에 얼른 봐요!' }]);
+  await say([{ who: AG, text: '요즘 이 동네 방 금방 나가요. 다음 손님 오기 전에 얼른 봐요!' }]);
   // 하자 찾기: 제한 시간 안에 원하는 만큼 확인
   const hud = document.createElement('div'); hud.className = 'dg-hud'; document.body.appendChild(hud);
   const t0 = performance.now(), left = () => Math.max(0, LIMIT - (performance.now() - t0) / 1000);
@@ -134,7 +132,7 @@ export async function runRoom(g, r) {
       } else if (o.id === 'window') {
         await look(V(0, 1.55, -1.6), [0, 1.4, -3.5]);
         await wait(700);
-        await say([{ who: 'me', text: bad ? (r.id === 'jeonnong' ? '(창밖이 길바닥 높이… 햇빛이 거의 안 들어온다.)' : '(창을 여니 바로 옆 건물 벽. 낮인데도 어둡다.)') : '(햇빛이 잘 든다.)' }]);
+        await say([{ who: 'me', text: bad ? '(창을 여니 바로 옆 건물 벽. 낮인데도 어둡다.)' : '(햇빛이 잘 든다.)' }]);
       } else if (o.id === 'fee') {
         await look(V(-0.2, 1.6, 0.6), [0.6, 1.55, 1.6]);
         await say(bad ? [{ who: AG, text: `관리비 ${r.fee}만 원에 인터넷, 수도는 들었고… 전기·가스는 따로예요. 아, 청소비도 따로.` }, { who: 'me', text: '(생각보다 따로 내는 게 많다.)' }]
@@ -190,7 +188,7 @@ export async function runRoom(g, r) {
 }
 
 // ------------------------------------------------------------ 자취 생활 (docs/아이디어.md '자취가 이렇게 힘든 거구나 … 엄마 카톡')
-//   자취방을 계약한 뒤 처음 역에서 '집에 가기'를 누르면 한 번 (commute.js): 밤 내 원룸 → 빨래 → 혼자 밥 → 엄마 카톡 → 눈물.
+//   자취방을 계약한 뒤 처음 자취방(망우로8길 15) 앞이나 역에서 집에 들어가면 한 번 (commute.js): 밤 내 원룸 → 빨래 → 혼자 밥 → 엄마 카톡 → 눈물.
 //   엄마 메시지는 사용자가 적은 문장 그대로. 계약 때 못 찾은 곰팡이는 그대로 보인다
 const MOM = '아들~ 자취는 어때? 힘들겠지만 소중한 20대를 잘 보내렴 파이팅!! 사랑해 울 아들!!';
 const CLOTH = ['#4a5d7e', '#d9d4c8', '#8a3b3b', '#2f3a2f', '#c9b26b', '#f4f4f2', '#6a6f78'];
