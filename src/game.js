@@ -1374,6 +1374,21 @@ export class Game {
     this.completeQuest();
     this.refreshHUD(); this.save();
   }
+  // 개발자 모드: 큰 지도를 누른 곳으로 순간이동 (사용자 2026-12-07). 장소는 그 문 앞, 건물은 출입구, 벽·물 안이면 가장 가까운 빈자리
+  devWarp(x, z, name) {
+    const W = this.world, p = this.player, free = (a, b) => W.terrain.inBounds(a, b, 10) && !W.isBlocked(a, b, 0.4);
+    if (!free(x, z)) {
+      let f = null;
+      for (let r = 1; r <= 40 && !f; r++) for (let i = 0; i < 16; i++) { const a = x + Math.cos(i * Math.PI / 8) * r, b = z + Math.sin(i * Math.PI / 8) * r; if (free(a, b)) { f = [a, b]; break; } }
+      if (!f) { this.toast('🛠️ 거기는 갈 수 없어요'); return; }
+      [x, z] = f;
+    }
+    if (p.seat) p.standUp();
+    p.pos.set(x, W.groundAt(x, z, W.terrain.heightAt(x, z) + 0.5), z); p.vy = 0; p.speed = 0; p.sync(); // 땅 높이에 (옥상 데크가 아니라)
+    this.cam.target.set(x, p.pos.y + 1.6, z);
+    this.closeMap();
+    this.toast(`🛠️ 순간이동: ${name}`);
+  }
   // 행사 단추가 열렸나: 날짜·시각 없이, 그 행사가 주 퀘스트 차례가 된 뒤로는 장소에 가면 (사용자 2026-12-07)
   evOpen(type) { const i = MAIN_QUESTS.findIndex((q) => q.goal.action === type); return i < 0 || this.s.quest >= i; }
   // 주 퀘스트 한 줄 설명: 칸이 있으면 다음 칸과 진행
@@ -2098,10 +2113,11 @@ export class Game {
     const x = ((e.clientX - r.left) * dpr - ox) / k + vx0, z = ((e.clientY - r.top) * dpr - oz) / k + vz0;
     // 오늘 행사 표시 > 가까운 장소 표시(30m 안) > 누른 건물 > 누른 자리
     let best = null, bd = Math.min(40, Math.max(6, (22 * cv.width / r.width) / k)); // 손가락 크기쯤 (화면 22점)
-    const ev = this.fun.eventDest();
-    if (ev && Math.hypot(ev.x - x, ev.z - z) < bd) { this.setDest(ev); this.drawBigMap(); $('map-clear').classList.remove('hidden'); return; }
+    const ev = this.fun.eventDest(), dev = this.s?.name === '개발자';
+    if (ev && !dev && Math.hypot(ev.x - x, ev.z - z) < bd) { this.setDest(ev); this.drawBigMap(); $('map-clear').classList.remove('hidden'); return; }
     for (const P of this.places) { const d = Math.hypot(P.anchor[0] - x, P.anchor[1] - z); if (d < bd) { bd = d; best = P; } }
     const bld = !best && this.dests.find((d) => d.kind === 'bld' && pointInPoly(x, z, d.pts));
+    if (dev) { const [t, nm] = best ? [best.spot, best.name] : bld ? [bld.doors?.[0] || [bld.x, bld.z], bld.name] : [[x, z], '고른 곳']; this.devWarp(t[0], t[1], nm); return; }
     if (this.waypoint && !best && !bld && Math.hypot(this.waypoint[0] - x, this.waypoint[1] - z) < Math.min(20, bd)) this.clearDest('길 안내를 껐어요');
     else if (best) this.setDest(this.dests.find((d) => d.name === best.name) || { name: best.name, x: best.spot[0], z: best.spot[1] });
     else if (bld) this.setDest(bld);
