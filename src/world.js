@@ -893,7 +893,9 @@ function buildBuildings(data, terrain, opts) {
     });
   };
   const canopy = (b, pts) => {
-    const r = rng(b.id), th = b.thick ?? 0.28, hf = (x, z) => terrain.heightAt(x, z) + b.h; // thick: 판 두께 (생활관 주출입구 두꺼운 흰 차양)
+    // onFloor [x, z]: 그 점을 품은 건물 1층 바닥 + b.h 높이에 수평 판 (비탈 따라 기울지 않게: 경농관 가운데 현관 차양 위 끝 = 처마)
+    const ob = b.onFloor && data.buildings.find((o) => !o.canopy && o.base !== undefined && pointInPoly(b.onFloor[0], b.onFloor[1], o.pts));
+    const r = rng(b.id), th = b.thick ?? 0.28, hf = ob ? () => ob.base + b.h : (x, z) => terrain.heightAt(x, z) + b.h; // thick: 판 두께 (생활관 주출입구 두꺼운 흰 차양)
     rc.set(b.roofColor || '#b9bec0').multiplyScalar(0.95 + r() * 0.1);
     const st = STRIPED_CANOPIES.find((c) => pointInPoly(c.at[0], c.at[1], pts));
     if (st) stripedRoof(pts, hf, st.bands); else flatRoof(pts, hf);

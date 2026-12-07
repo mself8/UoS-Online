@@ -45,6 +45,7 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // shift 현관 지붕과 기둥을 문에서 벽 따라 옮긴 거리(m, + 는 바깥에서 볼 때 오른쪽), mark 문 가운데 둥근 마크, vsign { u, text } 문 옆 세로 이름판
 // wallPlanters [{ u0, u1, d, h, kind: 'balls' | 'hedge', plaque, v0 }]: 벽에 붙인 벽돌 화단(u 는 문 가운데에서 벽 따라, d 바깥 깊이, h 땅 위 높이,
 //   v0 를 주면 벽에서 v0 떨어진 단·계단 위 화단: 높이는 그 자리 가장 높은 땅(단 포함 안 함) + h)
+// doorH 문 높이(없으면 2.75), portal { color, w, d, h } 문 둘레 내민 문설주·윗보,
 // stepColor 단과 계단을 화강석 대신 이 색(벽돌)으로, cheeks 계단 양옆 볼벽 색 (steps 로 계단을 단보다 좁게)
 // door 주출입구 문 폭(m, 없으면 3.6: 좁은 벽에 문을 둘 때), soffit 캐노피 밑면 색, landW 단 폭, steps 계단 폭(단보다 좁으면 양옆은 frontPlanters 벽돌 화단), sign 화단 위 파란 안내판
 // grade 단과 계단 없이 문을 땅 높이에 (앞 통로가 보도와 바로 이어지는 건물)
@@ -444,8 +445,13 @@ export function buildEntrances(ents, terrain, opts) {
       }
     }
     // 문틀과 유리문
-    const DH = 2.75;
+    const DH = L.doorH ?? 2.75;
     frames.push(boxAt(e, 0, 0.06, top + (DH + 0.25) / 2, W + 0.4, DH + 0.25, 0.14));
+    if (L.portal) { // portal { color, w, d, h }: 문틀 둘레로 내민 흰 문설주 둘 + 윗보 (h 윗보 위 끝, 단 위에서)
+      const P = L.portal, jw = P.w ?? 0.4, pd = P.d ?? 0.3, ph = P.h ?? DH + 0.6;
+      for (const sgn of [-1, 1]) solid.push(tint(boxAt(e, sgn * (W / 2 + 0.2 + jw / 2), pd / 2, top + ph / 2, jw, ph, pd), P.color));
+      if (ph > DH + 0.3) solid.push(tint(boxAt(e, 0, pd / 2, top + (DH + 0.25 + ph) / 2, W + 0.4 + 2 * jw, ph - DH - 0.25, pd), P.color));
+    }
     const leaves = Math.round(W / 1.2);
     const dg = new THREE.PlaneGeometry(W, DH);
     const uv = dg.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * leaves);
