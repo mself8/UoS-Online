@@ -108,6 +108,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #tt-bar { cursor: pointer; pointer-events: auto; margin-bottom: 4px; }
 /* 서브 퀘스트 '전체 보기' 줄 (사용자 2026-12-07: 서브는 네 개만, 나머지는 창으로) */
 #side .side-more { cursor: pointer; pointer-events: auto; color: #f2c75c; font-weight: 700; }
+/* 화면 가운데 기준점 (손, game.js hand): 누르면 퍼지는 고리, 무언가에 닿으면 노랗게 */
+#aim { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; z-index: 5; }
+#aim.off { display: none; }
+#aim::after { content: ''; position: absolute; left: -7px; top: -7px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; opacity: 0; }
+#aim.miss::after { animation: aimp .35s ease-out; }
+#aim.hit::after { border-color: #ffd34d; animation: aimp .5s ease-out; }
+@keyframes aimp { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
 /* 서브 퀘스트 줄을 누르면 수락·길 안내 창 (사용자 2026-12-07), 수락한 줄은 노랗게 맨 위에 */
 #side li[data-side] { cursor: pointer; pointer-events: auto; }
 #side li[data-side]:hover { text-decoration: underline; }

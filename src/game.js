@@ -35,6 +35,7 @@ import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
 import { openAlbum } from './photo.js';
 import { openFeedback } from './feedback.js';
+import { WallGiant } from './wallgiant.js';
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
@@ -91,6 +92,7 @@ export class Game {
     this.story = new Story(this);
     this.cine = new Director(this); // 장면 연출 (cine.js): 페이드, 1인칭, 줌, 세트 …
     this.photo = new PhotoMode(this); // 사진기 (C): 1인칭으로 찍어 앨범에
+    this.giant = new WallGiant(this); // 창공관 벽 속 거인 (손으로 두드리기)
     this.chat = new Chat(this); // 우리 과 단톡방 (P): 공지, 수다, 번개 초대 → 모임 자리 (meetup.js)
     this.sugang = new Sugang(this); // PC방 수강신청 풀코스
     this.kiosk = new Kiosk(this); // 중앙도서관 좌석 발권기
@@ -398,6 +400,8 @@ export class Game {
     this.zoneTimer -= dt;
     if (this.zoneTimer <= 0) { this.zoneTimer = 0.2; this.checkZones(); }
     this.fun.update(dt);
+    this.giant.update(dt);
+    $('aim').classList.toggle('off', paused || this.photo.on);
     this.chat.update(dt);
     this.kiosk.update(dt);
 
@@ -408,6 +412,7 @@ export class Game {
     else if (!paused) {
       if (this.s.name === '개발자' && k('enter')) { this.devQueued = true; if (this.story.busy) this.story.ff = true; } // 개발자 모드: 엔터 = 지금 주 퀘스트 건너뛰기 (E 는 그대로 상호작용)
       if (k('e', 'ㄷ') || k('enter')) this.interact();
+      if (k('tap')) this.hand();
       if (k('c', 'ㅊ')) this.photo.open();
       if (k('p', 'ㅔ')) this.chat.open();
       if (k('m', 'ㅡ')) this.openMap();
@@ -1253,6 +1258,14 @@ export class Game {
       if (r.xp) this.gainXP(r.xp);
       this.save();
     }, 350);
+  }
+  // 손 (docs/아이디어.md, 사용자 2026-12-07 "마우스가 손 역할 … 배그처럼 중앙에 기준점, 클릭하면 그 지점에 작용"): 끌지 않고 누르면
+  //   캐릭터가 화면 가운데 점 쪽으로 손을 뻗고, 그 점이 손 닿는 곳의 만질 수 있는 것(지금은 창공관 벽 속 거인)을 가리키면 그것에 작용한다
+  hand() {
+    const cam = this.cam.camera, d = cam.getWorldDirection(new THREE.Vector3());
+    this.player.reachTo(Math.atan2(d.x, d.z));
+    const hit = this.giant.poke(cam.position, d, this.player.pos);
+    const el = $('aim'); el.classList.remove('hit', 'miss'); void el.offsetWidth; el.classList.add(hit ? 'hit' : 'miss');
   }
   // 서브 퀘스트 수락 (사용자 2026-12-07 "서브 퀘스트도 수락 버튼이 있고 누르면 주 퀘스트처럼 길찾기"): 한 번에 하나, 장소가 있으면 바로 길 안내
   sideDest(q) {

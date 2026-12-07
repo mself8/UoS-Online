@@ -2,7 +2,7 @@
 // 게임은 서버가 없는 정적 누리집(GitHub Pages)이라, 받는 곳은 구글 시트에 붙인 구글 앱스 스크립트 웹 앱(tools/feedback_apps_script.gs).
 // 보낸 이름·내용은 그 시트에 한 줄씩 쌓이고 만든 사람만 본다 (게임 안에서 다른 사람에게 보이지 않는다).
 // 웹 앱은 다른 출처의 응답을 읽게 해 주지 않으니 no-cors 로 보내고(받는 쪽에는 그대로 닿는다), 응답은 보지 않는다.
-export const FEEDBACK_URL = ''; // 앱스 스크립트 웹 앱 주소 (https://script.google.com/macros/s/…/exec)
+export const FEEDBACK_URL = 'https://script.google.com/macros/s/AKfycbwHn6bP4Ppw2s8l7AfHSF_AFZA5Nz8rEJJMl2HoOlFo5DRY1MWCogvMVk9KYARKyvrKQg/exec'; // 앱스 스크립트 웹 앱 주소
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GAP = 20000; // 연달아 보내기 막기 (ms)

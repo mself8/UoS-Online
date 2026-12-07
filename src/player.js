@@ -117,6 +117,10 @@ export class Input {
       drag = { x: e.clientX, y: e.clientY };
     });
     canvas.addEventListener('pointerup', () => { drag = null; });
+    // 손 (game.js hand): 끌지 않고 짧게 누르면 '누름' 한 번. 터치는 카메라 쪽(오른쪽 반)만 (왼쪽 반은 조이스틱)
+    let tap0 = null;
+    canvas.addEventListener('pointerdown', (e) => { tap0 = e.button === 0 && (e.pointerType !== 'touch' || e.clientX > innerWidth / 2) ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+    canvas.addEventListener('pointerup', (e) => { if (tap0 && Math.hypot(e.clientX - tap0.x, e.clientY - tap0.y) < 7 && performance.now() - tap0.t < 350) this.pressed.add('tap'); tap0 = null; });
     canvas.addEventListener('wheel', (e) => { this.zoom += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
 
     // 터치: 왼쪽 반은 조이스틱, 오른쪽 반은 카메라
@@ -328,8 +332,14 @@ export class Player {
       this.pitch = (this.pitch ?? 0) + (pitch - (this.pitch ?? 0)) * k;
     }
     animateWalk(this.ch, this.onGround ? this.speed : 0, dt, this.riding);
+    if (this.reachT > 0) { this.reachT -= dt; const k = Math.sin(Math.max(0, 1 - this.reachT / 0.4) * Math.PI); this.ch.armR.rotation.x = this.ch.armR.rotation.x * (1 - k) - 1.55 * k; } // 손 뻗기 (reachTo)
     if (!this.onGround) { const c = this.ch; c.legL.rotation.x = 0.5; c.legR.rotation.x = -0.4; c.kneeL.rotation.x = 0.3; c.kneeR.rotation.x = 0.7; }
     this.sync();
+  }
+  // 손 뻗기 (game.js hand): 그쪽으로 돌아서서 오른팔을 앞으로 0.4초
+  reachTo(heading) {
+    if (this.seat) return;
+    this.heading = heading; this.reachT = 0.4;
   }
   sync() {
     this.obj.position.copy(this.pos);
