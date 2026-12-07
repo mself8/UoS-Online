@@ -55,7 +55,8 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 export const LOOKS = {
   '건설공학관': { type: 'box', color: '#7b6a68', fascia: 1.5, depth: 3.2, extra: 3.6, text: '#d9b866' },
   // 창공관: 짙은 회색 높은 띠의 큰 상자 캐노피(밑면은 흰 격자 천장), 굵은 벽돌 기둥, 넓은 단 앞 가운데 계단과 양옆 벽돌 화단(회양목, 파란 안내판)
-  '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 6.4, extra: 8.6, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 11.5, steps: 4.8, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
+  // 크기는 수치지형도 무벽건물 …6499 (폭 9.7, 벽에서 10m) 와 계단 C039 …139 (폭 6.5, 캐노피 앞 끝): 문 3.6 + 6.0, 단은 캐노피 밑을 채운다
+  '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 9.8, extra: 6.0, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 9.6, landD: 9.4, steps: 6.5, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
   // 창의혁신관 (위키미디어 '창의혁신관(구.제2공학관).jpg' 2026-05-28): 옛 노란 처마 대신 짙은 회색 두꺼운 ㄷ자 문틀, 밑면 나무 판, 문틀 안에 흰 돌 계단
   '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35 },
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
