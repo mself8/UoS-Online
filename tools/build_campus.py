@@ -1020,6 +1020,8 @@ def main():
             ring = ring[::-1]
         c = centroid(ring)
         o = (ovb.get(f'id:{bid}') or (ovb.get(name, {}) if name else {})) if part is None else {**part, **ovb.get(f'id:{bid}', {})}  # 'id:번호': 이름 없는(수치지형도) 건물·무벽 지붕이나 흔한 이름 건물
+        if part is None and name and ovb.get(f'id:{bid}') and not [k for k in ovb[f'id:{bid}'] if k != 'pts' and not k.startswith('_')]:
+            o = {**ovb.get(name, {}), **ovb[f'id:{bid}']}  # 윤곽(pts)만 바꾸는 'id:번호' 항목: 이름 항목(외관, 층 등)은 그대로 쓴다
         if o.get('levels'):
             lv, h = o['levels'], None
         r = stable_rand(bid)
