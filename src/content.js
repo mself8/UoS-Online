@@ -399,7 +399,7 @@ export const CAMPUS_EVENTS = {
     news: '시험 기간 응원! 중앙도서관 앞에서 간식을 나눠 줘요', gift: ['kimbap', 'banana', 'energy', 'choco'] },
   founding: { name: '개교기념일 축하 부스', icon: '🎂', place: 'hq', hours: [9, 18], prop: 'tent', color: '#1d3a6b',
     news: '오늘은 개교기념일(5월 1일)! 대학본부 앞에서 떡과 기념 배지를 나눠 줘요' },
-  clubfair: { name: '동아리 박람회', icon: '🎪', place: 'jajuteo', hours: [11, 17], prop: 'tents', color: '#3f9a5b',
+  clubfair: { name: '동아리 박람회', icon: '🎪', place: 'jajuteo', hours: [0, 24], allDay: true, prop: 'tents', color: '#3f9a5b', // 시간 상관없이 늘 (사용자 2026-12-07)
     news: '새 학기 동아리 박람회! 자주터에 분과별 동아리 천막이 줄지어 섰어요', stalls: 'branches' },
   blossom: { name: '벚꽃 주말', icon: '🌸', place: 'pond', hours: [10, 20], prop: 'tent', color: '#e58fb0',
     news: '벚꽃 주말! 하늘못 앞에서 벚꽃 음료와 사진 부스가 열려요',
@@ -576,7 +576,7 @@ export const MAIN_QUESTS = [
   { id: 'admin', title: '새내기 행정 투어', desc: '학교 시설을 직접 써 봐요',
     goal: { tour: [['libseat'], ['print'], ['cafe', 'irum'], ['clinic'], ['lounge']], names: ['중앙도서관 좌석 발권기', '학생회관 지하 복사실 출력', '전농관 카페 이룸', '학생회관 2층 보건소', '21세기관 학생라운지'], at: ['lib', 'print', 'irum', 'sc', 'c21'] },
     target: 'tour', reward: { xp: 60, money: 3000 } },
-  { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회(평일 11~17시) 천막에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
+  { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회 천막(언제든)에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
   { id: 'bobyak', title: '선배와 밥약', desc: '정송윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },
   // 교내 심부름 2 (errands.js) + 학사 (uoslife.js 국가장학금·등록금 고지서). 옛 저장의 진행은 s.tours.scholar (앞 셋)
   { id: 'money', title: '장학금·등록금 챙기기', desc: '장학금 서류를 내고, 국가장학금과 등록금 고지서를 알아봐요',

@@ -254,6 +254,9 @@ function lostMesh(id) {
   return g;
 }
 
+// 행사 시간 글: 하루 종일 여는 행사(동아리 박람회)는 '하루 종일'
+const hoursText = (def) => (def.allDay ? '하루 종일' : `${def.hours[0]}~${def.hours[1]}시`);
+
 export class Fun {
   constructor(game) {
     this.g = game;
@@ -407,8 +410,8 @@ export class Fun {
     if (F.ev.day !== day) F.ev = { day, done: {} };
     const snowing = seasonState(day).snowing;
     let key = eventOf(day, snowing);
-    // 본 퀘스트가 '동아리 가입하기'인데 아직 동아리가 없으면 평일마다 박람회를 연다 (학기 둘째 주를 놓쳐도 막히지 않게)
-    if (!F.club && this.g.mainQuest()?.goal.club && day % 7 < 5 && key !== 'founding' && key !== 'festival') key = 'clubfair';
+    // 본 퀘스트가 '동아리 가입하기'인데 아직 동아리가 없으면 날마다 박람회를 연다 (학기 둘째 주를 놓쳐도 막히지 않게, 주말·시간 상관없이: 사용자 2026-12-07 "동아리 부스는 계속 넣어놓자 시간대 아니더라도")
+    if (!F.club && this.g.mainQuest()?.goal.club && key !== 'founding' && key !== 'festival') key = 'clubfair';
     const def = CAMPUS_EVENTS[key];
     const EP = def && this.g.placeById[def.places ? pickR(r, def.places) : def.place];
     if (EP && def.prop === 'tents') this.ev = this.fairTents(key, def, EP, r, day);
@@ -435,7 +438,7 @@ export class Fun {
     this.clearWatchers();
     this.onEventLabel?.(this.ev ? `${this.ev.def.icon} ${this.ev.def.name}` : '');
     if (announce) {
-      if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.news} (${this.ev.def.hours[0]}~${this.ev.def.hours[1]}시)`, 'gold'), 1600);
+      if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.news} (${hoursText(this.ev.def)})`, 'gold'), 1600);
       else if (snowing) setTimeout(() => this.g.toast('❄️ 눈이 와서 오늘 바깥 행사는 쉬어요'), 1600);
       if (F.found !== day) setTimeout(() => this.g.toast(`🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요${outfit ? ` (${eul(OUTFIT_LABEL[outfit])} 했대요)` : ''}`), 3000);
     }
@@ -678,7 +681,7 @@ export class Fun {
       g.emit('action', { type: 'event', place: e.P.id });
     } });
     const btns = [];
-    let body = `<p>${esc(e.news)}</p><p class="muted small">📍 ${esc(e.P.name)} · ${def.hours[0]}~${def.hours[1]}시 · 가진 돈 ${won(s.money)}</p>`;
+    let body = `<p>${esc(e.news)}</p><p class="muted small">📍 ${esc(e.P.name)} · ${hoursText(def)} · 가진 돈 ${won(s.money)}</p>`;
     if (e.key === 'foodtruck') btns.push(...def.menu.map(buy));
     else if (e.key === 'festival') {
       btns.push(watch((this.night || 0) > 0.45 ? FESTIVAL_NIGHT_LINES : FESTIVAL_LINES, 30, 60), ...def.menu.map(buy));
@@ -747,8 +750,7 @@ export class Fun {
   eventDest() {
     const e = this.ev;
     if (!e || !this.group.visible) return null;
-    const [h0, h1] = e.def.hours;
-    return { name: `${e.def.name} (오늘 행사)`, icon: e.def.icon, x: e.x, z: e.z, kind: 'event', short: e.def.name, label: `${e.def.name} ${h0}~${h1}시`, open: this.evOpen() };
+    return { name: `${e.def.name} (오늘 행사)`, icon: e.def.icon, x: e.x, z: e.z, kind: 'event', short: e.def.name, label: `${e.def.name} ${hoursText(e.def)}`, open: this.evOpen() };
   }
   irumaeDest() {
     const P = this.hidePlace;

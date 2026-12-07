@@ -1373,6 +1373,7 @@ export class Game {
     if (!q) { this.toast('🛠️ 주 퀘스트를 다 깼어요'); return; }
     if (st.busy) return;
     if (q.goal.story && s.story) { s.story.done = true; st.placeCast(null); st.clearStage(); st.hideGoal(); }
+    if (q.id === 'ceremony') this.chat.join(); // 입학식 끝에 들어가는 단톡방 (story_ceremony.js) — 건너뛰어도 💬 단추가 생기게
     if (q.id === 'story1') { s.inv.idcard ||= 1; s.flags.teamRole ||= '자료 조사'; }
     this.toast(`🛠️ 개발자: '${q.title}' 건너뜀`);
     this.completeQuest();
