@@ -96,6 +96,10 @@ const APT_WOOD_W = [[66.5, 95], [78, 105], [94, 111], [103, 115.5], [112, 115.8]
 // 전농중 운동장 (캠퍼스 밖, 자연과학관 남쪽): V-World 항공사진은 흙 운동장(베이지)에 붉은 달리기 길 한 줄(4레인, 약 54 x 5.4m, 남서 → 북동),
 // 북쪽 농구장은 파란 칠 (게임은 초록). OSM 면엔 surface 가 없다. 동쪽 흙 테니스장 빛은 courts.js SURROUND
 const JN_MID = { field: [13.26, 236.92], lanes: [[-10.8, 237.7], [-7.9, 242.3], [38.2, 212.1], [34.8, 208.3]], bball: [19.74, 189.68] };
+// 캠퍼스 북동쪽 삼육서울병원 둘레 언덕 (망우로 동쪽, 지형 동쪽 끝까지): 게임은 길과 건물 사이가 맨 회색 땅이었다.
+// V-World 항공사진은 북쪽 고리 길 안팎과 서쪽 비탈, 의용공학실 둘레가 빽빽한 나무 갓. 남쪽 큰 주차장(z -545 남쪽)과 북서 주차장은 뺀다.
+// 캠퍼스에서 멀어 큰 나무(scale)를 성기게: 나무 수를 아낀다
+const SY_WOOD = [[300, -668], [312, -700], [330, -735], [400, -740], [445, -742], [480, -762], [488, -762], [488, -545], [338, -548], [325, -581], [315, -614]];
 const MUSIC_NORTH_WOOD = [[252, -74], [262, -66.5], [275, -64.5], [285, -63], [306, -58.5], [319, -57], [319, -113], [308, -105.5], [300, -106.8], [262, -116.8], [247, -118], [247, -104], [249, -92], [250.5, -84]];
 // 국제학사 본관 동쪽 숲: 본관 동쪽 면(3m 밖)과 OSM 배봉산 숲 경계((321.6,-97.1) → (380.7,-159.6)) 사이 띠, 생활관 남쪽 면(z -172.7) 앞까지.
 // V-World 항공사진은 본관 동쪽 면부터 빽빽한 숲(본관 지붕은 7층이라 10m 남짓 서쪽으로 기울어 찍힘), 게임은 잔디에 나무 몇 그루
@@ -174,6 +178,8 @@ export function planRest(data) {
   data.areas.push({ t: 'natural=wood', pts: DORM_EAST_WOOD.map((q) => q.slice()), campus: true, c: [345, -135] });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [200, 180], per: 16, pad: 0.8 });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD_W.map((q) => q.slice()), campus: false, outOnly: true, c: [120, 250], per: 18, pad: 0.8 });
+  data.areas.push({ t: 'natural=wood', pts: SY_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [400, -640], per: 55, pad: 1.0, scale: 1.5,
+    holes: [[[383, -660], [425, -660], [425, -628], [383, -628]]] }); // 항공사진 차가 선 포장 마당 (청소년문화센터 동쪽)
   for (const a of data.areas) {
     if (a.t !== 'leisure=pitch' || a.campus) continue;
     const near = (q) => Math.hypot(a.c[0] - q[0], a.c[1] - q[1]) < 2;
