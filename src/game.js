@@ -7,6 +7,7 @@ import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
 import { Catalog, clash, gridHTML, hm, WEEKDAYS, EARLY, LATE } from './timetable.js';
 import { EXAM, examOf, heldOf, gradeOfCourse, runExam, runAllNight } from './exam.js';
 import { openCert, openPost, postOpen, CERT_FEE } from './errands.js';
+import { openNotices } from './notices.js';
 import { MT, mtDay, runMT } from './story_mt.js';
 import { runSpeaking } from './speaking.js';
 import { meetState, runTeamMeet, runTeamPT } from './story_team.js';
@@ -762,6 +763,8 @@ export class Game {
       }
       case 'cert': // 무인 증명서 발급기 (errands.js): 24시간
         return { label: a.label, sub: `재학·성적증명서 한 통 ₩${CERT_FEE} · 24시간`, disabled: s.money < CERT_FEE, onClick: () => openCert(this, a.where || P.name) };
+      case 'notices': // 학교 공지 게시판 (notices.js): 실제 누리집 공지, 매일 아침 새로
+        return { label: a.label, sub: '실제 학교 누리집 학사·일반공지 · 매일 아침 새로', onClick: () => openNotices(this) };
       case 'post': { // 우편취급국 (errands.js): 평일 09~18시
         const open = postOpen(this);
         return { label: a.label, sub: open ? '편지 ₩500 · 등기 ₩2,900 · 소포 ₩2,700부터' : '평일 09:00~18:00에 열어요', disabled: !open, keep: true, onClick: () => openPost(this) };

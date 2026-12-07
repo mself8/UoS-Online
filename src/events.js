@@ -94,6 +94,18 @@ function lightTex() {
   x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   return (glowTex = new THREE.CanvasTexture(c));
 }
+// 하루가 바뀌어 장면에서 뺀 분실물·행사 소품의 도형·재질·그림을 버린다 (안 버리면 그래픽 메모리에 하루 수십 개씩 쌓인다).
+// 소품마다 같이 쓰는 빛 무늬(glowTex)와 여럿이 쓰는 재질(userData.shared)은 남긴다
+function drop(o) {
+  const seen = new Set();
+  o.traverse((m) => {
+    m.geometry?.dispose();
+    for (const mt of [].concat(m.material || [])) {
+      if (seen.has(mt) || mt.userData.shared) continue;
+      seen.add(mt); if (mt.map && mt.map !== glowTex) mt.map.dispose(); mt.dispose();
+    }
+  });
+}
 function addLights(g, bulbs, pools) {
   const bulb = new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffd88a', emissiveIntensity: 0, roughness: 0.3 });
   const pool = new THREE.MeshBasicMaterial({ map: lightTex(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -375,7 +387,7 @@ export class Fun {
     if (F.found === day) this.irumae.cheer();
     // 분실물
     if (F.lost.day !== day) F.lost = { day, got: [] };
-    for (const l of this.lost) this.lostGroup.remove(l.obj);
+    for (const l of this.lost) { this.lostGroup.remove(l.obj); drop(l.obj); }
     this.lost = [];
     const homes = this.g.places.filter((p) => p.stamp && p.id !== 'peak' && p.id !== 'gate');
     for (let i = 0; i < LOST_PER_DAY; i++) {
@@ -390,7 +402,7 @@ export class Fun {
       this.lost.push({ i, id, x: sp[0], z: sp[1], obj, P: Q });
     }
     // 행사
-    if (this.ev) this.group.remove(this.ev.obj);
+    if (this.ev) { this.group.remove(this.ev.obj); drop(this.ev.obj); }
     this.ev = null;
     if (F.ev.day !== day) F.ev = { day, done: {} };
     const snowing = seasonState(day).snowing;

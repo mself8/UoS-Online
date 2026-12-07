@@ -214,6 +214,7 @@ export const PLACES = [
     { type: 'shop', label: '서점 들르기', shop: 'books' },
     { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2, cost: 22 },
     { type: 'cert', label: '🖨️ 무인 증명서 발급기 (2층 학생서비스센터 앞)', where: '학생회관 2층' },
+    { type: 'notices', label: '📌 학교 공지 게시판' }, // 실제 학교 누리집 공지 (notices.js)
     { type: 'scholar', label: '🎓 학생서비스센터 장학 창구 (2층)' },
     // 학사·생활 심화 (uoslife.js): 조사 파일 14-1 보건소(2층), 15-1 대학일자리플러스센터(205호), 시험기간 학생회 야식사업
     { type: 'clinic', label: '🏥 보건소 진료 (2층, 무료)' },
