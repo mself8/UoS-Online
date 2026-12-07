@@ -73,7 +73,7 @@ export const LOOKS = {
   '음악관': { type: 'none', rise: 0.45 },
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true, noCourt: true }, // 앞은 levels.js 정문 앞마당 판
   // 박물관 (위키미디어 박물관 사진): 흰 박공 현관 안 뒷벽은 벽돌이 아니라 밝은 회색 판, 가운데 한 장짜리 반투명(간유리) 문 (폭 약 2.6m)
-  '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'square', pierW: 0.55, rise: 0.35, backWall: '#dddcd6', frosted: true,
+  '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'granite', woodCeil: true, boards: true, roofColor: '#62676a', rise: 0.35, backWall: '#dddcd6', frosted: true, // 캠퍼스맵 29번 사진 1, 2: 둥근 화강석 기둥, 나무 판 천장에 둥근 등 셋, 박공 면 흰 세로 판벽, 짙은 회색 금속 지붕
     shift: 1.5, mark: true, vsign: { u: -1.78, text: '박물관', sub: 'MUSEUM' }, wallPlanters: [{ u0: -5.45, u1: -2.75, d: 1.2, h: 0.5, kind: 'balls', plaque: true }, { u0: 2.65, u1: 4.3, d: 0.9, h: 0.45, kind: 'hedge' }] }, // 위키미디어 박물관 사진: 현관 지붕은 문보다 1.5m 남쪽, 문 왼쪽 짙은 세로 이름판, 문에 둥근 마크, 왼쪽(현관 밖) 벽돌 화단에 둥근 회양목과 검은 표석, 오른쪽(현관 지붕 밑) 산울타리 화단
   // 정문은 서쪽 회랑 안 (2026-12-07 사용자, building_overrides 학생회관): 바닥 단·계단·경사로·문 위 금색 글씨 띠는 stuhall.js 가 그리니 여기는 문만.
   // side: 동쪽 벽돌 문틀은 1층 카페 쪽 보조 출입구 (모양은 예전 정문 그대로, 이름 글씨만 서쪽 정문으로)
@@ -256,6 +256,27 @@ function doorTexture() {
   return { map: t, em: te };
 }
 
+// 흰 세로 판벽: 0.12m 폭 판 여덟 줄 (한 장 0.96m 네모)
+function boardTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#efeee9'; g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < 8; k++) { g.fillStyle = 'rgba(120,118,110,0.45)'; g.fillRect(k * 16, 0, 1.6, 128); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(k * 16 + 1.6, 0, 1, 128); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+
+// 나무 판 천장: 앞뒤로 달리는 좁은 판 여덟 줄 (한 장이 0.88m 네모, 판마다 빛이 조금씩 다르다)
+function woodCeilTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  for (let k = 0; k < 8; k++) { const l = 0.9 + ((k * 37) % 7) / 30; g.fillStyle = `rgb(${Math.round(176 * l)},${Math.round(118 * l)},${Math.round(72 * l)})`; g.fillRect(k * 16, 0, 16, 128); }
+  g.fillStyle = 'rgba(70,40,20,0.55)'; for (let k = 0; k < 8; k++) g.fillRect(k * 16, 0, 1.5, 128);
+  g.fillStyle = 'rgba(70,40,20,0.35)'; for (let k = 0; k < 8; k++) g.fillRect(k * 16, ((k * 53) % 128), 16, 1.2); // 판 이음
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+
 // 나무 문짝 (자작마루 캠퍼스맵 18번 사진 2, 3): 짙은 갈색 나무 틀, 위 채광 칸 둘, 가운데 작은 유리 2 x 3, 아래 판 둘
 function woodDoorTexture() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
@@ -338,12 +359,12 @@ function glowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-const PIER = { brick: '#8b4a3a', stone: '#cbbfa5', tile: '#c9a99a', round: '#e4e1da', square: '#dcdad4' };
+const PIER = { brick: '#8b4a3a', stone: '#cbbfa5', tile: '#c9a99a', round: '#e4e1da', square: '#dcdad4', granite: '#cfcac1' };
 
 export function buildEntrances(ents, terrain, opts) {
   const H = meshHeight(terrain);
   const group = new THREE.Group();
-  const stone = [], solid = [], frames = [], doors = [], doorsF = [], doorsW = [], signs = [], glows = [], hedge = [], ceil = [], marks = [], vsigns = [];
+  const stone = [], solid = [], frames = [], doors = [], doorsF = [], doorsW = [], signs = [], glows = [], hedge = [], ceil = [], ceilW = [], lamps = [], peds = [], marks = [], vsigns = [];
   const surfaces = [], colliders = [];
   const items = [];
   for (const e of ents) if (e.main && e.name && e.look.text && !items.some((it) => it.name === e.name)) items.push({ name: e.name, color: e.look.text });
@@ -372,9 +393,16 @@ export function buildEntrances(ents, terrain, opts) {
   const pier = (e, kind, u, v, y0, y1) => {
     const h = y1 - y0;
     const pw = e.look.pierW ?? 0.7;
-    const g = kind === 'round' ? new THREE.CylinderGeometry(0.28, 0.3, h, 16) : kind === 'tile' ? new THREE.CylinderGeometry(0.5, 0.5, h, 20) : new THREE.BoxGeometry(pw, h, pw);
-    g.translate(u, 0, v);
-    solid.push(tint(place(g, e, y0 + h / 2), e.look.pierColor || PIER[kind] || '#d8d6d0'));
+    const col = e.look.pierColor || PIER[kind] || '#d8d6d0';
+    if (kind === 'granite') { // 돌기둥: 둥근 몸통 위아래로 넓은 받침과 머리 (박물관 캠퍼스맵 29번 사진 1, 2: 밝은 화강석 기둥)
+      for (const [ga, y] of [[new THREE.CylinderGeometry(0.25, 0.28, h - 0.42, 16), y0 + 0.18 + (h - 0.42) / 2], [new THREE.CylinderGeometry(0.36, 0.36, 0.18, 16), y0 + 0.09], [new THREE.CylinderGeometry(0.35, 0.26, 0.24, 16), y0 + h - 0.12]]) {
+        ga.translate(u, 0, v); solid.push(tint(place(ga, e, y), col));
+      }
+    } else {
+      const g = kind === 'round' ? new THREE.CylinderGeometry(0.28, 0.3, h, 16) : kind === 'tile' ? new THREE.CylinderGeometry(0.5, 0.5, h, 20) : new THREE.BoxGeometry(pw, h, pw);
+      g.translate(u, 0, v);
+      solid.push(tint(place(g, e, y0 + h / 2), col));
+    }
     const [cx, cz] = W2(e, u, v);
     colliders.push({ x: cx, z: cz, r: kind === 'tile' ? 0.55 : Math.max(0.38, pw * 0.55), h });
   };
@@ -569,10 +597,24 @@ export function buildEntrances(ents, terrain, opts) {
       const g = new THREE.ExtrudeGeometry(sh, { depth: CD + 0.3, bevelEnabled: false });
       const S0 = L.shift ?? 0;
       g.translate(S0, ER + 0.3, 0);
-      solid.push(tint(place(g, e, 0), L.color));
+      const gg = tint(place(g, e, 0), L.color);
+      if (L.roofColor) { const rc = new THREE.Color(L.roofColor), N = gg.attributes.normal, C = gg.attributes.color; for (let k = 0; k < N.count; k++) if (N.getY(k) > 0.3) C.setXYZ(k, rc.r, rc.g, rc.b); } // 지붕 비탈만 (박공 면, 처마 밑은 L.color)
+      solid.push(gg);
+      if (L.boards) { // 박공 면 흰 세로 판벽 (가장자리 0.15m 띠는 테두리로 남긴다)
+        const hw0 = CW / 2 + 0.25, yb = 0.1, xb = hw0 * (1 - yb / RH) - 0.15, ya = RH * (1 - 0.15 / hw0) - 0.05, zf = CD + 0.3 + 0.01;
+        const P = [[-xb, yb], [xb, yb], [0, ya]], pos = [], uv = [];
+        for (const [x, y] of P) { pos.push(S0 + x, ER + 0.3 + y, zf); uv.push(x / 0.96, y / 0.96); }
+        const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); pg.computeVertexNormals();
+        peds.push(place(pg, e, 0));
+      }
       solid.push(tint(boxAt(e, S0, (CD + 0.3) / 2, ER + 0.15, CW + 0.2, 0.3, CD + 0.3), L.color));
       // 밝은 천장 (사진: 현관 지붕 밑이 땅에서 되비친 빛으로 밝은 회색, 등 둘)
-      { const cg = new THREE.PlaneGeometry(CW - 0.1, CD + 0.1); cg.rotateX(Math.PI / 2); cg.translate(S0, ER - 0.012, (CD + 0.3) / 2); ceil.push(place(cg, e, 0)); }
+      { const cg = new THREE.PlaneGeometry(CW - 0.1, CD + 0.1); cg.rotateX(Math.PI / 2); cg.translate(S0, ER - 0.012, (CD + 0.3) / 2);
+        if (L.woodCeil) { // 나무 판 천장 (판은 앞뒤로, 0.11m 폭) + 둥근 등 (박물관 캠퍼스맵 29번 사진 1)
+          const uv = cg.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (CW - 0.1) / 0.88, uv.getY(k) * (CD + 0.1) / 0.88);
+          ceilW.push(place(cg, e, 0));
+          for (const lu of [-CW * 0.3, 0, CW * 0.3]) { const lg = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 14); lg.translate(S0 + lu, ER - 0.03, CD * 0.45); lamps.push(place(lg, e, 0)); }
+        } else ceil.push(place(cg, e, 0)); }
       for (const sgn of [-1, 1]) { const pu = S0 + sgn * (CW / 2 - 0.35); pier(e, L.piers || 'round', pu, CD - 0.35, Math.min(top, H(...W2(e, pu, CD - 0.35))), ER); }
     }
     // 밤 불빛 웅덩이
@@ -591,6 +633,11 @@ export function buildEntrances(ents, terrain, opts) {
   add(solid, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 }));
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }));
   add(ceil, new THREE.MeshStandardMaterial({ color: '#e9e6df', emissive: '#d9d4c8', emissiveIntensity: 0.32, roughness: 0.8 }), false);
+  const ceilWT = ceilW.length ? woodCeilTexture() : null;
+  if (ceilWT) add(ceilW, new THREE.MeshStandardMaterial({ map: ceilWT, emissiveMap: ceilWT, emissive: '#ffffff', emissiveIntensity: 0.3, roughness: 0.7 }), false); // 그늘 천장: 땅에서 되비친 빛
+  const lampMat = new THREE.MeshStandardMaterial({ color: '#f4f1e8', emissive: '#fff4d8', emissiveIntensity: 0.4, roughness: 0.4 });
+  if (peds.length) { const bt = boardTexture(); add(peds, new THREE.MeshStandardMaterial({ map: bt, emissiveMap: bt, emissive: '#ffffff', emissiveIntensity: 0.15, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false); }
+  add(lamps, lampMat, false);
   add(frames, new THREE.MeshStandardMaterial({ color: '#4e5358', roughness: 0.5, metalness: 0.3 }));
   const DT = doorTexture();
   const doorMat = new THREE.MeshStandardMaterial({ map: DT.map, emissiveMap: DT.em, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.15, metalness: 0.4 });
@@ -612,7 +659,7 @@ export function buildEntrances(ents, terrain, opts) {
   if (gm) { gm.receiveShadow = false; gm.visible = false; gm.renderOrder = 2; }
 
   const setNight = (win) => {
-    doorMat.emissiveIntensity = win * 0.9; frostMat.emissiveIntensity = 0.3 + win * 0.5; if (woodMat) woodMat.emissiveIntensity = win * 0.8;
+    doorMat.emissiveIntensity = win * 0.9; frostMat.emissiveIntensity = 0.3 + win * 0.5; if (woodMat) woodMat.emissiveIntensity = win * 0.8; lampMat.emissiveIntensity = 0.4 + win * 1.4;
     if (gm) { gm.visible = win > 0.05; glowMat.opacity = win * 0.6; }
   };
   // 걸을 수 있는 면 (단, 계단): 로컬 좌표 u(벽 따라), v(바깥쪽) 범위
