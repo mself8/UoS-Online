@@ -1131,6 +1131,10 @@ function buildBuildings(data, terrain, opts) {
     if (!o) byName.set(l.name, { ...l });
     else { if (l.y > o.y) Object.assign(o, { x: l.x, y: l.y, z: l.z }); o.area = Math.max(o.area, l.area); }
   }
+  // 지붕 재질의 onBeforeCompile 함수가 이 함수의 변수 묶음을 계속 붙잡아, 다 쓴 정점 배열(150MB 넘게)이 남아 있었다.
+  // 아이폰 사파리가 메모리 초과로 탭을 다시 띄우던 큰 원인이라 여기서 비운다
+  for (const k of Object.keys(parts)) delete parts[k];
+  roof.pos = roof.nor = roof.col = null;
   return { group, colliders, labels: [...byName.values()] };
 }
 
@@ -1701,7 +1705,7 @@ export async function buildWorld(data, opts, progress) {
   planBridges(data, terrain, waters);
   const DKP = planDecks(data, terrain); // 차도 다리 (전농로 경원선 위 등): 보행 다리 대신 차도 판 (decks.js)
   const RP = planRails(data, terrain); // 선로 둘레 땅 고르기 (지형 메시 전에)
-  const MLP = planMusicLawn(MP, terrain, waters.find((w) => w.name === '하늘못')?.level ?? null); // 음악관 앞 잔디 계단과 하늘못 물가 돌계단 자리 (단 밑 땅 낮추기)
+  const MLP = planMusicLawn(MP, terrain, waters.find((w) => w.name === '하늘못')?.level ?? null); // 음악관 앞 잔디 계단과 하늘못 물가 나무 데크 자리 (단·데크 밑 땅 낮추기)
   const SKP = planSunken(data, terrain); // 시대융합관 앞 선큰 광장, 잔디 단 (앞마당 기울이기, 옛 길 빼기)
   const TRP = planTerraces(data, terrain); // 수치지형도 광장 계단 (아래쪽 땅 낮추기)
   progress(0.35, '지형을 다지는 중…');
@@ -1982,7 +1986,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters,
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; SIG.update(t); TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, signals: SIG, diamonds: paths.diamonds, decks: DK.decks, setNight: (win) => { setWallArtNight(win); L.setNight(win); FT.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); }, groundAt, paveLift, nearTree: L.nearTree, entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; SIG.update(t); TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, signals: SIG, diamonds: paths.diamonds, decks: DK.decks, setNight: (win) => { setWallArtNight(win); L.setNight(win); FT.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); SD.setNight?.(win); }, groundAt, paveLift, nearTree: L.nearTree, seats: [...(L.seats || []), ...(RS.seats || [])], entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);

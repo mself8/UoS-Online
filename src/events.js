@@ -132,11 +132,12 @@ function stage(color, big = false) {
   return g;
 }
 // 밤 무대 위 공연자: 무대 조명을 받은 것처럼 제 색으로 조금 빛나게 (모든 사람이 함께 쓰는 재질을 공연자만 바꿔 쓴다)
-const PERF_GLOW = { value: 0 };
+export const PERF_GLOW = { value: 0 };
 let perfMat = null;
-function performerMat(base) {
+export function performerMat(base) {
   if (perfMat) return perfMat;
   perfMat = base.clone();
+  perfMat.userData.shared = true; // 여럿이 같이 쓴다: 세트·소품을 치울 때 버리지 않는다 (cine.js)
   perfMat.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = PERF_GLOW;
     sh.fragmentShader = 'uniform float uGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uGlow;');
@@ -210,7 +211,7 @@ function nameBoard(text, color) {
   return m;
 }
 // 접이식 천막 부스: 다리 넷, 네모뿔 지붕, 흰 천 덮은 탁자. label 이 있으면 앞에 이름 판
-function tent(color, label = null) {
+export function tent(color, label = null) {
   const g = new THREE.Group();
   const leg = M('#d8dadc', { metalness: 0.5, roughness: 0.4 }), roof = M(color, { side: THREE.DoubleSide }), cloth = M('#f6f6f2');
   for (const [x, z] of [[-1.45, -1.45], [1.45, -1.45], [-1.45, 1.45], [1.45, 1.45]]) g.add(box(0.06, 2.3, 0.06, leg, x, 1.15, z));

@@ -65,6 +65,16 @@ export const SUBJECTS = {
 
 // 퀴즈: c = 정답 번호 (보기 순서는 화면에서 섞는다)
 export const QUIZ = {
+  // 웰니스센터 운동 뒤 '운동 상식 퀴즈' (구현계획 웰니스: "좋은 운동방법을 퀴즈로"). why = 풀이 한 줄
+  // 근거: WHO 신체활동 지침(2020), 미국스포츠의학회(ACSM) 운동 지침, 미국 질병통제예방센터(CDC) 'talk test'
+  workout: [
+    { q: '세계보건기구(WHO)가 어른에게 권하는 일주일 중간 강도 유산소 운동 시간은?', a: ['150~300분', '30~60분', '600분 넘게', '하루 10분이면 충분'], c: 0, why: 'WHO 2020 지침: 중간 강도 유산소 운동을 일주일에 150~300분 (고강도면 75~150분).' },
+    { q: '근력 운동은 일주일에 며칠 이상 하라고 권할까?', a: ['2일 이상', '안 해도 된다', '한 달에 한 번', '7일 내내 같은 부위'], c: 0, why: 'WHO 2020 지침: 주요 근육을 쓰는 근력 운동을 일주일에 2일 이상.' },
+    { q: '같은 근육을 힘들게 근력 운동했다면, 다음엔 언제 다시 할까?', a: ['48시간쯤 쉬고 나서', '바로 다음 날 같은 무게로', '다시는 안 한다', '한 시간 뒤'], c: 0, why: 'ACSM: 같은 근육 무리는 48시간쯤 쉬게 한 뒤 다시 운동해요.' },
+    { q: '운동 전 준비 운동으로 알맞은 것은?', a: ['5~10분 가볍게 걷거나 뛰며 몸 데우기', '바로 가장 무거운 무게 들기', '아무것도 안 하기', '찬물 샤워하기'], c: 0, why: 'ACSM: 운동 전 5~10분 가볍거나 중간 강도로 몸을 데워요.' },
+    { q: '지금 운동이 중간 강도인지 쉽게 알아보는 방법은?', a: ['말은 할 수 있지만 노래는 힘든 정도', '숨이 차서 한 마디도 못 하는 정도', '숨이 전혀 차지 않는 정도', '졸릴 정도'], c: 0, why: 'CDC talk test: 중간 강도면 말은 되지만 노래는 어려워요. 고강도면 몇 마디밖에 못 해요.' },
+    { q: '오래 앉아 공부할 때 몸에 좋은 습관은?', a: ['틈틈이 일어나 몸을 움직이기', '쉬지 않고 계속 앉아 있기', '끼니 거르기', '밤새우기'], c: 0, why: 'WHO 2020 지침: 앉아 있는 시간을 줄이고, 가벼운 움직임이라도 자주 하는 게 좋아요.' },
+  ],
   cs: [
     { q: '스택(stack)에서 데이터를 꺼내는 순서는?', a: ['나중에 넣은 것부터 (LIFO)', '먼저 넣은 것부터 (FIFO)', '크기 순서대로', '무작위로'], c: 0 },
     { q: '이진수 1010을 십진수로 바꾸면?', a: ['10', '12', '8', '5'], c: 0 },
@@ -194,6 +204,7 @@ export const PLACES = [
   ] },
   { id: 'lib', name: '중앙도서관', icon: '📚', b: '중앙도서관', stamp: true, actions: [
     { type: 'study', label: '열람실에서 공부하기' },
+    { type: 'libseat', label: '🪑 좌석 발권기 (자리 잡기·연장)' },
     { type: 'nap', label: '엎드려 잠깐 자기' },
   ] },
   { id: 'sc', name: '학생회관', icon: '🍚', b: '학생회관', stamp: true, actions: [
@@ -241,11 +252,26 @@ export const PLACES = [
   { id: 'jajuteo', name: '자주터', icon: '🌳', area: '자주터', stamp: true, actions: [{ type: 'rest', label: '벤치에 앉아 쉬기' }] },
   { id: 'peak', name: '배봉산 정상', icon: '⛰️', poi: { cat: 'peak' }, r: 18, stamp: true, actions: [{ type: 'view', label: '서울 내려다보기' }] },
   { id: 'cvs', name: '편의점', icon: '🏪', poi: { cat: 'convenience', name: '편의점', campus: true }, r: 9, actions: [{ type: 'shop', label: '편의점 들르기', shop: 'cvs' }] },
+  // 교내 편의시설 (보수공사: "전농관 카페, 학관 카페, 편의점, 프린트 할 수 있는 곳(학관 지하) 등등 편의시설은 다 추가하기").
+  // 근거: 2025~2026 블로그 사진 (/workspace/uos-online-research/photos/amenities·jeonnong-interior, 출처는 sources.md 9·14장):
+  //   전농관 1층 'Cafe 이룸 & 이루매#'(카페와 이루매 굿즈샵), 학생회관 1층 카페, 학생회관 지하 1층 CU 편의점, 지하 1층 B120 복사실(글뱅크).
+  //   값은 찾지 못해 게임용 어림값이다
+  { id: 'irum', name: '카페 이룸·이루매샵', icon: '☕', b: '전농관', actions: [
+    { type: 'cafe', label: '☕ 카페 이룸 아메리카노', price: 2500, energy: 15 },
+    { type: 'shop', label: '🧸 이루매 굿즈샵 둘러보기', shop: 'goods' },
+  ] },
+  { id: 'sccafe', name: '학생회관 카페', icon: '☕', b: '학생회관', actions: [{ type: 'cafe', label: '☕ 1층 카페 라테', price: 3000, energy: 17 }] },
+  { id: 'sccu', name: '학생회관 CU', icon: '🏪', b: '학생회관', actions: [{ type: 'shop', label: '🏪 지하 1층 CU 편의점', shop: 'cvs' }] },
+  { id: 'print', name: '복사실 (학생회관 B120)', icon: '🖨️', b: '학생회관', actions: [{ type: 'print', label: '🖨️ 과제 출력하기 (흑백 10장)', price: 500 }] },
   { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', price: 2500, energy: 15 }] },
   { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', price: 3500, energy: 18 }] },
+  // 수강신청 풀코스 (sugang.js): 정문 앞 레드포스 PC방 시립대점 (전농로 222 3층, 네이버 플레이스 37.58394, 127.05362 → 게임 좌표)
+  { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }] },
+  // 아워에라 서울시립대본점 (셀프 사진관, 전농로36나길 4 · 네이버 플레이스 37.5849946, 127.0528810 → 게임 좌표). 네 컷은 photobooth.js
+  { id: 'ourera', name: '아워에라 (시대네컷)', icon: '📸', point: [-584.0, -209.5], r: 7, actions: [{ type: 'photobooth', label: '📸 동기들과 시대네컷 찍기' }] },
   // 통학 역 (OSM 역 노드 옆 출입구 앞): 청량리역은 역사 북쪽 왕산로 쪽, 회기역은 캠퍼스 쪽 남쪽 출입구
-  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [] },
-  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [] },
+  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
 ];
 
 export const SHOPS = {
@@ -265,6 +291,13 @@ export const SHOPS = {
     { id: 'keyring', name: '이루매 키링', price: 5000, desc: '학교 캐릭터 이루매 기념품' },
     { id: 'tumbler', name: '시립대 텀블러', price: 9000, desc: '가방에 있으면 카페 음료 ₩500 할인' },
   ],
+  // 전농관 이루매 굿즈샵 (사진: 키링·스티커 타공판, 모자·수건, 창가의 이루매 인형, 포토존 'IRUMAE'S ROOM')
+  goods: [
+    { id: 'keyring', name: '이루매 키링', price: 5000, desc: '학교 캐릭터 이루매 기념품' },
+    { id: 'sticker', name: '이루매 스티커', price: 2000, desc: '노트북에 붙이면 딱' },
+    { id: 'doll', name: '이루매 인형', price: 15000, desc: '굿즈샵 창가에 앉아 있던 그 인형' },
+    { id: 'tumbler', name: '시립대 텀블러', price: 9000, desc: '가방에 있으면 카페 음료 ₩500 할인' },
+  ],
 };
 
 export const ITEMS = {
@@ -281,6 +314,9 @@ export const ITEMS = {
   postcard: { name: '캠퍼스 엽서', icon: '💌' },
   keyring: { name: '이루매 키링', icon: '🦅' },
   tumbler: { name: '시립대 텀블러', icon: '🥛' },
+  sticker: { name: '이루매 스티커', icon: '🏷️' },
+  doll: { name: '이루매 인형', icon: '🧸' },
+  printout: { name: '과제 출력물', icon: '📄' },
   plush: { name: '이루매 인형', icon: '🧸', use: { energy: 30, daily: true, text: '이루매 인형을 꼭 껴안았다. 힘이 난다!' } },
   badge: { name: '개교기념 배지', icon: '🎖️' },
   fest: { name: '대동제 손목밴드', icon: '🎟️' },
@@ -444,6 +480,8 @@ export const CATS = [
   { id: 'kkamang', name: '까망이', fur: '#222225', home: 'lib', note: '도서관 앞 계단에서 시험 기간을 함께 버틴다.' },
   { id: 'samsaek', name: '삼색이', fur: '#f2efe9', patch: '#d78a45', home: 'sc', note: '학식 시간마다 학생회관 근처에 나타난다.' },
   { id: 'huin', name: '흰둥이', fur: '#f5f5f2', home: 'it', note: '정보기술관 앞 노트북 가방 위에서 자는 걸 좋아한다.' },
+  // 건공이: 건설공학관 둘레에 사는 치즈색 고양이, 건축공학과 마스코트 (사용자 2026-12, docs/아이디어.md·구현계획.md)
+  { id: 'geongong', name: '건공이', fur: '#de9447', patch: '#f7ead8', home: 'civil', note: '건축공학과 마스코트. 건설공학관 둘레에 출몰해서 이름이 건공이다.' },
 ];
 
 // 이름 있는 인물. at 좌표는 OSM 미터 좌표, place 기준이면 placeOffset
@@ -497,17 +535,26 @@ export function addFoodPois(data) {
 }
 
 export const MAIN_QUESTS = [
+  // 본 퀘스트 = 학교생활 정보를 알려 주는 이야기 (사용자 2026-12-06: 정보 위주는 본, 놀거리는 서브). 순서를 바꾸면 game.js migrate 도 고친다
+  { id: 'ceremony', title: '입학식', desc: '대강당 앞 부스를 둘러보고 입학식에 참석해 보세요', goal: { story: 'ceremony' }, target: 'story', reward: {} },
   // 1~5번(선배 인사, 학생증, 첫 학식, 도서관, 첫 수업)은 2026-12에 이야기 퀘스트 '신입생 첫 주' 한 장으로 묶었다.
   // 단계와 대사는 src/story_freshman.js, 연출은 src/story.js
   { id: 'story1', title: '신입생 첫 주', desc: '선배, 동기와 함께 시립대에서의 첫 주를 보내 보세요', goal: { story: 'freshman' }, target: 'story', reward: {} },
-  { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
   { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회(평일 11~17시) 천막에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
   { id: 'bobyak', title: '선배와 밥약', desc: '송윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },
-  { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
-  { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
   // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)
   { id: 'q9', title: '1학년 수료', desc: '졸업 학점의 4분의 1을 채워 2학년이 되어 보세요', goal: { year: 2 }, target: 'college', reward: { xp: 150 } },
   { id: 'q10', title: '졸업까지 달리기', desc: '졸업 학점(130학점, 건축학전공 158학점)을 채우면 졸업이에요', goal: { grad: true }, target: 'college', reward: { xp: 500 } },
+];
+
+// 서브 퀘스트: 정보보다 놀거리라 본 퀘스트에서 옮겼다 (사용자 2026-12-06). 순서 없이 언제든, 끝내면 s.side[id] 에 그날을 적는다
+export const SIDE_QUESTS = [
+  { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
+  { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 보세요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
+  { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
+  // 교내 심부름 (구현계획 E '새내기 행정 투어'): 학교 시설을 직접 써 본다. tour = [행동, 장소] 셋을 순서 없이
+  { id: 'q9', title: '새내기 행정 투어', desc: '학교 시설 써 보기: 중앙도서관 좌석 발권기로 자리 잡기 · 학생회관 지하 복사실에서 출력하기 · 전농관 카페 이룸에서 커피 사기 (이루매 굿즈도 구경)',
+    goal: { tour: [['libseat'], ['print'], ['cafe', 'irum']], names: ['도서관 좌석 발권', '복사실 출력', '카페 이룸'] }, target: 'place:lib', reward: { xp: 60, money: 3000 } },
 ];
 
 export const DAILY = [

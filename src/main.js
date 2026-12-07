@@ -14,8 +14,10 @@ import { openChangelog, changelogBadge } from './changelog.js';
 import { SeoulNight } from './seoulview.js';
 import { Ducks } from './ducks.js';
 import { Starlight } from './starlight.js';
+import { Professors } from './professors.js';
 
 const $ = (id) => document.getElementById(id);
+window.__uosStarted = true; // 코드가 읽혔다 (index.html 의 멈춤 안내를 끈다)
 const params = new URLSearchParams(location.search);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const low = params.get('gfx') === 'low' || (isMobile && params.get('gfx') !== 'high');
@@ -83,6 +85,7 @@ async function boot() {
   const cam = new FollowCam(camera, world);
 
   const game = new Game({ world, data, player, cam, input, scene, opts, menus, courses });
+  game.renderer = renderer; // 사진 찍기, 흐림 연출 (cine.js)
   // 인물과 고양이는 장소 위치가 정해진 뒤에
   const peopleDefs = PEOPLE.map((d, i) => {
     let at = d.at;
@@ -120,6 +123,7 @@ async function boot() {
   for (const l of world.labels) addLabel(l.name, l.kind === 'area' ? 'area' : 'bld', () => [l.x, l.y, l.z], l.kind === 'area' ? 200 : 280);
   for (const p of people.list) addLabel(p.name, 'npc', () => [p.x, world.terrain.heightAt(p.x, p.z) + 2.25, p.z], 45);
   game.story.attach(people, addLabel); // 이야기 퀘스트 인물 (동기, 조원)과 이름표 (story.js)
+  const profs = game.profs = new Professors(game, world, scene, addLabel, { low, shadows: opts.shadows }); // 학과 교수님 (professors.js)
   for (const c of cats.list) addLabel(c.name, 'cat', () => [c.x, world.terrain.heightAt(c.x, c.z) + 0.85, c.z], 16);
   // 이루매(숨바꼭질이라 가까이 와야 이름이 보인다), 오늘 행사 (events.js)
   addLabel('이루매', 'cat', () => game.fun.irumaeLabelPos(), 12);
@@ -266,10 +270,13 @@ async function boot() {
     $('title').classList.remove('hidden');
   };
   $('btn-map').onclick = enterMap;
+  for (let i = 1; i <= 12; i++) $('in-bm').add(new Option(`${i}월`, i));
+  for (let i = 1; i <= 31; i++) $('in-bd').add(new Option(`${i}일`, i));
   $('title-new').onsubmit = (e) => {
     e.preventDefault();
     const name = $('in-name').value.trim().slice(0, 10) || '새내기';
     game.newGame(name, sel.value, deptSel.value);
+    if ($('in-bm').value && $('in-bd').value) game.s.birthday = { m: +$('in-bm').value, d: +$('in-bd').value }; // 생일 (구현계획: 새 게임에서 묻는다)
     begin();
   };
 
@@ -291,9 +298,25 @@ async function boot() {
   });
 
   // 디버그와 테스트용 손잡이
-  window.__uos = { game, world, player, camera, scene, renderer, data, mapMode, starlight, seoul, ducks,
+  window.__uos = { game, world, player, camera, scene, renderer, data, mapMode, starlight, seoul, ducks, profs,
     checkGround: async (o) => (await import('./groundcheck.js')).checkGround(world, o) }; // 바닥 겹침 검사 (tools/check_ground.py)
 
+  // 휴대폰: 화면(GPU)에 올린 큰 도형은 자바스크립트 쪽 복사본을 버린다. 아이폰 사파리는 메모리가 넘치면 탭을 다시 띄운다 (게이지가 찼다가 처음부터).
+  // 실행 중에 다시 쓰는 도형(입자, 인스턴스)은 빼고, 경계 구·상자는 미리 계산해 둔다. 바닥 검사 도구(gfx=high)는 그대로 둔다
+  if (low) {
+    const drop = function () { this.array = null; };
+    const seen = new Set();
+    world.scene.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || seen.has(o.geometry)) return;
+      const g = o.geometry; seen.add(g);
+      const big = [...Object.values(g.attributes), g.index].filter((a) => a && a.isBufferAttribute && !a.isInstancedBufferAttribute
+        && a.usage === THREE.StaticDrawUsage && a.array?.byteLength >= 256 * 1024);
+      if (!big.length) return;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (!g.boundingBox) g.computeBoundingBox();
+      for (const a of big) a.onUpload(drop);
+    });
+  }
   let last = performance.now();
   let titleT = 1.25, fpsAcc = 0, fpsN = 0; // 남동쪽에서 캠퍼스와 배봉산을 보며 시작
   const TITLE_HOUR = 10.6; // 시작 화면: 맑은 늦은 아침
@@ -344,11 +367,13 @@ async function boot() {
       tennis.update(dt, camera.position, game.hour);
       sports.update(dt, camera.position, game.hour);
       game.update(dt);
+      profs.update(dt);
       lighting(game.viewHour ?? game.hour, player.pos); // viewHour: 배봉산 야경 연출 중 밤 (seoulview.js)
       input.endFrame();
     }
     const hourNow = mode === 'title' ? TITLE_HOUR : mode === 'map' ? mapMode.hour : (game.viewHour ?? game.hour);
     seoul.update(hourNow, camera); ducks.update(dt, camera); starlight.update(dt, hourNow, camera, renderer);
+    profs.group.visible = mode === 'play';
     sky.position.copy(camera.position);
     sky.material.uniforms.time.value = now / 1000;
     updateLabels(mode === 'map' ? mapMode : null);

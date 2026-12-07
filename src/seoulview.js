@@ -1,6 +1,6 @@
 // 배봉산 정상 야경
 // 1) SeoulNight: 밤이면 지형 바깥(world.js '바깥 땅')에 서울 불빛을 깔고, 지평선에 둘레 산 능선·도시 빛·남산타워·롯데월드타워를 세운다.
-// 2) PeakView: 본 퀘스트 '배봉산 정상' 중 정상 표지 자리에 처음 닿으면(또는 '서울 내려다보기'를 누르면) 화면이 넘어가며 밤 서울을 보는 짧은 연출.
+// 2) PeakView: 서브 퀘스트 '배봉산 정상'을 안 끝냈을 때 정상 표지 자리에 처음 닿으면(또는 '서울 내려다보기'를 누르면) 화면이 넘어가며 밤 서울을 보는 짧은 연출.
 // 방위 근거(위경도 → 게임 좌표, x 동쪽·z 남쪽): 배봉산 정상(37.5776, 127.0663, 해발 108m)에서
 //   N서울타워(37.5512, 126.9882, 꼭대기 해발 약 480m) 서남서 7.5km, 롯데월드타워(37.5126, 127.1025, 555m) 남남동 7.9km.
 //   능선: 북한산(북서)·도봉산(북)·불암산(북동)·용마산과 아차산(동, 3~4km)·남한산성(남동)·관악산(남남서)·인왕산(서).
@@ -165,29 +165,22 @@ const LINES = [
 const TRIGGER_R = 10; // 정상 표지에서 이 거리 안에 들어오면 시작
 
 export class PeakView {
-  constructor(game) {
-    this.g = game;
-    const f = document.createElement('div');
-    f.id = 'st-fade';
-    $('story').appendChild(f);
-  }
-  // 본 퀘스트 '배봉산 정상' 중이고 아직 안 봤으면
-  pending() { const g = this.g; return !!g.s && g.mainQuest()?.id === 'q7' && !g.s.flags.peakNight; }
+  constructor(game) { this.g = game; }
+  // 서브 퀘스트 '배봉산 정상'을 아직 안 끝냈고 야경을 아직 안 봤으면
+  pending() { const g = this.g; return !!g.s && g.s.side?.q7 == null && !g.s.flags.peakNight; }
   update() {
     const g = this.g;
     if (this.playing || !this.pending() || g.cineOpen || g.modalOpen || g.mapOpen || g.overlayOpen || g.story.busy) return;
     const P = g.placeById.peak, p = g.player.pos;
     if (P?.point && Math.hypot(p.x - P.point[0], p.z - P.point[1]) < TRIGGER_R) this.play();
   }
-  fade(on) { $('st-fade').classList.toggle('on', on); return wait(900); }
+  // 연출 틀(페이드, 검은 띠, 시간·안개 되돌리기)은 cine.js 의 Director
   async play() {
-    const g = this.g, st = g.story, P = g.placeById.peak;
+    const g = this.g, st = g.story, D = g.cine, P = g.placeById.peak;
     this.playing = true;
     g.s.flags.peakNight = true;
-    g.cineOpen = true; st.busy = true;
-    st.hideGoal(); $('prompt')?.classList.add('hidden');
-    $('st-bars').classList.remove('off');
-    await this.fade(true);
+    D.begin();
+    await D.fade(true);
     // 정상 표지에서 서울 쪽을 본다. 카메라는 주인공 등 뒤 어깨 높이에서 2.5초 머문 뒤 나무 위로 올라가며
     // 남남동(롯데월드타워)에서 서남서(남산)로 돈다 (정상 둘레 나무가 낮은 눈높이의 서쪽 시야를 가린다)
     const [x, z] = P.point, y = g.world.groundAt(x, z);
@@ -195,37 +188,30 @@ export class PeakView {
     const dirAt = (a) => new THREE.Vector2(Math.cos(a), Math.sin(a));
     g.player.place(x, z, Math.atan2(Math.cos(a0), Math.sin(a0)));
     g.viewHour = 21.5;
-    const fog = g.scene?.fog, fog0 = fog && [fog.near, fog.far];
+    const fog = g.scene?.fog;
     if (fog) { fog.near = 250; fog.far = 1800; } // 연출 중엔 멀리까지: 동네 건물 불빛이 보이게
-    let t = 0;
     const cam = g.cam.camera, look = new THREE.Vector3();
-    st.scene = (dt) => {
-      t += dt;
+    D.shot((dt, t) => {
       const e = ss(0, 1, t / 17), d = dirAt(a0 + (a1 - a0) * e), r = ss(2.5, 10.5, t);
       g.player.heading = Math.atan2(d.x, d.y);
       const back = 2.6 + r * 2.4, up = 1.9 + r * 9;
       cam.position.set(x - d.x * back - d.y * 1.0, y + up, z - d.y * back + d.x * 1.0);
       look.set(x + d.x * 600, y + 1.6 - 20 - r * 12, z + d.y * 600);
       cam.lookAt(look);
-    };
+    });
     await wait(300);
-    await this.fade(false);
+    await D.fade(false);
     await wait(2600);
     $('st-sub').classList.remove('hidden');
     await st.runLines(LINES);
     $('st-sub').classList.add('hidden');
     await wait(1800);
-    await this.fade(true);
-    g.viewHour = null; st.scene = null;
-    if (fog) [fog.near, fog.far] = fog0;
-    const h = g.player.heading; // 따라가는 카메라를 캐릭터 뒤로
-    g.cam.yaw = h + Math.PI; g.cam.pitch = 0.32; g.cam.cur = g.cam.dist;
-    $('st-bars').classList.add('off');
-    await this.fade(false);
-    g.cineOpen = false; st.busy = false; this.playing = false;
+    await D.fade(true);
+    D.end();
+    await D.fade(false);
+    this.playing = false;
     // 원래 '서울 내려다보기'와 같은 기록·보상 (퀘스트 완료)
     const a = P.actions.find((v) => v.type === 'view');
     g.actionButton(P, a).onClick();
-    if (st.active()) st.showGoal();
   }
 }

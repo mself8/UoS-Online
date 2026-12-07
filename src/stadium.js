@@ -36,6 +36,10 @@ const SEATS = { blocks: [[-11.25, -5.38], [-4.18, 1.69], [2.89, 8.76]], pitch: 0
 // 아래 단 네 개(u -43.3 ~ -40.7)를 그 v 구간에서 비우고 바닥을 트랙 높이로. 폭은 사진 비율 어림
 const DUG = { u0: -43.3, u1: -40.7, spans: [[8.85, 12.85], [-15.35, -11.35]], steps: 4 };
 const BLUE = '#3f6cbf', GRAY = '#a3a6a9';
+// 조명탑 넷 (보수공사 '밤되면 운동장은 라이트가 켜져, 총 4개'). 근거: 블로그 사진 (2024~2026, /workspace/uos-online-research/photos/stadium-lights):
+//   잔디 네 모서리 바깥, 스탠드 앞 걷는 길·레인 끝에 선 회색 기둥 약 20m, 머리에 둥근 투광등 12개(3단 x 4열)와 피뢰침.
+//   서쪽은 100m 레인 바깥 걷는 길(u -40.7 ~ -39), 동쪽은 50m 레인과 스탠드 사이, 남북은 골대 뒤 그물 울타리 바깥. 머리는 잔디 가운데를 본다
+const TOWERS = { at: [[-39.85, -51.5], [39.65, -51.5], [-39.85, 50.5], [39.65, 50.5]], h: 20, cols: 4, rows: 3, tilt: 0.42 };
 
 function pointInPoly(x, z, pts) {
   let inside = false;
@@ -171,6 +175,34 @@ function floorTexture() {
 }
 
 // 그물 무늬 (작은 네모)
+// 조명탑 머리 빛 번짐 (가운데 밝고 가는 십자 빛살)
+function flareTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(240,246,255,0.85)'); gr.addColorStop(0.4, 'rgba(200,220,255,0.18)'); gr.addColorStop(1, 'rgba(200,220,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  x.globalCompositeOperation = 'lighter';
+  for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+    x.save(); x.translate(64, 64); x.rotate(a);
+    const w = a % (Math.PI / 2) ? 0.6 : 1.1, lg = x.createLinearGradient(-64, 0, 64, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, `rgba(255,255,255,${a % (Math.PI / 2) ? 0.25 : 0.5})`); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = lg; x.fillRect(-64, -w, 128, w * 2); x.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+// 밤 경기장 바닥 빛: 네 탑에서 잔디 가운데로 퍼지는 흰 빛 (바닥 위 더하기 판). 판 크기 = FLOOR
+function pitchLightTexture() {
+  const c = document.createElement('canvas'), Wd = 160, Hd = Math.round(Wd * (FLOOR.v1 - FLOOR.v0) / (FLOOR.u1 - FLOOR.u0));
+  c.width = Wd; c.height = Hd;
+  const x = c.getContext('2d'), px = (u) => (u - FLOOR.u0) / (FLOOR.u1 - FLOOR.u0) * Wd, py = (v) => (v - FLOOR.v0) / (FLOOR.v1 - FLOOR.v0) * Hd;
+  x.globalCompositeOperation = 'lighter';
+  const blob = (u, v, r, a) => { const g = x.createRadialGradient(px(u), py(v), 0, px(u), py(v), r); g.addColorStop(0, `rgba(235,242,255,${a})`); g.addColorStop(1, 'rgba(235,242,255,0)'); x.fillStyle = g; x.fillRect(0, 0, Wd, Hd); };
+  blob(0, 0, Wd * 0.95, 0.55); // 잔디 가운데
+  for (const [u, v] of TOWERS.at) blob(u * 0.45, v * 0.5, Wd * 0.55, 0.32); // 탑 쪽으로 조금 더 밝게
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 function netTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 16;
   const g = c.getContext('2d');
@@ -365,6 +397,50 @@ export function buildStadium(S, terrain, opts) {
   add(nets, new THREE.MeshStandardMaterial({ map: nt, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
   add(gnet, new THREE.MeshStandardMaterial({ map: nt, color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
 
+  // 조명탑: 기둥·받침·머리 틀·등 몸통은 회색 쇠, 등 앞 유리는 밤에 빛난다. 머리 앞에 빛 번짐, 바닥에 흰 빛
+  const steel = [], housings = [], lenses = [], flares = [];
+  const head = new THREE.Matrix4(), rot = new THREE.Matrix4(), tilt = new THREE.Matrix4().makeRotationX(TOWERS.tilt);
+  const put = (g, m) => g.applyMatrix4(m).applyMatrix4(local);
+  for (const [u, v] of TOWERS.at) {
+    const H = TOWERS.h, gy = L, top = gy + H;
+    steel.push(put(new THREE.CylinderGeometry(0.16, 0.3, H, 12), new THREE.Matrix4().makeTranslation(u, gy + H / 2, v)));
+    steel.push(put(new THREE.BoxGeometry(0.9, 0.5, 0.9), new THREE.Matrix4().makeTranslation(u, gy + 0.25, v)));
+    steel.push(put(new THREE.CylinderGeometry(0.03, 0.03, 3.2, 6), new THREE.Matrix4().makeTranslation(u, top + 2.6, v))); // 피뢰침
+    // 머리: 잔디 가운데를 보고(+z), 앞으로 숙인다
+    rot.makeRotationY(Math.atan2(-u, -v));
+    head.makeTranslation(u, top + 0.4, v).multiply(rot).multiply(tilt);
+    const cw = 0.7, rh = 0.7, w = cw * TOWERS.cols, h = rh * TOWERS.rows;
+    for (let r = 0; r <= TOWERS.rows; r++) steel.push(put(new THREE.BoxGeometry(w + 0.2, 0.08, 0.1).translate(0, -h / 2 + r * rh, 0), head));
+    for (const sx of [-1, 1]) steel.push(put(new THREE.BoxGeometry(0.08, h + 0.1, 0.1).translate(sx * (w / 2 + 0.1), 0, 0), head));
+    steel.push(put(new THREE.BoxGeometry(0.22, 0.22, 0.9).translate(0, -h / 2 - 0.3, -0.45), head)); // 기둥에 붙는 팔
+    for (let r = 0; r < TOWERS.rows; r++) for (let c = 0; c < TOWERS.cols; c++) {
+      const lx = -w / 2 + (c + 0.5) * cw, ly = -h / 2 + (r + 0.5) * rh;
+      housings.push(put(new THREE.CylinderGeometry(0.27, 0.22, 0.34, 14).rotateX(Math.PI / 2).translate(lx, ly, 0.12), head));
+      lenses.push(put(new THREE.CircleGeometry(0.24, 14).translate(lx, ly, 0.295), head));
+    }
+    const f = new THREE.Vector3(0, 0, 1.4).applyMatrix4(head).applyMatrix4(local);
+    flares.push(f);
+    const [cx, cz] = W(u, v); colliders.push({ x: cx, z: cz, r: 0.5, h: H });
+  }
+  add([...steel, ...housings], new THREE.MeshStandardMaterial({ color: '#9da2a7', roughness: 0.45, metalness: 0.55 }));
+  const lensMat = new THREE.MeshStandardMaterial({ color: '#dfe3e8', emissive: '#f2f6ff', emissiveIntensity: 0, roughness: 0.2 });
+  add(lenses, lensMat, false);
+  const flareMat = new THREE.SpriteMaterial({ map: flareTexture(), color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const sprites = flares.map((f) => { const sp = new THREE.Sprite(flareMat); sp.position.copy(f); sp.scale.setScalar(11); sp.visible = false; group.add(sp); return sp; });
+  const fieldMat = new THREE.MeshBasicMaterial({ map: pitchLightTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(FLOOR.u1 - FLOOR.u0, FLOOR.v1 - FLOOR.v0).rotateX(-Math.PI / 2).translate((FLOOR.u0 + FLOOR.u1) / 2, Y0 + 0.03, (FLOOR.v0 + FLOOR.v1) / 2).applyMatrix4(local), fieldMat);
+  field.renderOrder = 2; field.visible = false; group.add(field);
+  // 밤 정도 win (0 낮 ~ 1 밤, main.js): 해 질 녘부터 켜진다
+  let litK = -1;
+  const setNight = (win) => {
+    const k = Math.max(0, Math.min(1, (win - 0.2) / 0.4));
+    if (k === litK) return;
+    litK = k;
+    lensMat.emissiveIntensity = k * 3.2; flareMat.opacity = k * 0.9; fieldMat.opacity = k * 0.55;
+    for (const sp of sprites) sp.visible = k > 0.02;
+    field.visible = k > 0.02;
+  };
+
   // 걸을 수 있는 면의 둘레 상자 (출입구 단과 같은 형식)
   for (const s of surfaces) {
     const P = [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1], [s.u0, s.v1]].map(([u, v]) => W(u, v));
@@ -374,5 +450,5 @@ export function buildStadium(S, terrain, opts) {
   // 축구하는 학생들 (sports.js): 긴 축 u 는 남쪽(v), 골라인은 골대 자리 (v ±43.5), 폭은 잔디 안쪽
   const [scx, scz] = W(0, (TURF.v0 + TURF.v1) / 2);
   const soccer = { type: 'soccer', cx: scx, cz: scz, ux: F.vx, uz: F.vz, vx: F.ux, vz: F.uz, hu: (TURF.v1 - TURF.v0) / 2 - 3.7, hv: TURF.u1 - 2, campus: true };
-  return { group, colliders, surfaces, soccer };
+  return { group, colliders, surfaces, soccer, setNight };
 }

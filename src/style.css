@@ -39,6 +39,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .title-card input, .title-card select { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--text); font: inherit; font-size: 15px; outline: none; }
 .title-card select option { color: #111; }
 .title-card input:focus, .title-card select:focus { border-color: var(--accent); }
+.title-card .bday { display: flex; gap: 8px; } /* 생일: 월·일 나란히 */
 .row { display: flex; gap: 10px; }
 .row .btn { flex: 1; }
 .btn { display: block; width: 100%; padding: 12px 16px; margin: 8px 0; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); font-size: 15px; font-weight: 600; transition: background .15s, transform .1s; }
@@ -84,7 +85,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* 퀘스트 칸: 상자 대신 왼쪽에서 옅어지는 검은 바탕 + 그림자 글자. 제목은 노랑, 할 일은 네모 칸 */
 #quest { position: absolute; left: 0; top: 182px; width: 310px; padding: 10px 24px 12px 26px; font-size: 14px;
   background: linear-gradient(90deg, rgba(0,0,0,.66), rgba(0,0,0,.52) 78%, rgba(0,0,0,0)); text-shadow: 0 1px 2px rgba(0,0,0,.85); }
-#quest > .q-head:first-child { display: none; }
+#quest > .q-head:first-of-type { display: none; }
+/* 접기 (사용자 2026-12: "퀘스트는 접을 수 있게. 지금은 너무 거추장스러워서"): 접으면 퀘스트 제목 한 줄만 */
+#q-fold { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: rgba(255,255,255,.12); color: #fff; font-size: 13px; line-height: 26px; cursor: pointer; pointer-events: auto; }
+#q-fold::before { content: '▴'; }
+#q-fold:hover { background: rgba(255,255,255,.24); }
+#quest.folded { width: auto; max-width: 310px; padding-right: 40px; }
+#quest.folded #q-fold::before { content: '▾'; }
+#quest.folded #q-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0; }
+#quest.folded > :not(#q-fold):not(#q-title) { display: none; }
 .q-head { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.62); margin-bottom: 4px; }
 .q-head.daily { margin-top: 12px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.18); }
 #q-title { font-size: 17px; font-weight: 800; line-height: 1.35; color: #f2c75c; margin-bottom: 4px; }
@@ -97,6 +107,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #daily li::before { content: ''; position: absolute; left: 1px; top: 7px; width: 9px; height: 9px; border: 1.5px solid rgba(255,255,255,.75); }
 #daily li.done { color: rgba(255,255,255,.5); text-decoration: line-through; }
 #daily li.done::before { background: #6fd39a; border-color: #6fd39a; }
+/* 서브 퀘스트 (사용자 2026-12-06: 놀거리 퀘스트는 서브로): 다 끝내면 제목째 숨긴다 */
+#side { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
+#side li { position: relative; padding: 2px 0 2px 20px; color: rgba(255,255,255,.88); line-height: 1.4; }
+#side li::before { content: ''; position: absolute; left: 2px; top: 8px; width: 6px; height: 6px; background: #8fd0ff; transform: rotate(45deg); }
+.q-head.side:has(+ #side:empty) { display: none; }
 #daily li span { margin-left: 6px; color: rgba(255,255,255,.62); font-variant-numeric: tabular-nums; }
 
 .pill { position: absolute; left: 50%; transform: translateX(-50%); padding: 8px 16px; background: rgba(0,0,0,.72); white-space: nowrap; font-size: 14px; }
@@ -248,11 +263,13 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   #minimap { width: 92px; height: 92px; }
   #minimap-wrap small { display: none; }
   #quest { top: 150px; width: 210px; padding: 6px 14px 8px 22px; font-size: 11px; }
+  #quest.folded { width: auto; max-width: 210px; padding-right: 34px; }
+  #q-fold { top: 3px; right: 3px; width: 24px; height: 24px; line-height: 24px; }
   #q-title { font-size: 13.5px; }
   #q-desc { display: none; }
   #q-dist { font-size: 10.5px; }
   .q-head.daily { margin-top: 8px; }
-  #daily { font-size: 11px; }
+  #daily, #side { font-size: 11px; }
   #daily li { padding-left: 16px; }
   #daily li::before { top: 6px; width: 7px; height: 7px; }
   #menu-btns { top: 178px; bottom: auto; right: 12px; flex-direction: column; gap: 6px; }
@@ -364,3 +381,8 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 .irumae-find { display: flex; gap: 12px; align-items: center; }
 .irumae-find .ico { font-size: 40px; line-height: 1; }
 .modal-box p.gift { background: rgba(255,181,71,.18); padding: 6px 10px; }
+
+/* 창의 기본 단추: 엔터·스페이스로 누를 수 있다는 표시 (키보드가 있는 화면만) */
+@media (hover: hover) and (pointer: fine) {
+  #m-btns .btn.def::after { content: 'Enter'; flex: none; margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; font-size: 11px; font-weight: 700; opacity: .55; }
+}

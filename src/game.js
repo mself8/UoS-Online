@@ -9,11 +9,21 @@ import { Router, RouteLine, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
 import { Story } from './story.js';
+import { Director } from './cine.js';
+import { PhotoMode } from './photomode.js';
+import { Chat } from './chat.js';
+import { Sugang } from './sugang.js';
+import { goHome } from './commute.js';
+import { Kiosk } from './kiosk.js';
+import { runBooth, BOOTH } from './photobooth.js';
+import { openAlbum } from './photo.js';
+import { CAST } from './story_freshman.js';
+import { SPAWN } from './story_ceremony.js';
 import { PeakView } from './seoulview.js';
 import { checkAchievements, currentTitle, achievementsHTML } from './achievements.js';
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
-  COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, DAILY,
+  COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, SIDE_QUESTS, DAILY,
   WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, foodEnergy,
 } from './content.js';
 
@@ -60,6 +70,11 @@ export class Game {
     this.bindUI();
     this.cineOpen = false; // 이야기 대화, 장 시작·완료 화면 (story.js)
     this.story = new Story(this);
+    this.cine = new Director(this); // 장면 연출 (cine.js): 페이드, 1인칭, 줌, 세트 …
+    this.photo = new PhotoMode(this); // 사진기 (C): 1인칭으로 찍어 앨범에
+    this.chat = new Chat(this); // 우리 과 단톡방 (P): 공지, 수다, 번개 초대 → 모임 자리 (meetup.js)
+    this.sugang = new Sugang(this); // PC방 수강신청 풀코스
+    this.kiosk = new Kiosk(this); // 중앙도서관 좌석 발권기
     this.peakView = new PeakView(this); // 배봉산 정상 야경 연출 (seoulview.js)
   }
   mainQuest() { return this.s ? MAIN_QUESTS[this.s.quest] : null; }
@@ -246,15 +261,14 @@ export class Game {
       v: 2, name, sid, college: col.id, dept: dept.name,
       look: { shirt: col.color, pants: '#2d3440', hair: '#2e2420', hairStyle: 0, outer: 1, inner: '#f2f2f0', shoe: '#f2f2f0', bag: '#20262e' },
       lv: 1, xp: 0, energy: 100, maxEnergy: 100, money: 50000,
-      credits: 0, gp: 0, gc: 0, t: 8 * 60 + 30,
+      credits: 0, gp: 0, gc: 0, t: 10 * 60, // 입학식(11시) 전 부스를 둘러보는 아침 10시에 시작
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
-      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 4,
+      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 5, side: {}, bonds: {},
     };
-    const gate = this.placeById.gate;
     this.player.setLook(this.s.look);
-    this.player.place(gate.anchor[0] + 18, gate.anchor[1] - 2, Math.PI / 2);
-    this.cam.yaw = -Math.PI / 2;
+    this.player.place(SPAWN[0], SPAWN[1], SPAWN[2]); // 대강당 앞 광장 (프롤로그 입학식, story_ceremony.js)
+    this.cam.yaw = SPAWN[2] + Math.PI;
     this.save();
   }
   load() {
@@ -339,6 +353,7 @@ export class Game {
       this.advance(dt * 1.0); // 현실 1초 = 게임 1분
       const drain = p.running ? 0.35 : p.riding ? 0.03 : p.speed > 0.5 ? 0.04 : 0;
       s.energy = Math.max(0, s.energy - drain * dt);
+      if (p.seat) s.energy = Math.min(s.maxEnergy, s.energy + dt * 0.25); // 벤치에 앉아 쉬기
       if (p.moved > 0 && p.moved < 5) {
         if (p.riding) { s.stats.bike += p.moved; this.emit('bike', p.moved); }
         else { s.stats.walk += p.moved; this.emit('walk', p.moved); }
@@ -349,20 +364,27 @@ export class Game {
     this.zoneTimer -= dt;
     if (this.zoneTimer <= 0) { this.zoneTimer = 0.2; this.checkZones(); }
     this.fun.update(dt);
+    this.chat.update(dt);
+    this.kiosk.update(dt);
 
     // 단축키
     const k = (a, b) => this.input.consume(a) || (b && this.input.consume(b));
-    if (!paused) {
+    if (this.photo.on) this.photo.keys(); // 사진기: 찍기·나가기
+    else if (this.chat.on) this.chat.keys(); // 단톡방: 닫기, 번개 콜
+    else if (!paused) {
       if (k('e', 'ㄷ') || k('enter')) this.interact();
+      if (k('c', 'ㅊ')) this.photo.open();
+      if (k('p', 'ㅔ')) this.chat.open();
       if (k('m', 'ㅡ')) this.openMap();
       if (k('b', 'ㅠ')) this.openStamps();
       if (k('i', 'ㅑ')) this.openBag();
       if (k('t', 'ㅅ')) this.openTimetable();
+      if (k('q', 'ㅂ')) this.foldQuest();
       if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
     } else if (k('escape')) { this.closeModal(); this.closeMap(); }
     else if (this.modalOpen) {
       for (let i = 1; i <= 9; i++) if (k(String(i))) { const b = $('m-btns').children[i - 1]; if (b && !b.disabled) b.click(); }
-      if (k('e', 'ㄷ') || k(' ')) { const b = $('m-btns').querySelector('.btn.next'); if (b) b.click(); }
+      if (k('e', 'ㄷ') || k(' ') || k('enter')) { const b = $('m-btns').querySelector('.btn.def'); if (b && !b.disabled) b.click(); }
     } else if (this.mapOpen) {
       if (k('m', 'ㅡ')) this.closeMap();
       else if (k('+') || k('=')) this.mapZoomBy(1.5);
@@ -393,6 +415,7 @@ export class Game {
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) { this.saveTimer = 20; this.save(); }
     this.story.update(dt);
+    this.cine.update(dt);
     this.peakView.update();
   }
 
@@ -418,11 +441,21 @@ export class Game {
     const offer = (d, max, c) => { if (d < max && d < best) { best = d; cur = c; } };
     for (const pp of this.people.list) offer(Math.hypot(pp.x - x, pp.z - z), 2.6, { kind: 'npc', ref: pp, text: `${pp.name}에게 말 걸기` });
     const ps = this.crowd?.nearest(x, z, 2.2);
+    const pf = this.profs?.nearest(x, z, 2.4); // 학과 교수님 (professors.js)
+    if (pf) offer(pf.d, 2.4, { kind: 'prof', ref: pf.n, text: `${pf.n.name} 교수님께 인사하기` });
     if (ps) offer(ps.d, 2.2, { kind: 'passer', ref: ps.n, text: `${personTitle(ps.n.P)} (${ps.n.P.kind === 'prof' ? ps.n.P.pos : KIND_LABEL[ps.n.P.kind]})에게 말 걸기` });
     for (const c of this.cats.list) offer(Math.hypot(c.x - x, c.z - z), 1.8, { kind: 'cat', ref: c, text: `고양이 ${c.name}` });
     this.fun.offers(x, z, offer);
     for (const st of this.stations) offer(Math.hypot(st.x - x, st.z - z), 4.5, { kind: 'bike', ref: st, text: this.player.riding ? '따릉이 반납하기' : '따릉이 빌리기' });
     if (this.nearPlaces.length) offer(2, 3, { kind: 'place', ref: this.nearPlaces, text: this.nearPlaces.map((P) => P.name).join(', ') });
+    const meet = this.chat?.zone(); // 콜 한 번개 가게 앞 (모이는 시각 앞뒤)
+    if (meet) offer(1, 2, meet);
+    const bill = this.sugang?.zone(); // 빌넣: 정원이 차서 놓친 과목 건물 앞 (수강신청 변경 기간)
+    if (bill) offer(1.5, 2, bill);
+    if (!this.player.seat && !this.player.riding) for (const st of this.world.seats || []) { // 벤치 앉기, 선베드 눕기 (장소보다 가까울 때)
+      const d = Math.hypot(st.x - x, st.z - z);
+      if (d < 1.3) offer(d * 0.9, 1.3, { kind: 'seat', ref: st, text: st.kind === 'lounger' ? '선베드에 눕기' : '벤치에 앉기' });
+    }
     this.current = cur;
     const pr = $('prompt');
     if (cur && !this.modalOpen && !this.cineOpen) {
@@ -445,15 +478,49 @@ export class Game {
     if (!d.visited.includes(P.id)) { d.visited.push(P.id); this.emit('visit', 1); }
   }
 
+  // ---------------------------------------------------------- 벤치·선베드 (보수공사 '벤치 → 앉기 같은 행동 추가')
+  // 벤치: 앉아 있는 동안 체력이 천천히 찬다 (게임 1시간에 체력 15). 움직이면 일어난다
+  // 선베드(자주터): 누워서 1인칭으로 하늘을 본다. 구름과 해가 빠르게 흐르며 한 시간 반이 지나고 체력이 찬다. 밤에는 별
+  sitOn(seat) {
+    if (seat.kind === 'lounger') return this.lieOn(seat);
+    this.player.sitDown(seat);
+    this.toast(this.input.isTouch ? '🪑 앉았어요. 움직이면 일어나요' : '🪑 앉았어요. 움직이거나 Space 를 누르면 일어나요');
+  }
+  async lieOn(seat) {
+    const D = this.cine, s = this.s, h0 = this.hour, MIN = 90;
+    if (D.playing) return;
+    D.begin();
+    await D.fade(true, { ms: 500 });
+    const y = seat.y + 0.62, back = -0.55; // 머리 자리: 등판 위 (지역 -z 쪽)
+    const eye = new THREE.Vector3(seat.x + Math.sin(seat.rot) * back, y + 0.25, seat.z + Math.cos(seat.rot) * back);
+    D.firstPerson(eye, { yaw: seat.rot, pitch: 0.95, yawR: 1.2, pitchR: [-0.7, 0.5] });
+    await D.fade(false, { ms: 900 });
+    await D.caption('잠깐 쉬어 가기', { sub: '선베드에 누워 하늘을 본다', ms: 1800 });
+    await D.timeLapse(h0, h0 + MIN / 60, 6500);
+    this.advance(MIN);
+    s.energy = Math.min(s.maxEnergy, s.energy + 25);
+    await D.fade(true, { ms: 600 });
+    D.end();
+    this.player.pos.set(seat.x + Math.sin(seat.rot) * 1.1 - Math.cos(seat.rot) * 0.9, seat.y, seat.z + Math.cos(seat.rot) * 1.1 + Math.sin(seat.rot) * 0.9);
+    this.player.heading = seat.rot;
+    await D.fade(false, { ms: 600 });
+    this.toast(`☁️ 한숨 돌렸다. 체력 +25 · ${MIN}분이 지났어요`, 'good');
+    this.save();
+  }
+
   // ---------------------------------------------------------- 상호작용
   interact() {
     const c = this.current;
     if (!c) return;
     if (c.kind === 'npc') this.talkTo(c.ref);
+    else if (c.kind === 'prof') this.profs.talk(c.ref);
     else if (c.kind === 'passer') this.passerMenu(c.ref);
     else if (c.kind === 'cat') this.catMenu(c.ref);
     else if (c.kind === 'bike') this.bikeMenu(c.ref);
     else if (c.kind === 'fun') this.fun.interact(c.ref);
+    else if (c.kind === 'seat') this.sitOn(c.ref);
+    else if (c.kind === 'meet') this.chat.meet();
+    else if (c.kind === 'bill') this.sugang.beg(c.ref);
     else this.placeMenu(c.ref);
   }
 
@@ -608,7 +675,7 @@ export class Game {
         return { label: a.label, sub: open ? '체력 10, 2시간' : '열람실 07~01시', disabled: !open || s.energy < 10, onClick: () => {
           s.energy -= 10; this.advance(120);
           const burst = Math.random() < 0.15;
-          this.gainXP(this.boost((burst ? 70 : 35) + (s.inv.pen ? 10 : 0)));
+          this.gainXP(this.boost((burst ? 70 : 35) + (s.inv.pen ? 10 : 0) + (this.kiosk.seat() ? 10 : 0))); // 발권한 내 자리가 있으면 +10
           this.toast(burst ? '집중력 폭발! 경험치 두 배' : '두 시간 동안 집중해서 공부했다.', burst ? 'gold' : '');
           this.emit('study', 1); this.emit('action', { type: 'study', place: P.id });
         } };
@@ -627,6 +694,7 @@ export class Game {
         const price = a.price - (s.inv.tumbler ? 500 : 0); // 텀블러 할인
         return { label: a.label, sub: `${won(price)}${s.inv.tumbler ? ' (텀블러 할인)' : ''}, 체력 +${a.energy}`, disabled: s.money < price, onClick: () => {
           s.money -= price; s.energy = Math.min(s.maxEnergy, s.energy + a.energy); this.advance(10); this.toast('☕ 카페인 충전 완료');
+          this.emit('action', { type: 'cafe', place: P.id });
         } };
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
@@ -637,6 +705,33 @@ export class Game {
         return this.fun.lostButton();
       case 'shop':
         return { label: a.label, keep: true, onClick: () => this.shopMenu(P, a.shop) };
+      case 'libseat': { // 중앙도서관 좌석 발권기 (kiosk.js)
+        const L = this.kiosk.seat();
+        return { label: a.label, sub: L ? `내 자리 ${L.room} ${L.no}번 · ${hm(L.until % 1440)}까지 · 연장 ${L.ext}/3` : '한 번 6시간, 연장 3번 · 내 자리에서 공부하면 경험치 +10', onClick: () => this.kiosk.open() };
+      }
+      case 'photobooth': // 아워에라 시대네컷 (photobooth.js): 친한 동기 셋과 네 컷
+        return { label: a.label, sub: `${won(BOOTH.price)} · 친한 동기 셋과 네 컷, 앨범에 저장`, disabled: s.money < BOOTH.price, onClick: () => runBooth(this) };
+      case 'gohome': // 통학: 역에서 집에 가면 내일 아침 등교 길을 고른다 (commute.js)
+        return { label: a.label, sub: h >= 17 || h < 4 ? '집에서 자고 내일 아침 회기역·청량리역·시립대입구 중 골라 등교' : '저녁 5시부터 집에 갈 수 있어요', disabled: !(h >= 17 || h < 4), onClick: () => goHome(this) };
+      case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
+        const n = s.tt.list.length;
+        return { label: a.label, sub: n ? `이번 학기는 이미 ${n}과목 신청했어요 · 바꾸려면 시간표(T)` : '장바구니에 담고, 서버시간 10시 정각에 광클', disabled: !!n, onClick: async () => {
+          this.player.setRiding(false);
+          const r = await this.sugang.run();
+          if (r) this.toast(r.got ? `🎓 수강신청 끝! ${r.got}과목 신청${r.miss ? ` · 놓친 과목 ${r.miss}개는 시간표(T)에서 다른 과목으로` : ' · 올클!'}` : '수강신청을 하나도 못 했어요… 시간표(T)에서 채워 주세요', r.got && !r.miss ? 'gold' : '');
+          if (r?.got && !s.flags.sugangPC) { s.flags.sugangPC = true; this.gainXP(30); }
+          if (r?.got) this.emit('action', { type: 'enroll' }); // 연출 중엔 이야기가 사건을 받지 않으니, 끝난 뒤 한 번 더 알린다 (1장 '첫 수강신청')
+          this.refreshHUD(); this.save();
+        } };
+      }
+      case 'print': { // 학생회관 지하 복사실: 학기 중 평일 09:00~19:30 (학교 편의시설 안내)
+        const open = this.day % 7 < 5 && h >= 9 && h < 19.5;
+        return { label: a.label, sub: open ? `${won(a.price)}, 10분` : '평일 09:00~19:30에 열어요', disabled: !open || s.money < a.price, onClick: () => {
+          s.money -= a.price; s.inv.printout = (s.inv.printout || 0) + 1; this.advance(10);
+          this.toast('🖨️ 과제 10장 출력 완료. 아직 따끈따끈하다');
+          this.emit('action', { type: 'print', place: P.id });
+        } };
+      }
       case 'job':
         return { label: a.label, sub: `+${won(a.pay)}, 체력 ${a.cost}`, disabled: s.energy < a.cost || !(h >= 9 && h < 20), onClick: () => {
           s.energy -= a.cost; s.money += a.pay; this.advance(a.hours * 60); this.gainXP(15);
@@ -662,6 +757,7 @@ export class Game {
           if (!done) { s.flags.exDay = this.day; s.maxEnergy = Math.min(180, s.maxEnergy + a.gain); this.toast(`땀 흘리고 나니 개운하다. 최대 체력 +${a.gain}`, 'good'); }
           else this.toast('오늘 운동 두 번째! 몸이 가볍다.');
           this.emit('exercise', 1);
+          if (P.id === 'wellness') setTimeout(() => this.workoutQuiz(), 400); // 웰니스센터: 운동 상식 퀴즈 한 문제
         } };
       }
       case 'wish':
@@ -767,6 +863,14 @@ export class Game {
     })));
   }
 
+  // 웰니스센터 운동 상식 퀴즈 (QUIZ.workout): 맞히면 경험치 +10, 풀이를 보여 준다
+  workoutQuiz() {
+    const q = pick(QUIZ.workout), order = shuffle(q.a.map((t, i) => ({ t, ok: i === q.c })));
+    this.modal('🏋️ 운동 상식 퀴즈', `<div class="quiz-q">${esc(q.q)}</div>`, order.map((o) => ({ label: o.t, keep: true, onClick: () => {
+      if (o.ok) this.gainXP(10);
+      this.modal(o.ok ? '⭕ 정답! 경험치 +10' : '❌ 아쉬워요', `<p>${esc(q.why)}</p>`, [{ label: '확인', cls: 'primary' }]);
+    } })));
+  }
   // 수업: 퀴즈 3문제. cls가 있으면 시간표 수업(출석, 성적), 없으면 청강(경험치만)
   lecture(P, subject, course, major, cls) {
     const s = this.s;
@@ -906,20 +1010,51 @@ export class Game {
         if (s.daily.tasks.every((x) => x.done)) { this.gainXP(50); this.toast('🌟 오늘의 할 일 모두 완료! 보너스 +50 XP', 'gold'); }
       }
     }
-    // 본 퀘스트
+    // 본 퀘스트, 서브 퀘스트
+    const hit = (g) => (g.talk && ev === 'talk' && info === g.talk)
+      || (g.action && ev === 'action' && info.type === g.action && (!g.place || info.place === g.place))
+      || (g.tour && ev === 'action' && this.tourHit(g, info));
+    for (const q of this.sideOpen()) if (hit(q.goal)) this.completeSide(q);
     const q = MAIN_QUESTS[s.quest];
-    if (!q) return;
-    const g = q.goal;
-    if ((g.talk && ev === 'talk' && info === g.talk)
-      || (g.action && ev === 'action' && info.type === g.action && (!g.place || info.place === g.place))) this.completeQuest();
+    if (q && hit(q.goal)) this.completeQuest();
   }
   checkQuest() {
-    const s = this.s, q = MAIN_QUESTS[s.quest];
-    if (!q) return;
-    const g = q.goal;
-    if ((g.stamps && Object.keys(s.stamps).length >= g.stamps) || (g.credits && s.credits >= g.credits)
+    const s = this.s;
+    const met = (g) => (g.stamps && Object.keys(s.stamps).length >= g.stamps) || (g.credits && s.credits >= g.credits)
       || (g.year && this.catalog.yearOf(s) >= g.year) || (g.grad && s.credits >= this.catalog.gradCredits(s))
-      || (g.club && s.fun?.club)) this.completeQuest(); // 이미 동아리에 든 사람은 '동아리 가입하기'를 바로 넘긴다
+      || (g.club && s.fun?.club); // 이미 동아리에 든 사람은 '동아리 가입하기'를 바로 넘긴다
+    for (const q of this.sideOpen()) if (met(q.goal)) this.completeSide(q);
+    const q = MAIN_QUESTS[s.quest];
+    if (q && met(q.goal)) this.completeQuest();
+  }
+  // 순간이동 뒤 따라가는 카메라를 바로 내 등 뒤로 (먼 데서 미끄러져 오며 땅속을 지나지 않게, cine.end 와 같은 방식)
+  snapCamera() {
+    const h = this.player.heading, p = this.player.pos, c = this.cam;
+    c.yaw = h + Math.PI; c.pitch = 0.32; c.cur = c.dist;
+    c.target.set(p.x, p.y + 1.6, p.z); c.update(0, { look: { dx: 0, dy: 0 }, zoom: 0 }, p);
+  }
+  // 행정 투어처럼 여러 곳을 들르는 퀘스트: 들른 곳을 s.tour 에 적고, 다 들르면 true
+  tourHit(g, info) {
+    const d = (this.s.tour ||= {});
+    g.tour.forEach(([type, place], i) => {
+      if (d[i] || info.type !== type || (place && info.place !== place)) return;
+      d[i] = 1;
+      this.toast(`📋 행정 투어 ${Object.keys(d).length}/${g.tour.length}: ${g.names[i]} 완료`, 'good');
+    });
+    return g.tour.every((_, i) => d[i]);
+  }
+  // 서브 퀘스트 (content.js SIDE_QUESTS): 아직 안 끝낸 것
+  sideOpen() { const d = (this.s.side ||= {}); return SIDE_QUESTS.filter((q) => d[q.id] == null); }
+  completeSide(q) {
+    const s = this.s, r = q.reward || {};
+    s.side[q.id] = this.day;
+    if (r.money) s.money += r.money;
+    const parts = [r.xp ? `+${r.xp} XP` : '', r.money ? won(r.money) : ''].filter(Boolean).join(', ');
+    setTimeout(() => {
+      this.toast(`🏁 서브 퀘스트 완료: ${q.title} ${parts ? `(${parts})` : ''}`, 'gold');
+      if (r.xp) this.gainXP(r.xp);
+      this.save();
+    }, 350);
   }
   completeQuest() {
     const s = this.s, q = MAIN_QUESTS[s.quest];
@@ -944,6 +1079,7 @@ export class Game {
     const pool = this.weekday >= 5 ? DAILY.filter((d) => d.id !== 'eat' && d.id !== 'lec2') : DAILY;
     s.daily = { day: this.day, tasks: shuffle(pool).slice(0, 3).map((d) => ({ id: d.id, prog: 0, done: false })), visited: [] };
     if (this.running) this.toast('📅 새로운 하루! 오늘의 할 일이 바뀌었어요');
+    this.chat?.daily(); // 단톡방: 오늘의 공지·수다·번개
   }
 
   targetPos() {
@@ -1006,11 +1142,20 @@ export class Game {
       $('q-dist').textContent = this.waypoint && this.route ? `길 따라 ${fmtDist(this.route.len)} · 실제 걸음으로 약 ${walkMin(this.route.len)}분`
         : `목표까지 ${fmtDist(d)} · 노란 빛기둥을 따라가요`;
     } else $('q-dist').textContent = '';
+    $('side').innerHTML = [this.chat?.sideLine(), this.sugang?.sideLine(), ...this.sideOpen()].filter(Boolean).map((q) => `<li title="${esc(q.desc)}">${esc(q.title)}</li>`).join('');
     $('daily').innerHTML = s.daily.tasks.map((t) => {
       const d = DAILY.find((x) => x.id === t.id);
       const prog = d.count > 10 ? `${Math.min(d.count, Math.round(t.prog))}m` : `${Math.min(d.count, t.prog)}/${d.count}`;
       return `<li class="${t.done ? 'done' : ''}">${esc(d.text)} <span>${t.done ? '' : prog}</span></li>`;
     }).join('') + this.fun.hudHTML();
+  }
+
+  // 퀘스트 칸 접기·펼치기. v 가 없으면 뒤집는다. 접은 상태는 다음에 열 때도 그대로
+  foldQuest(v) {
+    const on = v == null ? !$('quest').classList.contains('folded') : v === '1' || v === true;
+    $('quest').classList.toggle('folded', on);
+    $('q-fold').setAttribute('aria-label', on ? '퀘스트 펼치기' : '퀘스트 접기');
+    try { localStorage.setItem('uos.questFold', on ? '1' : '0'); } catch { /* 저장 공간 없음 */ }
   }
 
   toast(text, cls = '') {
@@ -1044,6 +1189,9 @@ export class Game {
       };
       box.appendChild(el);
     }
+    // 기본 단추(엔터·스페이스·E로 누름): '다음·확인' 단추, 없으면 첫 번째 강조 단추. 지우기 같은 단추(nokey)는 빼서 실수로 눌리지 않게
+    const bs = [...box.children].filter((b) => !b.disabled);
+    (bs.find((b) => b.matches('.next')) || bs.find((b) => b.matches('.primary:not(.nokey)')))?.classList.add('def');
     $('modal').querySelector('[data-close]').style.visibility = opt.noClose ? 'hidden' : 'visible';
     this.modalNoClose = !!opt.noClose;
     $('modal').classList.remove('hidden');
@@ -1220,12 +1368,16 @@ export class Game {
     const s = this.s;
     const rows = Object.entries(s.inv).filter(([, n]) => n > 0);
     const club = this.fun.club(), ttl = currentTitle(s);
-    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}${ttl ? ` · 칭호 「${esc(ttl.name)}」` : ''}</p>${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, rows.map(([id, n]) => {
+    const bonds = Object.entries(s.bonds || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const mates = bonds.length ? `<p class="small">동기 ${bonds.map(([id, n]) => `${esc(CAST[id]?.name || id)} ${'💛'.repeat(Math.min(5, n))}`).join(' · ')}</p>` : '';
+    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}${ttl ? ` · 칭호 「${esc(ttl.name)}」` : ''}</p>${mates}${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, [
+      { label: '📷 앨범', sub: '찍은 사진 보기', keep: true, onClick: () => openAlbum(this) },
+    ].concat(rows.map(([id, n]) => {
       const it = ITEMS[id] || { name: id, icon: '📦' };
       const u = it.use, hugged = u?.daily && s.fun?.hug === this.day;
       const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
       return { label: `${it.icon} ${it.name} × ${n}`, sub, disabled: !u || hugged, keep: true, onClick: () => this.useItem(id) };
-    }));
+    })));
   }
   useItem(id) {
     const s = this.s, it = ITEMS[id], u = it.use;
@@ -1246,7 +1398,7 @@ export class Game {
       { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
       { label: '처음부터 다시 하기', sub: '저장이 지워져요', keep: true, onClick: () => {
         this.modal('정말 지울까요?', '<p>지금까지의 진행이 모두 사라져요.</p>', [
-          { label: '지우고 새로 시작', cls: 'primary', onClick: () => { localStorage.removeItem(SAVE_KEY); location.reload(); } },
+          { label: '지우고 새로 시작', cls: 'primary nokey', onClick: () => { localStorage.removeItem(SAVE_KEY); location.reload(); } },
           { label: '취소' },
         ]);
       } },
@@ -1268,9 +1420,13 @@ export class Game {
     $('prompt').addEventListener('click', () => this.interact());
     $('minimap-wrap').addEventListener('click', () => this.openMap());
     $('q-next').addEventListener('click', () => { if (!this.modalOpen) this.openTimetable(); });
+    $('q-fold').addEventListener('click', (e) => { e.stopPropagation(); this.foldQuest(); });
+    this.foldQuest(localStorage.getItem('uos.questFold') ?? (this.input.isTouch ? '1' : '0')); // 휴대폰은 처음에 접어 둔다
     document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
       const w = b.dataset.open;
-      if (w === 'map') this.openMap(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else if (w === 'tt') this.openTimetable(); else this.openSystem();
+      if (this.photo.on || this.cineOpen) return;
+      if (this.chat.on && w !== 'chat') this.chat.close();
+      if (w === 'map') this.openMap(); else if (w === 'camera') { if (!this.modalOpen && !this.mapOpen) this.photo.open(); } else if (w === 'chat') this.chat.on ? this.chat.close() : this.chat.open(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else if (w === 'tt') this.openTimetable(); else this.openSystem();
     }));
     this.bindMapGestures();
     $('map-zoom').addEventListener('click', (e) => {
@@ -1674,6 +1830,19 @@ function migrate(s) {
   if (s.qv < 3) { if (s.quest >= 2) s.quest += 1; s.qv = 3; }
   // 2026-12: '동아리 가입하기' 다음에 이야기 2장 '선배와 밥약'을 끼웠다. 그 뒤 퀘스트에 있던 저장은 한 칸 밀고 2장은 건너뛴다
   if (s.qv < 4) { if (s.quest >= 3) s.quest += 1; s.qv = 4; }
+  // 2026-12-06: 맨 앞에 이야기 '입학식'을 넣고, 놀거리인 하늘못의 소원·배봉산 정상·캠퍼스 도장 여행(q6·q7·q8)을 서브 퀘스트로 옮겼다.
+  // 이미 끝낸 것은 서브 퀘스트 완료로 적고, 하던 것이 서브로 갔으면 다음 본 퀘스트로. 입학식은 건너뛴다.
+  // 1장 첫 단계 '정문에서 만난 선배'를 입학식으로 옮겨서 1장 중이던 저장은 한 단계 당긴다
+  if (s.qv < 5) {
+    const OLD = ['story1', 'q6', 'club', 'bobyak', 'q7', 'q8', 'q9', 'q10'], SIDE = ['q6', 'q7', 'q8'];
+    s.side ||= {};
+    OLD.forEach((id, i) => { if (i < s.quest && SIDE.includes(id)) s.side[id] = -1; });
+    let k = s.quest;
+    while (k < OLD.length && SIDE.includes(OLD[k])) k++;
+    s.quest = k >= OLD.length ? MAIN_QUESTS.length : MAIN_QUESTS.findIndex((q) => q.id === OLD[k]);
+    if (s.story?.ch === 'freshman' && !s.story.done) s.story.step = Math.max(0, s.story.step - 1);
+    s.qv = 5;
+  }
   s.tt ||= { term: Math.floor(Math.floor(s.t / 1440) / TERM_DAYS), list: [], prev: null, hist: [] };
   return s;
 }

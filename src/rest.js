@@ -121,6 +121,21 @@ function benchGeo() {
     colored(box(0.08, 0.5, 0.06, -0.75, 0.62, 0.31), '#a9a7a1'), colored(box(0.08, 0.5, 0.06, 0.75, 0.62, 0.31), '#a9a7a1'),
   ]);
 }
+// 선베드: 나무 살 (폭 0.62m, 길이 1.95m). 지역 +z 가 발 쪽, 머리 쪽(-z) 등판이 35° 들린다. 다리는 짧은 나무 받침
+const SUNBEDS = { x: -75.2, z: [-92.6, -90.9, -89.2, -87.5], rot: Math.PI / 2, path: [-95.5, -84.5] }; // rot: 발 쪽이 동쪽(+x)
+function sunbedGeo() {
+  const slat = '#7c5a3c', slat2 = '#86623f', leg = '#5e4430', out = [];
+  for (let k = 0; k < 9; k++) out.push(colored(box(0.62, 0.035, 0.1, 0, 0.3, 0.05 + k * 0.12), k % 2 ? slat : slat2)); // 다리 쪽 평판 (z 0 ~ 1.1)
+  const tilt = new THREE.Matrix4().makeRotationX(0.6); // 머리 쪽(-z)이 들린다
+  for (let k = 0; k < 7; k++) out.push(colored(box(0.62, 0.035, 0.1, 0, 0, -0.06 - k * 0.12), k % 2 ? slat : slat2).applyMatrix4(tilt).translate(0, 0.3, 0)); // 등판
+  for (const x of [-0.27, 0.27]) {
+    out.push(colored(box(0.06, 0.06, 1.15, x, 0.255, 0.55), leg)); // 옆 틀
+    for (const z of [0.1, 1.0]) out.push(colored(box(0.07, 0.25, 0.07, x, 0.125, z), leg));
+    out.push(colored(box(0.06, 0.06, 0.95, x, 0, -0.48), leg).applyMatrix4(tilt).translate(0, 0.27, 0));
+    out.push(colored(box(0.07, 0.68, 0.07, x, 0.34, -0.6), leg)); // 등판 뒤 받침
+  }
+  return mergeGeometries(out);
+}
 // 탁자와 양옆 걸상 (나무 판, 쇠 다리): 탁자 긴 축이 지역 x
 function tableGeo() {
   const wood = '#9a6a45', dark = '#8a5b3a', iron = '#3b4046';
@@ -159,7 +174,8 @@ export function buildRest(data, terrain, opts = {}) {
   const group = new THREE.Group(), props = [], colliders = [];
   const H = (x, z) => terrain.heightAt(x, z);
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-  const parts = [], bench = benchGeo(), table = tableGeo();
+  const parts = [], bench = benchGeo(), table = tableGeo(), seats = [];
+  const putBench = (x, y, z, rot) => { parts.push(place(bench, x, y, z, rot)); seats.push({ x, y, z, rot, kind: 'bench' }); };
   let update = () => {};
   const mesh = (geo, mat, name, cast = true) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = !!opts.shadows && cast; m.receiveShadow = !!opts.shadows; m.userData.noGroundCheck = true; group.add(m); return m; };
 
@@ -199,7 +215,7 @@ export function buildRest(data, terrain, opts = {}) {
       const s = 0.03 + 0.94 * (k + 0.5) / (n - 1), [x, z] = at(s, w);
       // 등받이(+z)가 바깥 변 쪽: 바깥 = w 가 작은 쪽이면 E1 쪽
       const [ox, oz] = at(s, w < 0.5 ? 0 : 1), rot = Math.atan2(ox - x, oz - z);
-      parts.push(place(bench, x, g0(x, z), z, rot));
+      putBench(x, g0(x, z), z, rot);
     }
     // 덮개: 살대 위 잎 판 (가장자리는 조금 넘친다), 위아래 두 겹
     const leaf = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
@@ -269,7 +285,7 @@ export function buildRest(data, terrain, opts = {}) {
     // 분수를 보는 벤치 여섯 (판석 가장자리 안쪽)
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2 + Math.PI / 6, x = fx + Math.cos(a) * (plaza - 1.0), z = fz + Math.sin(a) * (plaza - 1.0);
-      parts.push(place(bench, x, Math.max(H(x, z), gy) + 0.04, z, Math.atan2(x - fx, z - fz)));
+      putBench(x, Math.max(H(x, z), gy) + 0.04, z, Math.atan2(x - fx, z - fz));
     }
     update = (t) => {
       fall.offset.y = (t * 1.6) % 1;
@@ -345,5 +361,18 @@ export function buildRest(data, terrain, opts = {}) {
     }
   }
   if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설');
-  return { group, props, colliders, update };
+  // 11) 자주터 선베드 (보수공사 '특히 자주터에 있는 눕는 의자'): 블로그 사진(2024-09, 2026-09, /workspace/uos-online-research/photos/benches-lounge)
+  //   나무 살 눕는 의자 여럿이 나란히, 머리 쪽이 비스듬히 들리고 다리 쪽은 낮게 평평. 누워 보면 앞에 징검돌 줄과 넓은 잔디, 멀리 등나무 퍼걸러.
+  //   그래서 자주터 가운데 잔디(world.js OPEN_LAWNS, x -73 ~ -37) 서쪽 가 나무 그늘(x -86 ~ -74)에 동쪽(퍼걸러 쪽)을 보고 놓는다. 자리는 사진 어림
+  for (const z of SUNBEDS.z) {
+    const x = SUNBEDS.x, y = H(x, z);
+    parts.push(place(sunbedGeo(), x, y, z, SUNBEDS.rot));
+    seats.push({ x, y, z, rot: SUNBEDS.rot, kind: 'lounger' });
+    props.push({ x: x - Math.sin(SUNBEDS.rot) * 0.4, z: z - Math.cos(SUNBEDS.rot) * 0.4, r: 0.35, h: 0.5 });
+  }
+  for (let z = SUNBEDS.path[0]; z <= SUNBEDS.path[1]; z += 1.15) { // 선베드 앞 징검돌 (남북 줄, 돌은 동서로 길다)
+    const x = SUNBEDS.x + 2.0, y = H(x, z);
+    parts.push(colored(box(1.3, 0.08, 0.42, x, y + 0.02, z), '#d3cfc4'));
+  }
+  return { group, props, colliders, update, seats };
 }

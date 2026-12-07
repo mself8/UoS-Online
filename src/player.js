@@ -9,6 +9,7 @@ export { makeBike };
 // 사람 하나 (플레이어, 이름 있는 인물). 몸통은 한 덩어리, 팔과 다리(허벅지, 무릎 아래)만 따로 움직인다.
 // o: shirt, pants, hair, skin, bag(색, null이면 없음), hairStyle(0~5), outer(0 없음, 1 후드, 2 겉옷), inner, shoe, skirt, sling
 const charMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+charMat.userData.shared = true; // 모든 사람이 같이 쓴다: 세트·소품을 치울 때 버리지 않는다 (cine.js)
 let HQ = null;
 export function makeCharacter(o = {}) {
   const P = (HQ ||= figureParts(1));
@@ -34,6 +35,19 @@ export function makeCharacter(o = {}) {
   const armL = limb(P.armL, -J.armX, J.armY, root), armR = limb(P.armR, J.armX, J.armY, root);
   root.traverse((m) => { if (m.isMesh) m.castShadow = !!o.shadows; });
   return { root, legL, legR, kneeL, kneeR, armL, armR, body, phase: 0 };
+}
+
+// 벽 너머 비침 (사용자 2026-12: "방향 전환하거나 할 때 건물 땜에 내 캐릭터 안 보이는 경우가 있음"): 내 캐릭터 윗몸(몸통, 팔)을
+// 한 번 더 그리되, 앞에 다른 것이 있는 자리에서만 보이게 한다 (깊이가 '더 멀 때만' 통과). 캐릭터보다 먼저, 건물보다 뒤에 그려야
+// 제 팔다리가 몸통을 가리는 곳에는 안 생긴다. 다리는 빼서 땅에 살짝 묻힌 발이 비치지 않게 한다
+const XRAY = new THREE.MeshBasicMaterial({ color: '#9ad1ff', depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
+function addXray(ch) {
+  ch.root.traverse((m) => { if (m.isMesh) m.renderOrder = 11; });
+  for (const part of [ch.body, ch.armL.children[0], ch.armR.children[0]]) {
+    const x = new THREE.Mesh(part.geometry, XRAY);
+    x.name = '벽 너머 비침'; x.renderOrder = 10; x.castShadow = false; x.userData.noGroundCheck = true;
+    part.add(x);
+  }
 }
 
 export const RIDE_LIFT = 0.2; // 따릉이 안장 높이만큼 몸을 올린다
@@ -74,6 +88,8 @@ export class Input {
       if (!this.keys.has(k)) this.pressed.add(k);
       this.keys.add(k);
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+      // 게임 화면의 단추에 초점이 남아 있으면 엔터·스페이스가 그 단추를 다시 누른다. 게임이 받게 막는다 (창의 기본 단추·점프). 처음 화면은 그대로
+      if ((k === 'enter' || k === ' ') && e.target.tagName === 'BUTTON' && !e.target.closest('#title')) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
@@ -180,8 +196,10 @@ export class Player {
   constructor(world, look, opts) {
     this.world = world;
     this.ch = makeCharacter({ ...look, shadows: opts.shadows });
+    addXray(this.ch);
     this.obj = this.ch.root;
     this.bike = makeBike();
+    this.bike.traverse((m) => { if (m.isMesh) m.renderOrder = 11; }); // 벽 너머 비침보다 뒤에 그린다 (자전거가 몸을 가리는 곳에 비침이 안 생기게)
     this.bike.visible = false;
     this.bike.position.y = -RIDE_LIFT;
     this.obj.add(this.bike);
@@ -207,6 +225,7 @@ export class Player {
     this.obj.remove(this.bike); // 따릉이 도형은 여럿이 같이 쓴다
     this.obj.traverse((m) => m.geometry?.dispose?.());
     this.ch = makeCharacter({ ...look, shadows: true });
+    addXray(this.ch);
     this.obj = this.ch.root;
     this.obj.add(this.bike);
     this.obj.position.copy(p); this.obj.rotation.y = r;
@@ -216,7 +235,31 @@ export class Player {
     this.riding = on;
     this.bike.visible = on;
   }
+  // 벤치에 앉기 (game.js): 앉는 판 가운데에서 조금 등받이 쪽, 판(바닥 + 0.48m)에 엉덩이. 움직이거나 점프하면 일어난다
+  sitDown(seat) {
+    const back = 0.08, top = seat.y + 0.48;
+    this.seat = seat; this.speed = 0; this.vy = 0;
+    if (this.riding) this.setRiding(false);
+    this.pos.set(seat.x + Math.sin(seat.rot) * back, top + 0.05 - JOINT.hipY, seat.z + Math.cos(seat.rot) * back);
+    this.heading = seat.rot + Math.PI; this.lift = 0;
+    const c = this.ch;
+    c.legL.rotation.x = c.legR.rotation.x = -Math.PI / 2; c.kneeL.rotation.x = c.kneeR.rotation.x = Math.PI / 2;
+    c.armL.rotation.x = c.armR.rotation.x = -0.35; c.armL.rotation.z = c.armR.rotation.z = 0; c.body.position.y = 0;
+    this.sync();
+  }
+  standUp() {
+    const s = this.seat;
+    if (!s) return;
+    this.seat = null;
+    this.pos.x = s.x - Math.sin(s.rot) * 0.75; this.pos.z = s.z - Math.cos(s.rot) * 0.75; // 앉는 쪽 앞으로 일어선다
+    this.pos.y = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, s.y + 0.5) : s.y;
+  }
   update(dt, input, camYaw, energy) {
+    if (this.seat) {
+      const m = input.enabled ? input.move() : { x: 0, y: 0 };
+      if (input.enabled && (Math.hypot(m.x, m.y) > 0.3 || input.consume(' '))) this.standUp();
+      else { this.moved = 0; this.running = false; this.sync(); return; }
+    }
     const mv = input.enabled ? input.move() : { x: 0, y: 0, run: false };
     const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
     let dx = rx * mv.x - fx * mv.y, dz = rz * mv.x - fz * mv.y;
@@ -325,9 +368,11 @@ export class FollowCam {
     this.target.lerp(new THREE.Vector3(focus.x, focus.y + 1.6, focus.z), Math.min(1, dt * 12));
     // 카메라와 캐릭터 사이에 건물이 끼면 당긴다
     const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+    // 0.5m 마다 본다 (예전 14칸은 멀리 뺐을 때 3m 가까이 건너뛰어 얇은 벽을 놓쳤다)
     let allowed = this.dist;
-    for (let s = 1; s <= 14; s++) {
-      const d = (this.dist * s) / 14;
+    const n = Math.min(80, Math.ceil(this.dist / 0.5));
+    for (let s = 1; s <= n; s++) {
+      const d = (this.dist * s) / n;
       const x = this.target.x + dir.x * d, y = this.target.y + dir.y * d, z = this.target.z + dir.z * d;
       const c = this.world.isBlocked(x, z, 0.3);
       if ((c && !c.water && y < c.top + 0.5) || y < this.world.terrain.heightAt(x, z) + 0.4) { allowed = Math.max(1.2, d - 0.6); break; }

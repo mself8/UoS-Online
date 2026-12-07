@@ -3,6 +3,7 @@
 //   1) 에브리타임 '서울시립대학교 맛집' 게시판 글 200개(2025-04~2026-12)에서 학생들이 많이 꼽은 곳. why 는 글을 요약한 한 줄 (원문 아님)
 //   2) 개발팀이 고른 네이버 지도 저장 목록(음식점·카페·술집) 가운데 게임 지도 안에 있는 곳. 업종(kind)·메뉴·값은 네이버 플레이스 (2026-12-06)
 // poi: 붙을 간판 이름 (data/campus.json pois, 없으면 p 자리에 새로), cat: 간판 업종. est: 값을 몰라 게임용으로 어림잡은 메뉴
+// 파전집 막걸리·봉구비어 뿅맥은 docs/구현계획.md (번개 모임) 에 따라 더했다. 값은 찾지 못해 어림값
 export const FOOD_SPOTS = [
   { id: 'kimbapae', type: 'food', name: '김밥에빠지다', kind: '김밥', area: '정문', icon: '🍙', why: '가성비가 좋고, 사장님이 학생 손님을 반겨요', poi: '김밥애빠지다',
     menu: [{ name: '매운돼지갈비찜', price: 10000 }, { name: '제육볶음', price: 7000 }] },
@@ -195,7 +196,7 @@ export const FOOD_SPOTS = [
   { id: 'n2012524790', type: 'bar', name: '바다생산 대광어 동대문본점', kind: '생선회', area: '경희대 앞', icon: '🐟', poi: '바다생산 대광어 동대문본점', cat: 'restaurant',
     menu: [{ name: '1인 통영물회', price: 13000 }, { name: '통영활고등어회(소)', price: 29000 }] },
   { id: 'n19873214', type: 'bar', name: '버드나무파전', kind: '한식', area: '회기역 쪽', icon: '🍚', poi: '버드나무파전', cat: 'restaurant',
-    menu: [{ name: '버드나무파전', price: 15000 }, { name: '깻촵파전', price: 17000 }] },
+    menu: [{ name: '버드나무파전', price: 15000 }, { name: '깻촵파전', price: 17000 }, { name: '막걸리', icon: '🍶', price: 5000, est: true }] },
   { id: 'n1188030507', type: 'bar', name: '할매포차', kind: '포장마차', area: '회기역 쪽', icon: '🏮', poi: '할매포차', cat: 'bar', p: [143.6, -665.7],
     menu: [{ name: '칼국수', price: 6000 }, { name: '떡만두국', price: 6000 }] },
   { id: 'n1050979600', type: 'bar', name: '청량회관', kind: '요리주점', area: '정문 쪽', icon: '🍶', poi: '수정이불(청량회관)', cat: 'restaurant',
@@ -209,9 +210,12 @@ export const FOOD_SPOTS = [
   { id: 'n1286348940', type: 'bar', name: '피식', kind: '일식당', area: '정문 쪽', icon: '🍱', poi: '피식', cat: 'restaurant',
     menu: [{ name: '연어 카르파치오', price: 26000 }, { name: '피쉬앤칩스(계절메뉴)', price: 26000 }] },
   { id: 'n20601524', type: 'bar', name: '이모네왕파전', kind: '한식', area: '회기역 쪽', icon: '🍚', poi: '이모네왕파전', cat: 'restaurant',
-    menu: [{ name: '해물파전', price: 15000 }, { name: '김치전', price: 15000 }] },
+    menu: [{ name: '해물파전', price: 15000 }, { name: '김치전', price: 15000 }, { name: '막걸리', icon: '🍶', price: 5000, est: true }] },
   { id: 'n1189862594', type: 'bar', name: '봉구비어 서울시립대점', kind: '맥주·호프', area: '정문 쪽', icon: '🍺', poi: '압구정봉구비어', cat: 'restaurant',
-    menu: [{ name: '맥주', price: 12000, est: true }] },
+    menu: [{ name: '맥주', price: 12000, est: true }, { name: '뿅맥', icon: '🍺', price: 5000, est: true }] },
+  // 공사판: 정문 앞 술집 (네이버 플레이스 37021094, 2026-12-06 조사). 매일 17:30~03:00, 지하 1층. 번개 모임 '공사판' (meetup.js)
+  { id: 'n37021094', type: 'bar', name: '이팔사팔공사팔 (공사판)', kind: '맥주·호프', area: '정문 쪽', icon: '🍲', poi: '이팔사팔공사팔(2842048)', cat: 'restaurant',
+    menu: [{ name: '닭백숙', icon: '🍲', price: 15000 }, { name: '번데기탕', icon: '🥣', price: 4000 }, { name: '어묵탕', icon: '🍢', price: 5000 }] },
   { id: 'n916488048', type: 'bar', name: '간데메소주집', kind: '포장마차', area: '정문 쪽', icon: '🏮', poi: '간데메소주집', cat: 'restaurant',
     menu: [{ name: '옛날소세지', price: 9000 }, { name: '김치전', price: 9000 }] },
   { id: 'n1283176721', type: 'bar', name: '쏘맥치기 본점', kind: '요리주점', area: '회기역 쪽', icon: '🍶', poi: '쏘맥치기본점', cat: 'pub',

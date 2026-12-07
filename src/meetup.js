@@ -1,0 +1,489 @@
+// 번개 모임 자리 (docs/구현계획.md 1-3 '모임 자리 — 테이블 장면', 2-B '19 삼겹살·파전 골목·봉구비어').
+// 단톡방(chat.js)에서 '콜!' 한 번개 시간에 그 가게 앞에서 E → 가게 안 작은 세트(cine.js setPiece)에서 동기들과 둘러앉는다.
+// 흐름: 가게 이름 자막 → 테이블을 천천히 도는 카메라, 말하는 사람 비추기 → (19) 고기 뒤집기 → 잔 받기(술·음료 고르기) → 건배 타이밍
+//   → 대화 고르기 → 한 잔 더?(주량 막대) → 단체 사진 → 계산(N빵) → 가게 앞으로, 두 시간 뒤.
+//   주량 막대가 차면 화면이 흔들리고 흐려지다 눈이 감기듯 암전 → 다음 날 아침 기숙사 (체력 깎임, 단톡방에 "어제 기억나?"와 흐릿한 사진)
+// 가게 자리·메뉴는 food_spots.js (네이버 플레이스). 1인 계산(cost)은 메뉴 값으로 어림잡은 게임 값이다.
+import * as THREE from 'three';
+import { makeCharacter } from './player.js';
+import { randomLook } from './figure.js';
+import { CAST } from './story_freshman.js';
+import { FOOD_SPOTS } from './food_spots.js';
+import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
+import { takePhoto } from './photo.js';
+import { wait } from './cine.js';
+
+const $ = (id) => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const won = (n) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
+const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+
+// 번개 네 곳. place = content.js PLACES id (food_ + food_spots id), hour = 모이는 시각
+export const MEETS = {
+  ilgu: { spot: 'n1603223353', name: '일구19고깃집', short: '19', icon: '🥩', hour: 19, cost: 15000, table: 'grill', drink: '소주',
+    ask: ['오늘 19 콜?', '19고깃집 통삼겹 먹으러 갈 사람!', '배고프다… 19 갈 사람 손'] },
+  pajeon: { spot: 'n19873214', name: '버드나무파전', short: '파전', icon: '🥞', hour: 18.5, cost: 10000, table: 'pajeon', drink: '막걸리',
+    ask: ['파전에 막걸리 땡긴다… 회기 파전골목 갈 사람?', '버드나무파전 콜?'] },
+  bonggu: { spot: 'n1189862594', name: '봉구비어', short: '봉구비어', icon: '🍺', hour: 21, cost: 9000, table: 'beer', drink: '뿅맥',
+    ask: ['과제 끝! 봉구비어 갈 사람', '봉구비어에서 뿅맥 한잔 ㄱㄱ'] },
+  // 공사판 (아이디어: "공사판에서 술 먹다 필름 끊기기"). 한 사람 계산은 메뉴 값으로 어림잡은 게임 값
+  gongsa: { spot: 'n37021094', name: '공사판', short: '공사판', icon: '🍲', hour: 21, cost: 12000, table: 'pot', drink: '소주',
+    ask: ['오늘 공사판 콜? 닭백숙 땡긴다', '정문 공사판에서 한잔 할 사람!'] },
+};
+export const placeOf = (m) => `food_${m.spot}`;
+
+// 둘러앉는 자리 (테이블 가운데가 원점, 앞쪽 +z). 0 = 나
+const SEATS = [[-0.42, 0.72, Math.PI], [-0.42, -0.72, 0], [0.42, -0.72, 0], [0.42, 0.72, Math.PI]];
+const TOP = 0.72; // 테이블 윗면
+
+// ------------------------------------------------------------ 세트
+function glowTex() {
+  return canvasTex(64, 64, (x, w) => {
+    const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    g.addColorStop(0, 'rgba(255,240,200,1)'); g.addColorStop(0.35, 'rgba(255,200,120,0.45)'); g.addColorStop(1, 'rgba(255,180,90,0)');
+    x.fillStyle = g; x.fillRect(0, 0, w, w);
+  });
+}
+// 뒷벽 메뉴판: 가게 이름과 메뉴 (값을 아는 것만 값까지)
+function menuTex(m) {
+  const f = FOOD_SPOTS.find((o) => o.id === m.spot);
+  return canvasTex(1024, 512, (x, w, h) => {
+    x.fillStyle = '#3b2a1f'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = '#d9b26a'; x.lineWidth = 10; x.strokeRect(18, 18, w - 36, h - 36);
+    x.fillStyle = '#fff3d6'; x.textAlign = 'center'; x.font = `800 92px ${FONT}`; x.fillText(m.name, w / 2, 130);
+    x.font = `600 50px ${FONT}`;
+    (f?.menu || []).slice(0, 4).forEach((it, i) => {
+      x.textAlign = 'left'; x.fillText(it.name, 120, 250 + i * 72);
+      if (!it.est) { x.textAlign = 'right'; x.fillText(it.price.toLocaleString('ko-KR'), w - 120, 250 + i * 72); }
+    });
+  });
+}
+// 창밖 밤거리 (흐린 불빛)
+function streetTex() {
+  return canvasTex(512, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0d1630'); g.addColorStop(1, '#2a2438');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const cols = ['#ffcf6a', '#ff7a5a', '#7ad0ff', '#ffffff', '#ff9ad6'];
+    for (let i = 0; i < 26; i++) {
+      const cx = (i * 97) % w, cy = 60 + ((i * 53) % 150), r = 8 + (i % 5) * 5;
+      const gg = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      gg.addColorStop(0, cols[i % cols.length]); gg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.globalAlpha = 0.55; x.fillStyle = gg; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    x.globalAlpha = 1;
+  });
+}
+// 파전 윗면: 노릇한 반죽에 파와 고추
+function pajeonTex() {
+  return canvasTex(256, 256, (x, w) => {
+    x.fillStyle = '#d9a441'; x.beginPath(); x.arc(w / 2, w / 2, w / 2, 0, Math.PI * 2); x.fill();
+    for (let i = 0; i < 40; i++) {
+      const a = i * 2.39, r = (i % 9) * 12, cx = w / 2 + Math.cos(a) * r, cy = w / 2 + Math.sin(a) * r;
+      x.strokeStyle = i % 7 ? '#3f7a2a' : '#c8302c'; x.lineWidth = i % 7 ? 5 : 4;
+      x.beginPath(); x.moveTo(cx - 14, cy - 4); x.lineTo(cx + 14, cy + 4); x.stroke();
+    }
+    x.fillStyle = 'rgba(120,60,10,0.25)';
+    for (let i = 0; i < 30; i++) { x.beginPath(); x.arc((i * 71) % w, (i * 113) % w, 6, 0, 7); x.fill(); }
+  });
+}
+
+function buildRoom(m, people) {
+  const grp = new THREE.Group();
+  grp.name = `${m.name} (번개 세트)`;
+  const B = Boxes(), lam = (o) => new THREE.MeshLambertMaterial(o);
+  const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); grp.add(o); return o; };
+  const RX = 3.4, RZ = 2.6, H = 2.75;
+  const floor = m.table === 'grill' ? '#8a8580' : '#7a5c42', wall = '#efe4d2';
+  // 방: 바닥, 벽 넷, 어두운 천장, 벽 아래 나무 판
+  B.box(RX * 2, 0.1, RZ * 2, 0, -0.05, 0, floor);
+  B.box(RX * 2, H, 0.1, 0, H / 2, -RZ, wall); B.box(RX * 2, H, 0.1, 0, H / 2, RZ, wall);
+  B.box(0.1, H, RZ * 2, -RX, H / 2, 0, wall); B.box(0.1, H, RZ * 2, RX, H / 2, 0, wall);
+  B.box(RX * 2, 0.1, RZ * 2, 0, H + 0.05, 0, '#3a3330');
+  for (const [w, d, x, z] of [[RX * 2, 0.04, 0, -RZ + 0.07], [RX * 2, 0.04, 0, RZ - 0.07], [0.04, RZ * 2, -RX + 0.07, 0], [0.04, RZ * 2, RX - 0.07, 0]]) B.box(w, 0.9, d, x, 0.45, z, '#9a6b45');
+  // 테이블 (나와 동기들) + 뒤쪽 다른 손님 테이블
+  const table = (cx, cz, top) => {
+    B.box(1.3, 0.05, 0.8, cx, TOP - 0.025, cz, top);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(0.05, TOP - 0.05, 0.05, cx + sx * 0.58, (TOP - 0.05) / 2, cz + sz * 0.33, '#2b2b2b');
+    for (const [x, z] of SEATS) { // 둥근 의자
+      B.add(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 14).translate(cx + x, 0.475, cz + z * 1.05), m.table === 'grill' ? '#b33a2e' : '#5a3d2b');
+      B.add(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 6).translate(cx + x, 0.225, cz + z * 1.05), '#3a3a3a');
+    }
+  };
+  const tableTop = m.table === 'grill' ? '#9aa0a6' : m.table === 'pajeon' ? '#a87a4c' : '#6b4a33';
+  table(0, 0, tableTop);
+  table(2.15, -1.35, tableTop);
+  const room = B.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  grp.add(room);
+  // 뒷벽 메뉴판, 옆벽 창(밤거리)
+  const board = add(new THREE.PlaneGeometry(1.9, 0.95), lam({ map: menuTex(m) }), -0.6, 1.85, -RZ + 0.06);
+  board.name = 'menu';
+  const win = add(new THREE.PlaneGeometry(2.6, 1.1), new THREE.MeshBasicMaterial({ map: streetTex(), toneMapped: false }), -RX + 0.06, 1.55, 0.2);
+  win.rotation.y = Math.PI / 2;
+  // 천장 등: 따뜻한 전구와 빛 번짐
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe2a8', toneMapped: false }), glow = glowTex();
+  for (const [x, z] of [[0, 0], [2.15, -1.35], [-2.2, 1.4]]) {
+    add(new THREE.CylinderGeometry(0.005, 0.005, 0.8, 4), lam({ color: '#222' }), x, H - 0.4, z);
+    const shade = add(new THREE.ConeGeometry(0.2, 0.18, 16, 1, true), lam({ color: '#2a2a2a', side: THREE.DoubleSide }), x, H - 0.85, z);
+    shade.name = 'shade';
+    add(new THREE.SphereGeometry(0.06, 10, 8), bulbMat, x, H - 0.95, z);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: '#ffd9a0', transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.scale.set(1.3, 1.3, 1); s.position.set(x, H - 0.98, z); grp.add(s);
+  }
+  const meat = [];
+  const P = Boxes();
+  if (m.table === 'grill') {
+    // 가운데 숯불 불판, 위로 은색 연통, 고기, 반찬, 소주·맥주병
+    P.add(new THREE.CylinderGeometry(0.25, 0.22, 0.06, 24).translate(0, TOP + 0.02, 0), '#2a2a2a');
+    for (let i = -4; i <= 4; i++) { const L = 2 * Math.sqrt(0.23 ** 2 - (i * 0.05) ** 2); P.box(L, 0.012, 0.012, 0, TOP + 0.058, i * 0.05, '#5a5a5a'); }
+    add(new THREE.CircleGeometry(0.21, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff5a14', toneMapped: false }), 0, TOP + 0.045, 0);
+    const steel = lam({ color: '#c7ccd1' });
+    add(new THREE.CylinderGeometry(0.1, 0.1, H - 1.75, 12), steel, 0, (H + 1.75) / 2, 0);
+    add(new THREE.CylinderGeometry(0.1, 0.3, 0.24, 20, 1, true), new THREE.MeshLambertMaterial({ color: '#c7ccd1', side: THREE.DoubleSide }), 0, 1.68, 0);
+    for (let i = 0; i < 4; i++) {
+      const o = add(new THREE.BoxGeometry(0.075, 0.025, 0.3), lam({ color: '#e9a3a0' }), -0.12 + i * 0.08, TOP + 0.077, 0);
+      o.rotation.y = 0.12 * (i - 1.5); meat.push(o);
+    }
+    const dishes = [['#c8302c', -0.48, 0.18], ['#4f8f3a', -0.48, -0.18], ['#8a5a2a', 0.48, 0.18], ['#e8d9b0', 0.48, -0.18]];
+    for (const [c, x, z] of dishes) { P.add(new THREE.CylinderGeometry(0.06, 0.045, 0.035, 14).translate(x, TOP + 0.018, z), '#f4f2ee'); P.add(new THREE.CylinderGeometry(0.05, 0.05, 0.01, 12).translate(x, TOP + 0.036, z), c); }
+    P.box(0.22, 0.06, 0.14, 0.3, TOP + 0.03, 0.27, '#5f9a3a'); // 상추 바구니
+    bottles(P, [[0.27, -0.26, '#2f8f4e'], [0.36, -0.22, '#2f8f4e'], [-0.3, -0.28, '#5a3412']]);
+    glasses(P, '#eef3f5', 0.03, 0.06);
+  } else if (m.table === 'pajeon') {
+    // 큰 접시에 파전, 노란 양은 주전자와 사발, 간장 종지
+    P.add(new THREE.CylinderGeometry(0.24, 0.22, 0.02, 28).translate(0, TOP + 0.01, 0), '#f4f2ee');
+    add(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 28), [lam({ color: '#c99436' }), lam({ map: pajeonTex() }), lam({ color: '#c99436' })], 0, TOP + 0.03, 0);
+    const gold = lam({ color: '#d8b25a' });
+    const k = new THREE.Group(); k.position.set(0.42, TOP, -0.18); grp.add(k);
+    const kp = (geo, x, y, z, rz = 0) => { const o = new THREE.Mesh(geo, gold); o.position.set(x, y, z); o.rotation.z = rz; k.add(o); };
+    kp(new THREE.CylinderGeometry(0.085, 0.095, 0.15, 18), 0, 0.075, 0);
+    kp(new THREE.CylinderGeometry(0.06, 0.085, 0.03, 18), 0, 0.165, 0);
+    kp(new THREE.CylinderGeometry(0.012, 0.02, 0.13, 8), -0.12, 0.12, 0, 1.0);
+    kp(new THREE.TorusGeometry(0.07, 0.008, 6, 16, Math.PI), 0, 0.17, 0);
+    for (const [x, z] of SEATS) { P.add(new THREE.CylinderGeometry(0.065, 0.045, 0.045, 16).translate(x * 0.85, TOP + 0.022, z * 0.45), '#d8b25a'); P.add(new THREE.CylinderGeometry(0.058, 0.058, 0.005, 14).translate(x * 0.85, TOP + 0.04, z * 0.45), '#f1eee4'); }
+    P.add(new THREE.CylinderGeometry(0.045, 0.035, 0.03, 12).translate(-0.3, TOP + 0.015, 0.05), '#f4f2ee');
+    P.add(new THREE.CylinderGeometry(0.04, 0.04, 0.005, 12).translate(-0.3, TOP + 0.031, 0.05), '#3a2412');
+  } else if (m.table === 'pot') {
+    // 휴대용 가스버너 위 닭백숙 냄비, 번데기탕, 소주병
+    P.box(0.34, 0.08, 0.28, 0, TOP + 0.04, 0, '#2b2b30');
+    P.add(new THREE.CylinderGeometry(0.2, 0.18, 0.14, 24).translate(0, TOP + 0.15, 0), '#b9bcc2');
+    P.add(new THREE.CylinderGeometry(0.185, 0.185, 0.01, 24).translate(0, TOP + 0.215, 0), '#e9dcb8');
+    P.add(new THREE.SphereGeometry(0.09, 14, 10).scale(1.2, 0.6, 1).translate(0.02, TOP + 0.225, 0), '#f1d9a8');
+    for (let i = 0; i < 5; i++) P.box(0.12, 0.012, 0.02, -0.08 + i * 0.035, TOP + 0.222, 0.08 - (i % 2) * 0.14, '#6fa84a', i * 0.6);
+    P.add(new THREE.CylinderGeometry(0.09, 0.06, 0.06, 16).translate(-0.36, TOP + 0.03, 0.12), '#f4f2ee');
+    P.add(new THREE.CylinderGeometry(0.082, 0.082, 0.005, 16).translate(-0.36, TOP + 0.058, 0.12), '#7a4a22');
+    bottles(P, [[0.33, -0.24, '#2f8f4e'], [0.4, -0.18, '#2f8f4e'], [-0.32, -0.26, '#2f8f4e']]);
+    glasses(P, '#eef3f5', 0.03, 0.06);
+  } else {
+    // 500cc 잔, 감자튀김 바구니, 피처
+    for (const [x, z] of SEATS) {
+      P.add(new THREE.CylinderGeometry(0.045, 0.042, 0.15, 14).translate(x * 0.8, TOP + 0.075, z * 0.42), '#e0a030');
+      P.add(new THREE.CylinderGeometry(0.047, 0.047, 0.03, 14).translate(x * 0.8, TOP + 0.165, z * 0.42), '#fbf6ea');
+    }
+    P.box(0.3, 0.07, 0.2, 0, TOP + 0.035, 0, '#d9d2c3');
+    for (let i = 0; i < 16; i++) P.box(0.018, 0.018, 0.13, -0.11 + (i % 8) * 0.03, TOP + 0.08 + Math.floor(i / 8) * 0.02, -0.03 + (i % 3) * 0.03, '#f2c14e', 0.3 * ((i % 5) - 2));
+    P.add(new THREE.CylinderGeometry(0.08, 0.075, 0.25, 16).translate(0.36, TOP + 0.125, -0.05), '#d89a2a');
+  }
+  grp.add(P.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
+
+  // 사람: 나와 동기 셋 (앉음), 다른 테이블 손님 둘
+  const heads = {}, chars = {};
+  people.forEach((p, i) => {
+    const [x, z, ry] = SEATS[i];
+    const ch = makeCharacter({ ...p.look, bag: null, shadows: false });
+    ch.root.position.set(x, SIT_DROP, z * 1.05); ch.root.rotation.y = ry; sit(ch);
+    ch.armL.rotation.x = ch.armR.rotation.x = -0.9; // 테이블 위에 손
+    grp.add(ch.root);
+    heads[p.id] = V(x, 1.22, z * 1.05); chars[p.id] = ch;
+  });
+  let seed = 7;
+  const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 2; i++) {
+    const [x, z, ry] = SEATS[i + 1];
+    const ch = makeCharacter({ ...randomLook(r), bag: null, shadows: false });
+    ch.root.position.set(2.15 + x, SIT_DROP, -1.35 + z * 1.05); ch.root.rotation.y = ry; sit(ch);
+    grp.add(ch.root);
+  }
+  return { group: grp, heads, chars, meat };
+}
+function bottles(P, list) {
+  for (const [x, z, c] of list) {
+    P.add(new THREE.CylinderGeometry(0.035, 0.035, 0.17, 12).translate(x, TOP + 0.085, z), c);
+    P.add(new THREE.CylinderGeometry(0.013, 0.03, 0.07, 10).translate(x, TOP + 0.205, z), c);
+  }
+}
+function glasses(P, c, r, h) {
+  for (const [x, z] of SEATS) P.add(new THREE.CylinderGeometry(r, r * 0.8, h, 10).translate(x * 0.9, TOP + h / 2, z * 0.5), c);
+}
+
+// ------------------------------------------------------------ 작은 놀이 (화면 위 막대)
+// 누르기: 스페이스·엔터·E·화면 누르기. 이야기 대사 넘기기 키와 겹치지 않게 창(window)에서 직접 받는다
+// (게임 키 입력까지 가지 않게 막는다: 다음 대사가 바로 넘어가지 않도록)
+function press(onPress) {
+  const key = (e) => { const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter' || k === 'e' || k === 'ㄷ') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) onPress(); } };
+  const tap = (e) => { e.preventDefault(); e.stopImmediatePropagation(); onPress(); };
+  window.addEventListener('keydown', key, true);
+  window.addEventListener('pointerdown', tap, true);
+  return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', tap, true); };
+}
+// 한쪽으로 가는 바늘: 0 → 1 (ms 동안). zone 안에서 누르면 성공. 돌려주는 값 = 누른 자리 (안 누르면 1.05)
+function gauge({ title, hint, ms, zone, left, mid, right, onMove }) {
+  const el = $('mt-game');
+  el.innerHTML = `<b>${title}</b><div class="mt-bar"><i class="z" style="left:${zone[0] * 100}%;width:${(zone[1] - zone[0]) * 100}%"></i><i class="n"></i></div>
+    <div class="mt-lab"><span>${left}</span><span>${mid}</span><span>${right}</span></div><small>${hint}</small>`;
+  el.classList.remove('hidden');
+  const needle = el.querySelector('.n');
+  return new Promise((done) => {
+    const t0 = performance.now();
+    let off = null, raf = 0;
+    const finish = (p) => { cancelAnimationFrame(raf); off?.(); el.classList.add('hidden'); done(p); };
+    const step = () => {
+      const p = (performance.now() - t0) / ms;
+      needle.style.left = `${Math.min(1, p) * 100}%`;
+      onMove?.(Math.min(1.05, p));
+      if (p >= 1.05) return finish(1.05);
+      raf = requestAnimationFrame(step);
+    };
+    off = press(() => finish((performance.now() - t0) / ms));
+    raf = requestAnimationFrame(step);
+  });
+}
+// 건배: 잔 둘이 가운데로 다가와 부딪히는 순간에 누른다
+function clink(touch) {
+  const el = $('mt-game');
+  el.innerHTML = `<b>건배! 잔이 가운데서 만날 때 누르세요</b><div class="mt-clink"><i class="l">🍻</i><i class="m"></i><i class="r">🍻</i></div><small>${touch ? '화면을 누르세요' : 'Space · Enter · E'}</small>`;
+  el.classList.remove('hidden');
+  const L = el.querySelector('.l'), R = el.querySelector('.r'), ms = 1500;
+  return new Promise((done) => {
+    const t0 = performance.now();
+    let off = null, raf = 0;
+    const finish = (ok) => { cancelAnimationFrame(raf); off?.(); setTimeout(() => el.classList.add('hidden'), 450); done(ok); };
+    const pos = () => Math.min(1.25, (performance.now() - t0) / ms);
+    const step = () => {
+      const p = pos();
+      L.style.left = `${p * 44}%`; R.style.right = `${p * 44}%`;
+      if (p >= 1.25) return finish(false);
+      raf = requestAnimationFrame(step);
+    };
+    off = press(() => { const p = pos(); el.classList.add(Math.abs(p - 1) < 0.1 ? 'hit' : 'miss'); finish(Math.abs(p - 1) < 0.1); });
+    raf = requestAnimationFrame(step);
+  });
+}
+// 주량 막대 (화면 오른쪽). 차오를수록 화면이 흐려지고 흔들린다
+function meter(D, v) {
+  const el = $('mt-meter');
+  el.classList.toggle('hidden', v == null);
+  if (v == null) return;
+  el.querySelector('i').style.height = `${Math.min(100, v)}%`;
+  el.classList.toggle('hot', v >= 70);
+  D.blur(v > 55 ? Math.min(3.5, ((v - 55) / 45) * 2.6) : 0);
+  D.shake(v > 65 ? Math.min(1.8, ((v - 65) / 35) * 1.5) : 0);
+}
+
+// ------------------------------------------------------------ 이야기
+const TOPICS = [
+  { ask: (A) => [{ who: A, text: '근데 다들 MBTI 뭐야? 나 맞혀 봐.' }], opts: (A, B) => [
+    { label: '음… 너 E 같은데?', bond: { [A]: 1 }, lines: [{ who: A, text: '헐 맞아. 그렇게 티 나?' }] },
+    { label: 'MBTI 안 믿어 ㅋㅋ', bond: { [B]: 1 }, lines: [{ who: B, text: 'ㅋㅋㅋ 이런 말 하는 사람 꼭 T더라.' }] },
+  ] },
+  { ask: (A) => [{ who: A, text: '다들 집 어디야? 나 통학 왕복 세 시간이야…' }], opts: (A, B) => [
+    { label: '나는 기숙사 살아', bond: { [B]: 1 }, lines: [{ who: B, text: '부럽다. 기숙사는 신청자 중에서 추첨이라던데 운 좋았네!' }] },
+    { label: '나도 통학해 ㅠ', bond: { [A]: 1 }, lines: [{ who: A, text: '통학 동지! 아침에 회기역에서 같이 올라가자.' }] },
+  ] },
+  { ask: (A, B) => [{ who: B, text: '수업 들어 보니까 어때? 생각했던 거랑 비슷해?' }], opts: (A, B) => [
+    { label: '생각보다 재밌어', bond: { [B]: 1 }, lines: [{ who: B, text: '오, 모범생 발견. 나중에 노트 좀 보여 줘.' }] },
+    { label: '벌써 과제가 나왔어…', bond: { [A]: 1 }, lines: [{ who: A, text: '나도 ㅠㅠ 내일 같이 중앙도서관 가자.' }] },
+  ] },
+  { ask: (A) => [{ who: A, text: '동아리 들 거야? 나 아직 못 정했어.' }], opts: (A, B) => [
+    { label: '응원단 궁금해', bond: { [A]: 1 }, lines: [{ who: A, text: '입학식 때 AMICUS 진짜 멋있었지! 같이 보러 가자.' }] },
+    { label: '천천히 둘러보려고', bond: { [B]: 1 }, lines: [{ who: B, text: '맞아, 박람회 때 같이 돌아보자.' }] },
+  ] },
+];
+
+// 필름 끊긴 다음 날 아침: 기숙사 침대에 누워 천장을 본다 (구현계획 '다음 날 아침 침대 천장에서 눈을 떠요')
+function wakeRoom() {
+  const grp = new THREE.Group();
+  grp.name = '기숙사 방 (깨는 장면)';
+  const B = Boxes();
+  B.box(3, 0.1, 4, 0, -0.05, 0, '#b9a58a'); B.box(3, 0.1, 4, 0, 2.5, 0, '#f2efe8');
+  B.box(0.1, 2.5, 4, -1.5, 1.25, 0, '#e6e0d4'); B.box(0.1, 2.5, 4, 1.5, 1.25, 0, '#e6e0d4');
+  B.box(3, 2.5, 0.1, 0, 1.25, -2, '#e9e3d8'); B.box(3, 2.5, 0.1, 0, 1.25, 2, '#e9e3d8');
+  B.box(1.0, 0.42, 2.0, -0.9, 0.21, 0.6, '#cfc8b8'); B.box(1.0, 0.12, 1.5, -0.9, 0.48, 0.85, '#8fb0d8'); B.box(0.6, 0.12, 0.35, -0.9, 0.5, -0.2, '#f4f1ea');
+  B.box(0.06, 0.06, 1.4, 1.2, 2.2, 0, '#d8d2c6'); // 커튼 봉
+  // 조명을 따로 달지 않고(달면 재질마다 셰이더를 새로 만든다) 벽은 은은한 자체 밝기, 누워서 보는 천장은 빛과 상관없는 밝은 면
+  grp.add(B.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#4a463f' })));
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(3, 4), new THREE.MeshBasicMaterial({ color: '#d6d0c4' }));  // 천장 상자 밑면(2.45) 바로 아래, 형광등(2.44) 바로 위
+  ceil.position.set(0, 2.445, 0); ceil.rotation.x = Math.PI / 2; grp.add(ceil);
+  const glow = (w, h, c, x, y, z, ry = 0, rx = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, toneMapped: false })); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); grp.add(m); };
+  glow(0.9, 0.16, '#fffdf3', -0.6, 2.44, 0.2, 0, Math.PI / 2); // 형광등
+  glow(0.5, 1.1, '#fff1bf', 1.44, 1.5, 0, -Math.PI / 2); // 커튼 틈 햇살
+  return grp;
+}
+
+// 번개 모임 한 번. inv: 단톡방 초대 { kind, who: [A, B, C], at } / 끝나면 { blackout } 을 돌려준다
+export async function runMeetup(g, inv) {
+  if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
+  const m = MEETS[inv.kind], D = g.cine, st = g.story, s = g.s, cam = g.cam.camera;
+  const [A, B, C] = inv.who;
+  const P = g.placeById[placeOf(m)], [px, pz] = P.spot;
+  const people = [{ id: 'me', look: s.look }, ...inv.who.map((id) => ({ id, look: CAST[id].look }))];
+  const say = async (lines) => {
+    $('st-sub').classList.remove('hidden');
+    for (const L of lines) { focus = L.who; await st.runLines([L]); }
+    $('st-sub').classList.add('hidden');
+  };
+  // 고르기: 방금 한 말 아래에 단추. 고른 항목을 돌려준다
+  const choose = async (opts) => {
+    $('st-sub').classList.remove('hidden');
+    focus = 'me';
+    const o = await st.ask(opts);
+    $('st-sub').classList.add('hidden');
+    if (o.bond) st.bond(o.bond);
+    if (o.lines) await say(o.lines);
+    return o;
+  };
+  const t0 = s.t;
+  D.begin({ hour: 12.5 });
+  await D.fade(true);
+  const R = buildRoom(m, people);
+  const O = V(px, g.world.groundAt(px, pz) + 400, pz);
+  R.group.position.copy(O);
+  D.setPiece(R.group, { hideWorld: true });
+  g.player.obj.visible = false;
+  // 카메라: 아무도 말하지 않으면 테이블을 천천히 돌고, 말하는 사람이 있으면 테이블 건너편에서 그 사람을 비춘다
+  let focus = null, photo = false, first = true;
+  const cp = V(0, 0, 0), cl = V(0, 0, 0), tp = V(0, 0, 0), tl = V(0, 0, 0), C0 = O.clone().add(V(0, 0.9, 0));
+  D.shot((dt, t) => {
+    const h = focus && R.heads[focus];
+    if (photo) { tp.copy(O).add(V(2.05, 1.45, 0.25)); tl.copy(O).add(V(0, 1.0, 0)); }
+    else if (h) {
+      const d = V(h.x, 0, h.z).normalize();
+      tp.copy(O).add(V(-d.x * 1.25 + d.z * 0.35, 1.42, -d.z * 1.25 - d.x * 0.35)); tl.copy(O).add(h).add(V(0, -0.05, 0));
+    } else { const a = 0.6 + t * 0.1; tp.copy(C0).add(V(Math.sin(a) * 2.3, 0.95, Math.cos(a) * 1.9)); tl.copy(C0); }
+    const k = first ? 1 : 1 - Math.exp(-dt * 2.4);
+    first = false;
+    cp.lerp(tp, k); cl.lerp(tl, k);
+    cam.position.copy(cp); cam.lookAt(cl);
+  });
+  let tt = 0;
+  D.tick = (dt) => { tt += dt; for (const [id, ch] of Object.entries(R.chars)) if (id !== 'me') ch.root.rotation.z = Math.sin(tt * 1.3 + id.length) * 0.015; };
+  await D.fade(false, { ms: 1200 });
+  await D.caption(m.name, { sub: `${g.timeText()} · 동기 번개`, ms: 2200 });
+
+  const hello = {
+    grill: [{ who: A, text: '왔다! 여기 앉아. 고기 방금 올렸어.' }, { who: B, text: '여기 통삼겹 진짜 두껍다. 잘 구워야 돼.' }],
+    pajeon: [{ who: A, text: '왔어? 파전 방금 나왔어!' }, { who: B, text: '회기 파전골목은 막걸리랑 같이 먹어야 제맛이래.' }],
+    beer: [{ who: A, text: '왔다! 감자튀김 시켜 놨어.' }, { who: B, text: '과제 끝난 기념이다. 오늘은 다 잊자!' }],
+    pot: [{ who: A, text: '왔다! 닭백숙 방금 끓기 시작했어.' }, { who: B, text: '여기 지하라 시간 가는 줄 몰라. 오늘 조심해 ㅋㅋ' }],
+  }[m.table];
+  await say(hello);
+
+  // (19) 고기 뒤집기: 노릇해질 때 누른다
+  if (m.table === 'grill') {
+    await say([{ who: C, text: '고기 굽는 건 너한테 맡긴다. 노릇해지면 바로 뒤집어!' }]);
+    const raw = new THREE.Color('#e9a3a0'), gold = new THREE.Color('#b0703a'), coal = new THREE.Color('#33231a');
+    let good = 0;
+    for (let i = 0; i < 3; i++) {
+      const piece = R.meat[i];
+      const p = await gauge({ title: `고기 뒤집기 ${i + 1}/3`, hint: g.input.isTouch ? '노릇할 때 화면을 누르세요' : '노릇할 때 Space · Enter · E', ms: 2300,
+        zone: [0.55, 0.78], left: '생고기', mid: '노릇', right: '탐', onMove: (v) => piece.material.color.copy(v < 0.66 ? raw.clone().lerp(gold, v / 0.66) : gold.clone().lerp(coal, Math.min(1, (v - 0.66) / 0.39))) });
+      const ok = p >= 0.55 && p <= 0.78;
+      if (ok) good++;
+      piece.material.color.copy(ok ? gold : p < 0.55 ? raw.clone().lerp(gold, 0.4) : coal);
+      g.toast(ok ? '🥩 딱 좋게 구웠다!' : p < 0.55 ? '🥩 아직 덜 익었어요' : '🔥 조금 탔어요…', ok ? 'good' : '');
+      await wait(500);
+    }
+    await say([good >= 2 ? { who: B, text: '와, 굽는 거 장인인데? 고기 담당 확정!' } : { who: B, text: 'ㅋㅋㅋ 괜찮아, 탄 건 내가 먹을게.' }]);
+    if (good >= 2) st.bond({ [B]: 1 });
+  }
+
+  // 잔 받기
+  let v = null;
+  await say([{ who: A, text: `자, ${m.drink} 한 잔씩 받아!` }]);
+  const drinking = (await choose([{ label: `${m.drink} 받기`, drink: true }, { label: '나는 음료수로 할게' }])).drink;
+  if (drinking) { v = 22; meter(D, v); } else await say([{ who: A, text: '오케이, 사이다 한 병 추가요!' }]);
+  await say([{ who: A, text: '다들 잔 들어! 우리 과를 위하여!' }]);
+  focus = null;
+  const hit = await clink(g.input.isTouch);
+  await say([hit ? { who: B, text: '위하여~!! 타이밍 완벽했다.' } : { who: C, text: 'ㅋㅋㅋ 혼자 늦었어. 다시, 위하여!' }]);
+  if (hit) st.bond({ [A]: 1 });
+
+  // 대화 고르기
+  const T = TOPICS[(s.chat?.n || 0) % TOPICS.length];
+  await say(T.ask(A, B));
+  await choose(T.opts(A, B));
+
+  // 한 잔 더? (주량 막대)
+  let out = false;
+  if (drinking) {
+    for (const who of [B, C, A]) {
+      await say([{ who, text: v < 50 ? '한 잔 더 받아!' : v < 80 ? '오늘 잘 마시는데? 한 잔 더!' : '마지막으로 딱 한 잔만!' }]);
+      const more = (await choose([{ label: '한 잔 더!', more: true }, { label: '천천히 마실게' }])).more;
+      v += more ? 30 : 6; meter(D, v);
+      if (v >= 100) { out = true; break; }
+      if (!more) await say([{ who, text: '그래, 천천히 마셔. 물도 마시고!' }]);
+    }
+  }
+
+  const names = inv.who.map((id) => CAST[id].name.slice(-2)).join('·');
+  if (out) {
+    // 필름 끊김: 흔들리고 흐려지다 눈이 감긴다 → 흐릿한 사진 한 장(다음 날 단톡방) → 다음 날 아침 기숙사
+    await say([{ who: B, text: '야… 너 괜찮아? 눈이 반쯤 감겼는데?' }]);
+    D.shake(2.2); D.blur(4);
+    await takePhoto(g, `${m.short} 번개 · 어제…?`, { blur: 6, quiet: true });
+    await D.blink({ times: 2, hold: 260 });
+    await D.fade(true, { ms: 2600 });
+    meter(D, null);
+    await D.caption('……', { ms: 1600 });
+  } else {
+    // 단체 사진
+    meter(D, null);
+    await say([{ who: C, text: '오늘 기념으로 사진 한 장 찍자!' }]);
+    photo = true;
+    for (const [id, ch] of Object.entries(R.chars)) {
+      const h = R.heads[id];
+      ch.root.rotation.y = Math.atan2(2.05 - h.x, 0.25 - h.z); // 사진기 쪽으로 몸을 돌린다
+    }
+    await wait(1600);
+    await takePhoto(g, `${m.short} 번개 · ${names}`);
+    photo = false;
+  }
+
+  // 계산 (N빵)
+  const cost = s.money >= m.cost ? m.cost : 0;
+  s.money -= cost;
+  if (!out) await say([cost ? { who: A, text: `계산은 N빵! 한 사람에 ${won(m.cost)}.` } : { who: A, text: '오늘은 내가 낼게. 다음에 맛있는 거 사 줘!' }]);
+  if (!out) await D.fade(true);
+  // 끝: 가게 앞 (두 시간 뒤) 또는 다음 날 아침 기숙사
+  const bonds = Object.fromEntries(inv.who.map((id) => [id, 1]));
+  if (out) {
+    const home = g.placeById.dorm?.spot || P.spot;
+    g.advance((g.day + 1) * 1440 + 9 * 60 - s.t);
+    g.player.place(home[0], home[1], g.player.heading);
+    s.energy = Math.min(s.energy, s.maxEnergy * 0.3);
+    // 눈을 뜨면 기숙사 천장: 흐릿하다 또렷해진다
+    const W = wakeRoom(), O2 = V(home[0], g.world.groundAt(home[0], home[1]) + 400, home[1]);
+    W.position.copy(O2);
+    D.setPiece(W, { hideWorld: true });
+    D.shake(0); D.blur(6);
+    D.firstPerson(O2.clone().add(V(-0.9, 0.68, 0.0)), { yaw: 0, pitch: 1.3, look: false });
+    $('cn-lids').classList.add('shut');
+    await D.caption('다음 날 아침', { ms: 1400 });
+    await D.fade(false, { ms: 600 });
+    $('cn-lids').classList.remove('shut'); await wait(700);
+    D.tween(2200, (k) => D.blur(6 * (1 - k)));
+    await D.blink({ times: 2, hold: 300 });
+    await say([{ who: 'me', text: '으… 머리야. 여기 내 방이네…? 어떻게 왔지?' }]);
+    await D.fade(true, { ms: 700 });
+  } else {
+    g.advance(Math.max(90, inv.at + 120 - t0));
+    g.player.place(px, pz, g.player.heading);
+    s.energy = Math.min(s.maxEnergy, s.energy + 15);
+  }
+  D.end();
+  await D.fade(false, { ms: 900 });
+  st.bond(bonds);
+  g.gainXP(25);
+  g.toast(out ? `🥴 어떻게 기숙사에 왔는지 기억이 안 난다… 체력이 바닥이에요${cost ? ` · ${won(cost)}` : ''}`
+    : `${m.icon} ${m.name} 번개 끝! ${cost ? `${won(cost)} · ` : ''}경험치 +25`, out ? '' : 'gold');
+  return { blackout: out, photo: !out };
+}

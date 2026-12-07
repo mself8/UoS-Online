@@ -4,10 +4,14 @@
 // game.js 는 몇 군데에서 이 파일을 부른다: emit → onEvent, talkTo → talk, update → update, start → begin.
 import * as THREE from 'three';
 import { makeCharacter } from './player.js';
+import { disposeAll } from './cine.js';
 import { CAST, CHAPTER as FRESHMAN } from './story_freshman.js';
 import { CHAPTER as BOBYAK } from './story_bobyak.js';
+import { CHAPTER as CEREMONY } from './story_ceremony.js';
 
-const CHAPTERS = { [FRESHMAN.id]: FRESHMAN, [BOBYAK.id]: BOBYAK };
+const CHAPTERS = { [CEREMONY.id]: CEREMONY, [FRESHMAN.id]: FRESHMAN, [BOBYAK.id]: BOBYAK };
+// 받침 따라 과/와 (동기 관계 알림)
+const gwa = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '과' : '와');
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -96,7 +100,8 @@ export class Story {
       this.st.started = true;
       this.st.walk0 = this.g.s.stats.walk; this.st.meals0 = this.g.s.stats.meals;
       this.placeCast(this.step);
-      this.titleCard().then(() => this.enterStep());
+      this.stage();
+      (this.ch.opening ? this.ch.opening(this.ctx()) : this.titleCard()).then(() => this.enterStep()); // opening: 장 첫 연출 (입학식)
     } else this.enterStep();
     return true;
   }
@@ -117,7 +122,7 @@ export class Story {
     for (const [id, a] of this.actors) {
       const where = step?.cast?.[id];
       const at = where ? this.spotOf(where, i++) : null;
-      if (at) this.moveActor(a, at[0], at[1], a.base, true);
+      if (at) this.moveActor(a, at[0], at[1], at[2] ?? a.base, true); // [x, z, 바라보는 방향]
       else if (a.story) this.moveActor(a, 1e9, 1e9, 0, false);
       else this.moveActor(a, a.home[0], a.home[1], a.home[2], true);
     }
@@ -128,8 +133,23 @@ export class Story {
     a.ch.root.visible = visible;
     if (visible) a.ch.root.position.set(x, this.g.world.groundAt(x, z), z);
   }
+  // 장 소품 (입학식 부스 등): 장이 진행 중인 동안만 세운다. ch.stage(ctx) 는 THREE 묶음을 돌려준다
+  stage() {
+    if (this.stageOf === this.ch.id || !this.ch.stage || !this.active()) return;
+    this.clearStage();
+    this.stageOf = this.ch.id;
+    this.stageObj = this.ch.stage(this.ctx());
+    this.g.scene.add(this.stageObj);
+  }
+  clearStage() {
+    const o = this.stageObj;
+    this.stageObj = null; this.stageOf = null;
+    if (!o) return;
+    o.parent?.remove(o);
+    disposeAll(o);
+  }
   refreshLabels() {
-    const tgt = this.active() && this.step?.target?.startsWith('npc:') ? this.step.target.slice(4) : null;
+    const t = this.step?.target, tgt = this.active() && typeof t === 'string' && t.startsWith('npc:') ? t.slice(4) : null; // 목표는 좌표 [x, z] 일 수도 있다
     for (const id of this.actors.keys()) this.label(id)?.classList.toggle('quest', id === tgt);
   }
 
@@ -138,6 +158,7 @@ export class Story {
     const step = this.step;
     if (!step) return this.finishChapter();
     this.placeCast(step);
+    this.stage();
     this.showGoal();
     this.g.refreshHUD();
     if (step.phone && !this.st.flags[`phone_${step.id}`]) {
@@ -174,7 +195,9 @@ export class Story {
     this.hideGoal();
     await wait(400);
     await this.untilFree();
+    if (step.cine && !quiet) await step.cine(this.ctx(), this); // 단계 연출 (사진 찍기, 입학식 …)
     if (step.after && !quiet) await this.play(step.after);
+    if (step.bond) this.bond(step.bond);
     if (step.learn) this.st.learned.push(step.learn.text);
     if (step.reward?.xp) this.g.gainXP(step.reward.xp);
     if (step.reward?.money) this.g.s.money += step.reward.money;
@@ -222,9 +245,11 @@ export class Story {
     for (const L of lines) {
       if (L.if && !L.if(this.ctx())) continue;
       if (L.set) Object.assign(this.st.flags, L.set);
+      if (L.bond) this.bond(L.bond);
       if (L.choice) {
         const opt = await this.ask(L.choice);
         if (opt.set) Object.assign(this.st.flags, opt.set);
+        if (opt.bond) this.bond(opt.bond);
         if (opt.lines) await this.runLines(opt.lines, last);
         continue;
       }
@@ -238,12 +263,12 @@ export class Story {
   say(who, text) {
     const me = who === 'me', def = CAST[who];
     const sub = $('st-sub'), name = $('st-name');
-    name.textContent = me ? this.g.s.name : def?.name || '';
+    name.textContent = me ? this.g.s.name : def?.name || who || ''; // CAST 에 없는 화자는 이름 그대로 (사회자, 총장님 …)
     name.style.color = me ? '' : def?.tint || '';
     sub.classList.toggle('me', me);
     sub.classList.add('typing');
     sub.classList.remove('asking');
-    if (!me && def && !this.st.flags[`met_${who}`]) { this.st.flags[`met_${who}`] = true; this.introCard(def); }
+    if (!me && def && this.st && !this.st.flags[`met_${who}`]) { this.st.flags[`met_${who}`] = true; this.introCard(def); } // 이야기 밖(번개 모임)에서도 부른다
     $('st-choices').innerHTML = '';
     $('st-hint').classList.remove('hidden');
     return new Promise((resolve) => { this.cine = { text, shown: 0, resolve }; $('st-text').textContent = ''; });
@@ -313,12 +338,19 @@ export class Story {
       $('st-text').textContent = c.text.slice(0, Math.floor(c.shown));
       if (c.shown >= c.text.length) $('st-sub').classList.remove('typing');
     }
+    // 도착하면 끝나는 단계 (on.near: [x, z, 반지름])
+    const near = this.step?.on?.near;
+    if (near && !this.busy && !this.g.cineOpen && !this.g.modalOpen && this.active()) {
+      const p = this.g.player.pos;
+      if (Math.hypot(p.x - near[0], p.z - near[1]) < near[2]) this.finishStep();
+    }
     if (this.g.cineOpen) {
       if (c?.choice) { for (let i = 1; i <= c.choice; i++) if (inp.consume(String(i))) $('st-choices').children[i - 1]?.click(); }
       else if (inp.consume('e') || inp.consume('ㄷ') || inp.consume(' ') || inp.consume('enter')) this.advance();
       if (this.scene) this.scene(dt);
       else if (this.shot) {
         const k = 1 - Math.exp(-dt * 3.5);
+        if (this.camPos.distanceToSquared(this.shot.pos) > 3600) this.camPos.copy(this.shot.pos); // 60m 넘게 떨어져 있으면 날아오지 않고 바로
         this.camPos.lerp(this.shot.pos, k);
         this.camLook.lerp(this.shot.look, k);
         const cam = this.g.cam.camera;
@@ -328,13 +360,23 @@ export class Story {
     }
   }
 
+  // 동기 관계 (s.bonds): 같이 한 일마다 친한 정도가 오른다. 가방(I)에서 볼 수 있다
+  bond(map) {
+    const s = this.g.s, B = (s.bonds ||= {});
+    for (const [id, n] of Object.entries(map)) {
+      B[id] = (B[id] || 0) + n;
+      const nm = CAST[id]?.name;
+      if (nm) this.g.toast(`💛 ${gwa(nm)} 조금 더 친해졌어요`, 'good');
+    }
+  }
+
   // ---------------------------------------------------------- 화면
   showGoal() {
     const step = this.step;
     if (!step || !this.active()) return this.hideGoal();
     const el = $('st-goal');
     el.innerHTML = mark(this.text(step.goal));
-    el.className = step.target?.startsWith('npc:') ? 'npc' : ''; // 사람 목표는 하늘색, 장소는 노랑
+    el.className = String(step.target).startsWith('npc:') ? 'npc' : ''; // 사람 목표는 하늘색, 장소는 노랑
     clearTimeout(this.goalT);
     this.goalT = setTimeout(() => el.classList.add('out'), 6000);
   }
@@ -348,22 +390,27 @@ export class Story {
   target() {
     const t = this.step?.target;
     if (!t) return null;
+    if (Array.isArray(t)) return t; // 좌표 [x, z]
     if (t.startsWith('npc:')) { const a = this.actors.get(t.slice(4)); return a && a.x < 1e8 ? [a.x, a.z] : null; }
     return t; // 'place:…', 'college' 는 game.targetPos 가 푼다
   }
 
   async titleCard() {
     this.busy = true; this.g.cineOpen = true;
+    $('st-bars').classList.remove('off');
+    await this.card(() => $('st-bars').classList.add('off'));
+    this.g.cineOpen = false; this.busy = false;
+  }
+  // 장 제목 (장 첫 연출 opening 이 카메라를 움직이는 동안에도 쓴다). onOut: 사라지기 시작할 때
+  async card(onOut) {
     const el = $('st-card');
     el.innerHTML = `<small>${esc(this.ch.kicker)}</small><h1>${esc(this.ch.title)}</h1><p>${esc(this.ch.sub)}</p>`;
-    $('st-bars').classList.remove('off');
     el.classList.remove('hidden', 'out');
     await wait(3200);
     el.classList.add('out');
-    $('st-bars').classList.add('off');
+    onOut?.();
     await wait(700);
     el.classList.add('hidden');
-    this.g.cineOpen = false; this.busy = false;
   }
   async doneCard(step) {
     const el = $('st-done');
@@ -384,9 +431,14 @@ export class Story {
     clearTimeout(this.introT);
     this.introT = setTimeout(() => { el.className = 'out'; }, 3200);
   }
+  // head: 단톡방 알림 (chat.js) — 방 이름을 위에, 보낸 사람을 글 앞에. 아니면 개인 메시지라 단톡방의 개인 메시지 칸에도 남긴다
   phone(m) {
-    const el = $('st-phone'), def = CAST[m.from];
-    el.innerHTML = `<div class="st-ph-head"><b>${esc(def?.name || m.from)}</b><small>메시지 · 지금</small></div><p>${esc(this.text(m.text))}</p>`;
+    const el = $('st-phone'), def = CAST[m.from], text = this.text(m.text), who = esc(def?.name || m.from);
+    el.innerHTML = m.head
+      ? `<div class="st-ph-head"><b>${esc(m.head)}</b><small>단톡방 · 지금</small></div><p><b class="st-ph-who" style="color:${def?.tint || ''}">${who}</b> ${esc(text)}</p>`
+      : `<div class="st-ph-head"><b>${who}</b><small>메시지 · 지금</small></div><p>${esc(text)}</p>`;
+    if (!m.head) this.g.chat?.dm(m.from, text);
+    el.onclick = () => { if (this.g.chat?.c && !this.g.cineOpen) this.g.chat.open(m.head ? 'room' : 'dm'); };
     el.classList.remove('hidden', 'out');
     clearTimeout(this.phoneT);
     this.phoneT = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.classList.add('hidden'), 500); }, m.ms || 9000);
@@ -414,6 +466,7 @@ export class Story {
     if (r.xp) g.gainXP(r.xp);
     g.cineOpen = false; this.busy = false;
     this.placeCast(null);
+    this.clearStage();
     g.completeQuest();
   }
 }

@@ -39,12 +39,40 @@ const fmt = (h) => `${Math.floor(h)}시${h % 1 ? ` ${Math.round((h % 1) * 60)}�
 export const CAST = {
   senior: { name: '송윤 선배', role: '오리엔테이션 도우미', intro: '3학년 · 새내기 도우미', color: '#1d3a6b', tint: '#7cc2ff',
     idle: '모르는 거 있으면 언제든 물어봐!' },
-  harin: { name: '명석', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#c9772f', tint: '#ffb36b', // id 는 옛 저장과 맞추려 그대로 (2026-12 하린 → 명석, 남자)
+  harin: { name: '채명석', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#c9772f', tint: '#ffb36b', // id 는 옛 저장과 맞추려 그대로 (2026-12 하린 → 채명석, 남자)
     look: { shirt: '#3f5f8a', pants: '#2a2f38', hair: '#1d1a19', hairStyle: 0, outer: 1, inner: '#ffffff', bag: '#20262e', skirt: false },
     idle: '같이 다니니까 덜 떨린다. 다음엔 어디 가?' },
-  junseo: { name: '준서', role: '같은 수업 수강생', intro: '새내기 · 팀플 조원', color: '#2f8f6b', tint: '#74e0aa',
+  junseo: { name: '안준호', role: '같은 수업 수강생', intro: '새내기 · 팀플 조원', color: '#2f8f6b', tint: '#74e0aa', // id 는 옛 저장과 맞추려 그대로 (2026-12 준서 → 안준호)
     look: { shirt: '#2f8f6b', pants: '#2a2f38', hair: '#1f1a17', hairStyle: 1, outer: 2, inner: '#e8e8e4', bag: '#20262e', sling: true },
     idle: '조사한 거 정리해서 단톡방에 올릴게.' },
+  // 입학식(story_ceremony.js) 옆자리에서 만나는 같은 과 동기 (사용자 2026-12 이름 목록)
+  jungin: { name: '정인', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#7a4fb5', tint: '#c9a6ff',
+    look: { shirt: '#efe6d6', pants: '#3b4a6b', hair: '#2e2420', hairStyle: 3, outer: 2, inner: '#7a4fb5', bag: '#6b3b2b', sling: true, skirt: false },
+    idle: '오늘 무슨 수업 있어? 같이 가자!' },
+  dakyung: { name: '윤다경', role: '같은 과 동기', intro: '새내기 · 우리 과 단톡방 방장', color: '#c24f6d', tint: '#ff9db5',
+    look: { shirt: '#c24f6d', pants: '#2a2f38', hair: '#1d1a19', hairStyle: 2, outer: 1, inner: '#f2f2f0', bag: '#20262e', skirt: false },
+    idle: '단톡방 공지 꼭 봐! 중요한 거 거기 다 올라와.' },
+  // 같은 과 동기 무리 (docs/구현계획.md 등장인물 12명): 단톡방(chat.js)과 번개 모임(meetup.js)에 나온다. 생김새는 사람마다 고정
+  seyeon: { name: '박세연', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#3d8fb0', tint: '#8fd3ef',
+    look: { shirt: '#e9e2d4', pants: '#3b4a6b', hair: '#3a2a20', hairStyle: 1, outer: 1, inner: '#3d8fb0', bag: '#e3dccf', skirt: true, tights: '#1b1b1b' } },
+  seohyun: { name: '장서현', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#b0576f', tint: '#ffa8c0', // 아이디어 '아워에라 인생네컷' 명단 (2026-12)
+    look: { shirt: '#f3d5dc', pants: '#2f3a52', hair: '#2b1d16', hairStyle: 2, outer: 0, inner: '#b0576f', bag: '#efe7dd' } },
+  kjunho: { name: '김준호', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#5b6b3a', tint: '#b5d27a',
+    look: { shirt: '#5b6b3a', pants: '#1f1f22', hair: '#141210', hairStyle: 0, outer: 2, inner: '#f2f2f0', bag: '#20262e' } },
+  junsang: { name: '유준상', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#8a5a3c', tint: '#e0a77a',
+    look: { shirt: '#c9b48f', pants: '#2d3a5c', hair: '#2e2420', hairStyle: 4, outer: 0, inner: '#f2f2f0', bag: '#2c4a6e', tee: false } },
+  yeojun: { name: '윤여준', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#3b5a9a', tint: '#8fb0f0',
+    look: { shirt: '#1f2a44', pants: '#4a6a9a', hair: '#1d1a19', hairStyle: 5, outer: 1, inner: '#d9d9d9', bag: '#20262e' } },
+  taehun: { name: '이태훈', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#a33a3a', tint: '#ff9a8a',
+    look: { shirt: '#7a2e3a', pants: '#1f1f22', hair: '#141210', hairStyle: 0, outer: 2, inner: '#2b2f36', bag: '#a33a3a', sling: true } },
+  jeongbeom: { name: '서정범', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#4a4f58', tint: '#c3c9d4',
+    look: { shirt: '#8a8f98', pants: '#2d3a5c', hair: '#1d1a19', hairStyle: 4, outer: 0, inner: '#f2f2f0', bag: '#3b5a3b', tee: true } },
+  jiwoo: { name: '류지우', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#2f8f8f', tint: '#7fe0d8',
+    look: { shirt: '#5ec4c9', pants: '#e8e4da', hair: '#4a3426', hairStyle: 0, outer: 1, inner: '#f2f2f0', bag: '#7d8794' } },
+  seongju: { name: '박성주', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#b07a2a', tint: '#f2c14e',
+    look: { shirt: '#f2c14e', pants: '#3b3530', hair: '#2e2420', hairStyle: 5, outer: 2, inner: '#1f2a44', bag: '#20262e' } },
+  janghyun: { name: '조장현', role: '같은 과 동기', intro: '새내기 · 같은 과 동기', color: '#6f5a9a', tint: '#c3b0f0',
+    look: { shirt: '#2b2f36', pants: '#5a5f66', hair: '#141210', hairStyle: 4, outer: 1, inner: '#ececec', bag: '#20262e', sling: true } },
 };
 
 export const CHAPTER = {
@@ -53,37 +81,16 @@ export const CHAPTER = {
   title: '신입생 첫 주',
   sub: '서울시립대에서 보내는 첫 일주일',
   reward: { money: 10000 },
+  // 첫 단계였던 '정문에서 만난 선배'(학교 역사, 이루매, 조작법)는 2026-12-06 프롤로그 입학식(story_ceremony.js) 부스로 옮겼다
   steps: [
     {
-      id: 'gate', title: '정문에서 만난 선배',
-      goal: '정문 앞 [송윤 선배]에게 말을 걸어 보세요',
-      target: 'npc:senior', on: { talk: 'senior' }, reward: { xp: 20 },
-      talk: { senior: [
-        { who: 'senior', text: ({ name }) => `어서 와! ${name} 맞지? 나는 새내기 도우미 송윤이야.` },
-        { who: 'senior', text: '시립대는 1918년에 경성공립농업학교로 시작했어. 백 년이 넘은 학교지.' },
-        { choice: [
-          { label: '백 년이요? 생각보다 오래됐네요', lines: [{ who: 'senior', text: '그치? 캠퍼스에 그때 지은 건물도 아직 남아 있어. 나중에 찾아봐.' }] },
-          { label: '농업학교였다니 신기해요', lines: [{ who: 'senior', text: '응, 그래서 오래된 건물 이름에 농(農) 자가 들어간 게 있어. 경농관처럼.' }] },
-        ] },
-        { who: 'senior', text: '학교 마스코트는 이루매야. 상징동물인 장산곶매의 어린 매래. 캠퍼스 어딘가에 숨어 있을지도?' },
-        { who: 'senior', text: '움직이는 건 WASD, 건물 앞에서 E를 누르면 들어갈 수 있어. M을 누르면 지도가 나오고.' },
-        { who: 'senior', text: '먼저 대학본부에 가서 학생증부터 받아 와. 같은 과 동기도 만날 수 있을 거야!' },
-      ] },
-      learn: { text: '서울시립대는 1918년 경성공립농업학교로 시작했어요.' },
-    },
-    {
-      id: 'idcard', title: '학생증과 첫 동기',
+      id: 'idcard', title: '학생증 받기',
       goal: '[대학본부]에서 학생증을 받으세요',
       cast: { harin: 'hq' }, target: 'place:hq', on: { action: 'idcard' }, reward: { xp: 30, money: 10000 },
       already: ({ s }) => !!s.inv.idcard,
       idle: { harin: '너도 학생증 받으러 왔어? 대학본부 안에서 받으면 돼.' },
       after: [
-        { who: 'harin', text: '어? 너도 방금 학생증 받았구나!' },
-        { who: 'harin', text: ({ dept }) => `나는 명석이야. ${dept} 새내기! 혹시 너도?` },
-        { choice: [
-          { label: '응, 나도 같은 과야. 반가워!', set: { harinFriend: 2 }, lines: [{ who: 'harin', text: '진짜? 다행이다, 아는 사람이 하나도 없어서 떨렸거든.' }] },
-          { label: '(어색하게) 아… 응, 안녕', set: { harinFriend: 1 }, lines: [{ who: 'harin', text: '하하, 나도 엄청 떨려. 앞으로 같이 다니자!' }] },
-        ] },
+        { who: 'harin', text: '너도 학생증 받았구나! 입학식 사진은 단톡방에 올려 뒀어.' },
         { who: 'harin', text: '참, 진짜 학생증은 우리WON뱅킹 앱으로 신청하고, 모바일ID 앱에 QR로 등록한대.' },
         { who: 'harin', text: '그 QR로 건물에도 들어가고 식권도 쓴대. 점심 먹으러 학생회관 갈래?' },
       ],
@@ -107,10 +114,10 @@ export const CHAPTER = {
     },
     {
       id: 'enroll', title: '첫 수강신청',
-      goal: '[T]를 눌러 시간표에서 수강신청을 해 보세요',
+      goal: '[T] 시간표나 정문 앞 레드포스 PC방에서 수강신청을 해 보세요',
       on: { action: 'enroll' }, reward: { xp: 10 },
       already: ({ s }) => s.tt.list.length > 0,
-      phone: { from: 'senior', text: '수강신청 했어? T 누르면 시간표 나와. 한 학기 17학점이 기본이고 9~20학점까지 담을 수 있어. 1학년은 글쓰기 과목이 필수니까 꼭 넣고! 모르겠으면 "추천 시간표" 눌러.', ms: 14000 },
+      phone: { from: 'senior', text: '수강신청 했어? T 누르면 시간표 나와. 한 학기 17학점이 기본이고 9~20학점까지 담을 수 있어. 1학년은 글쓰기 과목이 필수니까 꼭 넣고! 모르겠으면 "추천 시간표" 눌러. 제대로 해 보고 싶으면 정문 앞 PC방에서 장바구니 담고 정각에 광클!', ms: 15000 },
       learn: { text: '한 학기 17학점이 기본이고 9~20학점까지 신청할 수 있어요. 직전 학기 평점이 3.50 이상이면 3학점을 더 담을 수 있고, 1학년은 글쓰기 과목이 필수예요.' },
     },
     {
@@ -121,11 +128,11 @@ export const CHAPTER = {
     },
     {
       id: 'team', title: '팀플 조원 구하기',
-      goal: '강의실 앞에서 같은 수업을 듣는 [준서]에게 말을 걸어 보세요',
+      goal: '강의실 앞에서 같은 수업을 듣는 [안준호]에게 말을 걸어 보세요',
       cast: { junseo: 'college' }, target: 'npc:junseo', on: { talk: 'junseo' }, reward: { xp: 10 },
-      phone: { from: 'harin', text: '수업 어땠어? 교수님이 팀플 조 짜 오래! 강의실 앞에 있는 준서도 같은 수업이래. 말 걸어 봐!' },
+      phone: { from: 'harin', text: '수업 어땠어? 교수님이 팀플 조 짜 오래! 강의실 앞에 있는 준호도 같은 수업이래. 말 걸어 봐!' },
       talk: { junseo: [
-        { who: 'junseo', text: '어, 같은 수업 듣지? 나 준서야. 혹시 팀플 조 정했어?' },
+        { who: 'junseo', text: '어, 같은 수업 듣지? 나 안준호야. 준호라고 불러. 혹시 팀플 조 정했어?' },
         { who: 'me', text: '아직! 명석이랑 둘이야. 같이 할래?' },
         { who: 'junseo', text: '좋아! 그럼 역할부터 나눠 볼까? 너는 뭐 맡을래?' },
         { choice: [
@@ -138,7 +145,7 @@ export const CHAPTER = {
     },
     {
       id: 'library', title: '중도에서 팀플 준비',
-      goal: '[중앙도서관]에서 명석, 준서와 팀플을 준비하세요 (공부하기)',
+      goal: '[중앙도서관]에서 명석, 준호와 팀플을 준비하세요 (공부하기)',
       cast: { harin: 'lib', junseo: 'lib' }, target: 'place:lib', on: { action: 'study', place: 'lib' }, reward: { xp: 40 },
       idle: {
         harin: '왔어? 안에 들어가서 같이 공부하자.',

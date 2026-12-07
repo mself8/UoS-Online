@@ -758,7 +758,7 @@ export class People {
   update(dt, focus) {
     for (const p of this.list) {
       p.t += dt;
-      const d = Math.hypot(p.x - focus.x, p.z - focus.z);
+      const d = p.fixed ? 1e9 : Math.hypot(p.x - focus.x, p.z - focus.z); // fixed: 연출 중 정한 방향 그대로 (사진 찍기 등)
       const want = d < 6 ? Math.atan2(focus.x - p.x, focus.z - p.z) : p.base;
       const r = p.ch.root;
       r.rotation.y += Math.atan2(Math.sin(want - r.rotation.y), Math.cos(want - r.rotation.y)) * Math.min(1, dt * 3);

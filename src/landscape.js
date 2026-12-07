@@ -561,7 +561,8 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     for (let i = cx - n; i <= cx + n; i++) for (let j = cz - n; j <= cz + n; j++) for (const [tx, tz, r] of TG.get(`${i},${j}`) || []) if (Math.hypot(x - tx, z - tz) < r + pad) return true;
     return false;
   };
-  return { group, update, setNight, setSeason, treeCount: P.trees.length, lampCount: P.lamps.length, colliders, roadMask: P.mask, nearTree };
+  return { group, update, setNight, setSeason, treeCount: P.trees.length, lampCount: P.lamps.length, colliders, roadMask: P.mask, nearTree,
+    seats: P.benches.map((b) => ({ x: b.x, z: b.z, y: terrain.heightAt(b.x, b.z), rot: b.rot, kind: 'bench' })) }; // 앉기 (game.js)
 }
 
 // ---------------------------------------------------------------- 떨어지는 것 (벚꽃잎, 낙엽, 눈)

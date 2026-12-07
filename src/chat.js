@@ -1,0 +1,315 @@
+// 우리 과 단톡방 (docs/구현계획.md 1-5 '동기 관계와 단톡방': 휴대폰 채팅 모양, 특정 앱 모양은 아님).
+// 입학식이 끝나면 방장 윤다경이 초대한다 (story_ceremony.js). 💬 단추나 P 키로 열면 휴대폰 화면으로 빨려 들어가듯 커진다.
+//   - 동기들이 하루 몇 번 말을 올린다. 방장은 학사달력 날짜에 맞춰 공지를 올린다 (날짜는 2026학년도 학사달력, 조사 파일 student_info.md 1장)
+//   - 번개: 이틀에 한 번쯤 오후에 "오늘 19 콜?" 같은 초대가 온다. '콜!' 하면 그 가게로 길 안내, 모이는 시각 앞뒤로 가게 앞에서 E → 모임 자리 (meetup.js)
+//   - 개인 메시지: 이야기 퀘스트의 휴대폰 메시지(story.phone)도 여기에 남는다
+// 기록은 저장 파일(s.chat)에: log(단톡방), dm(개인), q(올릴 차례를 기다리는 말), inv(지금 번개가 log 의 몇 번째인지)
+import { CAST } from './story_freshman.js';
+import { MEETS, placeOf, runMeetup } from './meetup.js';
+import { dateOfDay } from './season.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const GROUP = ['harin', 'jungin', 'dakyung', 'junseo', 'seyeon', 'kjunho', 'junsang', 'yeojun', 'taehun', 'jeongbeom', 'jiwoo', 'seongju', 'janghyun', 'seohyun'];
+const DAYS = '월화수목금토일';
+const wa = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '과' : '와'; }; // 받침 있으면 '과'
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const hm = (t) => { const m = Math.floor(t % 1440), h = Math.floor(m / 60); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m % 60).padStart(2, '0')}`; };
+const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+
+// 방장 공지 (월-일 → 말). 2026학년도 학사달력 (student_info.md 1-1, 1-2)
+const NOTICES = {
+  '3-3': ['📢 공지: 오늘부터 3/9까지 수강신청 확인·변경 기간! 시간표 한 번 더 확인하기'],
+  '3-5': ['📢 아프면 학생회관 2층 보건소! 학생증 있으면 진료랑 상담이 무료래'],
+  '3-18': ['📢 공지: 수강신청 취소는 3/18~3/20! 취소 안 하고 그냥 안 나가면 F래 😱'],
+  '4-27': ['📢 오늘이 수업일수 2/4… 중간고사 날짜는 과목마다 다르대. 강의계획서 꼭 봐!'],
+  '5-1': ['📢 오늘 5월 1일 개교기념일 🎂'],
+  '5-19': ['📢 공지: 5/19~5/25 보강주간! 휴일로 빠진 수업 보강이 있을 수 있어'],
+  '6-8': ['📢 공지: 다음 학기 교내장학 1차 신청 6/8~6/12, 이루넷 → 장학 → 장학금신청'],
+  '6-16': ['📢 기말고사 6/16~6/22 다들 화이팅 📚'],
+  '9-1': ['📢 2학기 개강! 9/7까지 수강신청 확인·변경 기간이야'],
+  '9-17': ['📢 공지: 수강신청 취소 9/17~9/21! 안 나가면 F 되는 거 잊지 말기'],
+  '10-26': ['📢 수업일수 2/4, 중간고사 시즌… 다들 살아 있지?'],
+  '11-17': ['📢 공지: 11/17~11/23 보강주간'],
+  '12-7': ['📢 공지: 다음 학기 교내장학 1차 신청 12/7~12/11'],
+  '12-15': ['📢 기말고사 12/15~12/21 마지막까지 화이팅 📚'],
+};
+// 하루 수다 (아무 동기나). [시각(시), 말, 답하는 말]
+const CHATTER = [
+  [8.7, '1교시 지각할 것 같아 ㅠㅠ 뛰는 중', 'ㅋㅋㅋ 언덕 조심해'],
+  [11.6, '오늘 학식 뭐 나와?', '식단표 보니까 맛있어 보이던데!'],
+  [13.2, '점심 먹고 나니까 너무 졸리다…', '나도 ㅠ 커피 수혈하러 간다'],
+  [15.5, '중도 3층 자리 많아?', '창가 쪽 비어 있어!'],
+  [17.4, '팀플 조 다들 정해졌어?', '난 아직… 같이 할 사람?'],
+  [22.5, '과제 몇 시까지야??', '자정까지! 서둘러'],
+  [10.2, '하늘못 오리 봤어? 귀여움 주의', '사진 찍었다 ㅋㅋ'],
+  [16.4, '배봉산 올라가 본 사람? 야경 좋대', '주말에 같이 가자!'],
+];
+const REPLIES = ['나도 콜', '콜콜', '나 갈래!', '나도 끼워 줘', '오 좋아'];
+
+export class Chat {
+  constructor(game) {
+    this.g = game;
+    this.on = false;
+    this.tab = 'room';
+    this.acc = 0;
+    $('story').insertAdjacentHTML('beforeend', `
+      <div id="chat" class="hidden"><div class="ph">
+        <div class="ph-top"><span id="ph-clock"></span><span>📶 🔋</span></div>
+        <div class="ph-head"><button class="ph-x" type="button" aria-label="닫기">‹</button><b id="ph-title"></b><small id="ph-count"></small></div>
+        <div class="ph-tabs"><button data-tab="room" type="button">단톡방</button><button data-tab="dm" type="button">개인 메시지</button></div>
+        <div id="ph-log"></div>
+        <div class="ph-foot" id="ph-foot"></div>
+      </div></div>`);
+    $('chat').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (e.target.id === 'chat' || b?.classList.contains('ph-x')) return this.close();
+      if (b?.dataset.tab) { this.tab = b.dataset.tab; return this.render(); }
+      if (b?.dataset.go) this.answer(true);
+      if (b?.dataset.no) this.answer(false);
+    });
+  }
+  get c() { return this.g.s.chat; }
+
+  // ---------------------------------------------------------- 들어가기·올리기
+  // 입학식이 끝나면 방장이 초대한다 (예전 저장으로 입학식을 이미 지났으면 조용히 들어간다)
+  join(quiet = false) {
+    const g = this.g, s = g.s;
+    if (s.chat) return;
+    s.chat = { log: [], dm: [], q: [], read: 0, inv: null, last: g.day, n: 0 };
+    this.sys(`${CAST.dakyung.name}님이 ${s.name}님을 초대했어요.`);
+    const t = s.t;
+    const hi = [
+      ['dakyung', '다들 입학 축하해 🎉 여기가 우리 과 단톡방이야!'],
+      ['harin', `${s.name} 들어왔다! 아까 입학식 옆자리 ㅎㅎ`],
+      ['jungin', '반가워!! 응원단 공연 최고였다'],
+      ['seyeon', '안녕하세요 26학번 박세연입니다 😊'],
+      ['taehun', '벌써 내일 개강이라니…'],
+      ['dakyung', '📢 공지: 학생증은 대학본부에서! 시간표는 미리 꼭 확인하기'],
+    ];
+    hi.forEach(([f, x], i) => this.queue(t + 1 + i * 1.5, f, x));
+    if (!quiet) g.toast(`💬 ${this.title()}에 들어왔어요 (${g.input.isTouch ? '💬 단추' : 'P'})`, 'gold');
+    this.badge();
+  }
+  title() { return `26학번 ${this.g.deptName()} 단톡방`; }
+  sys(x) { this.c.log.push({ f: 'sys', x, t: this.g.s.t }); }
+  queue(at, f, x, extra) { this.c.q.push({ at, f, x, ...extra }); this.c.q.sort((a, b) => a.at - b.at); }
+  post(f, x, extra = {}) {
+    const c = this.c, e = { f, x, t: this.g.s.t, ...extra };
+    if (!c) return; // 아직 단톡방에 안 들어갔으면 (예: 1장 전에 시대네컷) 글을 남기지 않는다
+    c.log.push(e);
+    if (c.log.length > 160) { const cut = c.log.length - 160; c.log.splice(0, cut); c.read = Math.max(0, c.read - cut); if (c.inv != null) c.inv -= cut; if (c.inv < 0) c.inv = null; }
+    if (this.on) { if (this.tab === 'room') this.render(); }
+    else if (f !== 'me' && f !== 'sys') this.g.story.phone({ from: f, text: x, head: this.title(), chat: true, ms: 5000 });
+    this.badge();
+    return c.log.length - 1;
+  }
+  // 이야기 퀘스트 휴대폰 메시지를 개인 메시지 칸에 남긴다
+  dm(from, text) {
+    const c = this.c;
+    if (!c) return;
+    c.dm.push({ f: from, x: text, t: this.g.s.t });
+    if (c.dm.length > 60) c.dm.shift();
+    if (this.on && this.tab === 'dm') this.render();
+  }
+
+  // ---------------------------------------------------------- 하루 일정
+  // 새 날 (game.rollDaily): 공지, 수다, 번개 초대를 오늘 시각에 줄 세운다
+  daily() {
+    const g = this.g, c = this.c;
+    if (!c || c.rolled === g.day) return; // 불러오기마다 rollDaily 가 다시 불려도 하루 한 번
+    c.rolled = g.day;
+    const d = g.day, base = d * 1440, dt = dateOfDay(d), key = `${dt.month}-${dt.date}`;
+    for (const x of NOTICES[key] || []) this.queue(base + 8 * 60 + 20 + Math.random() * 40, 'dakyung', x, { keep: true });
+    const bd = g.s.birthday; // 내 생일 (새 게임에서 고름): 아침에 동기들 축하
+    if (bd && bd.m === dt.month && bd.d === dt.date) {
+      this.queue(base + 8 * 60 + 5, 'dakyung', `🎂 오늘 ${g.s.name} 생일이래!! 다들 축하해 줘 🎉`, { keep: true });
+      ['harin', 'seyeon', 'jungin'].forEach((f, i) => this.queue(base + 8 * 60 + 7 + i * 2, f, ['생일 축하해!! 🎂', '생축생축 🥳 오늘 하루 행복해!', 'HBD!! 맛있는 거 먹어 🍰'][i], { keep: true }));
+    }
+    if (Math.random() < 0.55) {
+      const [h, x, y] = pick(CHATTER), a = pick(GROUP), b = pick(GROUP.filter((o) => o !== a));
+      const at = base + h * 60 + Math.random() * 20;
+      this.queue(at, a, x); this.queue(at + 2 + Math.random() * 4, b, y);
+    }
+    // 번개: 개강 다음 날 첫 번개, 그 뒤로 이틀에 한 번쯤 (기말 주간은 쉰다)
+    const termDay = d % 112;
+    if (c.inv == null && termDay >= 1 && termDay < 98 && (termDay === 1 || (d - c.last >= 2 && Math.random() < 0.6))) {
+      const kinds = Object.keys(MEETS), kind = kinds[c.n % kinds.length];
+      const m = MEETS[kind], A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
+      this.queue(base + (14 + Math.random() * 3) * 60, A, pick(m.ask), { inv: { kind, who: [A, B, C], at: base + m.hour * 60 } });
+      c.last = d;
+    }
+  }
+  // 번개에 부를 동기: 친한 사람일수록 자주 (이미 고른 사람 빼고)
+  friend(not = []) {
+    const B = this.g.s.bonds || {}, list = GROUP.filter((o) => !not.includes(o));
+    const w = list.map((o) => 1 + (B[o] || 0)), sum = w.reduce((a, b) => a + b, 0);
+    let r = Math.random() * sum;
+    for (let i = 0; i < list.length; i++) if ((r -= w[i]) <= 0) return list[i];
+    return list[0];
+  }
+
+  // ---------------------------------------------------------- 매 프레임 (game.update, 1초마다)
+  update(dt) {
+    const g = this.g, s = g.s;
+    if (!s.chat) { if (s.quest > 0) this.join(true); return; }
+    if ((this.acc += dt) < 1) return;
+    this.acc = 0;
+    const c = this.c;
+    while (c.q.length && c.q[0].at <= s.t) {
+      const e = c.q.shift();
+      if (s.t - e.at > 180 && !e.inv && !e.keep) continue; // 잠·긴 시간 건너뛰기로 세 시간 넘게 밀린 수다는 버린다 (학사 공지·생일 축하는 남긴다)
+      if (e.inv) {
+        if (c.inv != null || s.t > e.inv.at - 30) continue; // 이미 다른 번개가 있거나 너무 늦게 왔다
+        const i = this.post(e.f, e.x, { inv: { ...e.inv, st: 'open' } });
+        c.inv = i;
+        // 다른 동기 둘이 콜
+        e.inv.who.slice(1).forEach((f, k) => this.queue(s.t + 3 + k * 4 + Math.random() * 3, f, pick(REPLIES)));
+      } else this.post(e.f, e.x);
+    }
+    // 번개가 지나갔다
+    const inv = this.invite();
+    if (inv && s.t > inv.at + 90) {
+      if (inv.st === 'go') { this.post(inv.who[0], '어디야? 다음 번개엔 꼭 와 ㅠㅠ'); if (g.dest?.meet) g.clearDest(); }
+      inv.st = inv.st === 'go' ? 'miss' : inv.st === 'open' ? 'past' : inv.st;
+      c.inv = null; c.n++;
+      g.refreshHUD();
+    }
+  }
+  invite() { const c = this.c; return c && c.inv != null ? c.log[c.inv]?.inv : null; }
+
+  // 번개 답: 콜이면 가게로 길 안내
+  answer(go) {
+    const g = this.g, inv = this.invite();
+    if (!inv || inv.st !== 'open') return;
+    const m = MEETS[inv.kind];
+    inv.st = go ? 'go' : 'no';
+    this.post('me', go ? '콜! 나도 갈래' : '이번엔 패스 ㅠ 다음에 갈게!');
+    if (go) {
+      this.queue(g.s.t + 1.5, inv.who[0], `오케이! ${m.name} ${hhmm(m.hour)}에 봐 👍`);
+      this.route();
+      g.toast(`${m.icon} ${m.name} 번개 ${hhmm(m.hour)} · 길 안내를 켰어요`, 'gold');
+    } else {
+      this.queue(g.s.t + 2, inv.who[0], 'ㅇㅋ 다음에 꼭 같이 가자!');
+      this.c.inv = null; this.c.n++;
+    }
+    g.refreshHUD();
+    this.render();
+  }
+  route() {
+    const g = this.g, inv = this.invite(), P = inv && g.placeById[placeOf(MEETS[inv.kind])];
+    if (!P) return;
+    const d = g.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] };
+    g.setDest({ ...d, meet: true });
+  }
+  // HUD 퀘스트 칸 한 줄 (콜 한 번개)
+  sideLine() {
+    const inv = this.invite();
+    if (!inv || inv.st !== 'go') return null;
+    const m = MEETS[inv.kind];
+    return { title: `⚡ 번개: ${m.name} ${hhmm(m.hour)}`, desc: `${inv.who.map((o) => CAST[o].name).join(', ')}${wa(CAST[inv.who[inv.who.length - 1]].name)} 번개. 시간 맞춰 가게 앞에서 E` };
+  }
+  // 가게 앞 (game.checkZones): 모이는 시각 한 시간 전부터 한 시간 반 뒤까지
+  zone() {
+    const g = this.g, inv = this.invite();
+    if (!inv || inv.st !== 'go' || g.s.t < inv.at - 60 || g.s.t > inv.at + 90) return null;
+    const P = g.placeById[placeOf(MEETS[inv.kind])], p = g.player.pos;
+    if (!P || Math.hypot(P.spot[0] - p.x, P.spot[1] - p.z) > 9) return null;
+    return { kind: 'meet', text: `⚡ 번개 자리로 (${inv.who.map((o) => CAST[o].name.slice(-2)).join('·')})` };
+  }
+  async meet() {
+    const g = this.g, inv = this.invite();
+    if (!inv || this.busy) return;
+    this.busy = true;
+    if (g.dest?.meet) g.clearDest();
+    g.player.setRiding(false);
+    const r = await runMeetup(g, inv);
+    const c = this.c;
+    inv.st = 'done'; c.inv = null; c.n++;
+    c.q = c.q.filter((e) => e.at >= g.s.t); // 모임 동안 밀린 말은 버린다 (다음 날 아침에 어제 답장이 뒤늦게 뜨지 않게)
+    // 다음 날 아침 단톡방
+    const morning = (r.blackout ? g.day : g.day + 1) * 1440 + 9 * 60 + 10;
+    const [A, B, C] = inv.who;
+    if (r.blackout) {
+      this.queue(Math.max(g.s.t + 2, morning), B, '어제 기억나? ㅋㅋㅋㅋ');
+      this.queue(Math.max(g.s.t + 4, morning + 3), A, '📷 너 어제 이러고 있었음 ㅋㅋ (사진은 앨범에 넣어 둠)');
+      this.queue(Math.max(g.s.t + 6, morning + 6), C, '물 많이 마셔 ㅠㅠ 해장은 학식으로');
+    } else {
+      this.queue(morning, A, '어제 재밌었다 ㅋㅋ 다음에 또 가자!');
+      this.queue(morning + 4, C, '사진 잘 나왔더라 👍');
+    }
+    this.busy = false;
+    g.refreshHUD();
+    g.save();
+  }
+
+  // ---------------------------------------------------------- 화면
+  badge() {
+    const c = this.c, b = $('chat-badge'), btn = document.querySelector('[data-open="chat"]');
+    btn?.classList.toggle('hidden', !c);
+    if (!c || !b) return;
+    const n = c.log.slice(c.read).filter((e) => e.f !== 'me' && e.f !== 'sys').length;
+    b.textContent = n > 99 ? '99+' : n;
+    b.classList.toggle('hidden', !n);
+  }
+  open(tab = 'room') {
+    const g = this.g;
+    if (!this.c || this.on || g.cineOpen || g.modalOpen || g.mapOpen) return;
+    this.on = true; this.tab = tab;
+    g.overlayOpen = true;
+    $('st-phone').classList.add('hidden');
+    $('chat').classList.remove('hidden', 'out');
+    this.render();
+  }
+  close() {
+    if (!this.on) return;
+    this.on = false;
+    this.c.read = this.c.log.length;
+    this.badge();
+    $('chat').classList.add('out');
+    setTimeout(() => { if (!this.on) $('chat').classList.add('hidden'); }, 260);
+    this.g.overlayOpen = false;
+  }
+  // 열려 있을 때 키 (game.update): Esc·P 닫기, Enter·Space 열린 번개에 콜
+  keys() {
+    const k = (a, b) => this.g.input.consume(a) || (b && this.g.input.consume(b));
+    if (k('escape') || k('p', 'ㅔ')) this.close();
+    else if (k('enter') || k(' ')) { if (this.invite()?.st === 'open') this.answer(true); }
+    else if (k('tab')) { this.tab = this.tab === 'room' ? 'dm' : 'room'; this.render(); }
+  }
+  render() {
+    const g = this.g, c = this.c, room = this.tab === 'room';
+    $('ph-clock').textContent = g.timeText();
+    $('ph-title').textContent = room ? this.title() : '개인 메시지';
+    $('ph-count').textContent = room ? GROUP.length + 1 : '';
+    document.querySelectorAll('#chat .ph-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
+    const list = room ? c.log : c.dm;
+    let html = '', lastDay = -1, lastF = null;
+    for (const e of list) {
+      const d = Math.floor(e.t / 1440);
+      if (d !== lastDay) { const dt = dateOfDay(d); html += `<div class="ph-day">${dt.year}년 ${dt.month}월 ${dt.date}일 ${DAYS[d % 7]}요일</div>`; lastDay = d; lastF = null; }
+      if (e.f === 'sys') { html += `<div class="ph-sys">${esc(e.x)}</div>`; lastF = null; continue; }
+      const me = e.f === 'me', def = CAST[e.f], cont = lastF === e.f;
+      lastF = e.f;
+      const body = e.inv ? this.card(e.inv) : `<p>${esc(e.x)}</p>`;
+      html += `<div class="ph-msg${me ? ' me' : ''}${cont ? ' cont' : ''}">`
+        + (me ? '' : `<i class="av" style="background:${def?.color || '#888'}">${esc((def?.name || e.f).slice(-2, -1) || '?')}</i>`)
+        + `<div class="bd">${me || cont ? '' : `<b>${esc(def?.name || e.f)}</b>`}${e.inv ? `<p>${esc(e.x)}</p>` : ''}${body}</div><time>${hm(e.t)}</time></div>`;
+    }
+    if (!list.length) html = `<div class="ph-sys">${room ? '아직 대화가 없어요' : '받은 개인 메시지가 없어요'}</div>`;
+    const el = $('ph-log');
+    el.innerHTML = html;
+    el.scrollTop = el.scrollHeight;
+    const inv = this.invite();
+    $('ph-foot').textContent = room && inv?.st === 'open' ? (g.input.isTouch ? '번개에 답하려면 콜! 또는 다음에를 누르세요' : 'Enter 콜! · Esc 닫기 · Tab 개인 메시지')
+      : g.input.isTouch ? '‹ 를 누르면 닫혀요' : 'Esc·P 닫기 · Tab 개인 메시지';
+  }
+  card(inv) {
+    const m = MEETS[inv.kind], d = Math.floor(inv.at / 1440);
+    const when = d === this.g.day ? '오늘' : `${dateOfDay(d).month}/${dateOfDay(d).date}`;
+    const state = { open: '', go: '✅ 간다고 했어요 · 지도에 길 안내 중', no: '이번엔 쉬기로 했어요', done: '🎉 다녀왔어요', miss: '⏰ 못 갔어요', past: '⏰ 지난 번개' }[inv.st] || '';
+    return `<div class="ph-inv"><small>⚡ 번개</small><b>${m.icon} ${esc(m.name)}</b><span>${when} ${hhmm(m.hour)} · ${esc(inv.who.map((o) => CAST[o].name).join(', '))}</span>`
+      + (inv.st === 'open' && this.invite() === inv ? '<div class="ph-btns"><button data-go="1" type="button" class="go">콜!</button><button data-no="1" type="button">다음에</button></div>' : `<em>${state}</em>`)
+      + '</div>';
+  }
+}

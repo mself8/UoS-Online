@@ -115,7 +115,7 @@ export function buildPond(water, terrain, opts) {
       rocks.push({ x, z, y: Math.max(L, terrain.heightAt(x, z)) - 0.05, sx: 0.4 + r() * 0.25, sy: 0.4 + r() * 0.2, sz: 0.4 + r() * 0.2, rot: r() * 6.28 });
     }
   }
-  // 물가 돌계단 옹벽 자리(opts.pondSkip)에는 돌을 두지 않는다
+  // 물가 나무 데크 옹벽 자리(opts.pondSkip)에는 돌을 두지 않는다
   const inPoly = (x, z, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[i][0]) * (z - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
   for (let k = rocks.length - 1; k >= 0; k--) if ((opts.pondSkip || []).some((q) => inPoly(rocks[k].x, rocks[k].z, q))) rocks.splice(k, 1);
 

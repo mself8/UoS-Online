@@ -31,6 +31,16 @@
     <p id="loadtext">캠퍼스 지도를 펼치는 중…</p>
   </div>
 </div>
+<script>
+// 게임 코드를 못 읽는 브라우저(오래된 iOS, 일부 앱 안 브라우저)에서는 불러오기 화면이 그대로 멈춘다. 그럴 때 안내를 띄운다.
+// main.js 가 읽히면 맨 먼저 window.__uosStarted 를 켜고, 그 뒤로는 main.js 가 글을 바꾼다.
+(function () {
+  var ask = ' 크롬이나 사파리 최신 버전으로 열어 주세요. 카카오톡에서 열었다면 메뉴의 "다른 브라우저로 열기"를 눌러 주세요.';
+  function stuck(why) { if (!window.__uosStarted) document.getElementById('loadtext').textContent = why + ask; }
+  if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) stuck('이 브라우저에서는 게임을 열 수 없어요.');
+  setTimeout(function () { stuck('게임이 시작되지 않았어요.'); }, 20000);
+})();
+</script>
 
 <!-- 타이틀 / 입학 -->
 <div id="title" class="screen hidden">
@@ -59,6 +69,7 @@
       <label>이름<input id="in-name" maxlength="10" placeholder="게임에서 쓸 이름" required></label>
       <label>단과대학<select id="in-college"></select></label>
       <label>학과, 학부<select id="in-dept"></select></label>
+      <label>생일 <span class="muted small">(고르면 그날 동기들이 축하해 줘요)</span><span class="bday"><select id="in-bm"><option value="">월</option></select><select id="in-bd"><option value="">일</option></select></span></label>
       <div class="row">
         <button type="button" id="btn-back" class="btn">뒤로</button>
         <button type="submit" class="btn primary">입학하기</button>
@@ -85,11 +96,14 @@
   </div>
 
   <div id="quest" class="panel">
+    <button id="q-fold" type="button" title="퀘스트 접기·펼치기 (Q)" aria-label="퀘스트 접기"></button>
     <div class="q-head">퀘스트</div>
     <div id="q-title"></div>
     <div id="q-desc" class="muted small"></div>
     <div id="q-dist" class="small"></div>
     <div id="q-next" class="small"></div>
+    <div class="q-head daily side">서브 퀘스트</div>
+    <ul id="side"></ul>
     <div class="q-head daily">오늘의 할 일</div>
     <ul id="daily"></ul>
   </div>
@@ -98,11 +112,13 @@
   <div id="prompt" class="pill hidden"></div>
   <div id="toasts"></div>
 
-  <div id="hotkeys" class="muted small">이동 WASD · 달리기 Shift · 점프 Space · 상호작용 E · 지도 M · 시간표 T · 도장 B · 가방 I · 메뉴 Esc</div>
+  <div id="hotkeys" class="muted small">이동 WASD · 달리기 Shift · 점프 Space · 상호작용 E · 지도 M · 시간표 T · 도장 B · 가방 I · 사진기 C · 단톡방 P · 퀘스트 접기 Q · 메뉴 Esc</div>
   <div id="menu-btns">
     <button data-open="map" data-key="M" title="지도 (M)">🗺️</button>
     <button data-open="tt" data-key="T" title="시간표, 수강신청 (T)">🗓️</button>
     <button data-open="stamps" data-key="B" title="도장판 (B)">🏅</button>
+    <button data-open="chat" data-key="P" title="단톡방 (P)" class="hidden">💬<i id="chat-badge" class="hidden"></i></button>
+    <button data-open="camera" data-key="C" title="사진기 (C)">📷</button>
     <button data-open="bag" data-key="I" title="가방 (I)">🎒</button>
     <button data-open="system" data-key="Esc" title="메뉴, 처음 화면으로 (Esc)">⚙️</button>
   </div>
