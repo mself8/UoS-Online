@@ -990,6 +990,8 @@ def main():
     rename, ovb = ov.get('rename', {}), ov.get('buildings', {})
 
     def make_building(bid, ring, name, kind, campus, h=None, lv=None, part=None):
+        if part is None and ovb.get(f'id:{bid}', {}).get('pts'):  # 'id:번호' pts: OSM 윤곽 대신 (기운 지붕을 따라 그린 아파트처럼 자리가 어긋난 건물)
+            ring = [tuple(q) for q in ovb[f'id:{bid}']['pts']]
         a = area(ring)
         if a < 0:  # 반시계 방향(x 동, z 남 기준)으로 맞춘다
             ring = ring[::-1]
