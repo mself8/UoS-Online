@@ -132,7 +132,7 @@ export async function runHangang(g, inv) {
   D.shot((dt, t) => {
     const h = S.focus && S.focus !== 'me' && S.heads[S.focus];
     if (S.fix) { tp.copy(S.fix[0]); tl.copy(S.fix[1]); }
-    else if (h) { tp.set(h.x * 0.3 - 0.2, h.y + 0.35, base.z + 2.4); tl.copy(h); }
+    else if (h) { tp.set(base.x + (h.x - base.x) * 0.3 - 0.2, h.y + 0.35, base.z + 2.4); tl.copy(h); } // 말하는 사람 앞 (장면 기준 좌표: 지도 좌표에 0.3 을 곱하면 수십 m 밖으로 빠졌다, 사용자 2026-12-07 "너무 크게 줌아웃")
     else { const a = Math.sin(t * 0.08) * 0.5; tp.set(base.x + Math.sin(a) * 4.2, base.y + 2.1, base.z - 4.0); tl.set(base.x + Math.sin(a) * 6, base.y + 1.2, base.z + 12); }
     const k = first ? 1 : 1 - Math.exp(-dt * 2.2); first = false;
     cp.lerp(tp, k); cl.lerp(tl, k); cam.position.copy(cp); cam.lookAt(cl);
