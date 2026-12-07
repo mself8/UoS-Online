@@ -4,6 +4,7 @@
 //   가장자리 바깥 땅이 0.4m 넘게 낮으면 옹벽 면, 위에 관목 띠와 떨어지지 않게 얇은 충돌 벽 (계단 자리와 건물 쪽은 비운다).
 // 계단(a 아래 끝 가운데 → b 위 끝 가운데, 폭 w): 아래는 a 의 땅, 위는 b 너머 마당 높이. 단 높이 약 15cm, 양옆 낮은 콘크리트 벽.
 // wall: 옹벽 면 색 (기본 회색 돌, '#9c7766' 은 벽돌 무늬). building: 그 건물 1층 바닥을 마당 높이 + floorUp 으로 (h 가 있으면 그 높이 조각만), noGrade 면 건물 터를 다지지 않는다. ground: 터 다지기 높이 = 마당 높이 + ground.
+//   building.inside: 이름 대신 마당 안에 가운데가 든 건물 모두. groundTop: 윗면 판을 돌 색 대신 땅 그림(풀, 길)으로.
 // 경사로(ramp: a 아래 끝 가운데 → b 위 끝 가운데, y0 생략 시 a 의 땅, y1): 높이가 a→b 로 고르게 오르는 판. 지형 격자는 그대로 두고
 //   (옆 건물 벽이 묻히지 않게) 판을 그 위에 얹는다. rail: 관목 대신 쇠 난간. abut: 바깥이 테니스장 단인 변은 벽, 난간을 두지 않는다.
 //   경사로(와 walk 가 있는 마당) 위를 지나는 땅의 보도는 잘라내고, 가운데 선(a→b, walk)을 hidden 보도로 걷는 길 그물에 잇는다.
@@ -149,6 +150,29 @@ export const LEVELS = [
     pts: [[-91.1, -113.0], [-77.0, -112.3], [-77.1, -110.6], [-74.4, -110.6], [-74.4, -104.6], [-76.6, -104.6], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]],
     stairs: [{ a: [-83.75, -110.38], b: [-83.65, -112.63], w: 13.0, name: '자주터 북서 마당 계단' }], // 수치지형도 폭 14.1m (x -91.1 ~ -77.0) 에서 서쪽 끝을 0.85m 줄임: 5m 격자가 옹벽 위 땅(x -95)에서 내려오는 비탈이 아랫단 위로 비친다
   },
+  // 자동화온실 동쪽 온실 마당 세 단. 근거: 국토지리정보원 1:5000 수치지형도 37705063
+  //   옹벽 F004 …000825 (콘크리트, 높이 2.0m, 상단선) (137.8,54.2)(137.4,76.5)(136.8,100.5), …000829 (2.0m) (150.9,54.2)(150.5,76.9)(150.0,98.7): 남북으로 곧게 두 줄
+  //   옹벽 …000858 (1.5m): 자동화온실 동쪽 벽을 따라 내려가 남쪽 흙 마당(x 115 ~ 128, z 83 ~ 101)을 감싼다. 옹벽 …001362 (2.0m): 동쪽 가 x 170
+  //   35m 등고선이 가운데 단(x 141, z 51 ~ 96)을, 40m 등고선이 동쪽 옹벽 위(x 170)를 따라간다
+  // 그래서 서쪽 단 = 자동화온실 바닥(16.8) + 1.5 = 18.3, 가운데 단 = 35m 쯤(20.4, 남쪽 낮은 숲 마당과 같게), 동쪽 단 = 그 위 2m 와 동쪽 옹벽 밑(40 - 2m) 사이 22.9.
+  // 전에는 5m 등고선 지형이 x 125 → 170 을 17.7 → 25.5 매끈한 비탈로 이어 온실이 비탈에 떠 있었다.
+  // 윗면은 돌 판 대신 땅 그림 그대로(groundTop, world.js 가 땅 재질로 그린다), 단 위 온실(이름 없는 유리 건물)은 1층 바닥을 단 높이로 (building.inside)
+  // 옹벽 위 난간·관목은 사진이 없어 두지 않는다 (open). 동쪽 단 남쪽 끝은 등고선을 따라 숲 비탈로 내려간다 (수치지형도에 옹벽 없음)
+  {
+    name: '온실 서쪽 단', level: 18.3, open: true, groundTop: true,
+    building: { inside: true, floorUp: 0.3, ground: 0 },
+    pts: [[125.1, 54.2], [137.8, 54.2], [137.4, 76.5], [136.8, 100.5], [120.1, 102.0], [115.4, 101.5], [116.5, 82.8], [124.3, 83.0]],
+  },
+  {
+    name: '온실 가운데 단', level: 20.4, open: true, groundTop: true,
+    building: { inside: true, floorUp: 0.3, ground: 0 },
+    pts: [[137.8, 54.2], [150.9, 54.2], [150.5, 76.9], [150.0, 98.7], [136.8, 100.5], [137.4, 76.5]],
+  },
+  {
+    name: '온실 동쪽 단', level: 22.9, open: true, groundTop: true,
+    building: { inside: true, floorUp: 0.3, ground: 0 },
+    pts: [[150.9, 54.2], [166.5, 54.9], [170.4, 57.0], [169.4, 84.4], [169.5, 90.5], [150.2, 90.5], [150.5, 76.9]],
+  },
 ];
 
 // 마당 높이 (경사로는 a→b 로 고르게)
@@ -171,7 +195,12 @@ export function prepLevels(data) {
     const B = L.building;
     if (!B) continue;
     for (const b of data.buildings) {
-      if (!b.campus || b.name !== B.name || (B.h !== undefined && b.h !== B.h)) continue;
+      if (!b.campus) continue;
+      if (B.inside) { // 마당 안에 가운데가 든 건물 모두 (이름 없는 온실들)
+        if (b.pts.length < 3) continue;
+        const cx = b.pts.reduce((t, p) => t + p[0], 0) / b.pts.length, cz = b.pts.reduce((t, p) => t + p[1], 0) / b.pts.length;
+        if (!pip(cx, cz, L.pts)) continue;
+      } else if (b.name !== B.name || (B.h !== undefined && b.h !== B.h)) continue;
       b.fixBase = L.level + B.floorUp;
       if (B.ground !== undefined) b.fixGround = L.level + B.ground; // 건물 둘레 터 다지기 높이 (생략하면 둘레 땅 가운데 값)
       if (B.noGrade) b.noGrade = true;
@@ -309,7 +338,7 @@ export function buildLevels(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [];
   if (!G) return { group, surfaces, colliders };
   const H = (x, z) => terrain.heightAt(x, z);
-  const slabs = {}, wall = [], walls = {}, hedge = [], stepBy = {}, rail = [];
+  const slabs = {}, wall = [], walls = {}, hedge = [], stepBy = {}, rail = [], groundSlabs = []; // groundSlabs: 땅 그림 윗면 (world.js 가 땅 재질로)
   const quad = (list, a, b, c, d) => { // 네 점(시계 반대로 바깥에서 볼 때)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
@@ -344,7 +373,7 @@ export function buildLevels(G, terrain, opts = {}) {
       for (const t of tris) for (const i of [t[0], t[2], t[1]]) pos.push(P[i][0], topAt(P[i][0], P[i][1]), P[i][1]);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
       if (g.attributes.normal.getY(0) < 0) { for (let k = 0; k < pos.length; k += 9) { for (let c = 0; c < 3; c++) { const t = pos[k + 3 + c]; pos[k + 3 + c] = pos[k + 6 + c]; pos[k + 6 + c] = t; } } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); }
-      (slabs[L.color || '#c3bfb5'] ||= []).push(g);
+      if (L.groundTop) groundSlabs.push(g); else (slabs[L.color || '#c3bfb5'] ||= []).push(g);
       surfaces.push({ poly: P, y: top, f: L.ramp && topAt, ...bbox(P) });
     }
     // 가장자리: 1m 토막마다 바깥 땅과 비교
@@ -480,7 +509,7 @@ export function buildLevels(G, terrain, opts = {}) {
     if (brick) for (const g of list) { const p = g.attributes.position, nm = g.attributes.normal, uv = []; for (let k = 0; k < p.count; k++) { const up = Math.abs(nm.getY(k)) > 0.5; uv.push((up || Math.abs(nm.getX(k)) < 0.5 ? p.getX(k) : p.getZ(k)) / 1.2, (up ? p.getZ(k) : p.getY(k) * 2) / 1.2); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
     add(list, brick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }), '계단');
   }
-  return { group, surfaces, colliders };
+  return { group, surfaces, colliders, groundSlabs };
 }
 
 // 붉은 벽돌 바른 쌓기 무늬 (1.2m 한 장 = 240px: 벽돌 20x10cm, 줄눈 1cm)

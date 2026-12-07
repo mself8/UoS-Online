@@ -2164,19 +2164,24 @@ export async function buildWorld(data, opts, progress) {
   HOLES.push(...garageHoles(GAR));
   HOLES.push(...wellHoles(WLP)); // 미래관 동쪽 선큰 마당 (lightwell.js)
   HOLES.push(...LVP.holes); // 옹벽 마당에서 바깥이 더 높은 가장자리 띠 (levels.js)
-  const NH = 32; // 2026-12-08 자주터 북서 계단 위 띠로 27개 (three r187 은 WebGL2 라 조각 셰이더 uniform 벡터가 224 넘게 보장)
+  const NH = 48; // 2026-12-08 자주터 북서 계단 위 띠로 27개, 온실 세 단으로 40개 남짓. 구멍 하나에 vec4 둘이라 96 벡터 (전 32개 x 셋과 같다; WebGL2 는 조각 셰이더 uniform 벡터 224 넘게 보장)
   if (HOLES.length > NH) console.warn('지형 구멍이 셰이더 한도보다 많다', HOLES.length);
-  const HOLE_U = { uHoleO: { value: [] }, uHoleT: { value: [] }, uHoleR: { value: [] } };
+  const HOLE_U = { uHoleA: { value: [] }, uHoleR: { value: [] } }; // A: 원점 xy + 방향 zw (구멍 하나에 uniform 벡터 둘)
   for (let i = 0; i < NH; i++) {
     const h = HOLES[i] || { o: [0, 0], t: [1, 0], r: [1, 0, 1, 0] };
-    HOLE_U.uHoleO.value.push(new THREE.Vector2(...h.o)); HOLE_U.uHoleT.value.push(new THREE.Vector2(...h.t)); HOLE_U.uHoleR.value.push(new THREE.Vector4(...h.r));
+    HOLE_U.uHoleA.value.push(new THREE.Vector4(h.o[0], h.o[1], h.t[0], h.t[1])); HOLE_U.uHoleR.value.push(new THREE.Vector4(...h.r));
   }
-  const groundMaterial = (G) => {
-  const groundTex = new THREE.CanvasTexture(G.canvas);
-  groundTex.colorSpace = THREE.SRGBColorSpace;
-  groundTex.anisotropy = opts.anisotropy;
-  const maskTex = new THREE.CanvasTexture(G.mask);
+  // noHoles: 지형 구멍을 뚫지 않는 땅 재질 (levels.js groundTop 마당 윗면: 구멍 띠 위를 덮는다). 바닥 그림 텍스처는 G 하나에 한 벌
+  const groundMaterial = (G, noHoles = false) => {
+  if (!G.tex) {
+    G.tex = new THREE.CanvasTexture(G.canvas);
+    G.tex.colorSpace = THREE.SRGBColorSpace;
+    G.tex.anisotropy = opts.anisotropy;
+    G.maskTex = new THREE.CanvasTexture(G.mask);
+  }
+  const groundTex = G.tex, maskTex = G.maskTex;
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0 });
+  groundMat.customProgramCacheKey = () => (noHoles ? 'ground-noholes' : 'ground'); // 같은 onBeforeCompile 글이라 셰이더를 같이 쓰지 않게
   groundMat.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: detail };
     sh.uniforms.maskMap = { value: maskTex };
@@ -2186,8 +2191,8 @@ export async function buildWorld(data, opts, progress) {
     Object.assign(sh.uniforms, HOLE_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetailUv;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvDetailUv = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv; uniform vec2 uHoleO[' + NH + ']; uniform vec2 uHoleT[' + NH + ']; uniform vec4 uHoleR[' + NH + '];')
-      .replace('#include <map_fragment>', `for (int k = 0; k < ${NH}; k++) { vec2 hd = vDetailUv - uHoleO[k]; float hu = dot(hd, uHoleT[k]), hv = dot(hd, vec2(-uHoleT[k].y, uHoleT[k].x));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D paverMap; uniform vec3 uGrass; uniform float uSnow; varying vec2 vDetailUv; uniform vec4 uHoleA[' + NH + ']; uniform vec4 uHoleR[' + NH + '];')
+      .replace('#include <map_fragment>', `for (int k = 0; k < ${noHoles ? 0 : NH}; k++) { vec2 hd = vDetailUv - uHoleA[k].xy; float hu = dot(hd, uHoleA[k].zw), hv = dot(hd, vec2(-uHoleA[k].w, uHoleA[k].z));
   if (hu > uHoleR[k].x && hu < uHoleR[k].y && hv > uHoleR[k].z && hv < uHoleR[k].w) discard; } // 선큰 광장, 지하 주차장 경사로 자리
 #include <map_fragment>
 vec3 mk = texture2D(maskMap, vMapUv).rgb;
@@ -2262,6 +2267,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 옹벽 마당과 계단 (levels.js)
   const LV = buildLevels(LVP, terrain, opts);
   LV.group.name = '마당과계단'; scene.add(LV.group);
+  if (LV.groundSlabs?.length) { // 땅 그림 윗면 마당 (온실 단): 바닥 그림과 같은 uv (core 사각형), 지형 구멍 띠 위를 덮는다
+    const g = mergeGeometries(LV.groundSlabs), P = g.attributes.position, uv = new Float32Array(P.count * 2);
+    const ux = x0 + ci0 * step, uw = (ci1 - ci0) * step, vz = z0 + cj0 * step, vd = (cj1 - cj0) * step;
+    for (let k = 0; k < P.count; k++) { uv[k * 2] = (P.getX(k) - ux) / uw; uv[k * 2 + 1] = 1 - (P.getZ(k) - vz) / vd; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, groundMaterial(G, true));
+    m.name = '땅 윗면 마당'; m.receiveShadow = opts.shadows; LV.group.add(m);
+  }
   for (const c of LV.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 배봉관 앞 분수대 (물길, 수반, 떨어지는 물, 양옆 계단)
   const FT = buildFountain(FTP, terrain, opts);
