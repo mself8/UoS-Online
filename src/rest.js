@@ -93,6 +93,9 @@ const APT_WOOD = [[140, 116], [158, 111.5], [163, 101], [172, 95.5], [187, 88], 
 // 서쪽 가 x 68 (그 서쪽은 전농중 운동장과 코트), 남쪽 가는 단지 남쪽 두 길 (141, 303) → (84, 360), (240, 369) → (120, 413) 언저리. 놀이터는 나무 막음(landscape.js)
 const APT_WOOD_W = [[66.5, 95], [78, 105], [94, 111], [103, 115.5], [112, 115.8], [140, 116], [140, 275], [202.2, 275], [197.37, 307.13], [172, 376.5],
   [150, 386.5], [125, 401], [105, 380], [86, 362], [68, 350]];
+// 전농중 운동장 (캠퍼스 밖, 자연과학관 남쪽): V-World 항공사진은 흙 운동장(베이지)에 붉은 달리기 길 한 줄(4레인, 약 54 x 5.4m, 남서 → 북동),
+// 북쪽 농구장은 파란 칠 (게임은 초록). OSM 면엔 surface 가 없다. 동쪽 흙 테니스장 빛은 courts.js SURROUND
+const JN_MID = { field: [13.26, 236.92], lanes: [[-10.8, 237.7], [-7.9, 242.3], [38.2, 212.1], [34.8, 208.3]], bball: [19.74, 189.68] };
 const MUSIC_NORTH_WOOD = [[252, -74], [262, -66.5], [275, -64.5], [285, -63], [306, -58.5], [319, -57], [319, -113], [308, -105.5], [300, -106.8], [262, -116.8], [247, -118], [247, -104], [249, -92], [250.5, -84]];
 // 국제학사 본관 동쪽 숲: 본관 동쪽 면(3m 밖)과 OSM 배봉산 숲 경계((321.6,-97.1) → (380.7,-159.6)) 사이 띠, 생활관 남쪽 면(z -172.7) 앞까지.
 // V-World 항공사진은 본관 동쪽 면부터 빽빽한 숲(본관 지붕은 7층이라 10m 남짓 서쪽으로 기울어 찍힘), 게임은 잔디에 나무 몇 그루
@@ -170,7 +173,13 @@ export function planRest(data) {
   data.areas.push({ t: 'natural=wood', pts: MUSIC_NORTH_WOOD.map((q) => q.slice()), campus: true, c: [278, -88] });
   data.areas.push({ t: 'natural=wood', pts: DORM_EAST_WOOD.map((q) => q.slice()), campus: true, c: [345, -135] });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [200, 180], per: 16, pad: 0.8 });
-  data.areas.push({ t: 'natural=wood', pts: APT_WOOD_W.map((q) => q.slice()), campus: false, outOnly: true, c: [120, 250], per: 18, pad: 0.8 }); // 맨 끝: 캠퍼스 숲 나무는 그대로
+  data.areas.push({ t: 'natural=wood', pts: APT_WOOD_W.map((q) => q.slice()), campus: false, outOnly: true, c: [120, 250], per: 18, pad: 0.8 });
+  for (const a of data.areas) {
+    if (a.t !== 'leisure=pitch' || a.campus) continue;
+    const near = (q) => Math.hypot(a.c[0] - q[0], a.c[1] - q[1]) < 2;
+    if (!a.sport && near(JN_MID.field)) { a.surface = 'dirt'; a.lanes = [{ pts: JN_MID.lanes.map((q) => q.slice()), n: 4 }]; }
+    if (a.sport === 'basketball' && near(JN_MID.bball)) a.palette = { surround: '#46678c', east: '#4f7299', west: '#4f7299', stripe: 0 };
+  } // 맨 끝: 캠퍼스 숲 나무는 그대로
   keep.push(circle(INMUN.ring.x, INMUN.ring.z, INMUN.ring.r + 0.6, 16));
   keep.push(circle(INMUN.planter.x, INMUN.planter.z, INMUN.planter.r + 0.4, 16));
   for (const b of data.buildings) {

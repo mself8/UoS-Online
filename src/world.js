@@ -268,7 +268,7 @@ function paintGround(data, rect, size) {
   const order = {
     'landuse=forest': 1, 'natural=wood': 1, 'natural=scrub': 1, 'leisure=park': 2, 'leisure=garden': 3,
     'landuse=grass': 3, 'landuse=meadow': 3, 'landuse=flowerbed': 4, 'leisure=playground': 5,
-    'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'area:mulch': 5, 'amenity=parking': 6, 'leisure=pitch': 7, 'leisure=track': 8, 'natural=water': 9,
+    'leisure=sports_centre': 5, 'area:paved': 5, 'area:dirt': 5, 'area:mulch': 5, 'amenity=parking': 6, 'leisure=track': 6.5, 'leisure=pitch': 7, 'natural=water': 9, // 트랙(속까지 찬 면)을 먼저, 그 안 경기장을 위에 (전일중 인조잔디)
   };
   const areas = data.areas.filter((a) => order[a.t]).sort((a, b) => order[a.t] - order[b.t]);
   for (const a of areas) {
@@ -308,6 +308,16 @@ function paintGround(data, rect, size) {
         if (a.sport === 'tennis') { fill(a.pts, '#a8644e', 'none'); break; }
         if (a.sport === 'basketball') { fill(a.pts, '#557f66', 'none'); break; }
         if (a.sport === 'jokgu') { fill(a.pts, '#5e8a5f', 'none'); break; }
+        if (a.surface === 'dirt') { // 흙 운동장 (rest.js: 전농중). lanes: 붉은 달리기 길 [짧은 변 두 점, 먼 끝 두 점], n 레인 흰 선
+          fill(a.pts, '#c4ae89', 'none');
+          for (const L of a.lanes || []) {
+            fill(L.pts, '#b4513c', 'none');
+            const [p0, p1, p2, p3] = L.pts, at = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+            g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = Math.max(1, 0.08 * sx);
+            for (let k = 1; k < L.n; k++) { path(g, [at(p0, p1, k / L.n), at(p3, p2, k / L.n)], false); g.stroke(); }
+          }
+          break;
+        }
         const color = nm === '운동장' && a.campus ? '#5f9a46' : '#5c9446';
         fill(a.pts, color);
         path(g, a.pts, true); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(1, 0.25 * sx); g.stroke();
