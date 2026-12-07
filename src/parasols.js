@@ -1,5 +1,7 @@
 // 큰 파란 파라솔: 중앙도서관 남서쪽 정원 (캠퍼스맵 21번 사진 1, 2025-05: 정원 돌길 옆 사람 키보다 높은 파란 팔각 파라솔 서너 개.
 // V-World 위성에서 서쪽 산책길(x 186..188) 바로 서쪽 파란 점 셋을 자리로)
+// 같은 사진: 가운데 기둥이 아니라 옆 기둥 파라솔 — 짙은 갈색 기둥이 천 서쪽 가장자리(산책길 반대쪽) 밑에 서고, 위 끝이 활처럼 휘어
+// 천 꼭대기 위로 넘어가 천을 매단다. 그래서 천 밑 가운데가 비어 있다 (사진: 둘째 파라솔 밑 긴 벤치)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
@@ -17,13 +19,17 @@ export function buildParasols(terrain, opts = {}) {
     // 천: 얕은 팔각 원뿔 (살 끝이 처진 모양), 꼭대기 작은 덮개
     const c = new THREE.ConeGeometry(R, 0.75, 8, 1, true); c.rotateY(Math.PI / 8); c.translate(x, y + H + 0.375, z); cloth.push(c);
     const t = new THREE.ConeGeometry(0.28, 0.25, 8); t.translate(x, y + H + 0.82, z); cloth.push(t);
-    // 기둥과 받침
-    const p = new THREE.CylinderGeometry(0.045, 0.045, H + 0.7, 8); p.translate(x, y + (H + 0.7) / 2, z); metal.push(p);
-    const b = new THREE.CylinderGeometry(0.32, 0.36, 0.12, 12); b.translate(x, y + 0.06, z); metal.push(b);
-    colliders.push({ pts: [[x - 0.3, z - 0.3], [x + 0.3, z - 0.3], [x + 0.3, z + 0.3], [x - 0.3, z + 0.3]], minx: x - 0.3, maxx: x + 0.3, minz: z - 0.3, maxz: z + 0.3, top: y + H + 0.8, name: P.name });
+    // 옆 기둥 (천 서쪽 가장자리 밑), 위 끝 휜 팔이 천 꼭대기 위로, 짧은 걸이로 천을 매단다. 받침은 십자 다리
+    const px = x - R * 0.95, gy = terrain.heightAt(px, z);
+    const p = new THREE.CylinderGeometry(0.055, 0.065, y + H + 0.3 - gy, 8); p.translate(px, (gy + y + H + 0.3) / 2, z); metal.push(p);
+    const arm = new THREE.CatmullRomCurve3([[px, y + H + 0.3], [px + 0.12, y + H + 0.95], [px + 0.7, y + H + 1.3], [x - 0.35, y + H + 1.2], [x, y + H + 1.0]].map(([u, v]) => new THREE.Vector3(u, v, z)));
+    metal.push(new THREE.TubeGeometry(arm, 16, 0.045, 6, false));
+    const hang = new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6); hang.translate(x, y + H + 0.9, z); metal.push(hang);
+    for (const r of [0, Math.PI / 2]) { const f = new THREE.BoxGeometry(0.9, 0.08, 0.12); f.rotateY(r); f.translate(px, gy + 0.04, z); metal.push(f); }
+    colliders.push({ pts: [[px - 0.3, z - 0.3], [px + 0.3, z - 0.3], [px + 0.3, z + 0.3], [px - 0.3, z + 0.3]], minx: px - 0.3, maxx: px + 0.3, minz: z - 0.3, maxz: z + 0.3, top: y + H + 1.3, name: P.name });
   }
   const mk = (list, mat) => { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = m.receiveShadow = !!opts.shadows; group.add(m); };
   mk(cloth, new THREE.MeshStandardMaterial({ color: '#1f6ad0', roughness: 0.8, side: THREE.DoubleSide, emissive: '#1d4f9e', emissiveIntensity: 0.45 })); // 밑면도 천을 비친 빛으로 밝은 파랑
-  mk(metal, new THREE.MeshStandardMaterial({ color: '#d9d9d6', roughness: 0.45, metalness: 0.5 }));
+  mk(metal, new THREE.MeshStandardMaterial({ color: '#4d3d31', roughness: 0.55, metalness: 0.35 })); // 사진: 짙은 갈색 칠 쇠 기둥
   return { group, colliders };
 }
