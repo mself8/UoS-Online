@@ -45,7 +45,7 @@ import { checkAchievements, currentTitle, achievementsHTML } from './achievement
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, SIDE_QUESTS,
-  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, foodEnergy,
+  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, foodEnergy, signPoi,
 } from './content.js';
 
 const SAVE_KEY = 'uos-online-save-v1';
@@ -124,9 +124,14 @@ export class Game {
         const q = data.pois.find((o) => o.cat === p.poi.cat && (!p.poi.name || o.name === p.poi.name) && (p.poi.campus === undefined || o.campus === p.poi.campus));
         if (q) P.point = q.p;
         P.range = p.r || 8;
+        P.signAt = q && world.signSpots?.get(q);
       } else if (p.point) {
         P.point = p.point; P.range = p.r || 10;
+        const q = p.sign && signPoi(data, p);
+        P.signAt = q && world.signSpots?.get(q);
       }
+      // 간판이 있는 가게: 간판 앞 땅에서 F (같은 건물 가게도 간판마다 따로, 건물 한가운데 찍힌 점은 밖에서 못 닿던 것)
+      if (P.signAt) { P.point = [P.signAt.x, P.signAt.z]; P.range = 2.6; }
       if (!P.polys.length && !P.point) { console.warn('장소를 못 찾음', p.name); continue; }
       if (P.polys.length) {
         const big = P.polys.slice().sort((a, b) => area(b) - area(a))[0];
@@ -502,8 +507,10 @@ export class Game {
       if (d <= 0 && P.actions.length) inside.push(P);
       if (d < nearD) { nearD = d; near = P; }
     }
-    // 점 장소(가게 등)를 앞에, 건물을 뒤에
-    this.nearPlaces = inside.sort((a, b) => (b.point ? 1 : 0) - (a.point ? 1 : 0));
+    // 점 장소(가게 등)는 가장 가까운 한 곳만 (같은 자리에 겹친 간판은 같이), 건물·구역은 그 뒤에
+    const pts = inside.filter((P) => P.point).map((P) => ({ P, d: Math.hypot(P.point[0] - x, P.point[1] - z) })).sort((a, b) => a.d - b.d);
+    const p0 = pts[0]?.P;
+    this.nearPlaces = [...pts.filter((o) => o.P === p0 || Math.hypot(o.P.point[0] - p0.point[0], o.P.point[1] - p0.point[1]) < 1).map((o) => o.P), ...inside.filter((P) => !P.point)];
     $('where').textContent = nearD <= 18 ? `${near.name}${nearD > 0 ? ' 근처' : ''}` : '';
 
     // 상호작용 대상 고르기: 인물, 지나가는 사람, 고양이, 따릉이, 장소

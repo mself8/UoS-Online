@@ -278,7 +278,7 @@ export const PLACES = [
   { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', price: 2500, energy: 15 }] },
   { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', price: 3500, energy: 18 }] },
   // 수강신청 풀코스 (sugang.js): 정문 앞 레드포스 PC방 시립대점 (전농로 222 3층, 네이버 플레이스 37.58394, 127.05362 → 게임 좌표)
-  { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
+  { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, sign: { cat: 'internet_cafe', name: '레드포스 PC방' }, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
   // 짜장면 배달 (story_jjajang.js): 하늘못 물가 나무 데크 (음악관 앞 가운데에서 반지름 11m, 방위 75°)
   { id: 'deck', name: '하늘못 나무 데크', icon: '🎬', point: [195.3, -53.4], r: 8, actions: [] }, // 별빛 영화제 자리 (starlight.js)
   // 음악관 앞 잔디 계단 (흰 공 조명, 배봉탕 옆): 짜장면 시켜 먹는 곳 (사용자 2026-12-07, story_jjajang.js)
@@ -286,11 +286,11 @@ export const PLACES = [
   // 후문던전 (uoslife.js): 서울시립대 후문 따릉이 대여소 자리 (OSM). 회기역에서 여기까지 찾아온다
   { id: 'backgate', name: '후문', icon: '🗝️', point: [68.1, -215.1], r: 9, actions: [{ type: 'dungeon', label: '🗝️ 후문던전 도전 (회기역에서 후문 찾아오기)' }] },
   // 프라자당구장 (카카오맵: 전농로 222, 레드포스 PC방과 같은 건물 · 2026-12-07). 당구 내기는 story_pool.js
-  { id: 'billiards', name: '프라자당구장', icon: '🎱', point: [-516.5, -96.5], r: 7, actions: [{ type: 'pool', label: '🎱 동기와 당구 내기 (4구)' }] },
+  { id: 'billiards', name: '프라자당구장', icon: '🎱', point: [-516.5, -96.5], r: 7, sign: { cat: 'billiards', name: '프라자당구장' }, actions: [{ type: 'pool', label: '🎱 동기와 당구 내기 (4구)' }] },
   // GS25 휘경럭키점 (카카오맵: 전농로38길 89 · 2026-12-07). 게임 지도엔 OSM 의 이름 없는 GS25 중 전농로38길 위 한 곳. 알바는 story_conv.js
-  { id: 'gs25', name: 'GS25 휘경럭키점', icon: '🏪', point: [-289.6, -523.1], r: 7, actions: [{ type: 'convjob', label: '🏪 편의점 아르바이트 (4시간)' }] },
+  { id: 'gs25', name: 'GS25 휘경럭키점', icon: '🏪', point: [-289.6, -523.1], r: 7, sign: { cat: 'convenience', name: 'GS25' }, actions: [{ type: 'convjob', label: '🏪 편의점 아르바이트 (4시간)' }] },
   // 아워에라 서울시립대본점 (셀프 사진관, 전농로36나길 4 · 네이버 플레이스 37.5849946, 127.0528810 → 게임 좌표). 네 컷은 photobooth.js
-  { id: 'ourera', name: '아워에라 (시대네컷)', icon: '📸', point: [-584.0, -209.5], r: 7, actions: [{ type: 'photobooth', label: '📸 동기들과 시대네컷 찍기' }] },
+  { id: 'ourera', name: '아워에라 (시대네컷)', icon: '📸', point: [-584.0, -209.5], r: 7, sign: { cat: 'photo', name: '아워에라' }, actions: [{ type: 'photobooth', label: '📸 동기들과 시대네컷 찍기' }] },
   // 통학 역 (OSM 역 노드 옆 출입구 앞): 청량리역은 역사 북쪽 왕산로 쪽, 회기역은 캠퍼스 쪽 남쪽 출입구
   { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
   { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [{ type: 'mt', label: '🎒 총MT 출발 (상봉역에서 경춘선 · 대성리 1박 2일)' }, { type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
@@ -556,7 +556,11 @@ PLACES.push(...FOOD_SPOTS.map((f) => ({ id: `food_${f.id}`, name: f.name, icon: 
 // 지도 자료(OSM)에 간판이 없는 집은 그 자리(p)에 가게 점을 넣는다 → 간판(signs.js)과 장소 자리가 생긴다. world 를 짓기 전에 부른다 (main.js)
 export function addFoodPois(data) {
   for (const f of FOOD_SPOTS) if (f.p && !data.pois.some((o) => o.name === f.poi && o.cat === f.cat)) data.pois.push({ cat: f.cat, name: f.poi, p: f.p, campus: false, cuisine: null });
+  // 이야기 가게(PC방·당구장·아워에라 …)도 지도 자료에 간판이 없으면 그 자리에 가게 점을 넣는다 (사용자 2026-12-07 "간판이 없는 경우도 있네 (아워에라)")
+  for (const P of PLACES) if (P.sign && P.point && !signPoi(data, P)) data.pois.push({ cat: P.sign.cat, name: P.sign.name, p: P.point, campus: false, cuisine: null });
 }
+// 장소의 간판 가게 점: 이름·종류가 같고 20m 안
+export const signPoi = (data, P) => data.pois.find((o) => o.cat === P.sign.cat && o.name === P.sign.name && Math.hypot(o.p[0] - P.point[0], o.p[1] - P.point[1]) < 20);
 
 // 주 퀘스트 판정에 쓰는 작은 함수 (g = game)
 const termWeek = (g) => Math.floor((g.day % 112) / 7) + 1;

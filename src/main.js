@@ -131,7 +131,7 @@ async function boot() {
   const evLabel = addLabel('', 'shop', () => game.fun.eventLabelPos(), 70);
   game.fun.onEventLabel = (t) => { evLabel.el.textContent = t; };
   for (const st of game.stations) addLabel(`🚲 따릉이 ${st.name.replace('서울시립대 ', '')}`, 'bike', () => [st.x, st.y + 1.9, st.z], 55);
-  for (const P of game.places.filter((p) => p.poi && p.point)) {
+  for (const P of game.places.filter((p) => (p.poi || p.signAt) && p.point)) { // signAt: 간판 앞에서 F 하는 이야기 가게 (PC방·당구장 …)
     if (P.id === 'peak') { addLabel(`⛰️ 배봉산 정상`, 'area', () => [P.point[0], world.terrain.heightAt(P.point[0], P.point[1]) + 5, P.point[1]], 400); continue; }
     addLabel(`${P.icon} ${P.name}`, 'shop', () => [P.point[0], world.terrain.heightAt(P.point[0], P.point[1]) + 3, P.point[1]], 50);
   }

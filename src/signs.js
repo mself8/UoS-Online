@@ -100,7 +100,7 @@ export function planSigns(data) {
 // 간판 판: 건물 높이(b.base, siteHeights 뒤)와 층 높이를 알아야 하므로 건물을 지은 뒤에
 export function buildSigns(signs, floorOf, opts = {}) {
   const group = new THREE.Group();
-  if (!signs.length) return { group, setNight() {} };
+  if (!signs.length) return { group, spots: new Map(), setNight() {} };
   // 1) 벽마다 층별로 나누기
   const walls = new Map();
   for (const s of signs) {
@@ -192,7 +192,17 @@ export function buildSigns(signs, floorOf, opts = {}) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = !!opts.shadows;
   group.add(mesh);
+  // 간판 앞 땅 자리 (가게 점 → {x, z}): 간판 가운데에서 길 쪽으로 1.3m. 가게 장소(game.js)는 이 자리에서 F 를 누른다
+  //   (사용자 2026-12-07 "같은 건물인 경우 가게 간판 앞에 가면 f 누를 수 있게, 각각 가게마다 다르게")
+  //   층마다 간판이 겹쳐 서면 자리도 겹치니, 벽 하나의 간판들을 가로 순서(같으면 아래층 먼저)대로 벽을 따라 고르게 나눠 선다
+  const spots = new Map(), byWall = new Map();
+  for (const it of items) if (!it.skip) { if (!byWall.has(it.e)) byWall.set(it.e, []); byWall.get(it.e).push(it); }
+  for (const [e, list] of byWall) {
+    list.sort((a, b) => (a.t0 + a.t1) - (b.t0 + b.t1) || a.y - b.y);
+    const ux = (e.bx - e.ax) / e.len, uz = (e.bz - e.az) / e.len;
+    list.forEach((it, k) => { const t = list.length === 1 ? (it.t0 + it.t1) / 2 : (k + 0.5) * e.len / list.length; spots.set(it.s.poi, { x: e.ax + ux * t + e.nx * 1.3, z: e.az + uz * t + e.nz * 1.3 }); });
+  }
   group.userData.count = items.filter((it) => !it.skip).length;
   group.userData.total = items.length;
-  return { group, setNight: (win) => { mat.emissiveIntensity = win * 0.85; } };
+  return { group, spots, setNight: (win) => { mat.emissiveIntensity = win * 0.85; } };
 }
