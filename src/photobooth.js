@@ -21,6 +21,9 @@ const POSES = [
   { label: '🙌 만세', arms: [[-2.9, -0.25], [-2.9, 0.25]] },
   { label: '🫶 머리 위 하트', arms: [[-3.0, 0.5], [-3.0, -0.5]] },
   { label: '😲 깜짝 놀라기', arms: [[-1.6, -0.7], [-1.6, 0.7]] },
+  { label: '🌊 파도타기', each: [-0.7, -1.5, -2.3, -3.0].map((a) => [[a, -0.15], [a, 0.15]]) }, // 왼쪽부터 팔이 점점 높게
+  { label: '🫡 경례', arms: [[0, 0], [-2.3, -0.55]] },
+  { label: '🙆 앞으로 나란히', arms: [[-1.5, 0], [-1.5, 0]] },
 ];
 
 function buildBooth(looks) {
@@ -48,8 +51,8 @@ function buildBooth(looks) {
   return { group: grp, people };
 }
 function pose(people, k) {
-  const [[lx, lz], [rx, rz]] = POSES[k].arms;
   people.forEach((ch, i) => {
+    const [[lx, lz], [rx, rz]] = POSES[k].each ? POSES[k].each[i] : POSES[k].arms;
     const flip = k === 0 && i % 2 ? -1 : 1; // 브이는 둘씩 다른 손
     ch.armL.rotation.set(flip > 0 ? lx : rx, 0, flip > 0 ? lz : -rz);
     ch.armR.rotation.set(flip > 0 ? rx : lx, 0, flip > 0 ? rz : -lz);
@@ -93,11 +96,13 @@ export async function runBooth(g) {
   await say([{ who: who[0], text: '자, 네 컷! 컷마다 포즈 맞추자!' }]);
   let cd = $('pb-count');
   if (!cd) { $('story').insertAdjacentHTML('beforeend', '<div id="pb-count" class="hidden"></div>'); cd = $('pb-count'); }
-  const shots = [];
+  const shots = [], used = [];
   for (let k = 0; k < 4; k++) {
     $('st-sub').classList.remove('hidden');
     $('st-name').textContent = `${k + 1} / 4`; $('st-text').textContent = '포즈를 고르세요';
-    const o = await st.ask(POSES.map((p, i) => ({ label: p.label, i })));
+    // 컷마다 다른 포즈 (사용자 2026-12-07 "네컷마다 포즈 다르게 해줘"): 앞 컷에서 고른 포즈는 빼고 고른다
+    const o = await st.ask(POSES.map((p, i) => ({ label: p.label, i })).filter((p) => !used.includes(p.i)));
+    used.push(o.i);
     $('st-sub').classList.add('hidden');
     pose(R.people, o.i);
     cd.classList.remove('hidden');
