@@ -129,7 +129,7 @@ export function planEntrances(data, terrain, isBlocked) {
   const osm = data.entrances || [];
   const out = [];
   for (const b of data.buildings) {
-    if (!b.campus || b.style === 'glass' || b.style === 'shed') continue;
+    if (!b.campus || ((b.style === 'glass' || b.style === 'shed') && !b.entrances)) continue; // 유리·가건물도 building_overrides 가 문을 정해 주면 둔다 (학생회관 동쪽 뜰 가건물 차양 밑 문)
     if (b.area < (b.name ? 120 : 400) && !b.entrances) continue; // 작은 조각도 정해 준 출입구(building_overrides entrances)는 둔다
     const pts = signedArea(b.pts) < 0 ? b.pts.slice().reverse() : b.pts;
     // 벽 i 의 위치 t 에 문을 둘 수 있는지 보고, 되면 자리 정보를 돌려준다
