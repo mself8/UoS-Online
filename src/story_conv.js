@@ -61,7 +61,6 @@ export async function runConvJob(g, { vacation = false } = {}) {
   const choose = async (opts) => { $('st-sub').classList.remove('hidden'); const o = await st.ask(opts); $('st-sub').classList.add('hidden'); if (o.lines) await say(o.lines); return o; };
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
   const boss = '점장님', CUST = '손님';
-  g.player.setRiding(false);
   D.begin({ hour: 12.5 });
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);

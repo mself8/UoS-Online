@@ -243,7 +243,6 @@ export async function runExam(g, e, x, kind) {
   const tp = quizTopic(e.name), pool = [...(QUIZ_TOPIC[tp] || QUIZ[tp] || QUIZ[e.subj] || QUIZ.liberal)].sort(() => Math.random() - 0.5); // 과목 이름에 맞는 세부 주제 (quiz_topics.js)
   for (const q of [...QUIZ.liberal].sort(() => Math.random() - 0.5)) if (pool.length < QN && !pool.includes(q)) pool.push(q);
   const qs = pool.slice(0, QN).map((q) => ({ ...q, order: q.a.map((t, i) => ({ t, ok: i === q.c })).sort(() => Math.random() - 0.5) }));
-  g.player.setRiding(false);
   D.begin({ hour: Math.max(9, Math.min(17, x.s / 60)) });
   await D.fade(true);
   const P = g.player.pos, O = V(P.x, P.y + 400, P.z);
@@ -281,7 +280,6 @@ export async function runAllNight(g, P) {
   const s = g.s, D = g.cine;
   const [px, pz] = P.spot;
   const h0 = g.minuteOfDay / 60, wake = (g.minuteOfDay < 6 * 60 ? g.day : g.day + 1);
-  g.player.setRiding(false);
   D.begin({ hour: h0 });
   await D.fade(true, { ms: 600 });
   // 도서관 건물 가운데를 입구 쪽 하늘에서 내려다본다 (가까운 건물에 가리지 않게 높이 잡고 천천히 다가간다)

@@ -115,7 +115,6 @@ export async function runHangang(g, inv) {
   // 오늘 이 시간 동안 빠지는 수업 (지금부터 밤 9시 반 사이에 시작하는 것)
   const wd = g.day % 7, m0 = Math.floor(g.minuteOfDay), back = 21.5 * 60;
   const skipped = (s.tt?.list || []).filter((e) => !e.done && e.days.some((x) => x.d === wd && x.s + 15 >= m0 && x.s < back) && e.last !== `${g.day}:${e.days.find((x) => x.d === wd)?.s}`);
-  g.player.setRiding(false);
   D.begin({ hour: 15.2, fog: [200, 1500] });
   await D.fade(true);
   await D.caption('회기역 → 자양(뚝섬한강공원)역', { sub: '경의중앙선 상봉 환승, 7호선 · 약 30분', ms: 2200 });

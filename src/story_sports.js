@@ -56,7 +56,6 @@ export async function runJeonnong(g) {
   const finalOpp = myDept === FINAL ? others[2] : FINAL;
   const rounds = [['8강', others[0], 2], ['4강', others[1], 2], ['결승', finalOpp, 3]];
   const mates = ['harin', 'kjunho', 'taehun'].filter((id) => CAST[id]);
-  g.player.setRiding(false);
   D.begin({ hour: 14.2 });
   await D.fade(true);
   const R = buildMatch(g, '#2f6fb3', '#c0392b', s.look);

@@ -79,7 +79,6 @@ export async function runTroika(g) {
   const choose = async (opts) => { $('st-sub').classList.remove('hidden'); const o = await st.ask(opts); $('st-sub').classList.add('hidden'); if (o.bond) st.bond(o.bond); if (o.lines) await say(o.lines); return o; };
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
   const B0 = s.bonds || {}, mates = ['harin', 'jungin', 'seyeon', 'dakyung'].sort((a, b) => (B0[b] || 0) - (B0[a] || 0)).slice(0, 2);
-  g.player.setRiding(false);
   D.begin({ hour: 19.6, fog: [60, 400] });
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);

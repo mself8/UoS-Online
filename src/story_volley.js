@@ -62,7 +62,6 @@ export async function runVolley(g) {
   const D = g.cine, st = g.story, s = g.s;
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
-  g.player.setRiding(false);
   D.begin({ hour: 12.5 }); // 실내 체육관: 밝은 조명
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);

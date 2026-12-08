@@ -1080,7 +1080,6 @@ export class Game {
       case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
         const n = s.tt.list.length;
         return { label: a.label, sub: n ? `이번 학기는 이미 ${n}과목 신청했어요` : '장바구니에 담고, 서버시간 10시 정각에 광클', disabled: !!n, onClick: async () => {
-          this.player.setRiding(false);
           const r = await this.sugang.run();
           if (r) this.toast(r.got ? `🎓 수강신청 끝! ${r.got}과목 신청${r.miss ? ` · 놓친 과목 ${r.miss}개는 '시간표 고치기'로 다른 과목을` : ' · 올클!'}` : '수강신청을 하나도 못 했어요… 시간표(T)에서 채워 주세요', r.got && !r.miss ? 'gold' : '');
           if (r?.got && !s.flags.sugangPC) { s.flags.sugangPC = true; this.gainXP(30); }
@@ -1562,7 +1561,6 @@ export class Game {
   async starlightScene() {
     const D = this.cine, L = this.starlight, h0 = this.hour;
     if (!L?.screenPos) return;
-    this.player.setRiding(false);
     D.begin();
     await D.fade(true, { ms: 600 });
     const sp = L.screenPos, n = L.screenN, ex = sp.x + n.x * 24, ez = sp.z + n.z * 24, gy = this.world.groundAt(ex, ez);

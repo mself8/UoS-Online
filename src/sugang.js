@@ -54,11 +54,64 @@ function screenTex(seed, login) {
       x.fillStyle = '#c9ced8'; x.fillRect(80, 64, 96, 10); x.fillRect(80, 82, 96, 10);
       return;
     }
-    const g = x.createLinearGradient(0, 0, w, h), hue = (seed * 67) % 360;
-    g.addColorStop(0, `hsl(${hue},60%,30%)`); g.addColorStop(1, `hsl(${(hue + 60) % 360},70%,18%)`);
-    x.fillStyle = g; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9; i++) { x.fillStyle = `hsla(${(hue + i * 40) % 360},80%,60%,0.7)`; x.fillRect((i * 53 + seed * 31) % w, (i * 37 + seed * 17) % h, 18 + (i % 3) * 12, 10 + (i % 4) * 6); }
+    // 다른 손님 화면 (사용자 2026-12-08 "피시방에서 우리 컴 말고 다른 컴은 롤, 피파 하는 화면으로"): 번갈아 AOS(롤 같은) 판, 축구 게임(피파 같은) 판.
+    //   실제 게임 캡처·로고는 쓰지 않고 장르 모양만 그린다
+    let k = seed * 9301 + 49297;
+    const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
+    (seed % 2 ? drawMoba : drawSoccer)(x, w, h, rnd);
   });
+}
+// AOS 판: 위에서 본 숲·길·강, 영웅 동그라미와 체력 줄, 아래 스킬 칸, 오른쪽 아래 작은 지도
+function drawMoba(x, w, h, rnd) {
+  x.fillStyle = '#2f4a2a'; x.fillRect(0, 0, w, h);
+  x.lineCap = 'round';
+  x.strokeStyle = '#7a6a4a'; x.lineWidth = 26; x.beginPath(); x.moveTo(-10, h + 10); x.lineTo(w + 10, -10); x.stroke(); // 가운데 길
+  x.strokeStyle = 'rgba(70,140,170,0.75)'; x.lineWidth = 18; x.beginPath(); x.moveTo(-10, 20); x.quadraticCurveTo(w * 0.5, h * 0.55, w + 10, h - 10); x.stroke(); // 강
+  for (let i = 0; i < 26; i++) { x.fillStyle = i % 2 ? '#1f3a1c' : '#284a24'; x.beginPath(); x.arc(rnd() * w, rnd() * h, 6 + rnd() * 9, 0, Math.PI * 2); x.fill(); } // 숲
+  const hero = (px, py, c) => {
+    x.fillStyle = c; x.beginPath(); x.arc(px, py, 6, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#111'; x.lineWidth = 1; x.stroke();
+    x.fillStyle = '#111'; x.fillRect(px - 9, py - 13, 18, 3); x.fillStyle = c === '#4aa3ff' ? '#3ddc6a' : '#ff4a4a'; x.fillRect(px - 9, py - 13, 18 * (0.3 + rnd() * 0.7), 3);
+  };
+  for (let i = 0; i < 6; i++) { const t = 0.3 + rnd() * 0.4; x.fillStyle = i % 2 ? '#7fb4ff' : '#ff8a8a'; x.fillRect(t * w + (rnd() - 0.5) * 30, (1 - t) * h + (rnd() - 0.5) * 20, 3, 3); } // 졸병
+  for (let i = 0; i < 3; i++) hero(w * (0.35 + rnd() * 0.25), h * (0.3 + rnd() * 0.3), '#4aa3ff');
+  for (let i = 0; i < 2; i++) hero(w * (0.5 + rnd() * 0.25), h * (0.2 + rnd() * 0.3), '#ff5a5a');
+  // 아래 스킬 칸
+  x.fillStyle = 'rgba(10,14,20,0.88)'; x.fillRect(w * 0.27, h - 26, w * 0.46, 26);
+  x.fillStyle = '#c8a24a'; x.beginPath(); x.arc(w * 0.27 + 12, h - 13, 9, 0, Math.PI * 2); x.fill();
+  for (let i = 0; i < 4; i++) { x.fillStyle = ['#3d6fd1', '#a04bd1', '#d18a3d', '#d13d4f'][i]; x.fillRect(w * 0.27 + 26 + i * 17, h - 22, 14, 12); }
+  x.fillStyle = '#3ddc6a'; x.fillRect(w * 0.27 + 26, h - 8, 64 * (0.5 + rnd() * 0.5), 3); x.fillStyle = '#3d8bff'; x.fillRect(w * 0.27 + 26, h - 4, 64 * (0.4 + rnd() * 0.6), 2);
+  // 작은 지도, 점수
+  x.fillStyle = '#16261a'; x.fillRect(w - 42, h - 42, 40, 40); x.strokeStyle = '#7a6a4a'; x.lineWidth = 3; x.beginPath(); x.moveTo(w - 40, h - 4); x.lineTo(w - 4, h - 40); x.stroke();
+  for (let i = 0; i < 6; i++) { x.fillStyle = i < 3 ? '#4aa3ff' : '#ff5a5a'; x.fillRect(w - 40 + rnd() * 34, h - 40 + rnd() * 34, 3, 3); }
+  x.fillStyle = 'rgba(10,14,20,0.8)'; x.fillRect(w / 2 - 34, 0, 68, 12);
+  x.font = `700 9px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = '#7fb4ff'; x.fillText(String(3 + Math.floor(rnd() * 12)), w / 2 - 20, 6); x.fillStyle = '#ffffff'; x.fillText(`${10 + Math.floor(rnd() * 20)}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}`, w / 2, 6);
+  x.fillStyle = '#ff8a8a'; x.fillText(String(2 + Math.floor(rnd() * 12)), w / 2 + 20, 6);
+}
+// 축구 게임 판: 중계 화면처럼 비스듬히 본 경기장, 두 팀 선수, 왼쪽 위 점수판, 오른쪽 아래 선수 위치 판
+function drawSoccer(x, w, h, rnd) {
+  x.fillStyle = '#1b1f2b'; x.fillRect(0, 0, w, h * 0.3);
+  for (let i = 0; i < 140; i++) { x.fillStyle = ['#c9d3e6', '#e6c9c9', '#3a4360', '#d8d0a8'][i % 4]; x.fillRect(rnd() * w, rnd() * h * 0.27, 2, 2); } // 관중석
+  const top = h * 0.3, L = (y) => (w * 0.5) * (0.62 + 0.38 * ((y - top) / (h - top))); // y 높이에서 경기장 반폭
+  for (let i = 0; i < 8; i++) { // 잔디 줄무늬
+    const y0 = top + ((h - top) * i) / 8, y1 = top + ((h - top) * (i + 1)) / 8;
+    x.fillStyle = i % 2 ? '#3f8f3a' : '#47a042'; x.beginPath(); x.moveTo(w / 2 - L(y0), y0); x.lineTo(w / 2 + L(y0), y0); x.lineTo(w / 2 + L(y1), y1); x.lineTo(w / 2 - L(y1), y1); x.fill();
+  }
+  x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 1.2;
+  x.beginPath(); x.moveTo(w / 2 - L(top), top); x.lineTo(w / 2 + L(top), top); x.lineTo(w / 2 + L(h), h); x.lineTo(w / 2 - L(h), h); x.closePath(); x.stroke();
+  x.beginPath(); x.moveTo(w / 2, top); x.lineTo(w / 2, h); x.stroke();
+  x.beginPath(); x.ellipse(w / 2, top + (h - top) * 0.55, 26, 12, 0, 0, Math.PI * 2); x.stroke();
+  const man = (px, py, c) => { const sz = 0.6 + 0.4 * ((py - top) / (h - top)); x.fillStyle = c; x.fillRect(px - 2.5 * sz, py - 9 * sz, 5 * sz, 7 * sz); x.fillStyle = '#f0d0b0'; x.fillRect(px - 1.5 * sz, py - 12 * sz, 3 * sz, 3 * sz); x.fillStyle = '#222'; x.fillRect(px - 2 * sz, py - 2 * sz, 4 * sz, 2 * sz); };
+  for (let i = 0; i < 14; i++) { const py = top + 12 + rnd() * (h - top - 16), px = w / 2 + (rnd() * 2 - 1) * L(py) * 0.9; man(px, py, i % 2 ? '#d83a3a' : '#2f5fd8'); }
+  x.fillStyle = '#ffffff'; x.beginPath(); x.arc(w * (0.4 + rnd() * 0.2), top + (h - top) * (0.4 + rnd() * 0.3), 1.8, 0, Math.PI * 2); x.fill();
+  // 점수판 (팀 이름 없이 색 칸)
+  x.fillStyle = 'rgba(8,10,16,0.9)'; x.fillRect(6, 6, 84, 14);
+  x.fillStyle = '#2f5fd8'; x.fillRect(8, 8, 8, 10); x.fillStyle = '#d83a3a'; x.fillRect(54, 8, 8, 10);
+  x.font = `700 9px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+  x.fillText(`${Math.floor(rnd() * 3)} - ${Math.floor(rnd() * 3)}`, 35, 13); x.fillText(`${20 + Math.floor(rnd() * 70)}'`, 76, 13);
+  // 선수 위치 판
+  x.fillStyle = 'rgba(20,60,30,0.85)'; x.fillRect(w - 46, h - 28, 42, 24); x.strokeStyle = 'rgba(255,255,255,0.6)'; x.strokeRect(w - 46, h - 28, 42, 24);
+  for (let i = 0; i < 10; i++) { x.fillStyle = i % 2 ? '#ff6a6a' : '#6a9aff'; x.fillRect(w - 44 + rnd() * 38, h - 26 + rnd() * 20, 2, 2); }
 }
 function buildRoom() {
   const grp = new THREE.Group();
@@ -211,7 +264,6 @@ export class Sugang {
     const g = this.g, st = g.story, s = g.s;
     if (this.on) return;
     this.on = true;
-    g.player.setRiding(false);
     const D = g.cine, p0 = g.player.pos, home = [p0.x, p0.z];
     D.begin({ hour: 12.5 });
     await D.fade(true);

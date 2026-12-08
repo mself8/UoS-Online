@@ -109,7 +109,6 @@ export async function runJjajang(g) {
   const [A, Bm, Cc] = mates;
   const h0 = Math.max(g.hour, 12);
   MAT = matSpot(g);
-  g.player.setRiding(false);
   D.begin({ hour: h0 });
   await D.fade(true);
   const y0 = g.world.groundAt(MAT[0], MAT[1]);
