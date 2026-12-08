@@ -362,6 +362,9 @@ function plan(data, terrain, isBlocked, opts) {
   }
   fillAreas(['landuse=forest', 'natural=wood']);
 
+  // 뜬 조각(lift) 밑은 지붕 덮인 통로·현관이라 관목·안내판을 두지 않는다 (인문학관 서쪽 정문처럼 두 층 높이로 들어간 현관 안)
+  const lifted = data.buildings.filter((b) => b.lift && b.pts && b.pts.length > 2);
+  const underLift = (x, z) => lifted.some((b) => pointInPoly(x, z, b.pts));
   // 5) 건물 앞 관목 (회양목 줄, 철쭉 무리, 모퉁이 향나무)
   const maxShrubs = opts.low ? 1200 : 4200;
   for (const bld of data.buildings) {
@@ -379,13 +382,13 @@ function plan(data, terrain, isBlocked, opts) {
         if (r() < 0.25) continue;
         const off = 2.0 + r() * 0.5;
         const x = x0 + (x1 - x0) * s / len + nx * off, z = z0 + (z1 - z0) * s / len + nz * off;
-        if (!inWorld(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.8) || nearLandmark(x, z) || !sp.ok(x, z, 0.8)) continue;
+        if (!inWorld(x, z) || mask.on(x, z, 0) || isBlocked(x, z, 0.8) || nearLandmark(x, z) || underLift(x, z) || !sp.ok(x, z, 0.8)) continue;
         shrubs.push({ sp: runKind, x, z, s: 0.8 + r() * 0.35 }); sp.add(x, z, 0.8);
       }
       // 모퉁이에 향나무
       if (r() < 0.3) {
         const x = x0 + nx * 3 + (x1 - x0) / len * 2, z = z0 + nz * 3 + (z1 - z0) / len * 2;
-        if (inWorld(x, z) && !mask.on(x, z, 0.5) && !isBlocked(x, z, 1) && sp.ok(x, z, 1)) { shrubs.push({ sp: 'juniper', x, z, s: 0.9 + r() * 0.4 }); sp.add(x, z, 1); }
+        if (inWorld(x, z) && !mask.on(x, z, 0.5) && !isBlocked(x, z, 1) && !underLift(x, z) && sp.ok(x, z, 1)) { shrubs.push({ sp: 'juniper', x, z, s: 0.9 + r() * 0.4 }); sp.add(x, z, 1); }
       }
     }
   }
@@ -521,7 +524,7 @@ function plan(data, terrain, isBlocked, opts) {
         // 길까지 거리: 바깥쪽으로 걸어가며 길을 만나는 거리
         let d = 99;
         for (let k = 1; k < 30; k++) if (mask.on(x + nx * k, z + nz * k, 0)) { d = k; break; }
-        if (mask.on(x, z, 0) || isBlocked(x, z, 0.6)) continue;
+        if (mask.on(x, z, 0) || isBlocked(x, z, 0.6) || underLift(x, z)) continue;
         if (!best || d < best.d) best = { x, z, d, rot: Math.atan2(nx, nz) };
       }
     }

@@ -76,7 +76,8 @@ export const LOOKS = {
     ramp: { toward: [1, 0], len: 4.8, w: 1.6 } }, // 문 동쪽 벽 따라 난간 경사로 (2011 사진 왼쪽 아래, 2026 사진 문 왼쪽 난간)
   // 음악관(2016): 건물은 music.js 가 따로 짓는다 (내민 유리 상자 밑 들어간 로비). 문 앞은 단과 계단만
   '음악관': { type: 'none', rise: 0.45 },
-  '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true, noCourt: true }, // 앞은 levels.js 정문 앞마당 판
+  // 인문학관 (위키미디어 2011 사진): 서쪽 정문은 내민 벽돌 덩어리에 두 층 높이로 깊게 들어간 현관(building_overrides split, lift 조각). 앞으로 나온 문틀은 없고 문은 안쪽 유리벽에
+  '인문학관': { type: 'none', rise: 0.6, noCourt: true }, // 앞은 levels.js 정문 앞마당 판
   // 박물관 (위키미디어 박물관 사진): 흰 박공 현관 안 뒷벽은 벽돌이 아니라 밝은 회색 판, 가운데 한 장짜리 반투명(간유리) 문 (폭 약 2.6m)
   '서울시립대학교박물관': { type: 'gable', color: '#ecebe6', depth: 4.7, extra: 4.0, door: 2.6, piers: 'granite', woodCeil: true, boards: true, roofColor: '#62676a', rise: 0.35, backWall: '#dddcd6', frosted: true, // 캠퍼스맵 29번 사진 1, 2: 둥근 화강석 기둥, 나무 판 천장에 둥근 등 셋, 박공 면 흰 세로 판벽, 짙은 회색 금속 지붕
     shift: 1.5, mark: true, vsign: { u: -1.78, text: '박물관', sub: 'MUSEUM' }, wallPlanters: [{ u0: -5.45, u1: -2.75, d: 1.2, h: 0.5, kind: 'balls', plaque: true }, { u0: 2.65, u1: 4.3, d: 0.9, h: 0.45, kind: 'hedge' }] }, // 위키미디어 박물관 사진: 현관 지붕은 문보다 1.5m 남쪽, 문 왼쪽 짙은 세로 이름판, 문에 둥근 마크, 왼쪽(현관 밖) 벽돌 화단에 둥근 회양목과 검은 표석, 오른쪽(현관 지붕 밑) 산울타리 화단
