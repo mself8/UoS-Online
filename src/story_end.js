@@ -104,7 +104,6 @@ function reply(g, e, polite) {
 // ------------------------------------------------------------ 종강: 빈 캠퍼스 노을 → 방학 고르기
 export async function runTermEnd(g) {
   const D = g.cine, s = g.s;
-  g.player.setRiding(false);
   D.begin({ hour: 18.4 });
   await D.fade(true);
   const P = g.placeById.pond || g.placeById.hall, [cx, cz] = P.anchor || P.spot, y0 = g.world.groundAt(cx, cz);

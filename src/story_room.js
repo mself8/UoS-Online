@@ -85,7 +85,6 @@ export async function runRoom(g, r) {
   const D = g.cine, st = g.story, s = g.s;
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   const AG = '부동산 사장님';
-  g.player.setRiding(false);
   D.begin({ hour: 14 });
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);
@@ -198,7 +197,6 @@ export async function runLiving(g) {
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   const ask = async (opts) => { $('st-sub').classList.remove('hidden'); const o = await st.ask(opts); $('st-sub').classList.add('hidden'); return o; };
   s.flags.living = g.day;
-  g.player.setRiding(false);
   D.begin({ hour: 12.5 }); // 방 형광등을 켠 밝기. 창밖만 밤
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);

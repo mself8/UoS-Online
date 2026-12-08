@@ -126,7 +126,6 @@ export async function runCC(g) {
   const s = g.s, c = s.cc, step = CC_STEPS[c.seen], D = g.cine, st = g.story, Y = c.id, name = CAST[Y].name;
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   const choose = async (opts) => { $('st-sub').classList.remove('hidden'); const o = await st.ask(opts); $('st-sub').classList.add('hidden'); if (o.bond) st.bond(o.bond); if (o.lines) await say(o.lines); return o; };
-  g.player.setRiding(false);
   // 서브 퀘스트 '씨씨'를 수락했으면 아무 때나 와도 만난다: 약속 시각이 아니면 다음 약속 시각까지 시계를 넘긴다 (사용자 2026-12-07 "2 예", 별빛 영화제처럼)
   const h0 = g.hour;
   if (s.sideOn === 'cc' && (h0 < step.hour - 1 || h0 > step.hour + 1.5)) {

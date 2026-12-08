@@ -91,7 +91,6 @@ export async function runBeach(g) {
   const B0 = s.bonds || {}, mates = ['harin', 'jungin', 'dakyung', 'seyeon', 'seohyun'].filter((id) => CAST[id]).sort((a, b) => (B0[b] || 0) - (B0[a] || 0)).slice(0, 3);
   const [A, Bm, C] = mates;
   s.money -= BEACH.fee;
-  g.player.setRiding(false);
   D.begin({ hour: 16.6, fog: [200, 1500] });
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);

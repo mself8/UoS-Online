@@ -80,7 +80,6 @@ export async function runBooth(g) {
   const B = s.bonds || {};
   const who = ROSTER.map((id, i) => ({ id, n: (B[id] || 0) * 100 - i })).sort((a, b) => b.n - a.n).slice(0, 3).map((o) => o.id);
   const names = who.map((o) => CAST[o].name.slice(-2)).join('·');
-  g.player.setRiding(false);
   D.begin({ hour: 12.5 });
   await D.fade(true);
   const [px, pz] = P.spot, O = V(px, g.world.groundAt(px, pz) + 400, pz);

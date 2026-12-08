@@ -372,7 +372,6 @@ export async function runMT(g) {
   const place = (R) => { R.group.position.copy(base); S.heads = Object.fromEntries(Object.entries(R.heads).map(([k, v]) => [k, world(R, v)])); };
 
   // ---------------- 1. 상봉역 승강장 (오후 3시)
-  g.player.setRiding(false);
   D.begin({ hour: 15, fog: [140, 700] });
   await D.fade(true);
   const R1 = buildPlatform(people);

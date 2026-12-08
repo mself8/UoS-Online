@@ -42,6 +42,8 @@ export class Director {
     const g = this.g, st = g.story, cam = g.cam.camera, f = g.scene?.fog;
     this.playing = true;
     this.saved = { hour: g.viewHour, fog: f && [f.near, f.far], fov: cam.fov, busy: st.busy }; // busy: 이야기 단계 안에서 부르면 끝나도 단계가 이어진다
+    // 따릉이: 장면 동안만 내리고 끝나면 다시 태운다 (사용자 2026-12-08 "엠티 갈 때 따릉이 타고 왔는데 갔다 오고는 따릉이 없어져 있대")
+    this.saved.riding = g.player.riding; g.player.setRiding(false);
     g.cineOpen = true; st.busy = true;
     st.hideGoal(); $('prompt')?.classList.add('hidden');
     if (bars) $('st-bars').classList.remove('off');
@@ -57,6 +59,7 @@ export class Director {
     if (f && S.fog) [f.near, f.far] = S.fog;
     if (cam.fov !== S.fov) { cam.fov = S.fov; cam.updateProjectionMatrix(); }
     g.player.obj.visible = true;
+    if (S.riding) g.player.setRiding(true);
     this.clearSet();
     const h = g.player.heading, p = g.player.pos;
     g.cam.yaw = h + Math.PI; g.cam.pitch = 0.32; g.cam.cur = g.cam.dist;

@@ -76,7 +76,6 @@ export async function runEnlist(g) {
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   const B = s.bonds || {};
   const ids = Object.keys(CAST).filter((id) => id !== 'senior' && CAST[id].look).sort((a, b) => (B[b] || 0) - (B[a] || 0)).slice(0, 4);
-  g.player.setRiding(false);
   D.begin({ hour: 9.2 });
   await D.fade(true);
   // 정문 옆 인도에 동기들, 길 위에 버스
@@ -237,7 +236,6 @@ export async function runDrill(g, { taxi = false } = {}) {
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
   const T0 = '교관';
-  g.player.setRiding(false);
   D.begin({ hour: 7.7 });
   await D.fade(true);
   g.player.obj.visible = false;

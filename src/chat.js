@@ -353,7 +353,6 @@ export class Chat {
     if (!inv || this.busy) return;
     this.busy = true;
     if (g.dest?.meet) g.clearDest();
-    g.player.setRiding(false);
     if (g.s.t < inv.at - 60) g.advance(inv.at - 10 - g.s.t); // 일찍 왔으면 모이는 시각 10분 전까지 기다린다
     const r = await (inv.kind === 'hangang' ? runHangang(g, inv) : inv.kind === 'bday' ? runBirthday(g, inv) : runMeetup(g, inv));
     const c = this.c;

@@ -99,7 +99,6 @@ export async function runPool(g) {
   const say = async (lines) => { $('st-sub').classList.remove('hidden'); await st.runLines(lines); $('st-sub').classList.add('hidden'); };
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
   const B0 = s.bonds || {}, mate = ['harin', 'kjunho', 'taehun', 'jungin'].filter((id) => CAST[id]).sort((a, b) => (B0[b] || 0) - (B0[a] || 0))[0];
-  g.player.setRiding(false);
   D.begin({ hour: 12.5 });
   await D.fade(true);
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);
