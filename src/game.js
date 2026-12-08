@@ -1866,8 +1866,7 @@ export class Game {
     let spot = null;
     for (const r of [2.2, 3, 4.5]) { const x = to.x + to.nx * r, z = to.z + to.nz * r; if (!W.isBlocked(x, z, 0.6)) { spot = [x, z]; break; } }
     if (!spot) { this.toast('이쪽 출구는 막혀 있어요'); return; }
-    p.setRiding(false);
-    p.place(spot[0], spot[1], Math.atan2(to.nx, to.nz));
+    p.place(spot[0], spot[1], Math.atan2(to.nx, to.nz)); // 타던 따릉이는 그대로 (사용자 2026-12-08: 자전거가 없어지지 않게)
     this.lastY = null;
     this.advance(1);
     this.toast(`${lift ? '🛗 엘리베이터 타고' : '🚪'} ${b} 안을 질러 반대편 출구로 나왔어요`);

@@ -51,6 +51,26 @@ export class Router {
       for (let s = 1; s < n; s++) if (solid(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
       return true;
     };
+    // 지름길: 길 점마다 12m 안에서 곧게 닿는 다른 길 점 가까운 6개에 잇는다 (길 밖이라 1.25배). OSM 에서 서로 엇갈리는데 점을 같이 안 쓰는 길
+    //   (광장 둘레와 보도 등), 몇 m 떨어져 나란한 길, 잔디·마당을 가로지르는 짧은 길을 잇는다. 사용자 2026-12-08 "길 찾기 할 때 돌아가는 경우"
+    //   (대강당 → 자연과학관 안내 269m, 실제 걸을 수 있는 길 약 50m). 물(하늘못)은 건너지 않는다
+    const wall = (x, z) => !!world.isBlocked(x, z, 0) && !world.isBlocked(x, z, 0).prop;
+    const open = (x0, z0, x1, z1) => {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1);
+      for (let s = 1; s < n; s++) if (wall(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
+      return true;
+    };
+    const N0 = X.length;
+    for (let i = 0; i < N0; i++) {
+      let k = 0;
+      for (const [d, j] of near(X[i], Z[i], 12)) {
+        if (k >= 6) break;
+        if (j === i || d < 0.01) continue;
+        if (adj[i].some(([q]) => q === j)) { k++; continue; }
+        if (!open(X[i], Z[i], X[j], Z[j])) continue;
+        link(i, j, 1.25); k++;
+      }
+    }
     // 끊긴 끝점(이웃 하나)은 5m 안의 다른 길 점에 잇는다 (OSM 에서 살짝 떨어진 이음매)
     for (let i = 0; i < X.length; i++) {
       if (adj[i].length !== 1) continue;
