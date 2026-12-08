@@ -634,6 +634,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
     if (r.overRoad) base.polygon(r.pts, LIFT.over, C.block, SLAB); // 차도·통로 위에 깐 블록 포장 (배봉관 현관 앞)
     else if (r.paving === 'brick') base.polygon(r.pts, LIFT.plazaBrick, C.brick, BRICK);
+    else if (r.paving === 'block') base.polygon(r.pts, LIFT.plazaBrick, C.block, BRICK); // 회갈색 벽돌 블록 (생활관 주출입구 앞마당, 캠퍼스맵 22번 사진 2)
     else if (r.sidewalk) base.polygon(r.pts, LIFT.side, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB, 2.5, lotHoles());
     else base.polygon(r.pts, LIFT.plaza, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
