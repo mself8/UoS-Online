@@ -657,9 +657,13 @@ function smoothMainRoad(data, terrain) {
     return Math.min(1, Math.max(0, (d - 3) / 5));
   };
   const { nx, nz, step, x0, z0 } = terrain, h = terrain.h, reach = halfW + blend;
+  // 바닥을 평면으로 맞춘 주차장 안 격자점은 그대로 (gradeRoads 와 같은 까닭: 건설공학관 동쪽 주차장 북쪽 끝이 대로 높이로 끌려 올라
+  // 칸 앞만 0.5m 높아지고 칸 뒤(옹벽 …776 위, levels.js 로 정한 높이)는 그대로라 칸이 0.6 ~ 0.8m 기울었다)
+  const planed = data.areas.filter((a) => a.planed).map((a) => ({ pts: a.pts, ...polyBounds(a.pts) }));
   let n = 0;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * step, z = z0 + j * step;
+    if (planed.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && pointInPoly(x, z, a.pts))) continue;
     let best = null;
     for (let k = 0; k < S.length - 1; k++) {
       const p = S[k];
