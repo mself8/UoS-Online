@@ -38,6 +38,7 @@ import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { buildEscalators } from './escalator.js';
 import { cutRoads } from './roadcut.js';
 import { buildTactile } from './tactile.js';
+import { buildRoadBits } from './roadbits.js';
 import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, buildCrown, setIvySeason, setWallArtNight, shadeLift } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
@@ -2261,6 +2262,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   paths.group.name = '길'; scene.add(paths.group);
   const TAC = buildTactile(paths.zebra || [], terrain, { walkOn: paths.walkOn, carOn: paths.carOn, snowU: SEASON_U.uSnow }, opts); // 횡단보도 진입부 점자블록
   TAC.group.name = '점자블록'; scene.add(TAC.group);
+  const RBT = buildRoadBits(paths.zebra || [], data, terrain, { snowU: SEASON_U.uSnow }, opts); // 과속방지턱·볼라드 (OSM)
+  RBT.group.name = '과속방지턱·볼라드'; scene.add(RBT.group);
   paths.walkOn = paths.carOn = null; // 보도·차도 격자(합쳐 50MB 남짓)를 붙잡지 않게 (휴대폰 메모리)
   const K = buildCourts(data, terrain, opts);
   K.group.name = '코트'; scene.add(K.group);
@@ -2345,7 +2348,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of RB.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...ES.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces, ...SH.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...ES.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces, ...SH.surfaces, ...RBT.surfaces]) surf.add(sf, sf);
   // yRef: 지금 발 높이 (플레이어). 밑으로 길이 지나는 다리 판(over)은 발보다 1m 넘게 위면 딛지 않는다 — 판 밑 길을 걷는다.
   // yRef 없이 부르면(차, 사람 무리, 소품) over 판은 보지 않는다
   const groundAt = (x, z, yRef) => {
@@ -2361,7 +2364,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const SIG = buildSignals(paths.signals || [], groundAt, opts);
   SIG.group.name = '신호등'; scene.add(SIG.group);
   // 달리는 차 (차도 그물, 오른쪽 차로)
-  const TF = buildTraffic(data, { groundAt, visibleAt: garageVisible(GAR), signals: paths.signals || [] }, opts);
+  const TF = buildTraffic(data, { groundAt: (x, z) => groundAt(x, z) - RBT.carDrop(x, z), visibleAt: garageVisible(GAR), signals: paths.signals || [] }, opts); // 과속방지턱 위: roadbits.js
   TF.group.name = '달리는 차'; scene.add(TF.group);
   progress(0.75, '나무를 심는 중…');
   await tick();
@@ -2378,7 +2381,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     return d + (L.roadMask.on(x, z, 0, true) ? 0.08 : 0.05);
   };
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...SH.props, ...BN.props, ...SIG.colliders]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...SH.props, ...BN.props, ...SIG.colliders, ...RBT.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);

@@ -338,7 +338,7 @@ export function buildLevels(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [];
   if (!G) return { group, surfaces, colliders };
   const H = (x, z) => terrain.heightAt(x, z);
-  const slabs = {}, wall = [], walls = {}, hedge = [], stepBy = {}, rail = [], groundSlabs = []; // groundSlabs: 땅 그림 윗면 (world.js 가 땅 재질로)
+  const slabs = {}, wall = [], walls = {}, hedge = [], stepBy = {}, rail = [], groundSlabs = [], nose = []; // groundSlabs: 땅 그림 윗면 (world.js 가 땅 재질로)
   const quad = (list, a, b, c, d) => { // 네 점(시계 반대로 바깥에서 볼 때)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
@@ -458,6 +458,17 @@ export function buildLevels(G, terrain, opts = {}) {
       const e = { x: s.S.a[0], z: s.S.a[1], nx: d[0], nz: d[1], tx: n[0], tz: n[1] };
       const c = [P(u0, -w / 2), P(u1, -w / 2), P(u1, w / 2), P(u0, w / 2)];
       surfaces.push({ e, u0: -w / 2, u1: w / 2, v0: u0, v1: u1, y: ya, ...bbox(c) });
+      // 계단코 미끄럼막이 홈 두 줄 (paths.js 계단과 같게): 단 앞 모서리(오르는 계단은 u0, 내려가는 계단은 u1)에서 3 ~ 8cm. 벽돌 계단은 없음.
+      // 내려가는 계단의 맨 끝 단은 u1 너머가 같은 높이 땅이라 모서리가 아니다
+      if (s.S.color !== '#9c7766' && (rise >= 0 || k < steps - 1)) for (const [o0, o1] of [[0.03, 0.045], [0.065, 0.08]]) {
+        const [f0, f1] = rise >= 0 ? [u0 + o0, u0 + o1] : [u1 - o1, u1 - o0];
+        const q = [P(f0, -w / 2 + 0.05), P(f1, -w / 2 + 0.05), P(f1, w / 2 - 0.05), P(f0, w / 2 - 0.05)], yy = ya + 0.003;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => [q[i][0], yy, q[i][1]]), 3));
+        g.computeVertexNormals();
+        if (g.attributes.normal.getY(0) < 0) g.setAttribute('position', new THREE.Float32BufferAttribute([0, 2, 1, 0, 3, 2].flatMap((i) => [q[i][0], yy, q[i][1]]), 3)), g.computeVertexNormals();
+        nose.push(g);
+      }
     }
     // 양옆 낮은 벽 (cheeks: false 면 없음: 마당 가장자리를 따라 이어지는 낮은 단)
     if (s.S.cheeks !== false) for (const side of [-1, 1]) {
@@ -503,6 +514,7 @@ export function buildLevels(G, terrain, opts = {}) {
     add(list, brick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, side: THREE.DoubleSide }), '옹벽');
   }
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3d6234', roughness: 0.95 }), '관목');
+  add(nose, new THREE.MeshStandardMaterial({ color: '#6c6b67', roughness: 0.9 }), '계단 미끄럼막이 홈');
   for (const [c, list] of Object.entries(stepBy)) {
     // 계단 색 (S.color): 벽돌(#9c7766)은 마당 판과 같은 벽돌 무늬 (땅 좌표 1.2m 한 장, 챌판은 높이로)
     const brick = c === '#9c7766';

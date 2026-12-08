@@ -535,7 +535,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   };
 
   // 계단: 지형을 따라 15cm 챌판으로 나누고, 양옆 옆면, 길면 난간
-  const rail = lin('#8c9298'), riserC = lin('#a9a59b'), cheek = lin('#b7b3a9');
+  const rail = lin('#8c9298'), riserC = lin('#a9a59b'), cheek = lin('#b7b3a9'), noseC = lin('#6c6b67');
   const stairs = (pts, w) => {
     const S = resample(pts, 0.34);
     if (S.length < 2) return;
@@ -554,11 +554,22 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     });
     // 차도 위, 건물 출입구 단과 계단 자리(출입구 쪽이 따로 짓는다)는 디딤판을 깔지 않는다 (같은 높이로 겹쳐 깜빡인다)
     const atEntrance = (x, z) => entrances.some((e) => { if (e.deck) return false; const dx = x - e.x, dz = z - e.z, o = dx * e.nx + dz * e.nz, t = dx * e.tx + dz * e.tz; return o > -0.5 && o < 6 && Math.abs(t) < e.W / 2 + 2.5; });
+    const skip = (k) => { const a = S[k], b = S[k + 1], mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2; return [0, -w / 2, w / 2].some((o) => carC.any(mx + a.nx * o, mz + a.nz * o)) || atEntrance(mx, mz); };
     for (let k = 0; k < S.length - 1; k++) {
-      const a = S[k], b = S[k + 1], y = q[k], mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-      if ([0, -w / 2, w / 2].some((o) => carC.any(mx + a.nx * o, mz + a.nz * o)) || atEntrance(mx, mz)) continue;
+      const a = S[k], b = S[k + 1], y = q[k];
+      if (skip(k)) continue;
       ground.quad([side(a, -w / 2), side(b, -w / 2), side(b, w / 2), side(a, w / 2)].map(([x, z]) => [x, y, z]), C.steps, SLAB, UP);
       if (q[k + 1] !== y) ground.wall(side(b, -w / 2), side(b, w / 2), Math.min(y, q[k + 1]), Math.max(y, q[k + 1]), Math.min(y, q[k + 1]), Math.max(y, q[k + 1]), riserC);
+      // 계단코 미끄럼막이 홈 두 줄 (보수공사 '계단 디테일'): 챌판 위 모서리에서 3 ~ 8cm, 높은 쪽 디딤판에. 멀리서도 단이 보인다.
+      // 근거: 학생회관 바깥 계단 블로그 사진 (uos_everything 2024-11) — 화강석 디딤판 앞 모서리 뒤 짙은 줄
+      const upNext = q[k + 1] > y, hi = upNext ? k + 1 : k;
+      if (q[k + 1] !== y && hi < S.length - 1 && !skip(hi)) {
+        const sgn = upNext ? 1 : -1, yy = Math.max(y, q[k + 1]) + 0.003;
+        for (const [o0, o1] of [[0.03, 0.045], [0.065, 0.08]]) {
+          const p0 = { x: b.x + b.dx * sgn * o0, z: b.z + b.dz * sgn * o0, nx: b.nx, nz: b.nz }, p1 = { x: b.x + b.dx * sgn * o1, z: b.z + b.dz * sgn * o1, nx: b.nx, nz: b.nz };
+          ground.quad([side(p0, -w / 2 + 0.05), side(p1, -w / 2 + 0.05), side(p1, w / 2 - 0.05), side(p0, w / 2 - 0.05)].map(([x, z]) => [x, yy, z]), noseC, NONE, UP);
+        }
+      }
       for (const sg of [-1, 1]) {
         const A = side(a, sg * w / 2), B = side(b, sg * w / 2);
         ground.wall(A, B, H(A[0], A[1]) - 0.3, y, H(B[0], B[1]) - 0.3, y, cheek);

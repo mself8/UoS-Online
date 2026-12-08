@@ -90,6 +90,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
   const stone = new THREE.MeshStandardMaterial({ color: '#c9c6bf', roughness: 0.85 });
   const white = new THREE.MeshStandardMaterial({ color: '#e9e8e4', roughness: 0.7 });
   const conc = new THREE.MeshStandardMaterial({ color: '#bdbab3', roughness: 0.9 });
+  const noseM = new THREE.MeshStandardMaterial({ color: '#6c6b67', roughness: 0.9 }); // 계단코 미끄럼막이 홈
   const metal = new THREE.MeshStandardMaterial({ color: '#2b2d30', roughness: 0.5, metalness: 0.6 });
   const glassRail = new THREE.MeshStandardMaterial({ color: '#b9cbd2', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.35, depthWrite: false });
   const wallC = (pts, top, name, bottom) => { // bottom: 그보다 낮으면 밑으로 지나간다 (플레이어)
@@ -100,7 +101,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
   for (const T of plans || []) {
     const { S, L, d, n, y0, y1, steps, P } = T, w = S.w, hw = w / 2, rise = (y1 - y0) / steps;
     const run = (L - S.landing) / (steps - 1);
-    const pos = { stone: [], white: [], conc: [], metal: [], deck: [] };
+    const pos = { stone: [], white: [], conc: [], metal: [], deck: [], nose: [] };
     // wallBrick: 옆벽과 데크 앞 띠를 벽돌 무늬로 (학생회관 회랑 계단, 사진: 벽돌 벽)
     const brickM = S.wallBrick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.85 }) : null;
     const wallM = brickM || (S.wallColor ? new THREE.MeshStandardMaterial({ color: S.wallColor, roughness: 0.75 }) : white), wh = S.wallH ?? 0.15;
@@ -124,6 +125,12 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       quad(pos.stone, V(s0, -hw, prevY), V(s0, hw, prevY), V(s0, hw, y), V(s0, -hw, y));  // 챌판
       quad(pos.stone, V(s0, -hw, yb), V(s0, -hw, y), V(s1, -hw, y), V(s1, -hw, yb));      // 왼쪽 옆면
       quad(pos.stone, V(s1, hw, yb), V(s1, hw, y), V(s0, hw, y), V(s0, hw, yb));          // 오른쪽 옆면
+      // 계단코 미끄럼막이 홈 두 줄 (보수공사 '계단 디테일', paths.js 계단과 같게): 돌 디딤판만, 벽돌 디딤판(treadColor)은 없음.
+      // 근거: 학생회관 바깥 계단 블로그 사진 (uos_everything 2024-11) — 화강석 디딤판 앞 모서리 뒤 짙은 줄
+      if (!S.treadColor) for (const [o0, o1] of [[0.03, 0.045], [0.065, 0.08]]) {
+        const yy = y + 0.003;
+        quad(pos.nose, V(s0 + o0, -hw + 0.04, yy), V(s0 + o0, hw - 0.04, yy), V(s0 + o1, hw - 0.04, yy), V(s0 + o1, -hw + 0.04, yy));
+      }
       surfaces.push({ e, u0: 0, u1: w, v0: s0, v1: s1, y: y + 0.01, minx: Math.min(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[0])) - 0.5, maxx: Math.max(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[0])) + 0.5, minz: Math.min(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[1])) - 0.5, maxz: Math.max(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[1])) + 0.5 });
       prevY = y;
     }
@@ -366,7 +373,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       rail(R0, R1, 1.6, 0);
       if (F.end) rail(R0, F.end, 0, 0.12);
     }
-    for (const [k, mat] of [['stone', treadM], ['white', wallM], ['conc', conc], ['deck', deckM]]) {
+    for (const [k, mat] of [['stone', treadM], ['white', wallM], ['conc', conc], ['deck', deckM], ['nose', noseM]]) {
       if (!pos[k].length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos[k], 3));
