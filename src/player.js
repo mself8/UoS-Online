@@ -314,6 +314,8 @@ export class Player {
       this.pos.x += hx * this.speed * dt;
       this.pos.z += hz * this.speed * dt;
     }
+    const belt = this.onGround && this.world.belt?.(this.pos.x, this.pos.z, this.pos.y); // 회기역 에스컬레이터 (escalator.js)
+    if (belt) { this.pos.x += belt[0] * dt; this.pos.z += belt[1] * dt; }
     this.resolve();
     const t = this.world.terrain;
     const m = 8;

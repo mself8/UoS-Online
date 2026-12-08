@@ -296,7 +296,7 @@ export const PLACES = [
   { id: 'ourera', name: '아워에라 (시대네컷)', icon: '📸', point: [-584.0, -209.5], r: 7, sign: { cat: 'photo', name: '아워에라' }, actions: [{ type: 'photobooth', label: '📸 동기들과 시대네컷 찍기' }] },
   // 통학 역 (OSM 역 노드 옆 출입구 앞): 청량리역은 역사 북쪽 왕산로 쪽, 회기역은 캠퍼스 쪽 남쪽 출입구
   { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
-  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-148, -688], r: 12, actions: [{ type: 'mt', label: '🎒 총MT 출발 (상봉역에서 경춘선 · 대성리 1박 2일)' }, { type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  { id: 'hoegi', name: '회기역', icon: '🚉', point: [-85.5, -735], r: 12, /* 2번 출구 아래 (OSM 출구 -94,-735 · 빵샘제빵소 앞 횡단보도 건너 골목 끝, 사용자 2026-12-08) */ actions: [{ type: 'mt', label: '🎒 총MT 출발 (상봉역에서 경춘선 · 대성리 1박 2일)' }, { type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
 ];
 
 export const SHOPS = {

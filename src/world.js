@@ -35,6 +35,7 @@ import { buildHaetae } from './haetae.js';
 import { buildParasols } from './parasols.js';
 import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
+import { buildEscalators } from './escalator.js';
 import { cutRoads } from './roadcut.js';
 import { buildTactile } from './tactile.js';
 import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, buildCrown, setIvySeason, setWallArtNight, shadeLift } from './wallart.js';
@@ -2159,6 +2160,10 @@ export async function buildWorld(data, opts, progress) {
   const OS = buildOutStairs(OSP, terrain, opts);
   OS.group.name = '바깥계단'; scene.add(OS.group);
   for (const c of OS.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 회기역 1·2번 출구 에스컬레이터와 계단 (escalator.js)
+  const ES = buildEscalators(terrain, opts);
+  ES.group.name = '회기역 출구'; scene.add(ES.group);
+  for (const c of ES.colliders) { B.colliders.push(c); grid.add(c, c); }
   const isBlocked = (x, z, pad = 0) => {
     for (const c of grid.query(x, z, pad)) {
       if (x < c.minx - pad || x > c.maxx + pad || z < c.minz - pad || z > c.maxz + pad) continue;
@@ -2335,7 +2340,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of RB.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces, ...SH.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...ES.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces, ...SH.surfaces]) surf.add(sf, sf);
   // yRef: 지금 발 높이 (플레이어). 밑으로 길이 지나는 다리 판(over)은 발보다 1m 넘게 위면 딛지 않는다 — 판 밑 길을 걷는다.
   // yRef 없이 부르면(차, 사람 무리, 소품) over 판은 보지 않는다
   const groundAt = (x, z, yRef) => {
@@ -2399,7 +2404,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters, signSpots: SG.spots, // signSpots: 가게 간판 앞 자리 (game.js 장소)
     labels: [...B.labels, ...areaLabels], groundCanvas, treeCount: L.treeCount, lampCount: L.lampCount, carCount: V.count, courtCount: K.count,
-    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); const dt = lastT ? t - lastT : 0; lastT = t; SIG.update(t); TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, signals: SIG, diamonds: paths.diamonds, decks: DK.decks, setNight: (win) => { setWallArtNight(win); L.setNight(win); FT.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); SD.setNight?.(win); }, groundAt, paveLift, nearTree: L.nearTree, seats: [...(L.seats || []), ...(RS.seats || [])], entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
+    belt: ES.belt, // 에스컬레이터에 실려 가는 속도 (player.js)
+    update: (t, cam, who) => { L.update(t, cam); FT.update(t); RS.update(t); ES.update(t, who); const dt = lastT ? t - lastT : 0; lastT = t; SIG.update(t); TF.update(dt, who); GT.update(t, who, TF.cars); }, traffic: TF, signals: SIG, diamonds: paths.diamonds, decks: DK.decks, setNight: (win) => { setWallArtNight(win); L.setNight(win); FT.setNight(win); E.setNight(win); GT.setNight(win); TF.setNight(win); MU.userData.setNight?.(win); ML.setNight?.(win); SK.setNight(win); SG.setNight(win); SD.setNight?.(win); }, groundAt, paveLift, nearTree: L.nearTree, seats: [...(L.seats || []), ...(RS.seats || [])], entrances: EP.list, courts: K.frames, sports: [...(K.sports || []), ...(SD.soccer ? [SD.soccer] : [])],
     // 계절 바꾸기: 잎 그림, 잔디 색, 눈 덮임, 떨어지는 것
     setSeason: (season, { snow = 0, falling = null } = {}) => {
       L.setSeason(season, falling);

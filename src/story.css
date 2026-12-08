@@ -17,7 +17,8 @@
 
 /* 위아래 검은 띠 */
 #st-bars { pointer-events: none !important; }
-#st-bars i { position: fixed; left: 0; right: 0; height: var(--bar); background: #000; transition: transform .5s cubic-bezier(.2,.7,.2,1); z-index: 31; }
+/* 띠는 보이지 않게 (사용자 2026-12-08 "스토리 될 때 위아래가 조금 잘려서 감정표현이나 채팅이 잘려"). 켜짐·꺼짐 상태는 HUD 숨김에 그대로 쓴다 */
+#st-bars i { position: fixed; left: 0; right: 0; height: var(--bar); background: transparent; transition: transform .5s cubic-bezier(.2,.7,.2,1); z-index: 31; }
 #st-bars .top { top: 0; }
 #st-bars .bot { bottom: 0; }
 #st-bars.off .top { transform: translateY(-101%); }
@@ -28,7 +29,8 @@ body:has(#st-bars:not(.off)) #labels { opacity: 0; }
 
 /* 자막: 아래 검은 띠 안, 가운데. 길면 위로 늘어난다 */
 #st-sub { position: fixed; left: 0; right: 0; bottom: 0; min-height: var(--bar); z-index: 32; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; padding: 12px 8vw 16px; text-align: center; animation: st-fade .25s ease-out; }
+  display: flex; align-items: center; justify-content: center; padding: 12px 8vw 16px; text-align: center; animation: st-fade .25s ease-out;
+  background: linear-gradient(0deg, rgba(0,0,0,.72), rgba(0,0,0,.5) 65%, rgba(0,0,0,0)); } /* 검은 띠 대신 자막 뒤만 어둡게 */
 .st-line { max-width: min(27em, 88vw); /* 한 줄 27자 안팎, 두 줄까지 */ font-size: clamp(18px, 1.6vh + 9px, 28px); line-height: 1.5; font-weight: 600; text-shadow: var(--shadow); word-break: keep-all; }
 #st-name { font-weight: 800; margin-right: .5em; color: var(--gold); }
 #st-sub.me #st-name { color: #fff; opacity: .75; }
