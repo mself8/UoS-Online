@@ -227,7 +227,8 @@
     "건축구조실험동": { "levels": 2, "style": "shed", "source": "항공사진: 파란 지붕 실험동" },
     "재활용품집하장": { "levels": 1, "style": "shed" },
     "서울시립대학교 관리소": { "levels": 1, "style": "modern" },
-    "스마트연구동": { "levels": 2, "style": "modern", "roofColor": "#dcddd9", "_지붕": "V-World 항공사진 흰 평지붕 (가건물). 색은 눈으로" }
+    "스마트연구동": { "levels": 2, "style": "modern", "roofColor": "#dcddd9", "_지붕": "V-World 항공사진 흰 평지붕 (가건물). 색은 눈으로",
+      "entrances": [[-260.85, -337.55, "side", 0, 1.2]], "sideLook": { "type": "none", "rise": 0.15 }, "_문": "2026-12-09: 문이 없었다 (120㎡ 아래). 긴 남쪽 면 가운데, 북쪽 끝 벽돌 보도(z -331) 쪽 — 가건물 문 자리는 사진 없음, 짐작" }
   },
 
   "_조각": "rings = 여러 고리로 된 건물(OSM multipolygon)의 한 고리만 고치기: name 이 같고 near 점을 품은 고리에 buildings 항목 위에 덧씌운다. canopy = 벽 없는 지붕(수치지형도 무벽건물): 땅을 따라 height 높이에 판과 기둥만.",
