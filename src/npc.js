@@ -699,6 +699,40 @@ function makeCat(fur, patch) {
   return g;
 }
 
+// 두 발로 선 거인 고양이 (건공이 변신, Cats.giant): 키 약 2.5m. 팔·다리는 어깨·엉덩이를 축으로 흔든다. 얼굴은 +z
+function makeGiantCat(fur, patch) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  const col = (geo, c) => {
+    const cc = new THREE.Color(c), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return geo;
+  };
+  const pc = patch || fur;
+  const body = [
+    col(new THREE.CapsuleGeometry(0.36, 0.72, 6, 14).translate(0, 1.22, 0), fur), // 몸통
+    col(new THREE.SphereGeometry(0.3, 12, 10).scale(0.85, 1.15, 0.5).translate(0, 1.12, 0.2), pc), // 배
+    col(new THREE.SphereGeometry(0.34, 14, 12).translate(0, 2.16, 0.04), fur), // 머리
+    col(new THREE.SphereGeometry(0.13, 10, 8).scale(1.2, 0.8, 0.9).translate(0, 2.06, 0.3), pc), // 주둥이
+    col(new THREE.ConeGeometry(0.11, 0.22, 4).translate(-0.18, 2.46, 0.02), fur), col(new THREE.ConeGeometry(0.11, 0.22, 4).translate(0.18, 2.46, 0.02), fur), // 귀
+    col(new THREE.SphereGeometry(0.042, 8, 6).translate(-0.12, 2.21, 0.31), '#1a1a1a'), col(new THREE.SphereGeometry(0.042, 8, 6).translate(0.12, 2.21, 0.31), '#1a1a1a'), // 눈
+    col(new THREE.SphereGeometry(0.03, 6, 5).translate(0, 2.1, 0.41), '#e58a8a'), // 코
+    col(new THREE.CylinderGeometry(0.05, 0.04, 1.0, 6).rotateX(-0.5).translate(0, 0.9, -0.5), pc), // 꼬리 (위로 휘어)
+  ];
+  const root = new THREE.Group(), trunk = new THREE.Mesh(mergeGeometries(body), mat);
+  trunk.castShadow = true; root.add(trunk);
+  const limb = (r, len, x, y, c) => {
+    const pv = new THREE.Group(); pv.position.set(x, y, 0);
+    const m = new THREE.Mesh(mergeGeometries([col(new THREE.CylinderGeometry(r, r * 0.9, len, 7).translate(0, -len / 2, 0), c), col(new THREE.SphereGeometry(r * 1.25, 8, 6).scale(1, 0.7, 1.4).translate(0, -len, r * 0.4), pc)]), mat);
+    m.castShadow = true; pv.add(m); root.add(pv);
+    return pv;
+  };
+  const armL = limb(0.075, 0.6, -0.36, 1.72, fur), armR = limb(0.075, 0.6, 0.36, 1.72, fur);
+  const legL = limb(0.1, 0.5, -0.17, 0.55, fur), legR = limb(0.1, 0.5, 0.17, 0.55, fur);
+  armL.rotation.z = -0.25; armR.rotation.z = 0.25;
+  return { root, trunk, armL, armR, legL, legR, mat };
+}
+
 export class Cats {
   constructor(world, defs, spots) {
     this.world = world;
@@ -720,8 +754,67 @@ export class Cats {
       if (!this.world.isBlocked(x, z, 0.5)) { c.tx = x; c.tz = z; if (snap) { c.x = x; c.z = z; } return; }
     }
   }
+  // 건공이 거인 변신 (아이디어 2026-12-08 "건공이 3번 쓰다듬으면 갑자기 사람 크기보다 커지고 사람처럼 이족보행 (개그 요소)"):
+  //   쑥 커져 두 발로 서서 내 둘레를 약 25초 걸어 다니다가, 펑 하고 원래 고양이로 돌아온다
+  giant(c) {
+    if (c.giant) return;
+    const G = makeGiantCat(c.fur, c.patch);
+    G.root.position.set(c.x, this.world.terrain.heightAt(c.x, c.z), c.z);
+    G.root.rotation.y = c.heading; G.root.scale.setScalar(0.15);
+    this.group.add(G.root);
+    c.obj.visible = false;
+    c.giant = { G, t: 0, dur: 25, x: c.x, z: c.z, tx: c.x, tz: c.z, wait: 1.2, h: c.heading, walk: 0 };
+  }
+  giantTick(c, dt, focus) {
+    const S = c.giant, G = S.G, W = this.world;
+    S.t += dt;
+    if (S.t > S.dur + 0.6) { // 끝: 원래 고양이로
+      this.group.remove(G.root); G.root.traverse((m) => m.geometry?.dispose?.()); G.mat.dispose();
+      c.x = S.x; c.z = S.z; c.heading = S.h; c.obj.visible = true; c.giant = null; c.wait = 3; c.tx = c.x; c.tz = c.z;
+      c.onBack?.();
+      return;
+    }
+    // 크기: 0.9초 동안 튀어 오르듯 커지고, 끝 0.6초에 쪼그라든다
+    const u = Math.min(1, S.t / 0.9), back = Math.max(0, (S.t - S.dur) / 0.6);
+    const k = back > 0 ? Math.max(0.12, 1 - back) : 0.15 + 0.85 * (1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2));
+    G.root.scale.setScalar(k);
+    let moving = false;
+    if (S.t > 1 && back === 0) {
+      if (S.wait > 0) S.wait -= dt;
+      else {
+        const dx = S.tx - S.x, dz = S.tz - S.z, L = Math.hypot(dx, dz);
+        if (L < 0.3) { // 다음 걸음: 내 둘레 3~7m 안 빈 곳
+          S.wait = 0.3 + Math.random() * 1.2;
+          for (let i = 0; i < 12; i++) {
+            const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 4, x = focus.x + Math.cos(a) * r, z = focus.z + Math.sin(a) * r;
+            if (!W.isBlocked(x, z, 0.8)) { S.tx = x; S.tz = z; break; }
+          }
+        } else {
+          const sp = Math.min(L, 1.6 * dt);
+          S.x += (dx / L) * sp; S.z += (dz / L) * sp; moving = true;
+          const want = Math.atan2(dx, dz);
+          S.h += Math.atan2(Math.sin(want - S.h), Math.cos(want - S.h)) * Math.min(1, dt * 5);
+        }
+      }
+      if (!moving && Math.hypot(focus.x - S.x, focus.z - S.z) < 9) { // 서 있을 땐 나를 본다
+        const want = Math.atan2(focus.x - S.x, focus.z - S.z);
+        S.h += Math.atan2(Math.sin(want - S.h), Math.cos(want - S.h)) * Math.min(1, dt * 3);
+      }
+    }
+    S.walk = moving ? S.walk + dt * 7 : S.walk * Math.max(0, 1 - dt * 6);
+    const sw = Math.sin(S.walk), amp = moving ? 0.55 : 0;
+    G.legL.rotation.x = sw * amp; G.legR.rotation.x = -sw * amp;
+    G.armL.rotation.x = -sw * amp * 0.8; G.armR.rotation.x = sw * amp * 0.8;
+    if (!moving && back === 0 && S.t > 1) G.armR.rotation.x = -2.4 + Math.sin(S.t * 6) * 0.35; // 서 있으면 손 흔들기
+    G.trunk.position.y = moving ? Math.abs(Math.cos(S.walk)) * 0.07 : 0;
+    G.root.rotation.z = moving ? Math.sin(S.walk) * 0.06 : 0;
+    G.root.position.set(S.x, W.terrain.heightAt(S.x, S.z), S.z);
+    G.root.rotation.y = S.h;
+    c.x = S.x; c.z = S.z; // F 안내가 거인을 따라가게
+  }
   update(dt, focus) {
     for (const c of this.list) {
+      if (c.giant) { this.giantTick(c, dt, focus); continue; }
       const near = Math.hypot(c.x - focus.x, c.z - focus.z);
       if (near < 2.2) { // 사람이 오면 멈추고 쳐다본다
         const want = Math.atan2(focus.x - c.x, focus.z - c.z);

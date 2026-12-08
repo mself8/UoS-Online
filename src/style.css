@@ -187,6 +187,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .x { border: 0; background: transparent; font-size: 18px; color: var(--muted); padding: 4px 6px; }
 #m-body { font-size: 16.5px; line-height: 1.65; }
 #m-body p { margin: 0 0 10px; }
+/* 학생증 (idcard.js, 아이디어 2026-12-08): 카드 앞면과 휴대폰 앱 화면 */
+.idc { width: min(400px, 100%); margin: 4px auto 12px; border-radius: 14px; overflow: hidden; background: #f7f9fc; color: #1b2433; box-shadow: 0 8px 24px rgba(0,0,0,.35); aspect-ratio: 1.586; display: flex; flex-direction: column; }
+.idc-top { display: flex; align-items: baseline; gap: 10px; padding: 9px 16px; background: linear-gradient(90deg, #0b3f8f, #1a63c4); color: #fff; }
+.idc-top b { font-size: 17px; letter-spacing: .02em; }
+.idc-top small { font-size: 10.5px; letter-spacing: .14em; opacity: .9; }
+.idc-mid { flex: 1; display: flex; align-items: center; gap: 14px; padding: 10px 16px; }
+.idc-mid img, .idc-noimg { width: 92px; height: 112px; object-fit: cover; border-radius: 6px; border: 1px solid #c9d3e0; background: #d6e0ea; flex: none; }
+.idc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: #3b4658; }
+.idc-info .idc-kind { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; color: #1a63c4; }
+.idc-info b { font-size: 21px; color: #111827; margin: 2px 0 3px; }
+.idc-info .idc-sid { margin-top: 4px; font-family: ui-monospace, Menlo, monospace; font-size: 14px; font-weight: 700; color: #111827; letter-spacing: .06em; }
+.idc .qr { width: 70px; height: 70px; flex: none; }
+.idc-bar { height: 9px; background: repeating-linear-gradient(90deg, #0b3f8f 0 18px, #f2c75c 18px 24px); }
+.idp { width: min(300px, 100%); margin: 8px auto 12px; border: 3px solid #2c3139; border-radius: 22px; overflow: hidden; background: #fff; color: #1b2433; }
+.idp-bar { padding: 9px 14px; background: #f0f3f7; font-size: 13px; font-weight: 800; border-bottom: 1px solid #dde3ea; }
+.idp-body { padding: 12px 14px 14px; font-size: 13.5px; }
+#m-body .idp-row { margin: 0 0 8px; color: #1b2433; }
+.idp-photo { display: flex; align-items: center; gap: 10px; }
+.idp-photo img { width: 64px; height: 78px; object-fit: cover; border-radius: 6px; border: 1px solid #c9d3e0; }
+.idp-qr { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; }
+.idp-qr .qr { width: 150px; height: 150px; }
+@media (max-width: 700px) { .idc-top b { font-size: 15px; } .idc-mid { gap: 10px; padding: 8px 12px; } .idc-mid img, .idc-noimg { width: 70px; height: 86px; } .idc-info b { font-size: 17px; } .idc .qr { width: 54px; height: 54px; } }
+/* 행인 프로필 카드 (game.js passerMenu, portrait.js, 아이디어 2026-12-08) */
+.pcard { display: flex; gap: 16px; align-items: flex-start; margin: 2px 0 10px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.06); }
+.pcard img { flex: none; width: 120px; height: 144px; object-fit: cover; border-radius: 10px; border: 2px solid rgba(255,255,255,.18); background: #d6e0ea; }
+.pcard-info { flex: 1; min-width: 0; }
+#m-body .pcard-info p { margin: 0 0 7px; font-size: 15.5px; line-height: 1.5; }
+#m-body .pcard-info p:first-child { font-size: 18px; color: #fff; }
+@media (max-width: 700px) { .pcard { gap: 11px; padding: 9px; } .pcard img { width: 88px; height: 106px; } #m-body .pcard-info p { font-size: 13.5px; } #m-body .pcard-info p:first-child { font-size: 15px; } }
 /* F 장소 창 맨 위 실제 사진·정보 (game.js placeMenu, placeinfo.js placeMenuCard, 사용자 2026-12-08) */
 .pm-card { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; }
 .pm-card figure { position: relative; margin: 0 0 6px; }

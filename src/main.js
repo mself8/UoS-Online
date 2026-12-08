@@ -84,7 +84,7 @@ async function boot() {
   scene.add(player.obj);
   const cam = new FollowCam(camera, world);
 
-  const game = new Game({ world, data, player, cam, input, scene, opts, menus, courses });
+  const game = new Game({ world, data, player, cam, input, scene, opts, menus, courses, renderer }); // renderer: 행인 프로필 카드 얼굴 그림 (portrait.js)
   game.starlight = starlight; // 별빛 영화제 서브 퀘스트 장면 (game.starlightScene)
   game.renderer = renderer; // 사진 찍기, 흐림 연출 (cine.js)
   // 인물과 고양이는 장소 위치가 정해진 뒤에

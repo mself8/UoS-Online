@@ -32,6 +32,8 @@ import { Chat } from './chat.js';
 import { Sugang } from './sugang.js';
 import { goHome } from './commute.js';
 import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, placeMenuCard } from './placeinfo.js';
+import { portrait } from './portrait.js';
+import { runIdCard, showIdCard } from './idcard.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -754,7 +756,12 @@ export class Game {
       : P.kind === 'staff' ? pick(['안녕하세요! 무슨 일로 오셨어요?', '안녕하세요. 좋은 하루 보내세요.'])
         : P.kind === 'exch' ? pick(['Hi! 안녕하세요!', '안녕하세요! 한국어 공부 중이에요.', 'Nice to meet you!'])
           : pick(['안녕하세요!', '앗, 안녕하세요!', '반가워요!', '혹시 같은 수업 듣지 않아요?']);
-    const title = `${personTitle(P)} · ${role}`, body = profile(P, this.population, ck.day, ck.wd, Math.floor(ck.m), cr.walking(n));
+    const title = `${personTitle(P)} · ${role}`, info = profile(P, this.population, ck.day, ck.wd, Math.floor(ck.m), cr.walking(n));
+    // 프로필 카드 (아이디어 2026-12-08): 왼쪽에 그 사람 얼굴 그림, 오른쪽에 신분·학번·지금 하는 일. 시간표 같은 긴 표는 카드 밑에
+    let face = '';
+    try { face = this.renderer && n.look ? portrait(this.renderer, n.look, P.id) : ''; } catch (e) { console.warn('portrait', e); }
+    const k = info.indexOf('<p><details>'), top = k < 0 ? info : info.slice(0, k), rest = k < 0 ? '' : info.slice(k);
+    const body = `<div class="pcard">${face ? `<img src="${face}" alt="${esc(personTitle(P))}">` : ''}<div class="pcard-info">${top}</div></div>${rest}`;
     this.modal(title, body, [
       { label: '인사하기', sub: done ? '오늘은 이미 인사했어요' : '경험치 +3', cls: 'primary', disabled: done, keep: true, onClick: () => {
         M.ids.push(P.id); this.gainXP(3);
@@ -769,11 +776,26 @@ export class Game {
     const st = s.cats[c.id] ||= { love: 0, petDay: -1 };
     if (!st.met) { st.met = true; this.toast(c.famous ? `🌟 시립대 스타 고양이 ${c.name}를 만났다! 도감에 등록` : `🐱 고양이 도감에 ${c.name} 등록!`, 'good'); }
     const hearts = '❤️'.repeat(Math.min(5, Math.floor(st.love / 2))) || '🤍';
-    const canPet = st.petDay !== this.day;
+    const canPet = st.petDay !== this.day, gk = c.id === 'geongong';
     this.modal(c.famous ? `⭐ 스타 고양이 ${c.name}` : `고양이 ${c.name}`, `<p>${esc(c.note)}</p><p class="muted small">친밀도 ${hearts}</p>`, [
-      { label: '쓰다듬기', sub: canPet ? '경험치 +15, 체력 +5 · 하루 한 번' : '오늘은 이미 쓰다듬었어요', disabled: !canPet, onClick: () => {
-        st.love += 1; st.petDay = this.day; this.gainXP(15); s.energy = Math.min(s.maxEnergy, s.energy + 5); this.emit('pet', 1); this.catHearts(c, 6);
-        this.toast(`${c.name}가 눈을 지그시 감는다. 골골골… 경험치 +15, 체력 +5`);
+      // 건공이는 하루 한 번 뒤에도 더 쓰다듬을 수 있고, 잇달아 세 번 쓰다듬으면 거인이 된다 (아이디어 2026-12-08, npc.js Cats.giant)
+      { label: '쓰다듬기', sub: canPet ? '경험치 +15, 체력 +5 · 하루 한 번' : gk ? '한 번 더 쓰다듬기' : '오늘은 이미 쓰다듬었어요', disabled: (!canPet && !gk) || !!c.giant, keep: gk, onClick: () => {
+        const R = (this.petRun ||= { id: null, n: 0, t: 0 }), now = performance.now();
+        if (R.id !== c.id || now - R.t > 60000) { R.id = c.id; R.n = 0; }
+        R.n++; R.t = now;
+        if (canPet) {
+          st.love += 1; st.petDay = this.day; this.gainXP(15); s.energy = Math.min(s.maxEnergy, s.energy + 5); this.emit('pet', 1); this.catHearts(c, 6);
+          this.toast(`${c.name}가 눈을 지그시 감는다. 골골골… 경험치 +15, 체력 +5`);
+        } else if (gk && R.n < 3) { this.catHearts(c, 3); this.toast(R.n === 2 ? `${c.name}가 몸을 부르르 떤다… 뭔가 이상하다` : `${c.name}가 골골거린다`); }
+        if (!gk) return;
+        if (R.n >= 3) {
+          R.n = 0; this.forceCloseModal();
+          c.onBack = () => this.toast(`😺 펑! ${c.name}가 원래대로 작아졌다. …방금 뭐였지?`);
+          this.cats.giant(c);
+          this.toast(`😱 ${c.name}가 쑥쑥 커지더니… 두 발로 일어섰다!?`, 'gold');
+          return;
+        }
+        this.catMenu(c); // 창을 다시 그려 단추 글을 바꾼다
       } },
       { label: '간식 주기', sub: s.inv.churu ? `고양이 간식 ${s.inv.churu}개 · 경험치 +25` : '편의점에서 살 수 있어요', disabled: !s.inv.churu, onClick: () => {
         s.inv.churu--; st.love += 3; this.gainXP(25); this.emit('pet', 1); this.catHearts(c, 9);
@@ -1228,11 +1250,9 @@ export class Game {
           this.toast(pick(SHOWS));
         } };
       }
-      case 'idcard':
-        return { label: a.label, sub: s.inv.idcard ? '이미 받았어요' : '', disabled: !!s.inv.idcard, onClick: () => {
-          s.inv.idcard = 1;
-          this.modal('🪪 학생증 발급', `<p>${esc(s.name)}<br><span class="muted">${esc(COLLEGES.find((c) => c.id === s.college).name)} ${esc(deptOf(s).name)} · 학번 ${s.sid}</span></p><p>이제 정식 시립대생이에요. 학번은 잊지 마세요!</p>`, [{ label: '확인', cls: 'primary next' }]);
-          this.emit('action', { type: 'idcard', place: P.id });
+      case 'idcard': // 포털 동의 → 우리WON뱅킹 신청 → 모바일ID QR → 카드 받기 (idcard.js, 아이디어 2026-12-08)
+        return { label: a.label, sub: s.inv.idcard ? '이미 받았어요 · 가방(Tab)에서 보기' : '포털 동의 → 은행 앱 신청 → 모바일 QR → 카드', disabled: !!s.inv.idcard, onClick: () => {
+          runIdCard(this, P, () => { s.inv.idcard = 1; this.emit('action', { type: 'idcard', place: P.id }); this.save(); });
         }, keep: true };
       case 'scholarship': {
         const week = Math.floor(this.day / 7);
@@ -2157,6 +2177,7 @@ export class Game {
       const it = ITEMS[id] || { name: id, icon: '📦' };
       const u = it.use, hugged = u?.daily && s.fun?.hug === this.day;
       const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
+      if (id === 'idcard') return { label: `${it.icon} ${it.name}`, sub: '눌러서 보기', keep: true, onClick: () => showIdCard(this) }; // 학생증 그림 (idcard.js)
       return { label: `${it.icon} ${it.name} × ${n}`, sub, disabled: !u || hugged, keep: true, onClick: () => this.useItem(id) };
     })));
   }
