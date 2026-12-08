@@ -170,6 +170,12 @@ const GATE_RED = [[-356.1, -66.9], [-347.9, -66.9], [-347.9, -65.2], [-356.1, -6
 // 본동 서쪽 마당 (나동 서쪽 면 ~ 석축 …799/800 2.5m, z -110.6 ~ -92): 수치지형도 도로경계 …7539 가 두른 포장 면(북쪽 끝 z -108.5), 항공사진도 앞마당과 같은 줄무늬 판석이 북쪽 동 남쪽 면(z -110.7)까지.
 //   게임은 잔디에 나무였다. 서쪽 가 (-369.2,-96.8) ~ (-370.9,-105.2) 사이 오목한 곳(…7539 가 안쪽으로 들어감)은 비운다
 const GATE_WEST = [[-371.1, -110.6], [-359.3, -111.0], [-358.4, -100.0], [-358.4, -92.0], [-366.3, -92.0], [-369.2, -96.8], [-366.7, -100.0], [-370.9, -105.2]];
+// 100주년 동쪽 길 서쪽 보도 (계단 옆 화단 띠 ~ 데크 상자 기둥 앞): 위키미디어 '100주년기념관.jpg'(2026-05, 남쪽 위에서) 확대: 밝은 판석 사이로 보도를 가로지르는
+//   짙은 회색 띠, 화단 쪽 가와 차도 쪽 경계석 띠에는 없다. V-World 항공사진 보도 가운데 줄 단면: 짙은 띠(약 0.4m)가 2.0m 마다, 가운데 z ≈ -84.85 - 2k
+//   (z -84.7 ~ -115.1 에서 열다섯 줄). 면 = 게임 보도 서쪽 가(화단 쪽) 0.25m 안 ~ 차도 연석 0.6m 안 (사진의 경계석 띠), 횡단보도 앞 민무늬 바닥 북쪽(z -83.5)부터
+//   데크 상자 북쪽 끝(z -113.5)까지. 게임 연석은 위에서 본 화면으로 잼 (항공사진 보도·차도는 이 일대에서 0.8m 남짓 서쪽으로 찍힘, 횡단보도로 맞춰 봄)
+const C100_EAST_WALK = [[-312.07, -83.5], [-309.15, -83.5], [-310.6, -105.0], [-311.05, -113.5], [-314.13, -113.5]];
+const C100_EAST_STRIPES = { a: 93.94, o: [-311, -84.85], u0: 0, P: 2.0, w: 0.4, color: '#8d8b87' }; // 띠는 보도 방향에 직각, 빛은 사진을 보고 눈으로
 const GATE_STRIPES = { a: 5.3, o: [-350, -60], u0: 1.4, P: 2.0, w: 0.6, color: '#98958e', holes: [GATE_RED] }; // holes: 띠를 비울 볼록 면
 const GATE_TREES = [[-356.6, -53.6], [-348.6, -53.4], [-342.3, -56.5], [-336.1, -59.6], [-329.8, -62.8]];
 // 전농관 앞 광장 북쪽 가와 정문 진입로 사이 화단 띠 (world.js PLAZA_ADD 가 비워 둔 2.4m 띠, 지금까지 나무 없는 잔디):
@@ -229,6 +235,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: GATE_FORE.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
+  data.areas.push({ t: 'area:paved', pts: C100_EAST_WALK.map((q) => q.slice()), campus: true, walkOpen: true, stripes: C100_EAST_STRIPES });
   data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: JAJAK_WALK.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJAK_WALK.map((q) => q.slice()));
