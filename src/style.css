@@ -512,3 +512,14 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 .dg-hud { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 8px 16px; border-radius: 14px; background: rgba(20,22,28,.82); color: #fff; font-size: 14px; pointer-events: none; }
 .dg-hud { display: flex; align-items: center; gap: 10px; }
 .dg-hud button { pointer-events: auto; padding: 3px 10px; border: 1px solid rgba(255,255,255,.5); border-radius: 9px; background: rgba(255,255,255,.12); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+
+/* 코트 미니게임 (court_games.js, 아이디어 2026-12-08): 가림막 위 그림 화면 (#sg 와 같은 층) */
+#mg { position: fixed; inset: 0; z-index: 46; background: #0c0d11; touch-action: none; user-select: none; -webkit-user-select: none; }
+#mg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#mg .mg-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: #fff; background: linear-gradient(rgba(12,13,17,.75), rgba(12,13,17,0)); font: 600 15px/1.3 "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+#mg .mg-top b { font-size: 18px; }
+#mg .mg-top span { color: #e3e9f2; font-size: 14px; }
+#mg .mg-x { margin-left: auto; width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.35); color: #fff; font-size: 18px; cursor: pointer; }
+#mg .mg-pad { position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 14px; padding: 0 12px; }
+#mg .mg-pad button { min-width: 78px; height: 66px; border-radius: 16px; border: 1px solid rgba(255,255,255,.4); background: rgba(12,13,17,.7); color: #fff; font: 800 24px/1 "Pretendard Variable", Pretendard, sans-serif; touch-action: none; }
+#mg .mg-pad button.big { min-width: 150px; background: #f2c75c; color: #1b1b1b; font-size: 21px; }

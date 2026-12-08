@@ -34,6 +34,7 @@ import { goHome } from './commute.js';
 import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, placeMenuCard } from './placeinfo.js';
 import { portrait } from './portrait.js';
 import { runIdCard, showIdCard } from './idcard.js';
+import { runTennis, runFreeThrow } from './court_games.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -1116,6 +1117,21 @@ export class Game {
         const open = true;
         return { label: a.label, sub: !s.chat ? '동기 단톡방이 생기면 같이 칠 수 있어요' : open ? `1시간 · 지면 음료수 ${won(POOL.bet)}` : '오후 1시부터 열어요', disabled: !open || this.cineOpen || !s.chat,
           onClick: async () => { await runPool(this); this.emit('action', { type: 'pool', place: P.id }); this.refreshHUD(); this.save(); } };
+      }
+      case 'tennis': case 'freethrow': { // 코트 미니게임 (court_games.js, 아이디어 2026-12-08): 화면을 바꿔 직접 친다. ✕·Esc 로 그만두면 아무것도 바뀌지 않는다
+        const ten = a.type === 'tennis';
+        return { label: a.label, sub: s.energy < 15 ? '체력이 15 이상 있어야 해요' : ten ? '체력 15 · 1시간 · ← → 이동, Space 치기 · 3점 먼저' : '체력 15 · 1시간 · 게이지가 초록 칸일 때 Space · 다섯 번씩',
+          disabled: s.energy < 15 || this.cineOpen, onClick: async () => {
+            const r = ten ? await runTennis(this, P) : await runFreeThrow(this, P);
+            if (!r) return;
+            s.energy -= 15; this.advance(60);
+            this.story.bond(Object.fromEntries((r.mates || [r.mate]).map((id) => [id, 1])));
+            const xp = ten ? 15 + r.score[0] * 5 + (r.win ? 15 : 0) : 15 + r.made * 4 + (r.best ? 15 : 0);
+            this.gainXP(this.boost ? this.boost(xp) : xp);
+            this.toast(ten ? (r.win ? `🎾 테니스 승리! (${r.score[0]}:${r.score[1]})` : `🎾 아깝게 졌다 (${r.score[0]}:${r.score[1]}) · 다음엔 이긴다`) : r.best ? `🏆 자유투 왕! ${r.made}/5` : `🏀 자유투 ${r.made}/5`, (ten ? r.win : r.best) ? 'gold' : '');
+            this.emit('action', { type: a.type, place: P.id });
+            this.refreshHUD(); this.save();
+          } };
       }
       case 'troika': { // 트로이카 (story_troika.js): 회기역. 날짜·시각 없이 주 퀘스트 차례부터 (evOpen), 하루 한 번
         const open = this.evOpen('troika'), did = s.flags.troika === this.day;

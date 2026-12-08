@@ -291,6 +291,9 @@ export const PLACES = [
   //   지도 자료엔 번지가 없어 도로명주소 기초번호(20m마다, 왼쪽 홀수)로 어림: 15 = 길 시작에서 140~160m 왼쪽. 방 보기·계약과 첫 밤은 story_room.js
   { id: 'myroom', name: '자취방 (망우로8길 15)', icon: '🏠', point: [-230.5, -441.0], r: 7, actions: [{ type: 'myroom' }] },
   // 프라자당구장 (카카오맵: 전농로 222, 레드포스 PC방과 같은 건물 · 2026-12-07). 당구 내기는 story_pool.js
+  // 코트 미니게임 (court_games.js, 아이디어 2026-12-08): 도서관 서쪽 실외 테니스장 두 면 (서쪽 철망 문 안쪽), 운동장 북쪽 농구장 서쪽 코트 가운데
+  { id: 'tennis', name: '실외 테니스장', icon: '🎾', point: [134.0, -224.6], r: 7, actions: [{ type: 'tennis', label: '🎾 동기와 테니스 랠리' }] },
+  { id: 'bball', name: '농구장', icon: '🏀', point: [-266.0, -312.0], r: 10, actions: [{ type: 'freethrow', label: '🏀 동기들과 자유투 내기' }] },
   { id: 'billiards', name: '프라자당구장', icon: '🎱', point: [-516.5, -96.5], r: 7, sign: { cat: 'billiards', name: '프라자당구장' }, actions: [{ type: 'pool', label: '🎱 동기와 당구 내기 (4구)' }] },
   // GS25 휘경럭키점 (카카오맵: 전농로38길 89 · 2026-12-07). 게임 지도엔 OSM 의 이름 없는 GS25 중 전농로38길 위 한 곳. 알바는 story_conv.js
   { id: 'gs25', name: 'GS25 휘경럭키점', icon: '🏪', point: [-289.6, -523.1], r: 7, sign: { cat: 'convenience', name: 'GS25' }, actions: [{ type: 'convjob', label: '🏪 편의점 아르바이트 (4시간)' }] },
@@ -667,6 +670,8 @@ export const SIDE_QUESTS = [
   { id: 'gongsa', title: '공사판에서 한잔', desc: '수락하고 정문 술집 공사판에 가면 동기들과 요구르트 소주에 어목조동 게임 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_gongsa' }, target: 'place:food_n37021094', now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
   { id: 'jjajang', title: '잔디 계단에서 짜장면', desc: '수락하고 음악관 앞 잔디 계단(배봉탕 옆)에 가면 동기들과 짜장면 시켜 먹기', goal: { test: (g) => (g.s.flags.jjajang || 0) >= 1 }, target: 'place:lawn', reward: { xp: 20 } },
   { id: 'pool', title: '당구 내기', desc: '정문 앞 프라자당구장에서 동기와 4구 한 판', goal: { action: 'pool' }, target: 'place:billiards', reward: { xp: 20 } },
+  { id: 'tennis', title: '테니스 랠리', desc: '도서관 옆 실외 테니스장에서 동기와 랠리 · ← → 로 움직이고 Space 로 타이밍 맞춰 치기', goal: { action: 'tennis' }, target: 'place:tennis', reward: { xp: 30 } },
+  { id: 'bball', title: '농구장 자유투', desc: '운동장 옆 농구장에서 동기들과 자유투 내기 · 힘 게이지가 초록 칸에 올 때 Space', goal: { action: 'freethrow' }, target: 'place:bball', reward: { xp: 30 } },
   { id: 'booth', title: '시대네컷', desc: '아워에라에서 동기들과 네 컷 사진', goal: { action: 'photobooth' }, target: 'place:ourera', reward: { xp: 20 } },
   // 정해진 날의 놀거리
   { id: 'hangang', title: '수업 째고 한강', desc: '수락하고 회기역에 가면 동기들과 수업 째고 뚝섬한강공원으로', goal: { did: 'meet_hangang' }, target: 'place:hoegi', now: (g) => inv(g, 'hangang'), reward: { xp: 30 } },
