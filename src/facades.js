@@ -161,10 +161,11 @@ export const FACADES = {
     glass: ['#4a8189', '#a9d3d6'], frame: '#6a7682', ground: 'glass', groundFrame: '#55606b',
     parapet: '#cdd2d8', roof: '#8d939a', tint: 0.02,
   },
-  // 창의혁신관: 흰 타일 + 창 둘레 회색 판, 낱개 창
+  // 창의혁신관: 흰 타일, 낱개 창 밑에 회색 타일 판. 위키미디어 2026-05-28 사진(남쪽 면): 창이 칸 너비의 6할쯤으로 옆으로 길고(너비:높이 ≈ 1.2),
+  //   창 바로 밑에 창 높이 절반쯤의 회색 판 (전에는 창 둘레 판에 좁은 네모 창)
   panelGrey: {
-    wall: '#e3e1db', mat: 'tile', joint: '#d2d0ca', tileW: 32, tileH: 32, win: 'punched', winW: 0.46, winH: 0.46, split: 2,
-    glass: ['#34495c', '#8399ac'], frame: '#4d5258', surround: '#a5a7a8', ground: 'solid', groundWall: '#cbb68c', groundMat: 'panel',
+    wall: '#e3e1db', mat: 'tile', joint: '#d2d0ca', tileW: 32, tileH: 32, win: 'punched', winW: 0.6, winH: 0.46, split: 2,
+    glass: ['#34495c', '#8399ac'], frame: '#4d5258', apron: '#a5a7a8', apronH: 0.5, ground: 'solid', groundWall: '#cbb68c', groundMat: 'panel',
     parapet: '#d8d6d0', roof: '#9a9c9c', tint: 0.02,
   },
   // 시대융합관(2023): 유리 커튼월 앞에 흰 세로 루버
