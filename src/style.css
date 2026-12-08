@@ -152,7 +152,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 700px) { #rush { font-size: 16px; top: 8px; } }
 .toast { padding: 12px 22px 12px 17px; background: rgba(0,0,0,.8); border-left: 4px solid rgba(255,255,255,.55); font-size: 21px; animation: toast 3.2s forwards; }
 /* 퀘스트 완료는 더 크고 오래 (사용자 2026-12-08 "퀘스트 깨도 잘 티가 안나서") */
-.toast.quest { padding: 16px 32px 16px 24px; border-left-width: 6px; font-size: 30px; font-weight: 800; animation-duration: 4.6s; }
+.toast.quest { padding: 18px 36px 18px 26px; border-left-width: 7px; font-size: 36px; font-weight: 800; animation-duration: 6.6s; } /* 크게, 2초 더 (사용자 2026-12-08) */
 .toast.good { border-left-color: #6fd39a; }
 .toast.gold { border-left-color: #f2c75c; color: #ffe2b0; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -213,6 +213,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #m-btns .btn.primary small { color: rgba(0,0,0,.6); }
 #m-btns .btn.correct { background: rgba(76,209,138,.35); border-color: var(--ok); }
 #m-btns .btn.wrong { background: rgba(255,107,107,.3); border-color: var(--bad); }
+/* 퀘스트 단추 안내 (game.js guideButtons, 사용자 2026-12-08): 주 퀘스트 노랑, 서브 퀘스트 파랑 테가 깜빡인다 */
+#m-btns .btn.guide-main { --gc: #f2c75c; }
+#m-btns .btn.guide-sub { --gc: #4aa8ff; }
+#m-btns .btn.guide-main, #m-btns .btn.guide-sub { border-color: var(--gc); box-shadow: 0 0 0 2px var(--gc); animation: guide-blink 1.1s ease-in-out infinite; }
+@keyframes guide-blink { 0%, 100% { box-shadow: 0 0 0 2px var(--gc), 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 3px var(--gc), 0 0 16px 3px var(--gc); } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .stamp { aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 11.5px; line-height: 1.25; padding: 8px; border: 2px dashed rgba(255,255,255,.2); color: var(--muted); }
 .stamp.got { border: 3px solid #e2574c; color: #ffd9d4; background: rgba(226,87,76,.14); transform: rotate(-8deg); }
@@ -281,6 +286,8 @@ table.menu-week { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .tt-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
 .tt-item small { color: var(--muted); }
 .tt-item.done { opacity: .7; }
+.tt-list.big .tt-item { padding: 12px 4px; font-size: 26px; line-height: 1.4; } /* '서브 퀘스트 보기' 글씨 2배 (game.js openQuestList, 사용자 2026-12-08) */
+.tt-list.big .tt-item small { font-size: 20px; }
 .tt-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; text-align: right; max-width: 42%; }
 .tag { display: inline-block; padding: 0 6px; background: rgba(255,255,255,.1); font-size: 11px; color: var(--muted); }
 .tag.req { background: rgba(255,107,107,.22); color: #ffc9c9; }
@@ -328,7 +335,7 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   #menu-btns button::after { content: none; }
   #toasts { top: auto; bottom: 47%; width: 86vw; }
   .toast { font-size: 17px; padding: 9px 14px; white-space: normal; text-align: center; }
-  .toast.quest { font-size: 22px; padding: 12px 18px; }
+  .toast.quest { font-size: 26px; padding: 14px 20px; }
   #prompt { bottom: 250px; font-size: 15px; }
   .lbl { font-size: 11.5px; padding: 2px 7px; }
   .map-box { padding: 10px; }
@@ -341,6 +348,8 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   .tt-cls { font-size: 9.5px; padding: 1px 2px; }
   .tt-cls small { display: none; }
   .tt-item { font-size: 12px; }
+  .tt-list.big .tt-item { font-size: 21px; }
+  .tt-list.big .tt-item small { font-size: 16px; }
 }
 @media (max-height: 500px) {
   #quest { display: none; }

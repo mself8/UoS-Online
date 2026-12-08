@@ -82,11 +82,11 @@ body:has(#st-bars:not(.off)) #labels { opacity: 0; }
 #st-card.out { opacity: 0; }
 
 /* 단계 완료: 화면을 가로지르는 띠 */
-#st-done { position: fixed; left: 0; right: 0; top: 22vh; z-index: 34; padding: 16px 6vw 18px; text-align: center; text-shadow: var(--shadow);
+#st-done { position: fixed; left: 0; right: 0; top: var(--bar); z-index: 34; padding: 22px 6vw 26px; /* 단계 완료 카드: 크고 읽기 좋게 (사용자 2026-12-08), 화면 가운데 퀘스트 알림과 겹치지 않게 위로 */ text-align: center; text-shadow: var(--shadow);
   background: linear-gradient(90deg, rgba(0,0,0,0), var(--ink) 25%, var(--ink) 75%, rgba(0,0,0,0)); animation: st-band .5s cubic-bezier(.2,.8,.2,1); transition: opacity .5s; }
-#st-done small { display: block; font-size: clamp(13px, .6vh + 9px, 17px); font-weight: 700; color: rgba(255,255,255,.85); }
-#st-done b { display: block; margin-top: 2px; font-family: var(--display); font-size: clamp(34px, 5vh + 4px, 60px); line-height: 1.15; font-weight: 400; font-synthesis: none; color: var(--gold); }
-#st-done p { max-width: 680px; margin: 10px auto 0; font-size: clamp(15px, .7vh + 10px, 19px); line-height: 1.55; word-break: keep-all; }
+#st-done small { display: block; font-size: clamp(16px, .8vh + 11px, 22px); font-weight: 700; color: rgba(255,255,255,.9); }
+#st-done b { display: block; margin-top: 4px; font-family: var(--display); font-size: clamp(42px, 6vh + 6px, 74px); line-height: 1.15; font-weight: 400; font-synthesis: none; color: var(--gold); }
+#st-done p { max-width: 860px; margin: 14px auto 0; font-size: clamp(19px, 1vh + 12px, 26px); line-height: 1.6; word-break: keep-all; color: #fff; }
 #st-done p span { color: var(--gold); font-weight: 800; margin-right: .6em; }
 #st-done.out { opacity: 0; }
 
@@ -136,7 +136,8 @@ body:has(#modal:not(.hidden)) #st-goal { display: none; }
   #st-hint { display: none; }
   #st-goal { bottom: 150px; }
   #st-phone { bottom: 215px; right: 12px; }
-  #st-done b { font-size: 30px; }
+  #st-done b { font-size: 36px; }
+  #st-done p { font-size: 17.5px; }
   #st-intro { left: 5vw; }
 }
 

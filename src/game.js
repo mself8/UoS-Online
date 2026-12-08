@@ -87,6 +87,8 @@ function heartTexture() {
 const MAP_MAIN = '#f2b51c', MAP_SUB = '#2f86ff';
 // 퀘스트 행동 이름 → 그 장소 단추 이름 (다른 것만, game.ringDo)
 const RING_BTN = { enroll: 'sugang' };
+// 기록으로 끝나는 서브 퀘스트가 바라는 단추 (game.js guideButtons): 땀 흘리기 = 운동하기, 첫 알바 = 편의점·서점 알바, 생활관 = 생활관 생활, 짜장면 = 시켜 먹기
+const SIDE_BTN = { gym: ['exercise'], jobs: ['convjob', 'job'], dorm: ['dormlife'], jjajang: ['jjajang'] };
 
 export class Game {
   constructor(ctx) {
@@ -823,11 +825,13 @@ export class Game {
 
   placeMenu(list) {
     const P = list[0], multi = list.length > 1;
-    const btns = [...this.classButtons(list), ...list.flatMap((Q) => Q.actions.map((a) => {
+    const btns = [...this.classButtons(list).map((b) => ({ ...b, type: 'class' })), ...list.flatMap((Q) => Q.actions.map((a) => {
       const b = this.actionButton(Q, a);
       if (multi) b.label = `${Q.icon} ${b.label}`;
+      b.type = a.type; b.place = Q.id;
       return b;
     })), ...this.shortcutButtons(list)];
+    this.guideButtons(btns);
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
     const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
     // 맨 위에 그 장소의 실제 사진·정보 (placeinfo.js placeMenuCard, 사용자 2026-12-08). 사진이 다른 건물 것이면 사진은 뺀다
@@ -835,6 +839,22 @@ export class Game {
     const card = placeMenuCard(list.flatMap((Q) => PLACE_MENU_CARDS[Q.id] || []), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf));
     const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
     this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${card}${food}<p class="muted small">${desc} ${this.timeText()}, 체력 ${Math.round(this.s.energy)}, 가진 돈 ${won(this.s.money)}</p>`, btns);
+  }
+
+  // F 창 퀘스트 단추 안내 (아이디어 2026-12-08 "퀘스트 할 때는 F 누르면 노란색으로 버튼을 감싸고 깜빡이게, 서브는 파란색"):
+  //   지금 주 퀘스트를 나아가게 하는 단추는 노란 테가 깜빡이고, 수락한 서브 퀘스트의 단추는 파란 테가 깜빡인다. 못 누르는 단추는 그대로
+  guideButtons(btns) {
+    const s = this.s, q = MAIN_QUESTS[s.quest], st = this.story?.step;
+    const storyT = q?.target === 'story' && st?.on?.action ? RING_BTN[st.on.action] || st.on.action : null;
+    const sq = SIDE_QUESTS.find((o) => o.id === s.sideOn && s.side?.[o.id] == null);
+    const sideT = sq ? (sq.goal.action ? [RING_BTN[sq.goal.action] || sq.goal.action] : SIDE_BTN[sq.id] || []) : [];
+    for (const b of btns) {
+      if (!b.type || b.disabled) continue;
+      const main = b.type === 'class' ? !!b.cls?.includes('primary') && (this.mainTurn('class') || this.mainTurn('teampt') || storyT === 'class')
+        : this.mainTurn(b.type) || storyT === b.type;
+      const side = !main && sideT.includes(b.type); // 장소는 따지지 않는다 (첫 알바는 편의점도 서점도, 땀 흘리기는 웰니스도 운동장도)
+      if (main || side) b.cls = `${b.cls || ''} ${main ? 'guide-main' : 'guide-sub'}`.trim();
+    }
   }
 
   // 동네 맛집에서 먹기. 처음 먹은 집은 맛집 수첩(s.food: 맛집 id → 처음 먹은 날 + 1)에 적는다. treat: 선배가 사 줌 (story_bobyak.js)
@@ -1760,7 +1780,7 @@ export class Game {
       return row('▶️', q.title, esc(this.questDesc(q)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : ''));
     }).join('');
     const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
-    this.modal(sideOnly ? '📋 서브 퀘스트' : '📋 퀘스트', `${sideOnly ? '' : `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div>`}<h4 style="margin:${sideOnly ? 4 : 14}px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list">${side}</div>`, [{ label: '닫기' }], { wide: true });
+    this.modal(sideOnly ? '📋 서브 퀘스트' : '📋 퀘스트', `${sideOnly ? '' : `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div>`}<h4 style="margin:${sideOnly ? 4 : 14}px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list${sideOnly ? ' big' : ''}">${side}</div>`, [{ label: '닫기' }], { wide: true }); // big: 서브 퀘스트 보기는 글씨 2배 (사용자 2026-12-08)
     $('m-body').onclick = (e) => { const r = e.target.closest('[data-side]'); if (r) this.openSide(r.dataset.side); };
   }
 
@@ -1833,7 +1853,7 @@ export class Game {
     el.textContent = text;
     $('toasts').appendChild(el);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
-    setTimeout(() => el.remove(), cls.includes('quest') ? 4700 : 3300);
+    setTimeout(() => el.remove(), cls.includes('quest') ? 6700 : 3300); // 퀘스트 알림은 2초 더 (사용자 2026-12-08)
   }
 
   // ---------------------------------------------------------- 대화창

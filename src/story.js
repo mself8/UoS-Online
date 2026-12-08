@@ -424,7 +424,7 @@ export class Story {
     const n = this.ch.steps.indexOf(step) + 1;
     el.innerHTML = `<small>단계 완료 · ${n}/${this.ch.steps.length}</small><b>${esc(step.title)}</b>${step.learn ? `<p><span>알게 된 것</span>${esc(step.learn.text)}</p>` : ''}`;
     el.classList.remove('hidden', 'out');
-    await wait(step.learn ? 3600 : 2200);
+    await wait(step.learn ? 5600 : 4200); // 사용자 2026-12-08 "지금보다 한 2초 더 유지" (예전 3.6초·2.2초)
     el.classList.add('out');
     await wait(500);
     el.classList.add('hidden');
