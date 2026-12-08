@@ -849,6 +849,41 @@ export class Game {
       } };
   }
 
+  // 시험 퀘스트인데 아직 시험 주 전이면 { kind, week, now } (사용자 2026-12-08 테스터 피드백 "중간고사 퀘스트가 안 깨져 … 퀴즈 15번 푼 거 같은데":
+  //   노란 원이 다음 수업을 자동으로 시작해서 8주차 전엔 수업 퀴즈만 되풀이됐다)
+  examWait() {
+    const s = this.s, q = MAIN_QUESTS[s.quest], now = Math.floor((this.day % TERM_DAYS) / 7) + 1;
+    if (!q || !s.tt.list.some((e) => !e.done)) return null;
+    const kind = q.id === 'midterm' ? 'mid' : q.id === 'termend' && !this.questParts(q)[0].done ? 'fin' : null;
+    return kind && now < EXAM[kind].week ? { kind, week: EXAM[kind].week, now } : null;
+  }
+  // 노란 원(다음 수업 건물)에 오면: 시험 주로 넘어가기 / 지금 수업 듣기
+  examSkip(P) {
+    const w = this.examWait(), K = EXAM[w.kind].name;
+    const cls = this.classButtons([P]).find((b) => b.cls === 'primary' && !b.disabled);
+    this.modal(`📝 ${K}는 ${w.week}주차예요`, `<p>지금은 ${w.now}주차예요. ${K}는 ${w.week}주차 수업 시간에 그 강의실에서 봐요.</p>`
+      + `<p>시험 주까지 수업을 계속 들어도 되고, 바로 ${w.week}주차로 넘어가도 돼요. 넘어가면 그동안 수업은 모두 출석한 것으로 쳐요.</p>`
+      + '<p class="muted small">시험 전에 도서관에서 공부하면 점수가 올라요.</p>',
+      [{ label: `⏩ ${w.week}주차 ${K} 주로 넘어가기`, cls: 'primary', onClick: () => this.skipToExam(w.kind) },
+        ...(cls ? [{ label: cls.label, sub: cls.sub, onClick: cls.onClick }] : []), { label: '닫기' }]);
+  }
+  // 시험 주 월요일 아침 8시로. 건너뛴 수업은 출석으로 치고 수업 퀴즈는 지금까지 평균 점수로 (처음이면 3점 중 2점)
+  skipToExam(kind) {
+    const s = this.s, T = Math.floor(this.day / TERM_DAYS) * TERM_DAYS + (EXAM[kind].week - 1) * 7;
+    if (T <= this.day) return;
+    for (const e of s.tt.list) {
+      if (e.done) continue;
+      const add = heldOf(e, T, 0) - heldOf(e, this.day, this.minuteOfDay);
+      if (add <= 0) continue;
+      const avg = e.att ? e.pts / e.att : 2;
+      e.att += add; e.pts += Math.round(avg * add);
+    }
+    this.player.setRiding(false);
+    this.advance(T * 1440 + 8 * 60 - s.t);
+    s.energy = s.maxEnergy;
+    this.toast(`⏩ ${EXAM[kind].week}주차 ${EXAM[kind].name} 주로 넘어왔어요 · 그동안 수업은 출석으로 쳤어요`, 'good');
+    this.refreshHUD(); this.save();
+  }
   // 중간·기말고사 (exam.js): 강의실 세트에서 시험 → 점수. 기말고사를 보면 성적이 나온다
   async takeExam(e, x, kind) {
     const s = this.s;
@@ -1478,6 +1513,7 @@ export class Game {
     }
     if (q.goal.tour) { const i = this.questParts(q).findIndex((o) => !o.done && this.partPos(o.at)); types = i >= 0 ? q.goal.tour[i] : null; }
     if (t === 'college') types = ['class'];
+    if (q.goal.parts && this.questParts(q).find((o) => !o.done && this.partPos(o.at))?.at === 'college') types = ['class'];
     const key = `${s.quest}.${s.story?.step ?? ''}.${types?.join() ?? ''}`;
     if (typeof t === 'string' && t.startsWith('npc:')) return { key: `${key}.${t}`, npc: t.slice(4) };
     const P = this.places.find((o) => Math.hypot(o.spot[0] - tg[0], o.spot[1] - tg[1]) < 0.5);
@@ -1487,6 +1523,7 @@ export class Game {
     const c = this.current;
     if (npc) { if (c?.kind === 'npc' && c.ref.id === npc) { this.interact(); return true; } return false; }
     if (c?.kind === 'meet') { this.interact(); return true; } // 번개 가게: 동기 부르기
+    if (P && types?.includes('class') && this.examWait()) { this.examSkip(P); return true; } // 시험 주 전: 수업을 자동으로 시작하지 않고 시험 주로 넘어갈지 묻는다
     if (P && types?.length) {
       const want = types.map((t) => RING_BTN[t] || t);
       const btn = (want.includes('class') || want.includes('teampt') ? this.classButtons([P]).filter((b) => b.cls === 'primary') : [])
@@ -1597,6 +1634,7 @@ export class Game {
       const T = s.flags?.team, e = T && !T.done && s.tt.list.find((o) => o.name === T.course);
       return (e && this.placeOfBuilding(e.b)?.spot) || this.placeById.lib?.spot || null;
     }
+    if (at === 'college') { const nc = this.nextClass(), P = nc && this.placeOfBuilding(nc.e.b); return P?.spot || null; } // 기말고사: 다음 수업 건물
     if (at === 'jong') { const inv = this.chat?.invite(); return inv?.kind === 'jong' && inv.st === 'go' ? this.placeById[placeOf(MEETS.jong)]?.spot || null : null; }
     return this.placeById[at]?.spot || null;
   }

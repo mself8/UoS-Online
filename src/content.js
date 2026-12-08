@@ -623,7 +623,7 @@ export const MAIN_QUESTS = [
   { id: 'teampt', title: '팀플', desc: '1장에서 짠 팀플 조와 중앙도서관 3층 스터디룸에서 회의하고, 그 수업 강의실에 가서 바로 발표해요',
     goal: { tour: [['teammeet'], ['teampt']], names: ['중앙도서관 스터디룸 회의', '그 수업 강의실에서 발표'], at: ['lib', 'team'], key: 'teampt', label: '팀플' }, target: 'tour', reward: { xp: 40 } },
   // 중간고사 (exam.js): 8주차 수업 시간. 시험은 다시 볼 수 없어 시험 주가 끝나면 넘어간다 (사용자 2026-12-07 동의)
-  { id: 'midterm', title: '중간고사', desc: '8주차, 수업 시간에 그 강의실에서 시험을 봐요. 시험 주가 끝나면 다음 단계로 넘어가요',
+  { id: 'midterm', title: '중간고사', desc: '8주차, 수업 시간에 그 강의실에서 시험을 봐요. 아직 8주차 전이면 노란 원에서 시험 주로 바로 넘어갈 수 있어요',
     goal: { test: (g) => g.term > 0 || termWeek(g) >= 9 || ttDone(g, 'mid') }, target: 'college', reward: { xp: 30 } },
   // 전농체전 (story_sports.js), 대동제 마지막 밤 (story_fest.js), 트로이카 (story_troika.js)
   { id: 'jeonnong', title: '전농체전 축구', desc: '학과 대항 체육대회! 대운동장에 가면 우리 과 축구팀으로 뛰어요',
@@ -634,7 +634,7 @@ export const MAIN_QUESTS = [
     say: '🎉 트로이카다! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 회기역으로~', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
   // 종강 (story_end.js): 마지막 기말고사 → 포털 성적 → 종강총회 (놓치면 다음 날 다시 부른다)
   { id: 'termend', title: '기말고사와 종강', desc: '16주차 기말고사를 보고, 포털에서 성적을 확인하고, 종강총회에 가요',
-    goal: { parts: [['기말고사 보기', (g) => g.term > 0 || ttDone(g)], ['포털 성적 조회 (시간표 T)', (g) => g.term > 0 || g.s.did?.portal != null], ['종강총회 (단톡방 번개)', did('meet_jong'), 'jong']] }, target: 'parts', reward: { xp: 60 } },
+    goal: { parts: [['기말고사 보기', (g) => g.term > 0 || ttDone(g), 'college'], ['포털 성적 조회 (시간표 T)', (g) => g.term > 0 || g.s.did?.portal != null], ['종강총회 (단톡방 번개)', did('meet_jong'), 'jong']] }, target: 'parts', reward: { xp: 60 } },
   // 방학 (story_end.js openVacation) + 자취방 구하기 (story_room.js)
   { id: 'vacation', title: '방학 보내기', desc: '방학에 할 일을 하나 이상 하고, 2학기에 살 자취방을 구해요',
     goal: { parts: [['방학 활동 하나 (시간표 T → 방학 보내기)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (망우로8길 15)', (g) => !!g.s.home, 'myroom']] }, target: 'parts', reward: { xp: 50 } },
