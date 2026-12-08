@@ -144,13 +144,14 @@ export function planEntrances(data, terrain, isBlocked) {
       return { x, z, nx, nz, i, t };
     };
     const cand = [];
-    const add = (x, z, prio, kind, courtU = 0) => {
+    const add = (x, z, prio, kind, courtU = 0, doorW) => {
       const w = nearestWall(x, z, pts);
-      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind, courtU });
+      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind, courtU, doorW });
     };
     // 정해 준 출입구: [x, z] 주출입구, [x, z, 'side'] 작은 문. 빈 목록이면 문을 두지 않는다 (옆 조각에 문이 있는 덩어리).
     // [x, z, 'main', u]: 앞마당을 문 가운데가 아니라 벽을 따라 u m 옮긴다 (+ = 바깥을 보고 왼쪽)
-    if (b.entrances) for (const [x, z, k, u] of b.entrances) add(x, z, 0, k || 'main', u || 0);
+    // [x, z, 'side', u, w]: 문 폭 w m (좁은 벽의 작은 현관 동: 창공관 서쪽 1층 동 벽 3.1m)
+    if (b.entrances) for (const [x, z, k, u, dw] of b.entrances) add(x, z, 0, k || 'main', u || 0, dw);
     else {
       for (const [x, z, k] of osm) add(x, z, k === 'main' ? 1 : 2, k);
       for (const r of data.roads) {
@@ -163,7 +164,7 @@ export function planEntrances(data, terrain, isBlocked) {
     const max = b.area > 1500 ? 3 : 2;
     for (const c of cand) {
       if (chosen.length >= max) break;
-      const W = chosen.length === 0 ? (LOOKS[b.name]?.door ?? 3.6) : (b.sideLook?.door ?? 2.4);
+      const W = c.doorW ?? (chosen.length === 0 ? (LOOKS[b.name]?.door ?? 3.6) : (b.sideLook?.door ?? 2.4));
       const e = at(c.i, c.t, W);
       if (!e || chosen.some((o) => Math.hypot(o.x - e.x, o.z - e.z) < 10)) continue;
       chosen.push({ ...e, W, kind: c.kind, courtU: c.courtU });

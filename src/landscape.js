@@ -462,6 +462,9 @@ function plan(data, terrain, isBlocked, opts) {
   // 7) 건물 안내판: 큰 캠퍼스 건물마다 길에서 가장 가까운 벽 앞에 파란 세로 안내판
   const seen = new Set();
   const named = data.buildings.filter((b) => b.campus && b.name && b.area > 300).sort((a, b) => b.area - a.area);
+  // 문 바로 앞(문 가운데에서 3m 안)에는 세우지 않는다: 창공관 뒷문을 낸 뒤 안내판이 길에 더 가까운 뒷문 계단 앞으로 옮겨 갔다
+  const doors = opts.entrances || [];
+  const nearDoor = (x, z) => doors.some((e) => Math.hypot(x - e.x, z - e.z) < 3);
   for (const bld of named) {
     if (seen.has(bld.name)) continue;
     seen.add(bld.name);
@@ -478,7 +481,7 @@ function plan(data, terrain, isBlocked, opts) {
         // 길까지 거리: 바깥쪽으로 걸어가며 길을 만나는 거리
         let d = 99;
         for (let k = 1; k < 30; k++) if (mask.on(x + nx * k, z + nz * k, 0)) { d = k; break; }
-        if (mask.on(x, z, 0) || isBlocked(x, z, 0.6) || underLift(x, z)) continue;
+        if (mask.on(x, z, 0) || isBlocked(x, z, 0.6) || underLift(x, z) || nearDoor(x, z)) continue;
         if (!best || d < best.d) best = { x, z, d, rot: Math.atan2(nx, nz) };
       }
     }
