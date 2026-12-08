@@ -63,7 +63,8 @@ export const LOOKS = {
   // 같은 사진: 문틀 안 안쪽 면은 벽 없이 통유리 (문 양옆과 위, 세로 살) → glassWall
   // 같은 사진 (계단을 크게): 계단과 단은 흰 화강석, 계단 서쪽 끝은 문틀 서쪽 기둥 안에 위 끝이 비스듬히 내려가는 짙은 회색 볼벽(slopeCheek), 문틀 앞은 붉은 벽돌 마당
   '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true,
-    stepColor: '#e6e5e0', court: 'brick', steps: 6.45, stepsU: 0.225, slopeCheek: { side: -1, w: 0.45, up: 0.5, color: '#3b3c3f' } },
+    stepColor: '#e6e5e0', court: 'brick', steps: 6.45, stepsU: 0.225, slopeCheek: { side: -1, w: 0.45, up: 0.5, color: '#3b3c3f' },
+    ceil: { front: 1.3, line: '#3f4043', n: 6 } }, // 천장: 앞 나무 띠 뒤로 짙은 줄로 나뉜 밝은 판 여섯 줄 (같은 사진)
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
   '시대융합관': { type: 'none', rise: 0.15, walkLook: 'white' }, // walkLook: 문 앞에서 가까운 길로 긋는 보도 빛 (항공사진: 동쪽 보도까지 밝은 포장)
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
@@ -657,7 +658,14 @@ export function buildEntrances(ents, terrain, opts) {
         colliders.push({ x: cx, z: cz, r: 0.45, h: FH });
       }
       solid.push(tint(boxAt(e, 0, FD / 2, top + FH - BH / 2, CW, BH, FD), L.color));
-      if (L.soffit) solid.push(tint(boxAt(e, 0, FD / 2, top + FH - BH - 0.03, CW - 2 * FT, 0.06, FD), L.soffit)); // 윗보 밑면 (나무 판 등)
+      // ceil { front, line, n }: 윗보 밑면 나무 판(soffit)은 앞 front m 띠만, 그 뒤 문 쪽 천장은 밝은 판에 앞뒤로 짙은 줄 n-1 개 (창의혁신관 2026 사진)
+      const SF = L.ceil ? Math.min(FD, L.ceil.front ?? 1.2) : FD;
+      if (L.soffit) solid.push(tint(boxAt(e, 0, FD - SF / 2, top + FH - BH - 0.03, CW - 2 * FT, 0.06, SF), L.soffit)); // 윗보 밑면 (나무 판 등)
+      if (L.ceil && FD - SF > 0.2) {
+        const C = L.ceil, IW = CW - 2 * FT, cd = FD - SF, yc = top + FH - BH - 0.03, nn = C.n ?? 6;
+        { const cg = new THREE.PlaneGeometry(IW, cd); cg.rotateX(Math.PI / 2); cg.translate(0, yc - 0.03, cd / 2); ceil.push(place(cg, e, 0)); } // 밝은 천장 판 (box 캐노피 천장과 같은 재질: 그늘이라도 밝게)
+        for (let k = 1; k < nn; k++) solid.push(tint(boxAt(e, -IW / 2 + IW * k / nn, cd / 2, yc - 0.035, 0.05, 0.02, cd), C.line ?? '#3f4043'));
+      }
       if (L.panel) {
         solid.push(tint(boxAt(e, 0, 0.12, top + 3.1, Math.min(W + 0.8, CW - 2 * FT), 0.55, 0.1), L.panel));
         if (L.text) sign(e, 0.18, top + 3.1, 0.4, Math.min(W + 0.6, CW - 2 * FT - 0.2));
