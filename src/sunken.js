@@ -125,7 +125,8 @@ export function planSunken(data, terrain) {
   reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, G.path), W(1.5, G.path)], 'footway', 1.4);                        // 서쪽 숲길 잇기 (OSM 6m 차도 토막: 아스팔트가 보도를 덮어 걷는 길로), 항공사진 동서 띠 자리로
   reshape([-100.5, -141.15], [-118.1, -140.6], [W(1.5, G.path), [-118.1, -140.6]], null, 1.4);                               // 그 서쪽 OSM 숲길
   reshape([-94.1, -171.02], [-135.02, -167.84], [W(WK, TR), W(-3, TR), [-124.78, -171], [-135.02, -167.84]]);       // 서쪽 계단 쪽
-  data.roads.push({ t: 'footway', pts: [W(WK, TR), W(59.8, TR), W(59.8, 33.1), [-55.7, -146.18]] });                // 테라스, 동쪽 보도
+  // look 'white': V-World 항공사진은 건물 앞 테라스와 동쪽 보도가 둘레 포장과 같은 밝은 돌 (붉은 벽돌 띠 없음)
+  data.roads.push({ t: 'footway', look: 'white', pts: [W(WK, TR), W(59.8, TR), W(59.8, 33.1), [-55.7, -146.18]] }); // 테라스, 동쪽 보도
   const SMALL = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'service']);
   const before = data.roads.length;
   data.roads = data.roads.filter((rd) => !(SMALL.has(rd.t) && crosses(rd.pts)));
