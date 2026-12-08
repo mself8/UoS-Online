@@ -113,16 +113,16 @@ export function planSunken(data, terrain) {
   // OSM 길은 남북으로 곧아 이 틀과 4° 어긋나 광장 서쪽 옹벽 쪽으로 비스듬히 모였다. 항공사진대로: 서쪽 옹벽을 따라 곧은 보도,
   // 건물 앞 테라스를 동서로 지나 동쪽 잔디 단 옆 보도로. (OSM 길을 두 끝점으로 찾아 선만 바꾼다)
   const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
-  const reshape = (e0, e1, pts, t, w) => {
+  const reshape = (e0, e1, pts, t, w, look) => { // look 'white': 밝은 보도블록 (paths.js)
     for (const rd of data.roads) {
       const p = rd.pts[0], q = rd.pts[rd.pts.length - 1];
-      if (!rd.area && ((near(p, e0) && near(q, e1)) || (near(p, e1) && near(q, e0)))) { rd.pts = pts; if (t) { rd.t = t; delete rd.w; delete rd.sv; } if (w) rd.w = w; } // sv: OSM parking_aisle 이면 통로 폭(6m)으로 그려진다
+      if (!rd.area && ((near(p, e0) && near(q, e1)) || (near(p, e1) && near(q, e0)))) { rd.pts = pts; if (t) { rd.t = t; delete rd.w; delete rd.sv; } if (w) rd.w = w; if (look) rd.look = look; } // sv: OSM parking_aisle 이면 통로 폭(6m)으로 그려진다
     }
   };
   const WK = L.walk, TR = L.terrace;
   const G = L.west;
-  reshape([-94.94, -125.18], [-93.86, -174.31], [[-94.94, -125.18], W(WK, L.south + 1.6), W(WK, G.path), W(WK, TR)], null, 1.5); // 서쪽 옹벽 따라 (벽돌 1.5m + 양쪽 화강석 테두리 0.15m 가 옹벽 바깥 면 u 21.3 까지. 폭 2m 이면 테두리가 옹벽 갓돌(u 21.3 ~ 21.6) 위로 걸쳐 같은 높이로 겹쳤다)
-  reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, G.path), W(1.5, G.path)], 'footway', 1.4);                        // 서쪽 숲길 잇기 (OSM 6m 차도 토막: 아스팔트가 보도를 덮어 걷는 길로), 항공사진 동서 띠 자리로
+  reshape([-94.94, -125.18], [-93.86, -174.31], [[-94.94, -125.18], W(WK, L.south + 1.6), W(WK, G.path), W(WK, TR)], null, 1.5, 'white'); // 서쪽 옹벽 따라 (V-World 항공사진: 붉은 띠 없이 밝은 포장. 1.5m + 양쪽 화강석 테두리 0.15m 가 옹벽 바깥 면 u 21.3 까지. 폭 2m 이면 테두리가 옹벽 갓돌(u 21.3 ~ 21.6) 위로 걸쳐 같은 높이로 겹쳤다)
+  reshape([-94.47, -141.17], [-100.5, -141.15], [W(WK, G.path), W(1.5, G.path)], 'footway', 1.4, 'white');                        // 서쪽 숲길 잇기 (OSM 6m 차도 토막: 아스팔트가 보도를 덮어 걷는 길로), 항공사진 동서 띠 자리로
   reshape([-100.5, -141.15], [-118.1, -140.6], [W(1.5, G.path), [-118.1, -140.6]], null, 1.4);                               // 그 서쪽 OSM 숲길
   reshape([-94.1, -171.02], [-135.02, -167.84], [W(WK, TR), W(-3, TR), [-124.78, -171], [-135.02, -167.84]]);       // 서쪽 계단 쪽
   // look 'white': V-World 항공사진은 건물 앞 테라스와 동쪽 보도가 둘레 포장과 같은 밝은 돌 (붉은 벽돌 띠 없음)
@@ -132,7 +132,7 @@ export function planSunken(data, terrain) {
   data.roads = data.roads.filter((rd) => !(SMALL.has(rd.t) && crosses(rd.pts)));
   const removed = before - data.roads.length;
   // 앞마당 남쪽 가장자리를 따라 동쪽 길로 잇는다 (뺀 대각선 길 대신)
-  data.roads.push({ t: 'footway', pts: [W(WK, L.south + 1.6), W(37, L.south + 1.6), W(39.5, L.south + 2.6), W(62.3, L.south + 2.6)] }); // 서쪽 길과 동쪽 길(u≈62)을 앞마당으로 잇는다 (잔디 단 앞은 교표 조형물 받침 남쪽으로, emblem.js)
+  data.roads.push({ t: 'footway', look: 'white', pts: [W(WK, L.south + 1.6), W(37, L.south + 1.6), W(39.5, L.south + 2.6), W(62.3, L.south + 2.6)] }); // 서쪽 길과 동쪽 길(u≈62)을 앞마당으로 잇는다 (잔디 단 앞은 교표 조형물 받침 남쪽으로, emblem.js)
   // 바닥 그림: 광장 서쪽 길, 남쪽 앞마당 포장
   const poly = (u0, u1, v0, v1) => [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
   const paved = [poly(WK - 1, L.pit[0], 0, L.south + 0.5), poly(WK - 3, L.lawn[1] + 4, L.south, L.south + 7), poly(-4, 61, L.face, L.pitV)];
