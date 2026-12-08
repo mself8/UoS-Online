@@ -1894,6 +1894,9 @@ const EXTRA_WOODS = [[[181.0, 43.0], [215.1, 66.7], [214.7, 77.6], [208.6, 77.5]
 const NO_TREES = [[[210.5, -109.7], [219.4, -109.7], [219.4, -99.8], [210.5, -99.8]],
   // 시대인재관 서쪽 끝 동 서쪽·북서쪽 잔디: 사진의 침엽수와 다듬은 관목만 (rest.js SIDAE_WEST_TREES)
   [[88.6, -199.2], [93.2, -198.0], [93.1, -202.7], [93.3, -204.6], [95.7, -209.0], [97.5, -210.1], [97.5, -212.8], [99.0, -213.0], [97.6, -215.6], [92.8, -216.6], [85.8, -209.6], [86.0, -204.6]]];
+// 큰 나무만 두지 않는 자리 (관목은 선다): 전농관 북쪽 벽과 북쪽 길 사이 띠 (x -268.5 ~ -242.5). 캠퍼스맵 1번 사진 1 (길에서 동쪽 계단탑 쪽):
+// 띠에는 떨기나무와 담쟁이, 가는 어린 나무뿐이고 큰 나무 갓은 길 건너 북쪽에만 있다. 게임은 띠에 큰 나무 셋이 서서 벽을 가렸다
+const NO_BIG_TREES = [[[-268.5, -64.0], [-242.5, -64.0], [-242.5, -69.8], [-268.5, -69.8]]];
 // 하늘못 동쪽 정원 길 사이 화단: 잔디가 아니라 검은 덮개 흙에 낮은 풀포기와 작은 향나무 (서울시 미디어허브 2026-04 사진: 징검돌 길 양옆,
 // V-World 항공사진: 길 그물 안쪽이 모두 짙은 흙빛). 둘레는 바깥 길 선(큰 길 ROAD_FIX pts, 서쪽 고리, 징검돌 길 남쪽 토막) — 길 띠가 가장자리를 덮는다
 const POND_GARDEN_BED = [[211.6, -68.0], [219.4, -67.4], [221.0, -69.8], [221.3, -73.5], [221.2, -76.7], [220.0, -79.6], [219.8, -83.0], [223.0, -87.6],
@@ -2344,7 +2347,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...POND_GARDEN_CHERRIES], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED], wireBalls: POND_GARDEN_BALLS, noTree: MLP ? [MLP.noTree] : [], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...POND_GARDEN_CHERRIES], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
   L.group.name = '조경'; scene.add(L.group);
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다
