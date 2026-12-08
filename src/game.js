@@ -459,9 +459,13 @@ export class Game {
     if (this.achT > 2) { this.achT = 0; checkAchievements(this); } // 업적: 2초마다 기록 확인
     this.input.enabled = !paused;
     if (!paused) {
-      this.advance(dt * 1.0); // 현실 1초 = 게임 1분
+      this.advance(dt * (s.rush ? 0.25 : 1.0)); // 현실 1초 = 게임 1분 (10분 연강 타임어택 중엔 4배 느리게: 쉬는 10분 = 40초)
       const drain = p.running ? 0.18 : p.pedaling ? 0.06 : p.riding ? 0.015 : p.speed > 0.5 ? 0.02 : 0; // 사용자 2026-12-07 "좀 느리게 떨어지게": 예전의 절반쯤
-      s.energy = Math.max(0, s.energy - drain * dt);
+      // 오르막 (docs/아이디어.md 연강 타임어택·등교 언덕): 오른 높이만큼 더 닳는다. 뛰면 훨씬 더. 에스컬레이터·자전거·순간이동은 빼고
+      const dy = p.pos.y - (this.lastY ?? p.pos.y); this.lastY = p.pos.y;
+      const climb = p.onGround && !p.riding && dy > 0 && dy < 0.5 && !this.world.belt?.(p.pos.x, p.pos.z, p.pos.y) ? dy * (p.running ? 2.5 : 0.6) : 0;
+      s.energy = Math.max(0, s.energy - drain * dt - climb);
+      if (s.rush) this.rushTick();
       if (p.seat) s.energy = Math.min(s.maxEnergy, s.energy + dt * 0.25); // 벤치에 앉아 쉬기
       if (p.moved > 0 && p.moved < 5) {
         if (p.riding) { s.stats.bike += p.moved; this.emit('bike', p.moved); }
@@ -763,7 +767,7 @@ export class Game {
       const b = this.actionButton(Q, a);
       if (multi) b.label = `${Q.icon} ${b.label}`;
       return b;
-    }))];
+    })), ...this.shortcutButtons(list)];
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
     const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
     const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
@@ -1286,6 +1290,7 @@ export class Game {
       const txt = `<p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}${late ? ' (지각)' : ''}</p><p style="text-align:center">출석 ${e.att} / ${held}</p>`
         + `<p class="muted small">성적은 ${EXAM.mid.week}주차 중간고사와 ${EXAM.fin.week}주차 기말고사를 보고 나와요. 출석이 수업의 3/4보다 적으면 F예요.</p>`;
       this.modal('수업 끝', `<div class="grade">${GRADES[right][0]}</div>${txt}`, [{ label: '확인', cls: 'primary next' }]);
+      this.startRush(e);
       this.gainXP(xp);
       this.emit('lecture', 1);
       this.emit('action', { type: 'lecture', place: P.id });
@@ -1798,6 +1803,75 @@ export class Game {
 
   // ---------------------------------------------------------- 수강신청, 시간표
   placeOfBuilding(b) { return this.places.find((P) => [].concat(P.b || []).includes(b)); }
+  // 10분 연강 타임어택 (docs/아이디어.md "10분 연강 타임어택 & 건물 관통 엘리베이터 지름길"): 수업이 끝났는데 20분 안에 다른 건물에서
+  //   내 수업이 시작하면, 그동안 시계를 4배 느리게 돌리고(update) 화면 위에 남은 시간을 띄운다. 그 건물에 닿으면 세이프·지각을 알린다
+  startRush(prev) {
+    const s = this.s, wd = this.weekday, m = Math.floor(this.minuteOfDay);
+    if (wd >= 5 || examOf(this.day)) return;
+    let best = null;
+    for (const e of s.tt.list) {
+      if (e.done || e === prev || e.b === prev.b) continue;
+      for (const x of e.days) if (x.d === wd && x.s >= m && x.s - m <= 20 && (!best || x.s < best.x.s)) best = { e, x };
+    }
+    const P = best && this.placeOfBuilding(best.e.b);
+    if (!P?.spot) return;
+    s.rush = { name: best.e.name, b: best.e.b, at: this.day * 1440 + best.x.s, place: P.id };
+    this.setDest({ ...(this.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] }), short: `${P.name} (연강: ${best.e.name})`, rush: 1 });
+    setTimeout(() => this.toast(`⏱️ 연강! ${best.x.s - m}분 안에 ${best.e.b}까지 · 오르막을 뛰면 체력이 확 닳아요 · 큰 건물은 F 로 안을 질러갈 수 있어요`, 'quest'), 600);
+  }
+  rushTick() {
+    const s = this.s, R = s.rush, left = R.at - s.t, el = $('rush');
+    if (left < -LATE) { // 수업에 못 들어갈 만큼 늦었다
+      s.rush = null; el.classList.add('hidden');
+      if (this.dest?.rush) this.clearDest();
+      this.toast(`😵 ${R.name} 수업에 너무 늦었어요…`);
+      return;
+    }
+    if (this.nearPlaces?.some((Q) => Q.id === R.place)) {
+      s.rush = null; el.classList.add('hidden');
+      if (this.dest?.rush) this.clearDest();
+      if (left >= 0) { this.toast(`✅ 세이프! ${R.name} 시작 ${Math.ceil(left)}분 전에 도착`, 'good'); this.gainXP(15); }
+      else this.toast(`🏃 지각… ${R.name} 시작하고 ${Math.ceil(-left)}분 늦었어요`);
+      this.save();
+      return;
+    }
+    const sec = Math.max(0, Math.round(Math.abs(left) * 60));
+    el.classList.remove('hidden'); el.classList.toggle('hurry', left < 2);
+    el.innerHTML = `⏱️ ${esc(R.b)} ${esc(R.name)}<b>${left < 0 ? '+' : ''}${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}</b><small>${left < 0 ? '수업이 시작했어요! 서둘러요' : '다음 수업까지 · 연강 타임어택'}</small>`;
+  }
+  // 건물 안으로 질러가기 (같은 아이디어의 "건물 관통 지름길"): 출입구가 25m 넘게 떨어진 건물은 문 앞 F 메뉴에서 반대편 출구로 바로 나간다
+  //   (게임 시간 1분). 길 안내 중이면 목적지에 가장 가까운 출구로. 출입구 땅 높이가 다르면 엘리베이터로 오르내린 것으로 친다
+  shortcutButtons(list) {
+    const me = this.player.pos, W = this.world, out = [], seen = new Set();
+    const d2 = (a, x, z) => Math.hypot(a.x - x, a.z - z);
+    for (const Q of list) for (const b of [].concat(Q.b || [])) {
+      if (seen.has(b)) continue;
+      seen.add(b);
+      const ds = (W.entrances || []).filter((e) => e.name === b);
+      if (ds.length < 2) continue;
+      const here = ds.reduce((a, e) => (d2(e, me.x, me.z) < d2(a, me.x, me.z) ? e : a));
+      if (d2(here, me.x, me.z) > 9) continue; // 문 앞에서만
+      const far = ds.filter((e) => d2(e, here.x, here.z) >= 25);
+      if (!far.length) continue;
+      const g = this.dest, to = far.reduce((a, e) => (g ? d2(e, g.x, g.z) < d2(a, g.x, g.z) : d2(e, here.x, here.z) > d2(a, here.x, here.z)) ? e : a);
+      const lift = Math.abs(W.terrain.heightAt(to.x, to.z) - W.terrain.heightAt(here.x, here.z)) > 1.2;
+      out.push({ label: `${lift ? '🛗 엘리베이터로' : '🚪 건물 안으로'} 반대편 출구까지 질러가기`, sub: `${b} 안을 지나 ${Math.round(d2(to, here.x, here.z))}m 떨어진 출구로 · 1분${this.s.rush ? ' · 연강 지름길!' : ''}`,
+        onClick: () => this.shortcut(to, b, lift) });
+    }
+    return out;
+  }
+  shortcut(to, b, lift) {
+    const W = this.world, p = this.player;
+    let spot = null;
+    for (const r of [2.2, 3, 4.5]) { const x = to.x + to.nx * r, z = to.z + to.nz * r; if (!W.isBlocked(x, z, 0.6)) { spot = [x, z]; break; } }
+    if (!spot) { this.toast('이쪽 출구는 막혀 있어요'); return; }
+    p.setRiding(false);
+    p.place(spot[0], spot[1], Math.atan2(to.nx, to.nz));
+    this.lastY = null;
+    this.advance(1);
+    this.toast(`${lift ? '🛗 엘리베이터 타고' : '🚪'} ${b} 안을 질러 반대편 출구로 나왔어요`);
+    this.checkZones(); this.save();
+  }
   // 다음 수업 (지금 출석할 수 있는 것 포함)
   nextClass() {
     const s = this.s, list = s.tt.list.filter((e) => !e.done), m = this.minuteOfDay;
