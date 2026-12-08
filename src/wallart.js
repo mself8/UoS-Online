@@ -563,6 +563,17 @@ export function buildFrame3d(list, color, opts = {}) {
   return m;
 }
 
+// 같은 벽(W)에 그린 낱개 창(b.windows 의 x0/x1/y0/y1, 판 panel 은 빼고) 둘레 0.1m 까지: 담쟁이 잎·줄기를 두지 않는 자리
+function artHoles(b, pts, W, base, s0, y0) {
+  const R = [];
+  for (const w of b.windows || []) {
+    if (w.panel || w.y0 === undefined || w.cols) continue;
+    const A = wallOf(pts, w.face, w.near);
+    if (A && A.i === W.i) R.push([W.len * w.x0 - 0.1, W.len * w.x1 + 0.1, base + w.y0 - 0.1, base + w.y1 + 0.1]);
+  }
+  return (s, y) => R.some(([a, c, d, e]) => s0 + s > a && s0 + s < c && y0 + y > d && y0 + y < e);
+}
+
 export function buildIvy(b, pts, base, opts, holeOf, top) {
   const group = new THREE.Group();
   (b.ivy || []).forEach((v, k) => {
@@ -571,7 +582,8 @@ export function buildIvy(b, pts, base, opts, holeOf, top) {
     const t = [(W.R[0] - W.L[0]) / W.len, (W.R[1] - W.L[1]) / W.len];
     const s0 = W.len * v.from, s1 = W.len * v.to;
     const y0 = base + (v.y0 ?? Math.min(b.y0, base) - base - 0.3), y1 = v.y1 === 'top' ? top - 0.15 : base + v.y1; // 'top': 처마(벽 위 끝)까지
-    const hole = holeOf && v.holes !== false ? holeOf(W, s0, y0) : () => false; // holes: false = 창이 없는 면(외관 그림과 달리 사진에서 민벽)
+    // holes: false = 창이 없는 면(외관 그림과 달리 사진에서 민벽). 'art' = 외관 그림 창 대신 이 면에 따로 그린 창(b.windows) 자리만 비운다 (민벽 + 사진 창)
+    const hole = v.holes === 'art' ? artHoles(b, pts, W, base, s0, y0) : holeOf && v.holes !== false ? holeOf(W, s0, y0) : () => false;
     const { leaf, stem } = ivyCanvases(s1 - s0, y1 - y0, (Math.abs(b.id) * 31 + k * 977) >>> 0, hole, v.top === 'flat');
     for (const [cv, off, isLeaf] of [[stem, 0.05 + (v.out ?? 0), false], [leaf, 0.08 + (v.out ?? 0), true]]) { // out: 앞으로 내민 기둥(frame3d) 앞에
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
