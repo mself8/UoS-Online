@@ -549,7 +549,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
 
   // 가로등
-  const mastLamps = P.lamps.filter((l) => l.type === 'mast'), globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard');
+  const mastLamps = P.lamps.filter((l) => l.type === 'mast'), globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard'), lanterns = P.lamps.filter((l) => l.type === 'lantern');
   const globePole = mergeGeometries([colored(cyl(0.16, 0.13, 0.6, 8), '#33373b'), colored(cyl(0.065, 0.055, 3.7, 8, 0.6), '#3a3e43'), colored(cyl(0.1, 0.12, 0.18, 8, 4.25), '#2c3034')]);
   const globeGeo = new THREE.SphereGeometry(0.27, 16, 10); globeGeo.translate(0, 4.68, 0);
   const tallPole = mergeGeometries([colored(cyl(0.13, 0.09, 7.5, 8), '#7d8288'), colored(box(0.08, 0.08, 1.6, 0, 7.4, 0.75), '#7d8288'), colored(box(0.32, 0.12, 0.6, 0, 7.36, 1.55), '#5e6267')]);
@@ -560,6 +560,13 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const globes = instanced(globeGeo, lampMat, globeLamps, terrain, opts); globes.castShadow = false; group.add(globes);
   group.add(instanced(tallPole, solid, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })));
   const heads = instanced(tallHead, lampMat, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })); heads.castShadow = false; group.add(heads);
+  // 깔때기 등 (lantern, 5.6m, rest.js 시대인재관 앞): 회색 기둥, 위가 넓은 거꾸로 선 깔때기 유리 머리 (밤에 빛남), 납작한 회색 뚜껑
+  if (lanterns.length) {
+    const lanPole = mergeGeometries([colored(cyl(0.12, 0.1, 0.4, 8), '#6d7277'), colored(cyl(0.065, 0.055, 4.75, 8, 0.4), '#7b8085'), colored(cyl(0.1, 0.07, 0.1, 8, 5.1), '#6d7277'), colored(cyl(0.44, 0.44, 0.06, 16, 5.55), '#6d7277')]);
+    const lanHead = cyl(0.12, 0.42, 0.42, 16, 5.13);
+    group.add(instanced(lanPole, solid, lanterns, terrain, opts));
+    const lh = instanced(lanHead, lampMat, lanterns, terrain, opts); lh.castShadow = false; group.add(lh);
+  }
   // 광장 높은 등 (mast, 12.5m): 회색 기둥, 위에 둥근 삿갓 등 머리 (밑면이 밤에 빛남)
   if (mastLamps.length) {
     const mastPole = mergeGeometries([colored(cyl(0.3, 0.3, 0.5, 10), '#6f7378'), colored(cyl(0.2, 0.12, 12.0, 10, 0.5), '#8a8f94'), colored(cyl(0.6, 0.3, 0.28, 16, 12.42), '#5a5e63')]);
@@ -575,9 +582,9 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
   const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' || l.type === 'bollard' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' || l.type === 'bollard' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'bollard' ? 3 : l.type === 'globe' ? 9 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
+  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' || l.type === 'bollard' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' || l.type === 'bollard' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'bollard' ? 3 : l.type === 'globe' || l.type === 'lantern' ? 9 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
-  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' ? 0.15 : l.type === 'mast' ? 0.3 : 0.25 });
+  for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' || l.type === 'lantern' ? 0.15 : l.type === 'mast' ? 0.3 : 0.25 });
 
   // 철망 공 화분 (opts.wireBalls: [x, z, 반지름]): 검은 쇠살 공(세로 고리 넷, 가로 고리 셋) 안에 둥근 풀포기 (하늘못 동쪽 정원 사진)
   for (const [bx, bz, r] of opts.wireBalls || []) {

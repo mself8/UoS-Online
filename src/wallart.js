@@ -350,9 +350,11 @@ export function buildLouvers(b, pts, base, fh, n, top, opts = {}) {
 // 처마 (b.eave [{ from: [x, z], to: [x, z], d, h?, y?, color? }]): 윤곽을 따라 from 에서 to 까지(둘레가 짧은 쪽) 지붕 끝에서 d m 내민 얇은 판.
 // from, to 는 윤곽 위 가장 가까운 점으로 (벽 가운데서 끊을 수 있다). y 를 주면 지붕 끝 대신 1층 바닥 위 y m 에 (벽 중간 차양, 창 밑 선반)
 // tilt: 판 대신 벽에 붙은 밑 끝(h 아래)에서 바깥 위 끝(d 밖)으로 기운 띠 (학생회관 지붕 끝 금속 띠)
-// pts 는 반시계로 맞춘 윤곽(바깥 법선 = (dz, -dx)), top 은 난간 위 높이, base 는 1층 바닥 높이
-export function buildEave(b, pts, top, opts = {}, base = 0) {
-  const group = new THREE.Group(), n = pts.length;
+// 테라스 (y 와 함께): wall { h, t, color } 판 바깥 끝 위 돌 난간 벽 (t 두께, 세로 이음 줄 joint m 마다),
+//   piers { at: [[x, z] ...], w, color } 판 바깥 끝 밑에서 땅까지 네모 기둥 (at 은 윤곽 위 가장 가까운 점, 부딪힌다)
+// pts 는 반시계로 맞춘 윤곽(바깥 법선 = (dz, -dx)), top 은 난간 위 높이, base 는 1층 바닥 높이, groundAt(x, z) 는 땅 높이 (기둥 밑 끝)
+export function buildEave(b, pts, top, opts = {}, base = 0, groundAt = null) {
+  const group = new THREE.Group(), n = pts.length, colliders = [];
   const nrm = (i) => { const [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n], L = Math.hypot(x1 - x0, z1 - z0) || 1; return [(z1 - z0) / L, -(x1 - x0) / L]; };
   // 윤곽 위 가장 가까운 점: [변 번호, 그 변 위 비율 0~1]
   const onRing = (p) => {
@@ -383,11 +385,12 @@ export function buildEave(b, pts, top, opts = {}, base = 0) {
     const a = onRing(e.from), c = onRing(e.to), f = walk(a, c), r = walk(c, a), { P: inner, N: segN } = f.len <= r.len ? f : r;
     if (inner.length < 2) continue;
     const d = e.d ?? 1.2, yt = e.y !== undefined ? base + e.y : top + 0.03, yb = yt - 0.03 - (e.h ?? 0.4);
-    const outer = inner.map((p, k) => {
+    const off = (dd) => inner.map((p, k) => {
       const n0 = segN[Math.max(0, k - 1)], n1 = segN[Math.min(segN.length - 1, k)];
       const kk = Math.max(0.3, 1 + n0[0] * n1[0] + n0[1] * n1[1]);
-      return [p[0] + d * (n0[0] + n1[0]) / kk, p[1] + d * (n0[1] + n1[1]) / kk];
+      return [p[0] + dd * (n0[0] + n1[0]) / kk, p[1] + dd * (n0[1] + n1[1]) / kk];
     });
+    const outer = off(d);
     const P = [], tri = (...v) => { for (const q of v) P.push(q[0], q[1], q[2]); };
     const T = (p, y) => [p[0], y, p[1]];
     for (let k = 0; k + 1 < inner.length; k++) {
@@ -406,7 +409,46 @@ export function buildEave(b, pts, top, opts = {}, base = 0) {
     const m = new THREE.Mesh(g, mat);
     m.castShadow = m.receiveShadow = !!opts.shadows;
     group.add(m);
+    if (e.wall) { // 돌 난간 벽: 바깥 면, 안쪽 면, 윗면, 양 끝
+      const W = e.wall, wt = W.t ?? 0.25, wy = yt + (W.h ?? 1.0), Q = [], q3 = (...v) => { for (const p of v) Q.push(p[0], p[1], p[2]); };
+      const wi = off(d - wt);
+      for (let k = 0; k + 1 < inner.length; k++) {
+        const oa = outer[k], ob = outer[k + 1], ia = wi[k], ib = wi[k + 1];
+        q3(T(oa, yt), T(ob, yt), T(ob, wy)); q3(T(oa, yt), T(ob, wy), T(oa, wy));
+        q3(T(ia, yt), T(ib, wy), T(ib, yt)); q3(T(ia, yt), T(ia, wy), T(ib, wy));
+        q3(T(oa, wy), T(ob, wy), T(ib, wy)); q3(T(oa, wy), T(ib, wy), T(ia, wy));
+      }
+      for (const k of [0, inner.length - 1]) { const oa = outer[k], ia = wi[k]; q3(T(oa, yt), T(ia, yt), T(ia, wy)); q3(T(oa, yt), T(ia, wy), T(oa, wy)); }
+      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(Q, 3)); wg.computeVertexNormals();
+      const wm = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: W.color || '#ddd6c8', roughness: 0.85, side: THREE.DoubleSide }));
+      wm.castShadow = wm.receiveShadow = !!opts.shadows; group.add(wm);
+      if (W.joint) { // 돌판 이음 줄: 바깥 면에 짙은 가는 세로 줄
+        const J = [];
+        let acc = 0;
+        for (let k = 0; k + 1 < inner.length; k++) {
+          const oa = outer[k], ob = outer[k + 1], L = Math.hypot(ob[0] - oa[0], ob[1] - oa[1]), nx = segN[k][0], nz = segN[k][1];
+          for (let s0 = W.joint - acc; s0 < L; s0 += W.joint) {
+            const x = oa[0] + (ob[0] - oa[0]) * s0 / L + nx * 0.012, z = oa[1] + (ob[1] - oa[1]) * s0 / L + nz * 0.012, tx = (ob[0] - oa[0]) / L * 0.025, tz = (ob[1] - oa[1]) / L * 0.025;
+            J.push(x - tx, yt + 0.05, z - tz, x + tx, yt + 0.05, z + tz, x + tx, wy - 0.05, z + tz, x - tx, yt + 0.05, z - tz, x + tx, wy - 0.05, z + tz, x - tx, wy - 0.05, z - tz);
+          }
+          acc = (acc + L) % W.joint;
+        }
+        if (J.length) { const jg = new THREE.BufferGeometry(); jg.setAttribute('position', new THREE.Float32BufferAttribute(J, 3)); jg.computeVertexNormals(); group.add(new THREE.Mesh(jg, new THREE.MeshStandardMaterial({ color: '#9d978b', roughness: 0.9, side: THREE.DoubleSide }))); }
+      }
+    }
+    if (e.piers) { // 네모 기둥: 판 바깥 끝 안쪽에 붙여, 땅 밑 0.2m 에서 판 밑면까지
+      const pw = e.piers.w ?? 0.9, pc = e.piers.color || '#8e4836', PG = [];
+      for (const q of e.piers.at) {
+        const [i, t] = onRing(q), p = at(i, t), [nx, nz] = nrm(i), [x0, z0] = pts[i], [x1, z1] = pts[(i + 1) % n], ang = Math.atan2(z1 - z0, x1 - x0);
+        const cx = p[0] + nx * (d - pw / 2 - 0.08), cz = p[1] + nz * (d - pw / 2 - 0.08), ya = (groundAt ? groundAt(cx, cz) : base) - 0.2;
+        const g2 = new THREE.BoxGeometry(pw, yb - ya, pw); g2.rotateY(-ang); g2.translate(cx, (ya + yb) / 2, cz); PG.push(g2);
+        const c = Math.cos(ang), s2 = Math.sin(ang), hw = pw / 2, cs = [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]].map(([u, v]) => [cx + u * c - v * s2, cz + u * s2 + v * c]);
+        colliders.push({ pts: cs, minx: Math.min(...cs.map((v) => v[0])), maxx: Math.max(...cs.map((v) => v[0])), minz: Math.min(...cs.map((v) => v[1])), maxz: Math.max(...cs.map((v) => v[1])), top: yb, name: b.name });
+      }
+      if (PG.length) { const pm = new THREE.Mesh(mergeGeometries(PG), new THREE.MeshStandardMaterial({ color: pc, roughness: 0.9 })); pm.castShadow = pm.receiveShadow = !!opts.shadows; group.add(pm); }
+    }
   }
+  group.userData.colliders = colliders;
   return group;
 }
 
@@ -563,6 +605,17 @@ export function buildFrame3d(list, color, opts = {}) {
   return m;
 }
 
+// 같은 벽(W)에 그린 낱개 창(b.windows 의 x0/x1/y0/y1, 판 panel 은 빼고) 둘레 0.1m 까지: 담쟁이 잎·줄기를 두지 않는 자리
+function artHoles(b, pts, W, base, s0, y0) {
+  const R = [];
+  for (const w of b.windows || []) {
+    if (w.panel || w.y0 === undefined || w.cols) continue;
+    const A = wallOf(pts, w.face, w.near);
+    if (A && A.i === W.i) R.push([W.len * w.x0 - 0.1, W.len * w.x1 + 0.1, base + w.y0 - 0.1, base + w.y1 + 0.1]);
+  }
+  return (s, y) => R.some(([a, c, d, e]) => s0 + s > a && s0 + s < c && y0 + y > d && y0 + y < e);
+}
+
 export function buildIvy(b, pts, base, opts, holeOf, top) {
   const group = new THREE.Group();
   (b.ivy || []).forEach((v, k) => {
@@ -571,7 +624,8 @@ export function buildIvy(b, pts, base, opts, holeOf, top) {
     const t = [(W.R[0] - W.L[0]) / W.len, (W.R[1] - W.L[1]) / W.len];
     const s0 = W.len * v.from, s1 = W.len * v.to;
     const y0 = base + (v.y0 ?? Math.min(b.y0, base) - base - 0.3), y1 = v.y1 === 'top' ? top - 0.15 : base + v.y1; // 'top': 처마(벽 위 끝)까지
-    const hole = holeOf && v.holes !== false ? holeOf(W, s0, y0) : () => false; // holes: false = 창이 없는 면(외관 그림과 달리 사진에서 민벽)
+    // holes: false = 창이 없는 면(외관 그림과 달리 사진에서 민벽). 'art' = 외관 그림 창 대신 이 면에 따로 그린 창(b.windows) 자리만 비운다 (민벽 + 사진 창)
+    const hole = v.holes === 'art' ? artHoles(b, pts, W, base, s0, y0) : holeOf && v.holes !== false ? holeOf(W, s0, y0) : () => false;
     const { leaf, stem } = ivyCanvases(s1 - s0, y1 - y0, (Math.abs(b.id) * 31 + k * 977) >>> 0, hole, v.top === 'flat');
     for (const [cv, off, isLeaf] of [[stem, 0.05 + (v.out ?? 0), false], [leaf, 0.08 + (v.out ?? 0), true]]) { // out: 앞으로 내민 기둥(frame3d) 앞에
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;

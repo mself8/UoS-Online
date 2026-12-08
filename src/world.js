@@ -1071,7 +1071,7 @@ function buildBuildings(data, terrain, opts) {
       for (let y = Math.max(base, liftY ?? -Infinity); y < top - paraH - 1e-3; y += 0.9) { const y2 = Math.min(top - paraH, y + 0.9); plainG.push([y, y2, pv1 - (pv1 - pv0) * (y2 - y) / 0.9, pv1]); }
     }
     if (b.windows || b.mural) arts.push(buildWallArt(b, pts, base, fh, opts));
-    if (b.eave) arts.push(buildEave(b, pts, top, opts, base));
+    if (b.eave) { const ev = buildEave(b, pts, top, opts, base, (x, z) => terrain.heightAt(x, z)); arts.push(ev); colliders.push(...ev.userData.colliders); }
     if (b.louvers) arts.push(buildLouvers(b, pts, base, fh, n, top - paraH, opts));
     if (b.crown) arts.push(buildCrown(b, pts, top, opts));
     if (b.ivy) arts.push(buildIvy(b, pts, base, opts, ivyHoles(S, pts, bay, uOff, base, fh, n, b.frame3d), top - paraH));
@@ -1851,6 +1851,9 @@ const PLAZA_ADD = [
   // 창의혁신관 주출입구(남쪽 면 동쪽 끝) 앞에서 대로까지 벽돌길 (사용자 2026-12: "출입구 앞에서 대로로 오는 길에 인도가 또 있어").
   // 항공사진: 두 나무 숲 사이 붉은 벽돌 띠 x -28 ~ -20.5, 출입구 앞마당 남쪽 끝(z -146)부터 대로 판석 띠 북쪽 가(z -125.5)까지
   { paving: 'brick', pts: [[-28.3, -146.4], [-20.3, -146.9], [-19.5, -125.7], [-27.5, -125.1]] },
+  // 과학기술관 곡면 남쪽 테라스 밑 (building_overrides eave 테라스, 캠퍼스맵 14번 사진: 벽돌 기둥 뒤 1층 그늘): 잔디가 기둥 사이로 벽까지 들어가지 않게 벽에서 3m 띠
+  { pts: [[-184.8, -238.95], [-184.11, -237.39], [-183.67, -235.87], [-183.17, -234.36], [-182.21, -233.02], [-180.44, -231.15], [-178.29, -229.13], [-175.94, -227.51], [-173.14, -226.06], [-169.97, -224.91], [-167.36, -224.33], [-165.21, -224.01],
+    [-165.64, -221.09], [-167.9, -221.43], [-170.8, -222.07], [-174.33, -223.36], [-177.46, -224.97], [-180.15, -226.83], [-182.52, -229.06], [-184.49, -231.13], [-185.82, -233.0], [-186.49, -234.99], [-186.89, -236.38], [-187.49, -237.76]] },
 ];
 // 캠퍼스 대로: 대학본부 앞 동문탑 동쪽(x -181.5, 동문탑 받침을 덮지 않게)에서 국제도시과학대학원 북쪽 순환로(x 160.5)까지 폭 8.2m 한 장 판석 띠와 양쪽 경계석
 // (사용자 2026-12: "실제로는 아주 매끈하게 일정한 폭으로 이어지고 인도 색도 한결같다", "좌우 연석도 없고"). 가운데 선은 수치지형도

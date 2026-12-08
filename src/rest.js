@@ -87,6 +87,13 @@ const SEC21_BEDS = [
 // (갓 3 ~ 4m, 2 ~ 3층 창 높이), 서쪽 끝 계단탑 옆에 둥근 떨기나무 하나. 자리는 사진의 벽 기둥·창고 모서리와 견준 방위각으로 어림 (±1.5m)
 const SIDAE_BED = [[104.0, -196.45], [120.0, -197.43], [120.0, -199.75], [104.0, -198.52]];
 const SIDAE_TREES = [[108.2, -197.5, 'zelkova', 0.5], [115.4, -198.05, 'zelkova', 0.55], [118.8, -198.3, 'zelkova', 0.48], [104.9, -197.35, 'boxwood', 1.5]];
+// 길가 표지판 기둥: 위키미디어 대외협력과 2026-05-28 시대인재관 사진(남서쪽 건널목에서): 주출입구 문틀 서쪽 모서리 바로 앞 길가에
+// 회색 기둥 하나, 위에 노란 세모 주의표지(과속방지턱: 빨간 테, 검은 둔덕), 밑에 파란 오각형 지시표지(횡단보도: 흰 사람과 줄무늬, '횡단보도' 글자).
+// 판은 사진 쪽(남서)을 본다. 자리는 문틀 모서리에 견줘 (±1m), 높이는 문틀(4m)에 견줘 어림 (세모 가운데 2.95m, 오각형 2.1m)
+const ROAD_SIGNS = [{ at: [93.9, -195.6], face: [-0.65, 0.76], plates: [['warnBump', 2.95, 0.9], ['crossBlue', 2.1, 0.85]] }];
+// 같은 사진: 표지판 기둥 바로 서쪽(사진 왼쪽)에 회색 가로등 하나, 머리는 위가 넓은 거꾸로 선 깔때기 모양 유리 등(위에 납작한 회색 뚜껑).
+// 높이는 문틀에 견줘 5.6m 쯤 (landscape.js 'lantern')
+const SIDAE_LAMPS = [[93.35, -195.95]];
 // 시대인재관 서쪽 끝 동 (학군단) 서쪽 벽·북서 둥근 모서리 앞 상록 침엽수와 둥글게 다듬은 관목.
 // 근거: 캠퍼스맵 13번 사진 2 (서쪽에서 동쪽으로: 둥근 벽 앞에 뾰족한 침엽수 넷이 2 ~ 3층 높이, 왼쪽 앞에 층층이 다듬은 둥근 관목 무리),
 //   사진 3 (2026, 남서쪽 건널목에서: 서쪽 벽 왼쪽에 3층 높이 침엽수 무리). 게임은 넓은 잎 나무가 저절로 났었다 (world.js NO_TREES 로 막음).
@@ -288,7 +295,7 @@ export function planRest(data) {
       trees.push({ sp: 'boxwood', x: x + (k - 0.5) * 0.12, z: z + (k - 0.5) * 0.1, s: 0.85 + k * 0.2 });
     }
   }
-  return { keep, trees, lamps: JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
+  return { keep, trees, lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' }))], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {
@@ -348,6 +355,33 @@ function leafTexture() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+// 표지판 그림 (256 x 256, 판 밖은 투명): warnBump 노란 세모 주의표지 과속방지턱, crossBlue 파란 오각형 지시표지 횡단보도
+function signCanvas(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const walker = (cx, cy, s, col) => { // 걷는 사람 (머리, 몸, 팔다리)
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 9 * s; g.lineCap = 'round';
+    g.beginPath(); g.arc(cx + 4 * s, cy - 46 * s, 11 * s, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(cx + 2 * s, cy - 30 * s); g.lineTo(cx - 2 * s, cy + 6 * s); g.stroke();
+    g.beginPath(); g.moveTo(cx - 2 * s, cy + 6 * s); g.lineTo(cx - 18 * s, cy + 36 * s); g.moveTo(cx - 2 * s, cy + 6 * s); g.lineTo(cx + 16 * s, cy + 34 * s); g.stroke();
+    g.beginPath(); g.moveTo(cx - 18 * s, cy - 6 * s); g.lineTo(cx + 1 * s, cy - 24 * s); g.lineTo(cx + 20 * s, cy - 8 * s); g.stroke();
+  };
+  if (kind === 'warnBump') {
+    const tri = (m) => { g.beginPath(); g.moveTo(128, 20 + m * 1.6); g.lineTo(246 - m * 1.4, 226 - m * 0.8); g.lineTo(10 + m * 1.4, 226 - m * 0.8); g.closePath(); };
+    g.lineJoin = 'round'; g.fillStyle = '#c8202a'; tri(0); g.fill(); g.lineWidth = 14; g.strokeStyle = '#c8202a'; g.stroke();
+    g.fillStyle = '#f2c21b'; tri(22); g.fill();
+    g.fillStyle = '#151515'; g.fillRect(58, 184, 140, 9); // 길 줄
+    g.beginPath(); g.ellipse(128, 186, 44, 26, 0, Math.PI, 0); g.closePath(); g.fill(); // 둔덕
+  } else {
+    const pent = (m) => { g.beginPath(); g.moveTo(128, 6 + m * 1.4); g.lineTo(222 - m, 70 + m * 0.5); g.lineTo(222 - m, 250 - m); g.lineTo(34 + m, 250 - m); g.lineTo(34 + m, 70 + m * 0.5); g.closePath(); };
+    g.lineJoin = 'round'; g.fillStyle = '#ffffff'; pent(0); g.fill();
+    g.fillStyle = '#1b4fa0'; pent(7); g.fill();
+    g.fillStyle = '#ffffff'; for (let k = 0; k < 5; k++) g.fillRect(64 + k * 26, 176, 16, 22); // 줄무늬
+    walker(126, 128, 1.05, '#ffffff');
+    g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('횡단보도', 128, 224);
+  }
+  return c;
+}
+
 export function buildRest(data, terrain, opts = {}) {
   const group = new THREE.Group(), props = [], colliders = [];
   const H = (x, z) => terrain.heightAt(x, z);
@@ -602,6 +636,24 @@ export function buildRest(data, terrain, opts = {}) {
   for (let z = SUNBEDS.path[0]; z <= SUNBEDS.path[1]; z += 1.15) { // 선베드 앞 징검돌 (남북 줄, 돌은 동서로 길다)
     const x = SUNBEDS.x + 2.0, y = H(x, z);
     parts.push(colored(box(1.3, 0.08, 0.42, x, y + 0.02, z), '#d3cfc4'));
+  }
+  // 길가 표지판 (ROAD_SIGNS): 회색 기둥, 판 앞면은 그림, 뒷면은 같은 모양 회색
+  const signMats = {}, signBack = {};
+  for (const S of ROAD_SIGNS) {
+    const [x, z] = S.at, y = H(x, z), [fx, fz] = S.face, rot = Math.atan2(fx, fz), top = Math.max(...S.plates.map(([, h, sz]) => h + sz / 2)) + 0.05;
+    parts.push(colored(new THREE.CylinderGeometry(0.04, 0.04, top + 0.3, 8).translate(x, y - 0.3 + (top + 0.3) / 2, z), '#9da1a5'));
+    props.push({ x, z, r: 0.12, h: top });
+    for (const [kind, h, sz] of S.plates) {
+      if (!signMats[kind]) {
+        const t = new THREE.CanvasTexture(signCanvas(kind)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        signMats[kind] = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.55 });
+        signBack[kind] = new THREE.MeshStandardMaterial({ color: '#8f9397', alphaMap: t, alphaTest: 0.5, roughness: 0.7 });
+      }
+      for (const [mat, d, r2] of [[signMats[kind], 0.06, rot], [signBack[kind], 0.05, rot + Math.PI]]) {
+        const g = new THREE.PlaneGeometry(sz, sz); g.rotateY(r2); g.translate(x + fx * d, y + h, z + fz * d);
+        mesh(g, mat, '길 표지판');
+      }
+    }
   }
   if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설'); // 선베드까지 넣은 뒤에 합친다
   return { group, props, colliders, update, seats };
