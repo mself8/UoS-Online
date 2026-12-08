@@ -308,8 +308,8 @@ export class Sugang {
     g.refreshHUD(); g.save();
   }
 
-  async run() {
-    const g = this.g, D = g.cine, P = g.placeById[PCBANG.id];
+  async run(P = this.g.placeById[PCBANG.id]) { // P: 들어간 PC방 (레드포스·아크)
+    const g = this.g, D = g.cine;
     if (this.on) return;
     this.on = true;
     D.begin({ hour: 12.5 });
@@ -321,7 +321,7 @@ export class Sugang {
     // 내 자리 뒤에 서서 PC방을 한 번 보고 → 앉아서 → 모니터로 다가가 화면 가득
     D.firstPerson(O.clone().add(V(R.mine[0] - 0.4, 1.6, R.mine[1] + 1.9)), { yaw: Math.PI + 0.25, pitch: -0.16, look: false });
     await D.fade(false, { ms: 900 });
-    await D.caption('레드포스 PC방', { sub: `${g.timeText()} · 수강신청 하러 왔다`, ms: 1800 });
+    await D.caption(P.name, { sub: `${g.timeText()} · 수강신청 하러 왔다`, ms: 1800 });
     await D.moveEye(eye, { yaw: Math.PI, pitch: -0.1, ms: 1600 });
     D.zoom(30, 1700);
     await D.moveEye(O.clone().add(V(R.mine[0], 1.08, R.mine[1] - 0.12)), { yaw: Math.PI, pitch: -0.02, ms: 1800 });

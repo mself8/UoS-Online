@@ -11,6 +11,7 @@ import { runHome } from './story_home.js';
 import { runConvJob } from './story_conv.js';
 import { armyButtons } from './story_army.js';
 import { internButtons, runIntern } from './uoslife.js';
+import { dateOfDay } from './season.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -44,7 +45,9 @@ export function openPortal(g, { onClose } = {}) {
     ${warn ? `<p class="pt-warn">⚠️ 학사경고 대상이에요 (한 학기 평점 1.75 미만이거나 F 3과목 이상). 다음 학기 교내장학을 신청할 수 없어요.</p>` : ''}
     <p class="muted small">· 성적 정정은 교수님 착오나 누락일 때만, 정정 기간 안에 돼요. 궁금하면 교수님께 정중하게 메일로 여쭤봐요.<br>· C+ 이하 과목은 다음 학기 수강신청이나 방학 계절학기에서 재수강할 수 있어요. 다시 들으면 처음 성적은 지워져요.</p>`;
   const btns = [];
-  if (L.length) btns.push({ label: '✉️ 교수님께 성적 확인 메일', sub: mailed ? '이번 학기엔 이미 보냈어요' : '한 학기에 한 번', disabled: mailed, onClick: () => pickMail(g, onClose) });
+  // 성적 정정 기간 (docs/아이디어.md "성적 공시 기간 안에 정중하게 성적 확인 메일"): 마지막 기말을 본 날부터 3일 (게임 값)
+  const until = (s.tt.finDay ?? g.day) + 3, over = g.day > until, D = dateOfDay(until), due = `${D.month}/${D.date}`;
+  if (L.length) btns.push({ label: '✉️ 교수님께 성적 확인 메일', sub: mailed ? '이번 학기엔 이미 보냈어요' : over ? `성적 정정 기간(${due}까지)이 지났어요` : `성적 정정 기간 ${due}까지 · 한 학기에 한 번`, disabled: mailed || over, onClick: () => pickMail(g, onClose) });
   btns.push({ label: '닫기', cls: 'primary next', onClick: () => onClose?.() });
   g.modal('🖥️ 포털 성적 조회', html, btns, { wide: true });
 }

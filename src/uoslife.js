@@ -42,7 +42,7 @@ export function openLife(g) {
 // 서울시립대학교 출석인정에 관한 지침 (학사내규 제40조): 학부생은 이루넷 → 대학행정으로 종강일 전까지 신청, 기한이 지나면 인정 안 됨.
 //   사유별 증빙을 붙인다 (예비군훈련 관련 서류, 가족관계증명서, 진단서는 '격리 필요' 문구가 있어야 함, 행사 참석 확인서 등).
 //   기말고사 기간에 생긴 사유는 이루넷으로 못 내고 담당 교원에게 직접. 온라인 강좌는 원칙적으로 빠진다.
-// 게임: 증빙 = s.proofs [{ day, kind, name }] — 예비군 훈련(story_army.js)은 인정, 보건소 진료확인서는 '격리 필요' 문구가 없어 반려
+// 게임: 증빙 = s.proofs [{ day, kind, name }] — 예비군 훈련(story_army.js)·독감 진단서(체력 바닥으로 보건소, lifeAction 'clinic')는 인정, 보건소 진료확인서는 '격리 필요' 문구가 없어 반려
 const mdOf = (day) => { const d = dateOfDay(day); return `${d.month}월 ${d.date}일`; };
 function openExcuse(g) {
   const s = g.s, m = Math.floor(g.minuteOfDay), t0 = Math.floor(g.day / TERM) * TERM;
@@ -60,9 +60,10 @@ function openExcuse(g) {
   const btns = rows.map(({ p, e, n }) => ({ label: `${mdOf(p.day)} · ${e.name}`, sub: `${p.name} 첨부 · 수업 ${n}회`, keep: true, disabled: fin,
     onClick: () => {
       const miss = heldOf(e, g.day, m) - e.att;
-      if (p.kind !== 'drill' || miss <= 0) {
-        if (p.kind !== 'drill') p.used = true;
-        return g.modal('📝 반려', p.kind !== 'drill' ? `<p><b>${esc(e.name)}</b> 출석인정이 반려됐어요.</p><p class="muted small">담당 교수님: "일반 진료확인서로는 출석인정이 어려워요. 격리가 필요하다는 진단서가 있어야 해요."</p>`
+      const ok = p.kind === 'drill' || p.kind === 'flu'; // 진료확인서는 반려, 예비군 서류·'격리 필요' 진단서는 인정
+      if (!ok || miss <= 0) {
+        if (!ok) p.used = true;
+        return g.modal('📝 반려', !ok ? `<p><b>${esc(e.name)}</b> 출석인정이 반려됐어요.</p><p class="muted small">담당 교수님: "일반 진료확인서로는 출석인정이 어려워요. 격리가 필요하다는 진단서가 있어야 해요."</p>`
           : `<p>${mdOf(p.day)} <b>${esc(e.name)}</b>은 이미 출석으로 처리돼 있어요.</p>`, [{ label: '돌아가기', cls: 'primary', onClick: () => openExcuse(g) }]);
       }
       const k = Math.min(n, miss);
@@ -145,6 +146,7 @@ export function openBill(g) {
     ${out.map(([k, v]) => `<tr><th>− ${esc(k)}</th><td>${won(v)}</td></tr>`).join('')}
     <tr><th><b>실제 낼 돈</b></th><td><b>${won(pay)}</b></td></tr></table>
     ${warn ? '<p class="pt-warn">지난 학기 학사경고라 교내장학을 받을 수 없어요.</p>' : ''}
+    <p class="small">💡 우리 학교는 2012년부터 서울시 지원으로 <b>반값등록금</b>이에요. 그래서 고지서 금액부터 다른 대학의 절반쯤이에요.</p>
     <p class="muted small">· 교내장학은 한 학기에 하나만, 고지서에서 미리 빠져요. 성적장학은 신청 없이 뽑혀요.<br>· 국가장학금은 한국장학재단에 따로 신청해야 해요. 안 하면 교내 경제지원장학에서도 빠져요.<br>· 납부는 우리은행 가상계좌나 카드 (신입생은 카드 안 됨). 재학생은 4번 나눠 낼 수 있어요.<br>· 게임에선 등록금이 가진 돈에서 빠지지 않아요.</p>`, [{ label: '확인', cls: 'primary next' }], { wide: true });
 }
 // 주 퀘스트 '장학금·등록금 챙기기' 차례면 기간과 상관없이 신청 연습을 할 수 있다 (주 퀘스트는 놓침 없이)
@@ -334,11 +336,12 @@ export function lifeAction(g, P, a) {
       const open = g.mainTurn('clinic') || (weekday && h >= 9 && h < 18 && !(h >= 12 && h < 13)); // 주 퀘스트 차례면 언제든
       return { label: a.label, sub: !open ? '평일 09~18시 (점심 12~13시 쉼)' : F.clinic === g.day ? '오늘은 이미 진료받았어요' : '학생증만 있으면 무료 · 체력 +25 · 30분', disabled: !open || F.clinic === g.day,
         onClick: () => {
+          const flu = s.energy < 25; // 체력이 바닥난 채 오면 독감 → 동네 병원 진단서('격리 필요')는 출석인정이 된다 (openExcuse)
           F.clinic = g.day; s.energy = Math.min(s.maxEnergy, s.energy + 25); g.advance(30);
           g.emit('action', { type: 'clinic', place: P.id }); // 주 퀘스트 '새내기 행정 투어'
           if (!F.healthCert) F.healthCert = true;
-          (s.proofs ||= []).push({ day: g.day, kind: 'clinic', name: '보건소 진료확인서' });
-          g.modal('🏥 보건소', `<p>진료를 받고 감기약을 받았어요. 체력 +25</p><p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+          (s.proofs ||= []).push(flu ? { day: g.day, kind: 'flu', name: '병원 진단서 (독감 · 격리 필요)' } : { day: g.day, kind: 'clinic', name: '보건소 진료확인서' });
+          g.modal('🏥 보건소', `<p>진료를 받고 감기약과 파스를 받았어요 (무료). 체력 +25</p>${flu ? '<p><b>독감 같대요.</b> 근처 병원에서 "격리 필요" 진단서를 뗐어요. 📱학교생활 → 출석인정 신청에 붙이면 빠진 수업이 공결이 돼요.</p>' : ''}<p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
         } };
     }
     case 'career': { // 대학일자리플러스센터: 학생회관 2층 205호 (15-1), 교환학생 (15-4)

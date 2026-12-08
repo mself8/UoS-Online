@@ -279,6 +279,8 @@ export const PLACES = [
   { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', price: 3500, energy: 18 }] },
   // 수강신청 풀코스 (sugang.js): 정문 앞 레드포스 PC방 시립대점 (전농로 222 3층, 네이버 플레이스 37.58394, 127.05362 → 게임 좌표)
   { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, sign: { cat: 'internet_cafe', name: '레드포스 PC방' }, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
+  // 아크(ARK) PC방: 망우로 74 지하 1층, 회기역 동쪽 (조사 places_offcampus.md 4번, 네이버 플레이스 37.5896075, 127.0613778 → 게임 좌표). 수강신청 두 번째 자리
+  { id: 'ark', name: '아크 PC방', icon: '🖥️', point: [165.7, -719.6], r: 8, sign: { cat: 'internet_cafe', name: '아크 PC방' }, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
   // 짜장면 배달 (story_jjajang.js): 하늘못 물가 나무 데크 (음악관 앞 가운데에서 반지름 11m, 방위 75°)
   { id: 'deck', name: '하늘못 나무 데크', icon: '🎬', point: [195.3, -53.4], r: 8, actions: [] }, // 별빛 영화제 자리 (starlight.js)
   // 음악관 앞 잔디 계단 (흰 공 조명, 배봉탕 옆): 짜장면 시켜 먹는 곳 (사용자 2026-12-07, story_jjajang.js)
@@ -543,7 +545,7 @@ export const PEOPLE = [
     talk: [
       '안녕! 우리 동아리 구경할래? 지금은 홍보 기간이라 전단지만 나눠 주고 있어.',
       '자주터는 날씨 좋은 날 다들 모여서 쉬는 곳이야. 고양이 치즈도 여기 자주 와.',
-      '동아리 기능은 아직 준비 중이래. 개발자에게 건의하면 생길지도?',
+      '배구 동아리 JUMP 들어올래? 서브 퀘스트에서 \'동아리 배구\'를 받고 100주년 기념관 체육관으로 오면 같이 운동해!',
     ],
   },
   {

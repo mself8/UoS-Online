@@ -910,6 +910,7 @@ export class Game {
     const s = this.s, y0 = this.catalog.yearOf(s);
     const held = heldOf(e, day, 1440), r = gradeOfCourse(e, held);
     e.done = true; e.grade = r.grade; e.gpts = r.pts; e.total = Math.round(r.total);
+    s.tt.finDay = Math.max(s.tt.finDay || 0, day); // 성적 정정 기간의 시작 (story_end.js 성적 확인 메일)
     const old = e.re && this.oldGrade(e.code);
     if (old) dropOld(this, old);
     s.gp += r.pts * e.cr; s.gc += e.cr;
@@ -1084,7 +1085,7 @@ export class Game {
       case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
         const n = s.tt.list.length;
         return { label: a.label, sub: n ? `이번 학기는 이미 ${n}과목 신청했어요` : '장바구니에 담고, 서버시간 10시 정각에 광클', disabled: !!n, onClick: async () => {
-          const r = await this.sugang.run();
+          const r = await this.sugang.run(P);
           if (r) this.toast(r.got ? `🎓 수강신청 끝! ${r.got}과목 신청${r.miss ? ` · 놓친 과목 ${r.miss}개는 '시간표 고치기'로 다른 과목을` : ' · 올클!'}` : '수강신청을 하나도 못 했어요… 시간표(T)에서 채워 주세요', r.got && !r.miss ? 'gold' : '');
           if (r?.got && !s.flags.sugangPC) { s.flags.sugangPC = true; this.gainXP(30); }
           if (r?.got) this.emit('action', { type: 'enroll' }); // 연출 중엔 이야기가 사건을 받지 않으니, 끝난 뒤 한 번 더 알린다 (1장 '첫 수강신청')
@@ -1990,7 +1991,7 @@ export class Game {
     const term = this.term, list = s.tt.list, lim = C.limit(s), passed = this.passedCodes();
     const used = list.reduce((a, e) => a + e.cr, 0), year = C.yearOf(s);
     // 수강신청·정정은 PC방 안에서만 (사용자 2026-12-07). 밖에서는 시간표와 개설 과목을 보기만 한다
-    const pc = this.nearPlaces.some((P) => P.id === 'pcbang'), PCNOTE = '<p class="muted small">수강신청과 정정(담기·빼기)은 정문 앞 레드포스 PC방에서만 할 수 있어요.</p>';
+    const pc = this.nearPlaces.some((P) => P.id === 'pcbang' || P.id === 'ark'), PCNOTE = '<p class="muted small">수강신청과 정정(담기·빼기)은 PC방(정문 앞 레드포스 · 회기역 쪽 아크)에서만 할 수 있어요.</p>';
     let html = `<div class="tt-top"><div><b class="${used > lim.max ? 'bad' : ''}">${used}</b> / ${lim.max}학점 <span class="muted small">· 최소 ${C.rule.min} · ${esc(s.dept)} ${year}학년</span></div><div class="muted small">${esc(lim.why)}</div></div>
       <div class="tabs"><button data-tt="grid" class="${view === 'grid' ? 'on' : ''}">내 시간표 (${list.length})</button><button data-tt="reg" class="${view === 'reg' ? 'on' : ''}">수강신청</button></div>`;
     if (view === 'grid') {
