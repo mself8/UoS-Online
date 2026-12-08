@@ -38,6 +38,8 @@ function pointInPoly(x, z, pts) {
   }
   return inside;
 }
+// 학생회관 앞 잔디 (옛 농구장 자리, 2022 쉼터): 둘레 보행로 선(북 z -97, 동 x 14, 남 z -67.5, 서 x -24.5) 안쪽. 벤치 자리 (6-0)
+const STU_FRONT_LAWN = [[-23.0, -99.0], [13.0, -95.5], [13.0, -67.5], [-22.5, -68.5]];
 function polyArea(pts) {
   let a = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
@@ -429,17 +431,61 @@ function plan(data, terrain, isBlocked, opts) {
   }
   if (shrubs.length > maxShrubs) shrubs.length = maxShrubs;
 
-  // 6) 벤치: 캠퍼스 보행로와 공원 길가
+  // 6) 벤치: 캠퍼스 보행로와 공원 길가. 등받이(지역 +z)는 길 반대쪽, 앉으면 길을 본다.
+  //    캠퍼스 길은 그려진 포장(paths.js 띠, 벽돌길 면)이 선 폭보다 넓어, 선 폭 바로 밖 후보가 모두 포장 위였다 (캠퍼스 안 95곳 모두 → 0개).
+  //    보수공사 2026-12-08 "벤치들이 많이 반영이 안돼잇어 자주터나 중앙로 등등" → 포장 가장자리 밖까지 0.5m 씩 밀어 낸다 (5m 까지)
   for (const rd of data.roads) {
     if (rd.area || !['footway', 'pedestrian', 'path'].includes(rd.t) || lengthOf(rd.pts) < 30) continue;
     const w = roadW(rd) || 2, r = seed('bench', key(rd.pts));
     for (const s of along(rd.pts, 34, 12)) {
       if (r() < 0.4) continue;
       const side = r() < 0.5 ? -1 : 1;
-      const x = s.x + s.nx * (w / 2 + 0.7) * side, z = s.z + s.nz * (w / 2 + 0.7) * side;
-      if (!inCampus(x, z) || !freeSpot(x, z, 0.2, 1)) continue;
-      benches.push({ x, z, rot: Math.atan2(-s.nx * side, -s.nz * side) }); sp.add(x, z, 1);
+      let x = 0, z = 0, off = w / 2 + 0.7;
+      for (; off < w / 2 + 5; off += 0.5) { x = s.x + s.nx * off * side; z = s.z + s.nz * off * side; if (!mask.on(x, z, 0.4, true)) break; }
+      if (off >= w / 2 + 5 || !inCampus(x, z) || !freeSpot(x, z, 0.2, 1)) continue;
+      benches.push({ x, z, rot: Math.atan2(s.nx * side, s.nz * side) }); sp.add(x, z, 1);
       if (benches.length > 140) break;
+    }
+  }
+  // 6-0) 자주터 잔디밭과 학생회관 앞 잔디 둘레 길: 잔디 쪽 가에 8m 마다 길을 보는 벤치 (보수공사 2026-12-08 "자주터나 중앙로 등등").
+  //      사진 (uos-online-research/photos): benches-lounge 04 잔디 가 퍼걸러·벤치 줄, 06 가로수 길 옆 등받이 벤치 줄,
+  //      student-center-renovated kimsun5670 2026-10 학생회관 앞 잔디 돌 테두리 나무 벤치. 퍼걸러(밑에 벤치가 따로 있다, rest.js) 둘레 2m 는 두지 않는다
+  {
+    const zones = [...data.areas.filter((a) => a.name === '자주터').map((a) => a.pts), STU_FRONT_LAWN];
+    const PB = data.buildings.find((b) => b.pergola), pb = PB && bounds(PB.pts);
+    const nearPergola = (x, z) => pb && x > pb.minx - 2 && x < pb.maxx + 2 && z > pb.minz - 2 && z < pb.maxz + 2;
+    const mine = [];
+    for (const rd of data.roads) {
+      if (rd.area || !['footway', 'pedestrian', 'path'].includes(rd.t)) continue;
+      const w = roadW(rd) || 2;
+      for (const s of along(rd.pts, 4, 2)) for (const side of [-1, 1]) {
+        let x = 0, z = 0, off = w / 2 + 0.7;
+        for (; off < w / 2 + 5; off += 0.5) { x = s.x + s.nx * off * side; z = s.z + s.nz * off * side; if (!mask.on(x, z, 0.4, true)) break; }
+        if (off >= w / 2 + 5 || !zones.some((P) => pointInPoly(x, z, P)) || nearPergola(x, z)) continue;
+        if (mine.some((b) => Math.hypot(b.x - x, b.z - z) < 8) || !freeSpot(x, z, 0.2, 1)) continue;
+        const b = { x, z, rot: Math.atan2(s.nx * side, s.nz * side) };
+        mine.push(b); benches.push(b); sp.add(x, z, 1);
+      }
+    }
+  }
+  // 6-1) 넓은 포장 띠(edgeBenches: 간격 m) 긴 가장자리 바깥에 띠를 보는 벤치 줄: 가로수(edgeTrees, 변 가운데) 사이 = 변 끝점.
+  //      캠퍼스 대로 = 중앙로 (보수공사 2026-12-08 "자주터나 중앙로 등등")
+  for (const rd of data.roads) {
+    if (!rd.area || !rd.edgeBenches) continue;
+    const P = rd.pts, ccw = polyArea(P) > 0;
+    let walked = rd.edgeBenches / 2;
+    for (let i = 0; i < P.length; i++) {
+      const [x0, z0] = P[i], [x1, z1] = P[(i + 1) % P.length], len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 8) { walked = rd.edgeBenches / 2; continue; } // 띠 끝 (짧은 변)
+      let nx = (z1 - z0) / len, nz = -(x1 - x0) / len;
+      if (!ccw) { nx = -nx; nz = -nz; }
+      if (pointInPoly((x0 + x1) / 2 + nx * 0.5, (z0 + z1) / 2 + nz * 0.5, P)) { nx = -nx; nz = -nz; } // 바깥쪽
+      walked += len;
+      if (walked < rd.edgeBenches) continue;
+      const x = x1 + nx * 1.3, z = z1 + nz * 1.3; // 변 끝점 (다음 가로수와의 사이), 띠 가에서 1.3m
+      if (!inCampus(x, z) || !freeSpot(x, z, 0.3, 1.2)) continue;
+      walked = 0;
+      benches.push({ x, z, rot: Math.atan2(nx, nz) }); sp.add(x, z, 1);
     }
   }
 

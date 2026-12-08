@@ -352,6 +352,7 @@ export class Fun {
         if (!pitchOk && this.onPitch(x, z, 2 + R)) continue;
         if (P.b && this.g.placeDist(P, x, z) > 8) continue;
         if (av.some(([ax, az, ar]) => Math.hypot(x - ax, z - az) < R + ar)) continue;
+        if (w.seats?.some((q) => Math.hypot(x - q.x, z - q.z) < R + 1.2)) continue; // 벤치, 선베드 위에 천막·수레를 세우지 않는다
         if (paved && !ring.every(([dx, dz]) => this.onPlaza(x + dx, z + dz))) continue;
         const hs = ring.map(([dx, dz]) => (w.isBlocked(x + dx, z + dz, 0.4) ? NaN : w.groundAt(x + dx, z + dz)));
         if (hs.some(Number.isNaN) || Math.max(...hs) - Math.min(...hs) > 0.45) continue;

@@ -1975,7 +1975,7 @@ function fixRoads(data) {
     }
   }
   const BAND = boulevardBand(BOULEVARD);
-  data.roads.push({ t: 'pedestrian', area: true, plaza: true, curb: true, edgeTrees: 9.5, name: '캠퍼스 대로', pts: BAND.pts });
+  data.roads.push({ t: 'pedestrian', area: true, plaza: true, curb: true, edgeTrees: 9.5, edgeBenches: 18, name: '캠퍼스 대로', pts: BAND.pts }); // edgeBenches: 중앙로 벤치 (landscape.js 6-1)
   { // OSM 대로 선: 띠 동쪽 끝(순환로)부터 (-176.3, -127.7)까지는 걷는 길 그물에만 둔다 (판은 띠가 깐다).
     // 띠 남쪽 가를 따라가던 꼭짓점은 띠 가운데로 옮기고, 거기 붙은 보행로 끝도 같이 옮긴다 (끝이 띠 밖으로 삐져나와 벽돌 조각이 남았다).
     // 계단과 차도는 끝을 두고 숨은 짧은 선으로 잇는다
