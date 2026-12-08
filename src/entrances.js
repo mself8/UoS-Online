@@ -72,7 +72,8 @@ export const LOOKS = {
   '자작마루': { type: 'box', color: '#e8e6e0', soffit: '#efeee9', fascia: 0.7, depth: 4.0, door: 2.6, extra: 4.6, piers: 'stone', pierW: 1.25, rise: 0.3, wood: true, pierColor: '#cfcfca' },
   // 자연과학관 (위키미디어 '서울시립대학교 자연과학관.jpg' 2011, 캠퍼스맵 8번 사진 2026): 문 위 초록 틀 차양, 밑에 세모 트러스, 위에 벽과 직각인 흰 작은 박공 다섯
   // (2026 사진: 앞 끝 위로 흰 세모 다섯). 높이는 사진에서 잼: 판 약 4.2m, 트러스 밑 3.7m, 폭 약 7m
-  '자연과학관': { type: 'slab', color: '#2f5446', depth: 2.6, extra: 3.4, thick: 0.15, tilt: -0.12, canopyH: 4.2, truss: 0.45, peaks: 5, peakH: 0.42 },
+  '자연과학관': { type: 'slab', color: '#2f5446', depth: 2.6, extra: 3.4, thick: 0.15, tilt: -0.12, canopyH: 4.2, truss: 0.45, peaks: 5, peakH: 0.42,
+    ramp: { toward: [1, 0], len: 4.8, w: 1.6 } }, // 문 동쪽 벽 따라 난간 경사로 (2011 사진 왼쪽 아래, 2026 사진 문 왼쪽 난간)
   // 음악관(2016): 건물은 music.js 가 따로 짓는다 (내민 유리 상자 밑 들어간 로비). 문 앞은 단과 계단만
   '음악관': { type: 'none', rise: 0.45 },
   '인문학관': { type: 'frame', color: '#8d4b3b', height: 7.0, depth: 1.6, extra: 3.0, panel: '#d6d3cc', text: '#3a3a3a', rise: 0.6, planters: true, noCourt: true }, // 앞은 levels.js 정문 앞마당 판
@@ -456,6 +457,26 @@ export function buildEntrances(ents, terrain, opts) {
       surfaces.push({ e, u0: -SWd / 2, u1: SWd / 2, v0, v1: v0 + tread, y: yk });
     }
     const SL = n * tread; // 계단 길이
+    // ramp { toward: [dx, dz], len, w, rail }: 단 옆 끝에서 벽을 따라 내려가는 경사로 (자연과학관 주출입구 동쪽: 2011·2026 사진의 난간 경사로).
+    // toward 쪽 단 끝(u = ±LW/2)에서 len m 가며 단 높이 → 땅, 벽에서 w m 폭, 바깥 가에 난간 (0.9 / 0.45m 두 줄)
+    if (L.ramp && !L.grade) {
+      const R = L.ramp, sg = Math.sign(e.tx * R.toward[0] + e.tz * R.toward[1]) || 1, len = R.len ?? 4.8, w = R.w ?? 1.6;
+      const uA = sg * LW / 2, uB = sg * (LW / 2 + len), hb = H(...W2(e, uB, w / 2)) + 0.06, dh = top - hb, T = top - bottom + 0.3;
+      if (dh > 0.05) {
+        const th = -sg * Math.atan2(dh, len), rg = new THREE.BoxGeometry(Math.hypot(len, dh), T, w);
+        rg.rotateZ(th); rg.translate((uA + uB) / 2 + Math.sin(th) * T / 2, (top + hb) / 2 - Math.cos(th) * T / 2, w / 2 + 0.05);
+        stone.push(place(rg, e, 0));
+        surfaces.push({ e, u0: Math.min(uA, uB), u1: Math.max(uA, uB), v0: 0.05, v1: w + 0.05, y: sg > 0 ? top : hb, yu: sg > 0 ? hb : top });
+        const yAt = (u) => top - dh * Math.min(1, Math.max(0, (u - uA) / (uB - uA))), vr = w;
+        for (const hh of [0.9, 0.45]) {
+          const a0 = [uA, top + hh], a1 = [uB - sg * 0.1, yAt(uB - sg * 0.1) + hh], L2 = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]);
+          const bg = new THREE.BoxGeometry(L2, 0.045, 0.045); bg.rotateZ(Math.atan2(a1[1] - a0[1], a1[0] - a0[0])); bg.translate((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, vr);
+          solid.push(tint(place(bg, e, 0), R.rail ?? '#b9bdc0'));
+        }
+        const np = Math.max(2, Math.round(len / 1.2) + 1);
+        for (let k = 0; k < np; k++) { const u = uA + (uB - sg * 0.1 - uA) * k / (np - 1); solid.push(tint(boxAt(e, u, vr, yAt(u) + 0.45, 0.05, 0.9, 0.05), R.rail ?? '#b9bdc0')); }
+      }
+    }
     // cheeks: 계단 양옆(단 폭 - 계단 폭)에 단 높이 그대로 낮은 콘크리트 볼벽 (경농관 가운데 현관 사진). 값 = 색
     if (L.cheeks && n >= 2 && LW - SWd >= 0.3) for (const sgn of [-1, 1]) {
       const cw = (LW - SWd) / 2, u = sgn * (SWd / 2 + cw / 2);
@@ -726,6 +747,7 @@ export function surfaceHeight(s, x, z) {
   const dx = x - s.e.x, dz = z - s.e.z;
   const u = dx * s.e.tx + dz * s.e.tz, v = dx * s.e.nx + dz * s.e.nz;
   if (u < s.u0 || u > s.u1 || v < s.v0 || v > s.v1) return -Infinity;
+  if (s.yu !== undefined) return s.y + (s.yu - s.y) * Math.min(1, Math.max(0, (u - s.u0) / (s.u1 - s.u0))); // yu: 벽 따라 기운 면 (경사로)
   return s.y1 === undefined ? s.y : s.y + (s.y1 - s.y) * Math.min(1, Math.max(0, (v - s.v0) / (s.v1 - s.v0))); // y1: 앞뒤로 기운 면 (다리)
 }
 
