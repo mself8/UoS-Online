@@ -61,7 +61,9 @@ export const LOOKS = {
   '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 9.8, extra: 6.0, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.45, landW: 9.6, landD: 9.4, steps: 6.5, stepsU: 1.55, sink: true, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6.7 },
   // 창의혁신관 (위키미디어 '창의혁신관(구.제2공학관).jpg' 2026-05-28): 옛 노란 처마 대신 짙은 회색 두꺼운 ㄷ자 문틀, 밑면 나무 판, 문틀 안에 흰 돌 계단
   // 같은 사진: 문틀 안 안쪽 면은 벽 없이 통유리 (문 양옆과 위, 세로 살) → glassWall
-  '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true },
+  // 같은 사진 (계단을 크게): 계단과 단은 흰 화강석, 계단 서쪽 끝은 문틀 서쪽 기둥 안에 위 끝이 비스듬히 내려가는 짙은 회색 볼벽(slopeCheek), 문틀 앞은 붉은 벽돌 마당
+  '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true,
+    stepColor: '#e6e5e0', court: 'brick', steps: 6.45, stepsU: 0.225, slopeCheek: { side: -1, w: 0.45, up: 0.5, color: '#3b3c3f' } },
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
   '시대융합관': { type: 'none', rise: 0.15, walkLook: 'white' }, // walkLook: 문 앞에서 가까운 길로 긋는 보도 빛 (항공사진: 동쪽 보도까지 밝은 포장)
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
@@ -499,6 +501,16 @@ export function buildEntrances(ents, terrain, opts) {
       const cw = (LW - SWd) / 2, u = sgn * (SWd / 2 + cw / 2);
       solid.push(tint(boxAt(e, u, LD + SL / 2, (top + bottom) / 2, cw, top - bottom, SL), L.cheeks));
       surfaces.push({ e, u0: u - cw / 2, u1: u + cw / 2, v0: LD, v1: LD + SL, y: top });
+    }
+    // slopeCheek { side, w, color, up }: 계단 한쪽(side -1 = 바깥에서 볼 때 왼쪽) 옆, 단 끝에서 계단을 따라 위 끝이 비스듬히 내려가는 볼벽.
+    //   폭 w 는 단 가장자리 안쪽 (steps/stepsU 로 계단을 그만큼 비켜 둔다). 문틀(frame) 안에서는 문틀 앞 끝(depth)까지만 (창의혁신관 2026 사진)
+    if (L.slopeCheek && n >= 2) {
+      const C = L.slopeCheek, cw = C.w ?? 0.45, up = C.up ?? 0.2, uc = (C.side ?? -1) * (LW / 2 - cw / 2);
+      const vEnd = Math.min(LD + SL, L.type === 'frame' ? (L.depth ?? 1.4) : LD + SL), yEnd = top - (vEnd - LD) / tread * riser;
+      const g = new THREE.BoxGeometry(cw, 1, vEnd - LD), P = g.attributes.position;
+      for (let k = 0; k < P.count; k++) { const vz = P.getZ(k) + (vEnd - LD) / 2; P.setY(k, P.getY(k) > 0 ? (vz <= 0.001 ? top : yEnd) + up : bottom); }
+      g.computeVertexNormals(); g.translate(uc, 0, (LD + vEnd) / 2);
+      solid.push(tint(place(g, e, 0), C.color ?? '#3b3c3f'));
     }
     // 난간 (계단 양옆, 높이 0.9)
     if (L.rails && n >= 3) {
