@@ -58,7 +58,8 @@ export const LOOKS = {
   // 크기는 수치지형도 무벽건물 …6499 (폭 9.7, 벽에서 10m) 와 계단 C039 …139 (폭 6.5, 캐노피 앞 끝): 문 3.6 + 6.0, 단은 캐노피 밑을 채운다
   '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 9.8, extra: 6.0, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 9.6, landD: 9.4, steps: 6.5, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
   // 창의혁신관 (위키미디어 '창의혁신관(구.제2공학관).jpg' 2026-05-28): 옛 노란 처마 대신 짙은 회색 두꺼운 ㄷ자 문틀, 밑면 나무 판, 문틀 안에 흰 돌 계단
-  '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35 },
+  // 같은 사진: 문틀 안 안쪽 면은 벽 없이 통유리 (문 양옆과 위, 세로 살) → glassWall
+  '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true },
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
   '시대융합관': { type: 'none', rise: 0.15 },
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
@@ -579,6 +580,22 @@ export function buildEntrances(ents, terrain, opts) {
         solid.push(tint(boxAt(e, 0, 0.12, top + 3.1, Math.min(W + 0.8, CW - 2 * FT), 0.55, 0.1), L.panel));
         if (L.text) sign(e, 0.18, top + 3.1, 0.4, Math.min(W + 0.6, CW - 2 * FT - 0.2));
       } else if (L.text) sign(e, FD + 0.015, top + FH - BH / 2, Math.min(0.55, BH * 0.62), CW - 0.4);
+      if (L.glassWall) { // 문틀 안을 채운 통유리: 문 양옆 고정 유리(문짝 그림의 손잡이 없는 쪽만), 문 위부터 윗보 밑까지 고정창 줄
+        const IW = CW - 2 * FT - 0.1, sw = (IW - W) / 2 - 0.2;
+        if (sw > 0.3) for (const sgn of [-1, 1]) {
+          const g = new THREE.PlaneGeometry(sw, DH + 0.25), a = g.attributes.uv;
+          for (let k = 0; k < a.count; k++) a.setX(k, a.getX(k) * 0.72);
+          g.translate(sgn * (W / 2 + 0.2 + sw / 2), (DH + 0.25) / 2, 0.14); doors.push(place(g, e, top));
+          frames.push(boxAt(e, sgn * (W / 2 + 0.2 + sw), 0.08, top + (DH + 0.25) / 2, 0.08, DH + 0.25, 0.1));
+        }
+        const gh = FH - BH - 0.12 - (DH + 0.25);
+        if (gh > 0.3) {
+          const cols = Math.max(2, Math.round(IW / 1.2)), g = new THREE.PlaneGeometry(IW, gh), a = g.attributes.uv;
+          for (let k = 0; k < a.count; k++) a.setXY(k, a.getX(k) * cols, 0.8 + a.getY(k) * 0.18);
+          g.translate(0, DH + 0.25 + gh / 2, 0.14); doors.push(place(g, e, top));
+          frames.push(boxAt(e, 0, 0.08, top + DH + 0.25, IW, 0.1, 0.1));
+        }
+      }
     } else if (L.type === 'overhang') {
       // 위층이 내민 아래 (음악관): 두꺼운 바닥판과 밑면, 문 위로 두 층 높이 유리벽, 벽에 이름 글자
       const OH = L.height ?? 7, OD = L.depth ?? 4.5, GW = L.glassW ?? W + 4;
