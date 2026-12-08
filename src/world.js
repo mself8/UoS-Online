@@ -1252,6 +1252,7 @@ function buildBuildings(data, terrain, opts) {
         A += cr; cx += (xa + xb) * cr; cz += (za + zb) * cr;
       }
       cx /= 3 * A; cz /= 3 * A;
+      if (b.apex) [cx, cz] = b.apex; // 꼭짓점을 무게중심 대신 정한 자리로 (항공사진 지붕 마루가 모이는 점)
       rise = Math.min(Math.sqrt(Math.abs(A / 2) / Math.PI) * (b.pitch ?? 0.3), 10);
       const apex = [cx, top + rise, cz];
       for (let i = 0; i < pts.length; i++) roofTri([pts[i][0], top, pts[i][1]], [pts[(i + 1) % pts.length][0], top, pts[(i + 1) % pts.length][1]], apex);
