@@ -54,9 +54,10 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // overhang: height 내민 바닥 높이, glassW 유리벽 폭, wallSign [u, 높이] 벽에 붙인 이름 글자 자리
 export const LOOKS = {
   '건설공학관': { type: 'box', color: '#7b6a68', fascia: 1.5, depth: 3.2, extra: 3.6, text: '#d9b866' },
-  // 창공관: 짙은 회색 높은 띠의 큰 상자 캐노피(밑면은 흰 격자 천장), 굵은 벽돌 기둥, 넓은 단 앞 가운데 계단과 양옆 벽돌 화단(회양목, 파란 안내판)
+  // 창공관: 짙은 회색 높은 띠의 큰 상자 캐노피(밑면은 흰 격자 천장), 굵은 벽돌 기둥, 넓은 단 앞 동쪽(오른쪽)으로 붙은 계단과 서쪽 벽돌 화단(회양목, 파란 안내판).
+  //   계단 자리: 수치지형도 계단 …139 x 108.2 ~ 114.9 (캐노피 동쪽 끝까지), 위키미디어 경상관.jpg 2011·캠퍼스맵 4번 사진 2 도 화단은 왼쪽, 계단은 오른쪽
   // 크기는 수치지형도 무벽건물 …6499 (폭 9.7, 벽에서 10m) 와 계단 C039 …139 (폭 6.5, 캐노피 앞 끝): 문 3.6 + 6.0, 단은 캐노피 밑을 채운다
-  '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 9.8, extra: 6.0, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 9.6, landD: 9.4, steps: 6.5, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
+  '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 9.8, extra: 6.0, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 9.6, landD: 9.4, steps: 6.5, stepsU: 1.55, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
   // 창의혁신관 (위키미디어 '창의혁신관(구.제2공학관).jpg' 2026-05-28): 옛 노란 처마 대신 짙은 회색 두꺼운 ㄷ자 문틀, 밑면 나무 판, 문틀 안에 흰 돌 계단
   // 같은 사진: 문틀 안 안쪽 면은 벽 없이 통유리 (문 양옆과 위, 세로 살) → glassWall
   '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true },
@@ -451,14 +452,14 @@ export function buildEntrances(ents, terrain, opts) {
     // 앞 계단 (단 폭 그대로)
     const hf = Math.min(H(...W2(e, -LW / 2, LD + 0.6)), H(...W2(e, LW / 2, LD + 0.6)), H(...W2(e, 0, LD + 0.6)));
     const n = L.grade ? 0 : Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
-    const SWd = Math.min(LW, L.steps ?? LW);
+    const SWd = Math.min(LW, L.steps ?? LW), SU = Math.max(-(LW - SWd) / 2, Math.min((LW - SWd) / 2, L.stepsU ?? 0)); // stepsU: 계단 가운데를 단 가운데에서 벽 따라 옮긴 거리 (+ 는 바깥에서 볼 때 오른쪽, 단 끝까지만)
     for (let k = 1, last = top; k <= n; k++) {
-      const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.09); // 길(지형 위 4~8cm)보다 위
+      const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(SU - SWd / 2, SU + SWd / 2, v0, v0 + tread)) + 0.09); // 길(지형 위 4~8cm)보다 위
       if (yk > last - 0.04) continue; // 땅이 솟아 앞 단과 붙으면 뺀다
       last = yk;
-      const st = boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread);
+      const st = boxAt(e, SU, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread);
       if (L.stepColor) solid.push(tint(st, k % 2 ? L.stepColor : shade(L.stepColor, 0.92))); else stone.push(st);
-      surfaces.push({ e, u0: -SWd / 2, u1: SWd / 2, v0, v1: v0 + tread, y: yk });
+      surfaces.push({ e, u0: SU - SWd / 2, u1: SU + SWd / 2, v0, v1: v0 + tread, y: yk });
     }
     const SL = n * tread; // 계단 길이
     // ramp { toward: [dx, dz], len, w, rail }: 단 옆 끝에서 벽을 따라 내려가는 경사로 (자연과학관 주출입구 동쪽: 2011·2026 사진의 난간 경사로).
@@ -516,7 +517,8 @@ export function buildEntrances(ents, terrain, opts) {
     // 계단 양옆을 채우는 벽돌 화단 (창공관): 단 앞 가장자리에서 계단 끝까지, 단보다 50cm 높게, 회양목과 둥근 관목
     if (L.frontPlanters && SWd < LW - 1) {
       for (const sgn of [-1, 1]) {
-        const u0 = sgn * SWd / 2, u1 = sgn * LW / 2, um = (u0 + u1) / 2, pw = Math.abs(u1 - u0), v0 = LD - 1.4, v1 = LD + Math.max(SL, 1.2);
+        const u0 = SU + sgn * SWd / 2, u1 = sgn * LW / 2, um = (u0 + u1) / 2, pw = Math.abs(u1 - u0), v0 = LD - 1.4, v1 = LD + Math.max(SL, 1.2);
+        if ((u1 - u0) * sgn < 0.6) continue; // 계단을 한쪽으로 붙이면 그쪽 화단은 없다
         const yb = Math.min(H(...W2(e, um, v1)), top) - 0.3, yt = top + 0.12;
         solid.push(tint(boxAt(e, um, (v0 + v1) / 2, (yb + yt) / 2, pw, yt - yb, v1 - v0), '#6c3a2f'));
         hedge.push(boxAt(e, um, (v0 + v1) / 2, yt + 0.2, pw - 0.3, 0.45, v1 - v0 - 0.3));
