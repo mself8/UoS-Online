@@ -1020,6 +1020,8 @@ def main():
             ring = ring[::-1]
         c = centroid(ring)
         o = (ovb.get(f'id:{bid}') or (ovb.get(name, {}) if name else {})) if part is None else {**part, **ovb.get(f'id:{bid}', {})}  # 'id:번호': 이름 없는(수치지형도) 건물·무벽 지붕이나 흔한 이름 건물
+        if part is None and name and ovb.get(f'id:{bid}') and not [k for k in ovb[f'id:{bid}'] if k != 'pts' and not k.startswith('_')]:
+            o = {**ovb.get(name, {}), **ovb[f'id:{bid}']}  # 윤곽(pts)만 바꾸는 'id:번호' 항목: 이름 항목(외관, 층 등)은 그대로 쓴다
         if o.get('levels'):
             lv, h = o['levels'], None
         r = stable_rand(bid)
@@ -1039,7 +1041,7 @@ def main():
         b = {'id': bid, 'name': name, 'kind': kind, 'campus': campus,
              'h': round(h, 1), 'y0': round(min(ys), 2), 'y1': round(max(ys), 2),
              'c': c, 'area': round(abs(a)), 'pts': ring}
-        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural', 'canopy', 'lift', 'liftCeil', 'ownFloor', 'ivy', 'eave', 'shed', 'alignBase', 'roofPave', 'gableTrim', 'roofProps', 'frame3d', 'grilles', 'louvers', 'mansard', 'shedAlong', 'sameBase', 'ridge', 'posts', 'floorRise', 'thick', 'entLook', 'crown', 'onFloor', 'sideLook', 'bay', 'glassBase', 'seams'):
+        for k in ('style', 'roof', 'roofColor', 'facade', 'floor', 'pitch', 'entrances', 'blank', 'windows', 'mural', 'canopy', 'lift', 'liftCeil', 'ownFloor', 'ivy', 'eave', 'shed', 'alignBase', 'roofPave', 'gableTrim', 'roofProps', 'frame3d', 'grilles', 'louvers', 'mansard', 'shedAlong', 'sameBase', 'ridge', 'apex', 'posts', 'floorRise', 'thick', 'entLook', 'crown', 'onFloor', 'sideLook', 'bay', 'glassBase', 'seams'):
             if o.get(k) or (k == 'entrances' and o.get(k) == []):  # entrances: [] = 문 없는 조각
                 b[k] = o[k]
         return b

@@ -34,6 +34,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
 import { lawnGrassMaterial } from './music.js';
+import { LEVELS } from './levels.js';
 
 const PERGOLA_NEAR = [-29.4, -83.5];
 // 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
@@ -60,6 +61,49 @@ const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.
 const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-242.0, -121.7], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const LAB_YARD = [[-163.6, 100.6], [-154.6, 100.6], [-154.5, 98.4], [-139.8, 99.9], [-141.0, 112.0], [-142.5, 121.5], [-163.9, 121.5]];
 const JAJU_WEST = [[-108.5, -126.0], [-94.0, -126.0], [-94.0, -114.0], [-108.5, -114.0]];
+// 6) 자연과학관 남동쪽 날개 동쪽 포장 마당: 수치지형도 도로경계 …7559 (날개 동쪽 면에서 2 ~ 3m 띄운 화단 가 x -2.6 ~ -1.6, 북쪽 동 남쪽 가 z 65 ~ 66)와
+//    …7472 (마당 동쪽·남쪽 가 (7.5, 69.4)(7.0, 75.0)(1.1, 74.7)(0.5, 81.1)) 사이. V-World 항공사진도 x -4 ~ 1 은 밝은 포장 띠.
+//    전엔 OSM 윤곽이 날개를 x 1.5 까지 내밀어 이 자리를 덮었다 (building_overrides split '자연과학관')
+// 7) 21세기관 안뜰 (levels.js '21세기관 안뜰', 통로보다 3m 낮은 마당): 게임은 잔디밭이었다. V-World 항공사진에서 7층 동 지붕이 기울어
+//    덮은 북쪽 가와 남쪽 동 그늘을 뺀 띠(z -19 ~ -14)는 갈색 벽돌 포장에 짙은 초록 떨기나무 덩이 줄, 위키미디어 '서울시립대학교 21세기관.jpg'(2011)
+//    통로 너머로도 잔디 없이 포장 바닥과 화단 나무. 화단은 수치지형도 도로경계 …7221/7215/7214/7194/7219 (북쪽 동 벽에 붙은 3m 깊이)와
+//    …7222/7224/7225/7226/7195/7220 (남쪽 동 벽에 붙은 2.5m 깊이): 세 변만 그려진 선이라 벽 쪽 두 점을 0.5m 벽 안으로 늘려 닫는다.
+//    화단 안은 회양목을 0.9m 격자로 (항공사진 덩이 크기), 높이·둘레 턱은 사진이 없어 바닥과 같은 높이
+const SEC21_BEDS = [
+  [[-79.3, -22.9], [-79.9, -16.1], [-82.4, -16.0], [-81.6, -23.1]],
+  [[-72.5, -22.4], [-72.9, -16.8], [-78.3, -16.4], [-78.0, -22.8]],
+  [[-58.5, -21.3], [-58.8, -17.9], [-64.1, -18.2], [-63.9, -21.7]],
+  [[-51.5, -20.8], [-51.8, -17.6], [-57.1, -18.0], [-56.8, -21.2]],
+  [[-44.4, -20.3], [-44.6, -16.8], [-50.2, -17.2], [-49.8, -20.7]],
+  [[-86.0, -4.7], [-85.3, -9.9], [-79.9, -9.5], [-80.1, -4.4]],
+  [[-78.6, -6.1], [-78.3, -9.0], [-73.3, -8.5], [-73.5, -5.7]],
+  [[-71.9, -5.3], [-71.6, -8.4], [-66.3, -8.0], [-66.3, -5.2]],
+  [[-65.0, -5.1], [-64.7, -8.2], [-59.3, -7.8], [-59.3, -4.7]],
+  [[-57.6, -4.6], [-57.1, -7.5], [-52.2, -7.1], [-52.4, -4.2]],
+  [[-50.8, -4.1], [-50.5, -7.2], [-45.7, -6.7], [-45.9, -1.9]],
+];
+// 시대인재관 긴 몸통 남쪽 벽 밑 좁은 화단 (주차 칸 앞머리 줄 lots.js A13 v -5.3 과 벽 사이 1.7 ~ 1.9m, 벽 안으로 0.3m 늘림).
+// 근거: 위키미디어 대외협력과 2026-05-28 시대인재관 사진, 캠퍼스맵 13번 사진 3 (2026, 남서쪽 (84,-184) 쯤에서): 칸에 선 차 뒤 벽 밑에 잎 없는 어린 나무 셋
+// (갓 3 ~ 4m, 2 ~ 3층 창 높이), 서쪽 끝 계단탑 옆에 둥근 떨기나무 하나. 자리는 사진의 벽 기둥·창고 모서리와 견준 방위각으로 어림 (±1.5m)
+const SIDAE_BED = [[104.0, -196.45], [120.0, -197.43], [120.0, -199.75], [104.0, -198.52]];
+const SIDAE_TREES = [[108.2, -197.5, 'zelkova', 0.5], [115.4, -198.05, 'zelkova', 0.55], [118.8, -198.3, 'zelkova', 0.48], [104.9, -197.35, 'boxwood', 1.5]];
+// 시대인재관 서쪽 끝 동 (학군단) 서쪽 벽·북서 둥근 모서리 앞 상록 침엽수와 둥글게 다듬은 관목.
+// 근거: 캠퍼스맵 13번 사진 2 (서쪽에서 동쪽으로: 둥근 벽 앞에 뾰족한 침엽수 넷이 2 ~ 3층 높이, 왼쪽 앞에 층층이 다듬은 둥근 관목 무리),
+//   사진 3 (2026, 남서쪽 건널목에서: 서쪽 벽 왼쪽에 3층 높이 침엽수 무리). 게임은 넓은 잎 나무가 저절로 났었다 (world.js NO_TREES 로 막음).
+// 자리는 사진으로 어림 (벽에서 2.3 ~ 5m, 서쪽 차도·북서쪽 붉은 보도에서 비켜). 크기 s 는 사진의 층 높이로 어림
+const SIDAE_WEST_TREES = [[91.0, -201.6, 'conifer', 0.6], [91.8, -207.6, 'conifer', 0.85], [94.8, -211.8, 'conifer', 0.7], [90.1, -205.2, 'conifer', 1.0],
+  [89.0, -209.8, 'boxwood', 1.6], [87.2, -208.0, 'boxwood', 1.4], [90.8, -211.8, 'boxwood', 1.3]];
+// 중앙도서관 서쪽 동 남쪽 정원: 동서 벽돌 길 북쪽 가를 따라 둥글게 다듬은 늘푸른 떨기나무 셋 (지름 2m 쯤).
+// 근거: V-World 항공사진(이른 봄, 잎 진 나무 사이 짙은 둥근 갓) (192.3,-180.8) (197.1,-179.2) (203.2,-178.6), 셋 다 길 북쪽 가에 붙어 있다.
+// 이곳 항공사진은 길과 벽이 게임보다 1m 남짓 북쪽이라, 길 가·건물 벽과의 사이를 맞춰 남쪽으로 0.8 ~ 1.1m 옮겼다
+const LIB_GARDEN_SHRUBS = [[192.3, -179.7, 'boxwood', 1.2], [197.1, -178.4, 'boxwood', 1.25], [203.2, -177.8, 'boxwood', 1.2]];
+// 그 침엽수 밑은 잔디가 아니라 연석 두른 흙 화단 (캠퍼스맵 13번 사진 3 확대: 남서 모서리 실외기 옆에서 길 쪽 연석이 비스듬히 북서쪽으로, 안은 맨흙에 드문 떨기나무).
+// 길 쪽 가 = 수치지형도 도로경계 …7552 (건물 남서 모서리) ~ …7704 (x 89.1, z -203 에서 북쪽으로). V-World 항공사진: 이 띠(x 88.5 ~ 94, z -216 ~ -200)가 짙은 상록수 갓.
+// 볼록 조각 셋 (paths.js 구멍은 볼록만), 벽 쪽 꼭짓점은 건물 안으로 조금 넣었다
+const SIDAE_WEST_BED = [[[93.6, -198.6], [93.6, -203.8], [89.5, -204.3], [91.0, -201.2]],
+  [[89.5, -204.3], [93.6, -203.8], [95.6, -208.4], [93.4, -211.6], [90.4, -210.3], [89.3, -207.0]],
+  [[95.6, -208.4], [97.8, -209.6], [97.8, -213.0], [95.4, -213.9], [93.4, -211.6]]];
+const SCI_YARD = [[-2.6, 76.8], [-1.6, 65.1], [7.6, 65.75], [7.5, 69.4], [7.0, 75.0], [1.1, 74.7], [0.6, 80.4], [-2.9, 80.4]];
 // 100주년기념관 북쪽 뒷마당: 서쪽 담 옹벽(수치지형도 …961 상단, 높이 1.5m), 본관 북쪽 벽, 남쪽 동 서쪽 벽 사이 세모꼴.
 // V-World 항공사진: 이음 없는 밝은 콘크리트 판 (남쪽 z -180 ~ -173 은 본관 그늘이지만 같은 판). 게임은 잔디에 나무였다
 const C100_BACK = [[-338.0, -192.2], [-345.7, -177.1], [-348.2, -172.2], [-334.2, -173.1], [-334.3, -174.2], [-331.2, -174.4], [-332.0, -189.1]];
@@ -126,6 +170,15 @@ const GATE_RED = [[-356.1, -66.9], [-347.9, -66.9], [-347.9, -65.2], [-356.1, -6
 // 본동 서쪽 마당 (나동 서쪽 면 ~ 석축 …799/800 2.5m, z -110.6 ~ -92): 수치지형도 도로경계 …7539 가 두른 포장 면(북쪽 끝 z -108.5), 항공사진도 앞마당과 같은 줄무늬 판석이 북쪽 동 남쪽 면(z -110.7)까지.
 //   게임은 잔디에 나무였다. 서쪽 가 (-369.2,-96.8) ~ (-370.9,-105.2) 사이 오목한 곳(…7539 가 안쪽으로 들어감)은 비운다
 const GATE_WEST = [[-371.1, -110.6], [-359.3, -111.0], [-358.4, -100.0], [-358.4, -92.0], [-366.3, -92.0], [-369.2, -96.8], [-366.7, -100.0], [-370.9, -105.2]];
+// 100주년 동쪽 길 서쪽 보도 (계단 옆 화단 띠 ~ 데크 상자 기둥 앞): 위키미디어 '100주년기념관.jpg'(2026-05, 남쪽 위에서) 확대: 밝은 판석 사이로 보도를 가로지르는
+//   짙은 회색 띠, 화단 쪽 가와 차도 쪽 경계석 띠에는 없다. V-World 항공사진 보도 가운데 줄 단면: 짙은 띠(약 0.4m)가 2.0m 마다, 가운데 z ≈ -84.85 - 2k
+//   (z -84.7 ~ -115.1 에서 열다섯 줄). 면 = 게임 보도 서쪽 가(화단 쪽) 0.25m 안 ~ 차도 연석 0.6m 안 (사진의 경계석 띠), 횡단보도 앞 민무늬 바닥 북쪽(z -83.5)부터
+//   데크 상자 북쪽 끝(z -113.5)까지. 게임 연석은 위에서 본 화면으로 잼 (항공사진 보도·차도는 이 일대에서 0.8m 남짓 서쪽으로 찍힘, 횡단보도로 맞춰 봄)
+const C100_EAST_WALK = [[-312.07, -83.5], [-309.15, -83.5], [-310.6, -105.0], [-311.05, -113.5], [-314.13, -113.5]];
+const C100_EAST_STRIPES = { a: 93.94, o: [-311, -84.85], u0: 0, P: 2.0, w: 0.4, color: '#8d8b87' }; // 띠는 보도 방향에 직각, 빛은 사진을 보고 눈으로
+// 그 보도 서쪽 화단 난간(outstairs.js footHedge) 너머 ~ 계단 띠 밑 유리 벽 사이 (z -81.7 ~ 데크 남쪽 끝 -93.3): 같은 사진은 짙은 돌 벽이 보도보다 낮게 내려가고 풀이 없다,
+//   V-World 항공사진은 짙은 띠. 깊이 근거가 없어 땅은 그대로 두고 짙은 회색 바닥만 (전에는 잔디)
+const C100_WELL = [[-315.35, -81.7], [-313.14, -81.75], [-313.93, -93.3], [-316.17, -93.3]];
 const GATE_STRIPES = { a: 5.3, o: [-350, -60], u0: 1.4, P: 2.0, w: 0.6, color: '#98958e', holes: [GATE_RED] }; // holes: 띠를 비울 볼록 면
 const GATE_TREES = [[-356.6, -53.6], [-348.6, -53.4], [-342.3, -56.5], [-336.1, -59.6], [-329.8, -62.8]];
 // 전농관 앞 광장 북쪽 가와 정문 진입로 사이 화단 띠 (world.js PLAZA_ADD 가 비워 둔 2.4m 띠, 지금까지 나무 없는 잔디):
@@ -150,8 +203,8 @@ const JN_MASTS = [[-314, -42], [-343.5, -19]];
 const JN_STRIP_TREES = [3, 10, 17, 24, 31, 38, 45, 52].map((s) => alongEdge(JN_EDGE, s, 1.4));
 const JAJU_YARD = [[-91.1, -110.8], [-77.2, -110.0], [-77.3, -106.5], [-76.6, -104.8], [-82.6, -102.1], [-86.8, -101.8], [-88.2, -103.5], [-91.2, -104.9]];
 //    계단 위(북쪽)는 대로 광장이 x -94 ~ -76.5 에서 계단 끝(z -113)까지 내려온 포장 앞마당 (항공사진 밝은 판석, 도로경계 …7266 서쪽 가 x -94 ~ -91, …7606 동쪽 가 x -76.4).
-//    게임은 대로 띠 남쪽 가(z -122) 아래가 잔디와 나무였다. 계단 자체는 게임 땅이 z -110 까지 광장 높이로 평평해 단이 생기지 않아 아직 안 놓는다
-const JAJU_FORE = [[-94.0, -123.0], [-76.4, -123.0], [-76.4, -119.0], [-77.2, -110.0], [-91.1, -110.8], [-91.1, -113.5], [-94.0, -114.0]];
+//    게임은 대로 띠 남쪽 가(z -122) 아래가 잔디와 나무였다. 계단과 낮은 마당 높이는 levels.js ('자주터 북서 마당')
+const JAJU_FORE = [[-94.0, -123.0], [-76.4, -123.0], [-76.4, -119.0], [-77.0, -112.3], [-91.1, -113.0], [-94.0, -114.0]]; // 남쪽 가 = 계단 위 끝 (levels.js '자주터 북서 계단 위')
 const INMUN = {
   // 옹벽 842 동쪽 남북 포장 띠 (잔디 서쪽 가까지, 북쪽은 동서 보행로 남쪽 가, 남쪽은 옹벽 830 선)
   walk: [[99.6, -86.0], [102.4, -86.0], [102.1, -85.1], [101.6, -71.3], [103.2, -71.3], [103.1, -70.7], [103.1, -69.8], [103.9, -68.4],
@@ -176,10 +229,17 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
-  for (const P of [LAB_YARD, JAJU_WEST]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
+  const Y21 = LEVELS.find((L) => L.name === '21세기관 안뜰'); // 나무는 levels.js 마당이 이미 막는다 (keep 에 넣으면 화단 떨기나무도 막힌다)
+  if (Y21) data.areas.push({ t: 'area:paved', pts: Y21.pts.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9a6a57', mat: 'brick' });
+  for (const P of SEC21_BEDS) data.areas.push({ t: 'area:mulch', pts: P.map((q) => q.slice()), campus: true }); // 포장 뒤에 넣어 위에 그린다 (같은 순번)
+  data.areas.push({ t: 'area:mulch', pts: SIDAE_BED.map((q) => q.slice()), campus: true, wallBed: true }); keep.push(SIDAE_BED.map((q) => q.slice()));
+  for (const P of SIDAE_WEST_BED) { data.areas.push({ t: 'area:mulch', pts: P.map((q) => q.slice()), campus: true, wallBed: true, soil: '#8a765c', tufts: 120 }); keep.push(P.map((q) => q.slice())); } // 사진: 마른 잎 깔린 밝은 맨흙 // 저절로 나는 나무는 막고 SIDAE_TREES 만
+  for (const P of [LAB_YARD, JAJU_WEST, SCI_YARD]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:paved', pts: GATE_FORE.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
+  data.areas.push({ t: 'area:paved', pts: C100_EAST_WALK.map((q) => q.slice()), campus: true, walkOpen: true, stripes: C100_EAST_STRIPES });
+  data.areas.push({ t: 'area:paved', pts: C100_WELL.map((q) => q.slice()), campus: true, color: '#696764' }); keep.push(C100_WELL.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: JAJAK_WALK.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJAK_WALK.map((q) => q.slice()));
@@ -217,7 +277,18 @@ export function planRest(data) {
   ISLE_TREES.forEach(([x, z, sp], i) => trees.push({ sp, x, z, s: 0.9 + (i % 3) * 0.1 }));
   MUS_TREES.forEach(([x, z, sp]) => trees.push({ sp, x, z, s: 1.15 }));
   JN_STRIP_TREES.forEach(([x, z], i) => trees.push({ sp: 'zelkova', x, z, s: 0.66 + (i % 3) * 0.05 })); // 위키미디어 '100주년기념관.jpg'(2026-05): 길 건너 정문 마당 가로수(GATE_TREES)만 한 어린 나무 (갓 4 ~ 5m)
-  return { keep, trees, lamps: JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })) };
+  [...SIDAE_TREES, ...SIDAE_WEST_TREES, ...LIB_GARDEN_SHRUBS].forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
+  const walls21 = data.buildings.filter((b) => !b.canopy && b.pts.length >= 3 && b.pts.some(([x, z]) => x > -100 && x < -35 && z > -45 && z < 25));
+  for (const P of SEC21_BEDS) { // 21세기관 안뜰 화단 회양목: 가장자리에서 0.45m 안쪽 0.9m 격자
+    const xs = P.map((q) => q[0]), zs = P.map((q) => q[1]);
+    const edgeD = (x, z) => Math.min(...P.map((a, i) => { const b = P[(i + 1) % P.length], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez))); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t); }));
+    for (let x = Math.min(...xs) + 0.45; x <= Math.max(...xs) - 0.45 + 1e-6; x += 0.9) for (let z = Math.min(...zs) + 0.45; z <= Math.max(...zs) - 0.45 + 1e-6; z += 0.9) {
+      if (!pip(x, z, P) || edgeD(x, z) < 0.42 || [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([dx, dz]) => walls21.some((b) => pip(x + dx, z + dz, b.pts)))) continue; // 벽 쪽 가는 벽 안으로 늘려 두었으니 벽에서 0.4m 띄운다
+      const k = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+      trees.push({ sp: 'boxwood', x: x + (k - 0.5) * 0.12, z: z + (k - 0.5) * 0.1, s: 0.85 + k * 0.2 });
+    }
+  }
+  return { keep, trees, lamps: JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {
