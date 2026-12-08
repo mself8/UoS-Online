@@ -176,6 +176,9 @@ const GATE_WEST = [[-371.1, -110.6], [-359.3, -111.0], [-358.4, -100.0], [-358.4
 //   데크 상자 북쪽 끝(z -113.5)까지. 게임 연석은 위에서 본 화면으로 잼 (항공사진 보도·차도는 이 일대에서 0.8m 남짓 서쪽으로 찍힘, 횡단보도로 맞춰 봄)
 const C100_EAST_WALK = [[-312.07, -83.5], [-309.15, -83.5], [-310.6, -105.0], [-311.05, -113.5], [-314.13, -113.5]];
 const C100_EAST_STRIPES = { a: 93.94, o: [-311, -84.85], u0: 0, P: 2.0, w: 0.4, color: '#8d8b87' }; // 띠는 보도 방향에 직각, 빛은 사진을 보고 눈으로
+// 그 보도 서쪽 화단 난간(outstairs.js footHedge) 너머 ~ 계단 띠 밑 유리 벽 사이 (z -81.7 ~ 데크 남쪽 끝 -93.3): 같은 사진은 짙은 돌 벽이 보도보다 낮게 내려가고 풀이 없다,
+//   V-World 항공사진은 짙은 띠. 깊이 근거가 없어 땅은 그대로 두고 짙은 회색 바닥만 (전에는 잔디)
+const C100_WELL = [[-315.35, -81.7], [-313.14, -81.75], [-313.93, -93.3], [-316.17, -93.3]];
 const GATE_STRIPES = { a: 5.3, o: [-350, -60], u0: 1.4, P: 2.0, w: 0.6, color: '#98958e', holes: [GATE_RED] }; // holes: 띠를 비울 볼록 면
 const GATE_TREES = [[-356.6, -53.6], [-348.6, -53.4], [-342.3, -56.5], [-336.1, -59.6], [-329.8, -62.8]];
 // 전농관 앞 광장 북쪽 가와 정문 진입로 사이 화단 띠 (world.js PLAZA_ADD 가 비워 둔 2.4m 띠, 지금까지 나무 없는 잔디):
@@ -236,6 +239,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
   data.areas.push({ t: 'area:paved', pts: C100_EAST_WALK.map((q) => q.slice()), campus: true, walkOpen: true, stripes: C100_EAST_STRIPES });
+  data.areas.push({ t: 'area:paved', pts: C100_WELL.map((q) => q.slice()), campus: true, color: '#696764' }); keep.push(C100_WELL.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: JAJAK_WALK.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJAK_WALK.map((q) => q.slice()));

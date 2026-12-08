@@ -20,6 +20,10 @@ export const OUT_STAIRS = [
     // 상자 지붕은 풀 덮인 옥상 정원 (전에는 기둥 위 얇은 판 + 검은 살 난간)
     // 같은 사진(c100east 확대): 띠 윗면은 바깥으로 넓은 화단 줄(풀 + 띄엄띄엄 떨기나무), 계단 쪽 가에 유리 난간
     sideGlass: { band: 1.2, planter: 0.75, shrubs: 2.4, glassRail: true },
+    // 같은 사진 확대(c100w): 길 쪽 보도 서쪽 가를 따라 낮은 화단 생울타리(연두 잎, 허리 높이)와 그 뒤 쇠 난간(기둥 + 손잡이)이 횡단보도 북쪽
+    //   자전거 거치대(남쪽 끝)에서 데크 상자 남동 모서리(북쪽 끝 흰 기둥)까지. 난간 너머는 짙은 돌 벽이 보도보다 낮게 내려간다 (바닥은 rest.js C100_WELL).
+    //   남쪽 끝은 난간이 서쪽(계단 띠 쪽)으로 꺾이고 세로 살. 화단 바깥 가 = 수치지형도 도로경계 …6260 (보도 서쪽 가) (-312.2,-81.8) → (-314.4,-113.7) 위 데크 남쪽 끝까지
+    footHedge: { a: [-312.2, -81.8], b: [-312.99, -93.3], w: 0.9, end: [-314.75, -81.7], color: '#7c9640' },
     // 같은 사진: 상자 옥상 서쪽 난간 옆에 긴 콘크리트 화단(위에 풀), 그 위 붉은 잎 작은 나무 셋, 화단 동쪽은 풀밭.
     // 화단 자리 (데크 틀: u 서→동, v 남→북 m) 와 길이는 사진 원근으로 어림 (상자 지붕 길이 20.6m 에 견줘 남쪽 절반)
     // 같은 사진: 계단 띠 위 유리 난간이 상자 옥상 서쪽 가(광장과 옥상 정원 사이)를 따라 북쪽 끝까지 이어진다 (glassWest)
@@ -319,6 +323,48 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       const wid = Math.min(Math.abs((D[1][0] - D[0][0]) * tx + (D[1][1] - D[0][1]) * tz), Math.abs((D[2][0] - D[3][0]) * tx + (D[2][1] - D[3][1]) * tz));
       const xs = D.map((p) => p[0]), zs = D.map((p) => p[1]);
       surfaces.push({ e: { x: D[0][0], z: D[0][1], tx: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tx, tz: Math.sign(tx * (D[1][0] - D[0][0]) + tz * (D[1][1] - D[0][1])) * tz, nx: ux / ul, nz: uz / ul }, u0: 0, u1: wid, v0: 0, v1: ul, y: top, minx: Math.min(...xs) - 0.5, maxx: Math.max(...xs) + 0.5, minz: Math.min(...zs) - 0.5, maxz: Math.max(...zs) + 0.5, over: !!S.deckOver });
+    }
+    // footHedge: 땅 위 화단 띠(낮은 콘크리트 틀 + 생울타리)와 그 서쪽 가 쇠 난간, end: 난간 남쪽 끝에서 꺾여 가는 점 (세로 살)
+    if (S.footHedge) {
+      const F = S.footHedge, [ax2, az2] = F.a, [bx2, bz2] = F.b, fl = Math.hypot(bx2 - ax2, bz2 - az2), fx = (bx2 - ax2) / fl, fz = (bz2 - az2) / fl;
+      let wx = fz, wz = -fx; if (wx > 0) { wx = -wx; wz = -wz; } // 화단 안쪽 = 서쪽 (난간 쪽)
+      const Q = (t, o) => [ax2 + fx * t + wx * o, az2 + fz * t + wz * o], G = (x, z) => terrain.heightAt(x, z);
+      const curb = [], segN = Math.ceil(fl / 0.5);
+      for (let i = 0; i < segN; i++) {
+        const t0 = fl * i / segN, t1 = fl * (i + 1) / segN;
+        for (const o of [0, F.w]) { const A = Q(t0, o), B = Q(t1, o); quad(curb, [A[0], G(...A) - 0.1, A[1]], [B[0], G(...B) - 0.1, B[1]], [B[0], G(...B) + 0.3, B[1]], [A[0], G(...A) + 0.3, A[1]]); }
+        const A = Q(t0, 0), B = Q(t1, 0), C = Q(t1, F.w), D2 = Q(t0, F.w);
+        quad(curb, [A[0], G(...A) + 0.3, A[1]], [B[0], G(...B) + 0.3, B[1]], [C[0], G(...C) + 0.3, C[1]], [D2[0], G(...D2) + 0.3, D2[1]]);
+      }
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(curb, 3)); cg.computeVertexNormals();
+      const cm = shadow(new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: '#c4c1ba', roughness: 0.9, side: THREE.DoubleSide }))); cm.name = `${S.name} 길가 화단`; group.add(cm);
+      const hm = new THREE.MeshStandardMaterial({ color: F.color, roughness: 0.95 }), hm2 = new THREE.MeshStandardMaterial({ color: '#6a8538', roughness: 0.95 });
+      for (let t = 0.35, k = 0; t < fl - 0.2; t += 0.55, k++) { // 촘촘한 잎 덩이를 겹쳐 이어진 생울타리로
+        const j = ((k * 7) % 5) / 4, [x, z] = Q(t, F.w / 2 + (j - 0.5) * 0.16), m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), k % 3 ? hm : hm2);
+        m.scale.set(0.9 + j * 0.25, 0.85 + j * 0.2, 0.9 + j * 0.15); m.rotation.y = k * 1.3; m.position.set(x, G(x, z) + 0.6 + j * 0.06, z); group.add(shadow(m)); // 덩이마다 크기·자리 조금씩 (사진: 다듬지 않은 떨기나무 줄)
+      }
+      const railH2 = 1.1, rv = F.w + 0.04, R0 = Q(0, rv), R1 = Q(fl, rv);
+      const rail = (A, B, posts, bal) => { // 기둥 + 손잡이 (땅 따라 토막), bal: 세로 살 간격
+        const L2 = Math.hypot(B[0] - A[0], B[1] - A[1]), n2 = Math.max(1, Math.round(L2 / 0.5));
+        for (let i = 0; i < n2; i++) {
+          const P0 = [A[0] + (B[0] - A[0]) * i / n2, A[1] + (B[1] - A[1]) * i / n2], P1 = [A[0] + (B[0] - A[0]) * (i + 1) / n2, A[1] + (B[1] - A[1]) * (i + 1) / n2];
+          for (const hh of [railH2, 0.15]) {
+            const p0 = [P0[0], G(...P0) + hh, P0[1]], p1 = [P1[0], G(...P1) + hh, P1[1]], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
+            const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 5), metal);
+            bar.position.set((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2);
+            bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]).normalize()); group.add(bar);
+          }
+        }
+        const step = bal || posts;
+        for (let t = 0; t <= L2 + 1e-6; t += step) {
+          const x = A[0] + (B[0] - A[0]) * t / L2, z = A[1] + (B[1] - A[1]) * t / L2, g = G(x, z), th = bal ? 0.02 : 0.05;
+          const po = new THREE.Mesh(new THREE.BoxGeometry(th, railH2, th), metal); po.position.set(x, g + railH2 / 2, z); group.add(po);
+        }
+        let gm = -Infinity; for (let t = 0; t <= 1.0001; t += 0.1) gm = Math.max(gm, G(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t));
+        wallC(thin(A, B, 0.3), gm + railH2, S.name);
+      };
+      rail(R0, R1, 1.6, 0);
+      if (F.end) rail(R0, F.end, 0, 0.12);
     }
     for (const [k, mat] of [['stone', treadM], ['white', wallM], ['conc', conc], ['deck', deckM]]) {
       if (!pos[k].length) continue;
