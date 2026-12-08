@@ -988,7 +988,8 @@ function buildBuildings(data, terrain, opts) {
     if (polyArea(pts) < 0) pts = pts.slice().reverse();
     const style = styleOf(b);
     RT = style === 'glass' && !b.roofColor ? push('glass') : roof; // roofColor 를 준 유리 건물(웰니스센터 채광 지붕)은 불투명 지붕 그대로
-    const key = b.facade && style !== 'glass' ? `${style}@${b.id}` : style;
+    // 외장을 덮어쓴 건물은 건물·외장마다 따로 (같은 건물 조각이라도 외장이 다르면 따로 — 예전엔 건물 번호만 써서 나중 조각 외장이 앞 조각을 덮었다: 21세기관 날개 겉면, 시대인재관 가운데 동)
+    const key = b.facade && style !== 'glass' ? `${style}@${b.id}@${JSON.stringify(b.facade)}` : style;
     const S = style === 'glass' ? { floor: 3.8, roof: '#cfe0dc' } : b.facade ? { ...FACADES[style], ...b.facade } : FACADES[style];
     specs[key] = S;
     const floorH = b.floor || S.floor || 3.8;
