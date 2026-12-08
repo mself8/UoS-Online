@@ -61,7 +61,7 @@ export const LOOKS = {
   // 같은 사진: 문틀 안 안쪽 면은 벽 없이 통유리 (문 양옆과 위, 세로 살) → glassWall
   '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true },
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
-  '시대융합관': { type: 'none', rise: 0.15 },
+  '시대융합관': { type: 'none', rise: 0.15, walkLook: 'white' }, // walkLook: 문 앞에서 가까운 길로 긋는 보도 빛 (항공사진: 동쪽 보도까지 밝은 포장)
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
   // 중앙도서관 (캠퍼스맵 21번 2025년 사진): 두 층 높이로 3m 들어간 현관(building_overrides split) 안에서 밖으로 내민 짙은 회색 상자 차양, 금색 글자
   '중앙도서관': { type: 'box', color: '#4a4c50', fascia: 0.9, depth: 5.0, extra: 7.0, text: '#dcc27a', rise: 0.6, rails: true },
@@ -234,7 +234,7 @@ export function entranceWalks(ents, walk, isBlocked, onLot = () => false) {
         }
       }
     }
-    if (hit) roads.push({ t: 'footway', synthetic: true, pts: [F, hit] });
+    if (hit) roads.push({ t: 'footway', synthetic: true, pts: [F, hit], ...(e.look.walkLook ? { look: e.look.walkLook } : {}) });
   }
   return roads;
 }
