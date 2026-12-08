@@ -11,7 +11,7 @@ export const WALK_SPEED = 1.25; // m/s (걸어서 몇 분)
 
 export class Router {
   constructor(data, world) {
-    const X = [], Z = [], adj = [], key = new Map();
+    const X = [], Z = [], adj = [], key = new Map(), deck = new Set(); // deck: 다리 판 위 점 (밑 길과 높이가 달라 지름길로 잇지 않는다)
     const node = (x, z) => {
       const k = `${Math.round(x * 2)},${Math.round(z * 2)}`;
       let i = key.get(k);
@@ -32,8 +32,9 @@ export class Router {
       let prev = node(...pts[0]);
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 8));
-        for (let k = 1; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); link(prev, id, f); prev = id; }
+        for (let k = 1; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); link(prev, id, f); prev = id; if (r.br) deck.add(id); }
       }
+      if (r.br) deck.add(node(...pts[0]));
     }
     // 격자 (가까운 점 찾기)
     const C = 8, cell = new Map();
@@ -53,11 +54,18 @@ export class Router {
     };
     // 지름길: 길 점마다 12m 안에서 곧게 닿는 다른 길 점 가까운 6개에 잇는다 (길 밖이라 1.25배). OSM 에서 서로 엇갈리는데 점을 같이 안 쓰는 길
     //   (광장 둘레와 보도 등), 몇 m 떨어져 나란한 길, 잔디·마당을 가로지르는 짧은 길을 잇는다. 사용자 2026-12-08 "길 찾기 할 때 돌아가는 경우"
-    //   (대강당 → 자연과학관 안내 269m, 실제 걸을 수 있는 길 약 50m). 물(하늘못)은 건너지 않는다
+    //   (대강당 → 자연과학관 안내 269m, 실제 걸을 수 있는 길 약 50m). 물(하늘못)은 건너지 않는다.
+    //   다리 판 위 점은 잇지 않고(밑을 지나는 길과 겹쳐 보인다), 1m 에 0.6m 넘게 오르내리는 비탈(옹벽·축대)은 건너지 않는다
     const wall = (x, z) => !!world.isBlocked(x, z, 0) && !world.isBlocked(x, z, 0).prop;
+    const hAt = (x, z) => world.terrain.heightAt(x, z);
     const open = (x0, z0, x1, z1) => {
       const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1);
-      for (let s = 1; s < n; s++) if (wall(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
+      let h = hAt(x0, z0);
+      for (let s = 1; s <= n; s++) {
+        const x = x0 + (x1 - x0) * s / n, z = z0 + (z1 - z0) * s / n, h2 = hAt(x, z);
+        if (Math.abs(h2 - h) > 0.6 || (s < n && wall(x, z))) return false;
+        h = h2;
+      }
       return true;
     };
     const N0 = X.length;
@@ -65,7 +73,7 @@ export class Router {
       let k = 0;
       for (const [d, j] of near(X[i], Z[i], 12)) {
         if (k >= 6) break;
-        if (j === i || d < 0.01) continue;
+        if (j === i || d < 0.01 || deck.has(i) || deck.has(j)) continue;
         if (adj[i].some(([q]) => q === j)) { k++; continue; }
         if (!open(X[i], Z[i], X[j], Z[j])) continue;
         link(i, j, 1.25); k++;

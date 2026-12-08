@@ -143,13 +143,14 @@ export function planEntrances(data, terrain, isBlocked) {
       return { x, z, nx, nz, i, t };
     };
     const cand = [];
-    const add = (x, z, prio, kind, courtU = 0) => {
+    const add = (x, z, prio, kind, courtU = 0, deck) => {
       const w = nearestWall(x, z, pts);
-      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind, courtU });
+      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind, courtU, deck });
     };
     // 정해 준 출입구: [x, z] 주출입구, [x, z, 'side'] 작은 문. 빈 목록이면 문을 두지 않는다 (옆 조각에 문이 있는 덩어리).
     // [x, z, 'main', u]: 앞마당을 문 가운데가 아니라 벽을 따라 u m 옮긴다 (+ = 바깥을 보고 왼쪽)
-    if (b.entrances) for (const [x, z, k, u] of b.entrances) add(x, z, 0, k || 'main', u || 0);
+    // [x, z, kind, u, y]: y 를 주면 그 높이(구름다리 판)에 문만 둔다 — 단·계단 없이 (법학관 구름다리 2층 문, 사용자 2026-12-08)
+    if (b.entrances) for (const [x, z, k, u, y] of b.entrances) add(x, z, 0, k || 'main', u || 0, y);
     else {
       for (const [x, z, k] of osm) add(x, z, k === 'main' ? 1 : 2, k);
       for (const r of data.roads) {
@@ -164,8 +165,8 @@ export function planEntrances(data, terrain, isBlocked) {
       if (chosen.length >= max) break;
       const W = chosen.length === 0 ? (LOOKS[b.name]?.door ?? 3.6) : (b.sideLook?.door ?? 2.4);
       const e = at(c.i, c.t, W);
-      if (!e || chosen.some((o) => Math.hypot(o.x - e.x, o.z - e.z) < 10)) continue;
-      chosen.push({ ...e, W, kind: c.kind, courtU: c.courtU });
+      if (!e || chosen.some((o) => !o.deck === (c.deck == null) && Math.hypot(o.x - e.x, o.z - e.z) < 10)) continue; // 구름다리 문은 밑 1층 문과 따로 센다
+      chosen.push({ ...e, W, kind: c.kind, courtU: c.courtU, deck: c.deck });
     }
     // 없으면: 길이 가장 가까운 쪽 벽
     if (!chosen.length && !b.entrances) {
@@ -186,7 +187,7 @@ export function planEntrances(data, terrain, isBlocked) {
     }
     chosen.forEach((e, k) => {
       const main = k === 0 && e.kind !== 'side' && (b.area >= 250 || (!!b.entrances && e.kind === 'main'));
-      out.push({ x: e.x, z: e.z, nx: e.nx, nz: e.nz, tx: e.nz, tz: -e.nx, W: e.W, main, name: b.name, look: lookOf(b, main), floor: b.base, courtU: e.courtU || 0 });
+      out.push({ x: e.x, z: e.z, nx: e.nx, nz: e.nz, tx: e.nz, tz: -e.nx, W: e.W, main, name: b.name, look: lookOf(b, main), floor: e.deck ?? b.base, courtU: e.courtU || 0, ...(e.deck != null ? { deck: true } : {}) });
     });
   }
   return { list: out, walk };
@@ -197,6 +198,7 @@ export function entranceWalks(ents, walk, isBlocked, onLot = () => false) {
   const roads = [];
   const rect = (e, u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => [e.x + e.tx * u + e.nx * v, e.z + e.tz * u + e.nz * v]);
   for (const e of ents) {
+    if (e.deck) continue; // 구름다리 2층 문: 다리 판이 앞마당
     const depth = e.main ? 3.2 : 2.3;
     let F;
     if (e.main) {
@@ -439,14 +441,14 @@ export function buildEntrances(ents, terrain, opts) {
     // 건물 1층 바닥(e.floor)에 맞추되, 땅보다는 위에
     // 0.09: 보도, 차도(지형 위 4~8cm)보다 확실히 위 (같은 높이면 겹쳐 깜빡인다)
     const top = L.grade ? H(...W2(e, 0, 0.2)) + 0.02 : e.floor !== undefined ? Math.max(Math.max(...corners) + 0.09, e.floor) : Math.max(...corners) + Math.max(0.09, rise), bottom = Math.min(...corners) - 0.4;
-    if (!L.grade) {
+    if (!L.grade && !e.deck) { // e.deck: 구름다리 2층 문 — 다리 판이 단이라 단·계단을 두지 않는다
       const land = boxAt(e, 0, LD / 2, (top + bottom) / 2, LW, top - bottom, LD);
       if (L.stepColor) solid.push(tint(land, L.stepColor)); else stone.push(land);
       surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0: 0, v1: LD, y: top });
     }
     // 앞 계단 (단 폭 그대로)
     const hf = Math.min(H(...W2(e, -LW / 2, LD + 0.6)), H(...W2(e, LW / 2, LD + 0.6)), H(...W2(e, 0, LD + 0.6)));
-    const n = L.grade ? 0 : Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
+    const n = L.grade || e.deck ? 0 : Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
     const SWd = Math.min(LW, L.steps ?? LW);
     for (let k = 1, last = top; k <= n; k++) {
       const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.09); // 길(지형 위 4~8cm)보다 위
@@ -459,7 +461,7 @@ export function buildEntrances(ents, terrain, opts) {
     const SL = n * tread; // 계단 길이
     // ramp { toward: [dx, dz], len, w, rail }: 단 옆 끝에서 벽을 따라 내려가는 경사로 (자연과학관 주출입구 동쪽: 2011·2026 사진의 난간 경사로).
     // toward 쪽 단 끝(u = ±LW/2)에서 len m 가며 단 높이 → 땅, 벽에서 w m 폭, 바깥 가에 난간 (0.9 / 0.45m 두 줄)
-    if (L.ramp && !L.grade) {
+    if (L.ramp && !L.grade && !e.deck) {
       const R = L.ramp, sg = Math.sign(e.tx * R.toward[0] + e.tz * R.toward[1]) || 1, len = R.len ?? 4.8, w = R.w ?? 1.6;
       const uA = sg * LW / 2, uB = sg * (LW / 2 + len), hb = H(...W2(e, uB, w / 2)) + 0.06, dh = top - hb, T = top - bottom + 0.3;
       if (dh > 0.05) {
@@ -510,7 +512,7 @@ export function buildEntrances(ents, terrain, opts) {
       }
     }
     // 계단 양옆을 채우는 벽돌 화단 (창공관): 단 앞 가장자리에서 계단 끝까지, 단보다 50cm 높게, 회양목과 둥근 관목
-    if (L.frontPlanters && SWd < LW - 1) {
+    if (L.frontPlanters && SWd < LW - 1 && !e.deck) {
       for (const sgn of [-1, 1]) {
         const u0 = sgn * SWd / 2, u1 = sgn * LW / 2, um = (u0 + u1) / 2, pw = Math.abs(u1 - u0), v0 = LD - 1.4, v1 = LD + Math.max(SL, 1.2);
         const yb = Math.min(H(...W2(e, um, v1)), top) - 0.3, yt = top + 0.12;

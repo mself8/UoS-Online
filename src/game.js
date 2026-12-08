@@ -31,7 +31,7 @@ import { PhotoMode } from './photomode.js';
 import { Chat } from './chat.js';
 import { Sugang } from './sugang.js';
 import { goHome } from './commute.js';
-import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS } from './placeinfo.js';
+import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, placeMenuCard } from './placeinfo.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -200,7 +200,7 @@ export class Game {
   mainDoor(P) {
     const W = this.world, names = [].concat(P.b);
     const rank = (e) => (e.main ? 4 : 0) + (e.look?.text ? 2 : 0) + (e.look?.type === 'box' || e.look?.type === 'frame' ? 1 : 0);
-    const doors = (W.entrances || []).filter((e) => names.includes(e.name)).sort((a, b) => rank(b) - rank(a));
+    const doors = (W.entrances || []).filter((e) => names.includes(e.name) && !e.deck).sort((a, b) => rank(b) - rank(a)); // deck: 구름다리 2층 문은 빼고
     for (const e of doors) for (const r of [2.5, 3.5, 5]) {
       const x = e.x + e.nx * r, z = e.z + e.nz * r;
       if (!W.isBlocked(x, z, 0.8) && W.terrain.inBounds(x, z, 10)) return [x, z];
@@ -274,7 +274,7 @@ export class Game {
   buildDestinations() {
     const W = this.world, out = [], seen = new Set();
     // 출입구 앞 2m (주출입구 먼저). 길 안내는 이 가운데 가장 빨리 닿는 문으로 간다
-    const doors = (name) => (W.entrances || []).filter((e) => e.name === name).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0))
+    const doors = (name) => (W.entrances || []).filter((e) => e.name === name && !e.deck).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0))
       .map((e) => [e.x + e.nx * 2, e.z + e.nz * 2]).filter(free);
     const free = ([x, z]) => !W.isBlocked(x, z, 0.3) && W.terrain.inBounds(x, z, 5);
     // 출입구 자료가 없는 건물: 벽 바깥 2.5m 를 따라 10m 마다
@@ -324,6 +324,59 @@ export class Game {
     const r = this.router.route(p.x, p.z, goals);
     this.route = r;
     if (r) { this.waypoint = r.end; this.routeLine.set(r.pts); } else this.routeLine.hide();
+  }
+
+  // ---------------------------------------------------------- 자동 길 따라가기
+  // 교수님·송윤 2026-12-08 "길을 자동으로 따라가는 기능도 있으면 좋겠네요", "따라가기를 ON OFF 할 수 있는 키": G 또는 🧭 단추.
+  //   파란 길(지도·서브 퀘스트에서 고른 곳)이 있으면 그 길, 없으면 노란 길(주 퀘스트)을 따라 걷는다. Shift 를 누르고 있으면 뛴다(자전거면 세게).
+  //   WASD·스틱으로 직접 움직이거나, 창·장면이 열리거나, 따라가던 길이 바뀌거나 끝나거나, 3초 넘게 막히면 꺼진다. 지도를 보는 동안은 멈춰 기다린다
+  autoPath() {
+    const p = this.player.pos;
+    if (this.waypoint && this.route?.pts?.length > 1) return { kind: 'blue', pts: this.route.pts };
+    if (this.dgGoal) return null;
+    if (this.questRoute?.pts?.length > 1) return { kind: 'yellow', pts: this.questRoute.pts };
+    const tg = this.targetPos(); // 노란 길은 목표 10m 안에서 지워진다: 남은 몇 m 는 곧장
+    return tg && Math.hypot(tg[0] - p.x, tg[1] - p.z) < 12 ? { kind: 'yellow', pts: [[p.x, p.z], tg] } : null;
+  }
+  toggleAuto(on = !this.autoOn, why = '', quiet = false) {
+    const R = on && this.autoPath();
+    if (on && !R) { this.toast(this.dgGoal ? '🧭 후문던전에서는 자동 따라가기를 못 써요' : '🧭 따라갈 길이 없어요 · 주 퀘스트 노란 길이나 지도(M)에서 고른 파란 길이 있을 때 켜요'); on = false; }
+    if (on === !!this.autoOn) return;
+    this.autoOn = on; this.autoKind = R?.kind; this.autoEnd = null; this.player.auto = null; this.autoStuck = 0;
+    if (on && this.player.seat) this.player.standUp();
+    $('auto-btn')?.classList.toggle('on', on);
+    if (!quiet) this.toast(on ? `🧭 ${R.kind === 'blue' ? '파란' : '노란'} 길 자동 따라가기 켬 · G 로 끄기 · Shift 를 누르면 뛰어요` : `🧭 자동 따라가기 끔${why ? ` (${why})` : ''}`);
+  }
+  autoTick(dt) {
+    const p = this.player, R = this.autoPath(), mv = this.input.move();
+    if (Math.hypot(mv.x, mv.y) > 0.3) return this.toggleAuto(false, '직접 움직임');
+    const x = p.pos.x, z = p.pos.z, E = this.autoEnd, near = !!E && Math.hypot(E[0] - x, E[1] - z) < 12;
+    // 길이 없어졌으면 끈다 (도착해서 지워진 거면 원이 이미 '도착했어요'를 띄웠다). 새로 고른 파란 길은 이어서 따라간다
+    if (!R || (R.kind !== this.autoKind && R.kind !== 'blue')) return this.toggleAuto(false, near ? '' : '길 안내가 끝남', near);
+    if (R.kind !== this.autoKind) { this.autoKind = R.kind; this.toast('🧭 새로 고른 파란 길을 따라가요'); }
+    const pts = R.pts;
+    // 길 위에서 가장 가까운 점을 찾고, 거기서 길을 따라 3.5m 앞을 보고 걷는다
+    let bi = 0, bt = 0, bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)), d = Math.hypot(x - ax - ex * t, z - az - ez * t);
+      if (d < bd) { bd = d; bi = i; bt = t; }
+    }
+    let cx = pts[bi][0] + (pts[bi + 1][0] - pts[bi][0]) * bt, cz = pts[bi][1] + (pts[bi + 1][1] - pts[bi][1]) * bt, need = 3.5;
+    for (let i = bi + 1; i < pts.length && need > 0; i++) {
+      const [qx, qz] = pts[i], seg = Math.hypot(qx - cx, qz - cz);
+      if (seg >= need) { cx += (qx - cx) * need / seg; cz += (qz - cz) * need / seg; need = 0; } else { need -= seg; cx = qx; cz = qz; }
+    }
+    const end = this.autoEnd = pts[pts.length - 1];
+    if (Math.hypot(end[0] - x, end[1] - z) < 2.5) { p.auto = null; return this.toggleAuto(false, '도착'); }
+    const dx = cx - x, dz = cz - z, L = Math.hypot(dx, dz) || 1;
+    p.auto = [dx / L, dz / L];
+    // 막힘: 1초에 0.8m 도 못 가는 게 3초 넘으면 끈다
+    this.autoStuck = p.moved < dt * 0.8 ? (this.autoStuck || 0) + dt : 0;
+    if (this.autoStuck > 3) { p.auto = null; return this.toggleAuto(false, Math.hypot(end[0] - x, end[1] - z) < 12 ? '도착' : '앞이 막힘 · 조금 옮긴 뒤 G'); } // 목적지가 건물 안이면 벽 앞에서 멈춘다 = 도착
+    // 카메라도 걷는 쪽으로 천천히 돈다 (마우스를 움직이는 동안은 그쪽이 먼저)
+    const C = this.cam;
+    if (C && !C.free && Math.abs(this.input.look?.dx || 0) < 0.5) { const want = p.heading + Math.PI, d = Math.atan2(Math.sin(want - C.yaw), Math.cos(want - C.yaw)); C.yaw += d * Math.min(1, dt * 1.6); }
   }
 
   // ---------------------------------------------------------- 목표 표시 기둥
@@ -498,6 +551,7 @@ export class Game {
       if (k('tab')) this.openBag(); // 가방은 Tab (배틀그라운드 인벤토리)
       if (k('t', 'ㅅ')) this.openTimetable();
       if (k('q', 'ㅂ')) this.foldQuest();
+      if (k('g', 'ㅎ')) this.toggleAuto(); // 자동 길 따라가기 켜고 끄기 (교수님·송윤 2026-12-08)
       if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
     } else if (k('escape')) { this.closeModal(); this.closeMap(); }
     else if (this.modalOpen) {
@@ -537,6 +591,12 @@ export class Game {
       }
       this.questLine.tick(dt);
     } else { this.questLine.hide(); this.questRoute = null; this.questRouteT = 0; }
+    // 자동 길 따라가기: 창·장면이 열리면 끈다, 지도를 보는 동안은 멈춰 기다린다
+    if (this.autoOn) {
+      if (this.modalOpen || this.cineOpen || this.overlayOpen || dg) this.toggleAuto(false, '', true);
+      else if (this.mapOpen) p.auto = null;
+      else this.autoTick(dt);
+    }
 
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); if (!paused && !this.sideTick()) this.ringTick(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
@@ -770,8 +830,11 @@ export class Game {
     })), ...this.shortcutButtons(list)];
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
     const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
+    // 맨 위에 그 장소의 실제 사진·정보 (placeinfo.js placeMenuCard, 사용자 2026-12-08). 사진이 다른 건물 것이면 사진은 뺀다
+    const own = list.flatMap((Q) => [].concat(Q.b || [])), blds = new Set(this.places.flatMap((Q) => [].concat(Q.b || [])));
+    const card = placeMenuCard(list.flatMap((Q) => PLACE_MENU_CARDS[Q.id] || []), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf));
     const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
-    this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${food}<p class="muted small">${desc} ${this.timeText()}, 체력 ${Math.round(this.s.energy)}, 가진 돈 ${won(this.s.money)}</p>`, btns);
+    this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${card}${food}<p class="muted small">${desc} ${this.timeText()}, 체력 ${Math.round(this.s.energy)}, 가진 돈 ${won(this.s.money)}</p>`, btns);
   }
 
   // 동네 맛집에서 먹기. 처음 먹은 집은 맛집 수첩(s.food: 맛집 id → 처음 먹은 날 + 1)에 적는다. treat: 선배가 사 줌 (story_bobyak.js)
@@ -1682,7 +1745,8 @@ export class Game {
   // 주 퀘스트 한 줄 설명: 칸이 있으면 다음 칸과 진행
   questDesc(q) {
     const parts = this.questParts(q);
-    if (parts) { const next = parts.find((o) => !o.done); return next ? `다음: ${next.name} (${parts.filter((o) => o.done).length}/${parts.length})` : q.desc; }
+    // '다음' = 노란 화살표가 가리키는 칸 (targetPos 와 같은 규칙: 길 안내할 곳이 있는 첫 칸, 없으면 첫 칸). 예전엔 화살표는 자취방인데 글은 '방학 활동'이라 헷갈렸다 (사용자 2026-12-08)
+    if (parts) { const next = parts.find((o) => !o.done && o.at && this.partPos(o.at)) || parts.find((o) => !o.done); return next ? `다음: ${next.name} (${parts.filter((o) => o.done).length}/${parts.length})` : q.desc; }
     return q.desc;
   }
   // 퀘스트 전체 (왼쪽 칸 '전체 보기'): 주 퀘스트는 순서대로, 서브는 언제든
@@ -1740,8 +1804,16 @@ export class Game {
       meet && !on?.goal.did?.startsWith('meet_') && row(meet.title, esc(meet.desc) + (d?.meet ? far : '')), // 번개 서브 퀘스트를 수락해 온 연락이면 위 줄과 같다
       bill && row(bill.title, esc(bill.desc) + (d?.bill ? far : ''), ' data-bill="1" title="누르면 길 안내"'),
       d && !d.side && !d.meet && !d.bill && row(`📌 ${d.short || d.name}(으)로 길 안내`, `지도(M)에서 '길 안내 끄기'로 끝내요${far}`),
-    ].filter(Boolean).join('') + '<li class="side-more" data-qlist="1">📋 서브 퀘스트 보기</li>';
-    if (sideHTML !== this._sideH) { this._sideH = sideHTML; $('side').innerHTML = sideHTML; }
+    ].filter(Boolean).join('');
+    // '서브 퀘스트 보기' 단추는 한 번만 만들고 위 줄들만 바꾼다: 걷는 동안 거리 글자가 바뀌어 칸을 통째로 다시 그리면,
+    //   누르는 사이 단추가 새것으로 바뀌어 클릭이 씹혔다 (사용자 2026-12-08 "서브 퀘스트 보기가 안 눌려")
+    const ul = $('side');
+    if (!ul.querySelector('.side-more')) { ul.innerHTML = '<li class="side-more" data-qlist="1">📋 서브 퀘스트 보기</li>'; this._sideH = null; }
+    if (sideHTML !== this._sideH) {
+      this._sideH = sideHTML;
+      ul.querySelectorAll('li:not(.side-more)').forEach((li) => li.remove());
+      ul.insertAdjacentHTML('afterbegin', sideHTML);
+    }
     const tb = this.ttBar();
     if (tb.html !== this._ttb) { this._ttb = tb.html; $('tt-bar').innerHTML = tb.html; } // 바뀔 때만 (0.25초마다 다시 쓰면 마우스 올린 설명이 깜빡인다)
     $('tt-head').textContent = tb.head;
@@ -1852,10 +1924,10 @@ export class Game {
       if (ds.length < 2) continue;
       const here = ds.reduce((a, e) => (d2(e, me.x, me.z) < d2(a, me.x, me.z) ? e : a));
       if (d2(here, me.x, me.z) > 9) continue; // 문 앞에서만
-      const far = ds.filter((e) => d2(e, here.x, here.z) >= 25);
+      const far = ds.filter((e) => d2(e, here.x, here.z) >= 25 && !e.deck); // 구름다리 2층 문으로는 나가지 않는다 (그 문에서 들어가 1층 문으로 나가는 건 된다)
       if (!far.length) continue;
       const g = this.dest, to = far.reduce((a, e) => (g ? d2(e, g.x, g.z) < d2(a, g.x, g.z) : d2(e, here.x, here.z) > d2(a, here.x, here.z)) ? e : a);
-      const lift = Math.abs(W.terrain.heightAt(to.x, to.z) - W.terrain.heightAt(here.x, here.z)) > 1.2;
+      const hOf = (e) => (e.deck ? e.floor : W.terrain.heightAt(e.x, e.z)), lift = Math.abs(hOf(to) - hOf(here)) > 1.2; // deck: 구름다리 2층 문
       out.push({ label: `${lift ? '🛗 엘리베이터로' : '🚪 건물 안으로'} 반대편 출구까지 질러가기`, sub: `${b} 안을 지나 ${Math.round(d2(to, here.x, here.z))}m 떨어진 출구로 · 1분${this.s.rush ? ' · 연강 지름길!' : ''}`,
         onClick: () => this.shortcut(to, b, lift) });
     }
@@ -2123,6 +2195,7 @@ export class Game {
       const w = b.dataset.open;
       if (this.photo.on || this.cineOpen) return;
       if (this.chat.on && w !== 'chat') this.chat.close();
+      if (w === 'auto') { this.toggleAuto(); return; }
       if (w === 'map') this.openMap(); else if (w === 'camera') { if (!this.modalOpen && !this.mapOpen) this.photo.open(); } else if (w === 'chat') this.chat.on ? this.chat.close() : this.chat.open(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else if (w === 'tt') this.openTimetable(); else this.openSystem();
     }));
     this.bindMapGestures();

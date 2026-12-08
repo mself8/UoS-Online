@@ -133,6 +133,20 @@ export function buildBridges(data, terrain, waters, opts) {
     const ext = (i, j, e) => { const [x0, z0] = r.pts[i], [x1, z1] = r.pts[j], l = Math.hypot(x0 - x1, z0 - z1) || 1; return [x0 + (x0 - x1) / l * e, z0 + (z0 - z1) / l * e]; };
     const pts = [...(extA > 0.3 ? [ext(0, 1, extA)] : []), ...r.pts, ...(extB > 0.3 ? [ext(r.pts.length - 1, r.pts.length - 2, extB)] : [])];
     const P = resample(pts, 1), L = P[P.length - 1].s;
+    // flat 다리의 끝은 건물 안 (법학관 구름다리 → 2층 문, entrances.js 다섯째 값): 판이 건물 벽을 넘는 곳을 막는다.
+    //   막지 않으면 판 끝에서 1층을 비운 필로티 동을 지나 땅으로 떨어졌다 (사용자 2026-12-08). bottom: 판 밑 길·필로티에서는 막지 않는다
+    if (r.flat) {
+      const inB = (x, z) => data.buildings.some((o) => o.pts && pointInPoly(x, z, o.pts));
+      const k = P.findIndex((p) => inB(p.x, p.z));
+      if (k > 0) {
+        const A = P[k - 1], B = P[k];
+        let lo = 0, hi = 1; // 벽 자리: 두 점 사이를 반씩 좁혀 찾는다
+        for (let it = 0; it < 8; it++) { const m = (lo + hi) / 2; if (inB(A.x + (B.x - A.x) * m, A.z + (B.z - A.z) * m)) hi = m; else lo = m; }
+        const dl = Math.hypot(B.x - A.x, B.z - A.z) || 1, dx = (B.x - A.x) / dl, dz = (B.z - A.z) / dl, cx = A.x + (B.x - A.x) * lo, cz = A.z + (B.z - A.z) * lo, e = hw + 0.2;
+        const q = [[cx - dz * e, cz + dx * e], [cx + dz * e, cz - dx * e], [cx + dz * e + dx * 0.3, cz - dx * e + dz * 0.3], [cx - dz * e + dx * 0.3, cz + dx * e + dz * 0.3]];
+        walls.push({ pts: q, minx: Math.min(...q.map((o) => o[0])), maxx: Math.max(...q.map((o) => o[0])), minz: Math.min(...q.map((o) => o[1])), maxz: Math.max(...q.map((o) => o[1])), top: hA + 3, prop: true, bottom: hA - thick - 0.15 });
+      }
+    }
     const s0 = extA > 0.3 ? P.find((p) => Math.hypot(p.x - r.pts[0][0], p.z - r.pts[0][1]) < 0.05)?.s ?? extA : 0;
     const s1 = extB > 0.3 ? L - extB : L;
     const gA = extA > 0.3 ? H(P[0].x, P[0].z) + 0.07 : hA, gB = extB > 0.3 ? H(P[P.length - 1].x, P[P.length - 1].z) + 0.07 : hB;

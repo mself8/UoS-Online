@@ -553,7 +553,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       return y;
     });
     // 차도 위, 건물 출입구 단과 계단 자리(출입구 쪽이 따로 짓는다)는 디딤판을 깔지 않는다 (같은 높이로 겹쳐 깜빡인다)
-    const atEntrance = (x, z) => entrances.some((e) => { const dx = x - e.x, dz = z - e.z, o = dx * e.nx + dz * e.nz, t = dx * e.tx + dz * e.tz; return o > -0.5 && o < 6 && Math.abs(t) < e.W / 2 + 2.5; });
+    const atEntrance = (x, z) => entrances.some((e) => { if (e.deck) return false; const dx = x - e.x, dz = z - e.z, o = dx * e.nx + dz * e.nz, t = dx * e.tx + dz * e.tz; return o > -0.5 && o < 6 && Math.abs(t) < e.W / 2 + 2.5; });
     for (let k = 0; k < S.length - 1; k++) {
       const a = S[k], b = S[k + 1], y = q[k], mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
       if ([0, -w / 2, w / 2].some((o) => carC.any(mx + a.nx * o, mz + a.nz * o)) || atEntrance(mx, mz)) continue;
@@ -1261,6 +1261,7 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
   // 아래에서 위로: 건물 둘레 < 광장 < 주차장 < 보도 < 차도 < 섬. 꽃밭, 물 같은 지킬 곳은 맨 나중에
   for (const b of data.buildings) poly(b.pts, K.apron, b.campus && b.area >= 60 ? 1.8 : 0);
   for (const e of entrances) {
+    if (e.deck) continue; // 구름다리 2층 문 (entrances.js): 땅에 앞마당이 없다
     const hw = Math.max(e.W / 2 + 1.5, (e.look?.landW || 0) / 2), dp = (e.look?.depth || 0) + 2.5;
     poly([[e.x - e.tx * hw, e.z - e.tz * hw], [e.x + e.tx * hw, e.z + e.tz * hw], [e.x + e.tx * hw + e.nx * dp, e.z + e.tz * hw + e.nz * dp], [e.x - e.tx * hw + e.nx * dp, e.z - e.tz * hw + e.nz * dp]], K.slab);
   }

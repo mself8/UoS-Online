@@ -151,6 +151,7 @@ export class Crowd {
   makeDoors(gate) {
     const W = this.world, doors = [], byName = new Map();
     for (const e of W.entrances || []) {
+      if (e.deck) continue; // 구름다리 2층 문 (entrances.js): 사람은 땅 높이 문으로만 드나든다
       const x = e.x + e.nx * 1.2, z = e.z + e.nz * 1.2;
       if (this.solid(x, z)) continue;
       const n = this.nodeNear(x, z, 30);

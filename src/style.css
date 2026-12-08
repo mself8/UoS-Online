@@ -161,6 +161,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #menu-btns button { position: relative; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; background: rgba(0,0,0,.62); font-size: 21px; }
 #menu-btns button::after { content: attr(data-key); position: absolute; right: 3px; bottom: 2px; font-size: 9px; font-weight: 700; color: rgba(255,255,255,.6); }
 #menu-btns button:hover { background: #f5f5f5; }
+#menu-btns #auto-btn.on, #menu-btns #auto-btn.on:hover { background: #2f7de1; box-shadow: 0 0 0 2px #9cc9ff inset; } /* 자동 길 따라가기 켜짐 (game.js toggleAuto) */
 #menu-btns button:hover::after { color: rgba(0,0,0,.55); }
 
 /* 건물 이름 */
@@ -186,6 +187,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .x { border: 0; background: transparent; font-size: 18px; color: var(--muted); padding: 4px 6px; }
 #m-body { font-size: 16.5px; line-height: 1.65; }
 #m-body p { margin: 0 0 10px; }
+/* F 장소 창 맨 위 실제 사진·정보 (game.js placeMenu, placeinfo.js placeMenuCard, 사용자 2026-12-08) */
+.pm-card { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; }
+.pm-card figure { position: relative; margin: 0 0 6px; }
+.pm-card img { display: block; width: 100%; height: 200px; object-fit: cover; border-radius: 10px; background: #2a2f36; }
+.pm-card figcaption { position: absolute; left: 8px; bottom: 6px; padding: 1px 8px; border-radius: 6px; background: rgba(0,0,0,.55); font-size: 11.5px; color: rgba(255,255,255,.85); }
+.pm-card details { margin-top: 6px; padding: 6px 10px 8px; border-radius: 8px; background: rgba(255,255,255,.06); }
+.pm-card summary { cursor: pointer; font-size: 15px; font-weight: 800; color: #fff; }
+.pm-card span { display: block; margin-top: 4px; color: rgba(255,255,255,.86); }
+.pm-card span em { margin-right: 7px; font-style: normal; font-weight: 700; color: #8fc4ff; }
+#m-body .pm-card p { margin: 5px 0 0; color: rgba(255,255,255,.72); }
+.pm-card ol { margin: 5px 0 0; padding-left: 20px; color: rgba(255,255,255,.86); }
+.pm-card a { display: block; margin-top: 6px; font-size: 11px; color: rgba(255,255,255,.45); text-decoration: none; }
+@media (max-width: 700px) { .pm-card img { height: 140px; } }
 #m-body .fb-l { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }
 #m-body .fb-l input, #m-body .fb-l textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; font: inherit; font-size: 15px; color: #f2f2f2; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; resize: vertical; }
 #m-body .speaker { color: var(--warm); font-weight: 700; margin-right: 6px; }

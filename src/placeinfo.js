@@ -96,3 +96,22 @@ export function placeCard(k) {
     + (P.steps?.length ? `<ol>${P.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')
     + (P.tip ? `<p>${esc(P.tip)}</p>` : '') + src + '</div></div>';
 }
+
+// F 장소 창 맨 위 실제 사진·정보 (사용자 2026-12-08 "웰니스 센터 F 누르면 웰니스 센터 정보랑 사진이 나오게, 그 밑에 버튼들(운동하기, 청강하기)").
+//   선배 개인톡 카드(placeCard)와 같은 내용. 장소 id → 카드 (여럿이면 첫 카드만 펼치고 나머지는 접어 둔다)
+export const PLACE_MENU_CARDS = {
+  lib: ['libseat', 'studyroom'], sc: ['clinic', 'cert', 'scholar'], print: ['print'], irum: ['irum'], c21: ['lounge'], mirae: ['cert'], natb: ['post'],
+  jajuteo: ['jajuteo'], field: ['field'], hall: ['hall'], wellness: ['wellness'], centennial: ['centennial'], dorm: ['dorm'],
+  pond: ['pond'], deck: ['pond'], lawn: ['lawn'], music: ['lawn'],
+};
+// noPhoto(카드): 사진이 다른 건물이면 true (미래관 무인 발급기 카드의 사진은 학생회관) → 사진은 빼고 정보만
+export function placeMenuCard(keys, noPhoto = () => false) {
+  const cards = [...new Set(keys)].map((k) => PLACE_CARDS[k]).filter(Boolean);
+  if (!cards.length) return '';
+  const pic = cards.find((P) => P.img && !noPhoto(P));
+  const info = (P) => (P.where ? `<span><em>위치</em>${esc(P.where)}</span>` : '') + (P.hours ? `<span><em>운영</em>${esc(P.hours)}</span>` : '')
+    + (P.tip ? `<p>${esc(P.tip)}</p>` : '') + (P.steps?.length ? `<ol>${P.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')
+    + (P.src ? `<a href="${esc(P.src)}" target="_blank" rel="noopener">${P.img ? '사진·' : ''}정보: ${esc(P.srcName || '서울시립대학교 홈페이지')}</a>` : '');
+  return `<div class="pm-card">${pic ? `<figure><img src="${esc(pic.img)}" alt="${esc(pic.name)}" loading="lazy"><figcaption>${esc(pic.imgOf || pic.name)}</figcaption></figure>` : ''}`
+    + cards.map((P, i) => `<details${i ? '' : ' open'}><summary>📍 ${esc(P.name)}</summary>${info(P)}</details>`).join('') + '</div>';
+}

@@ -639,7 +639,7 @@ export const MAIN_QUESTS = [
     goal: { parts: [['기말고사 보기', (g) => g.term > 0 || ttDone(g), 'college'], ['포털 성적 조회 (시간표 T)', (g) => g.term > 0 || g.s.did?.portal != null], ['종강총회 (단톡방 번개)', did('meet_jong'), 'jong']] }, target: 'parts', reward: { xp: 60 } },
   // 방학 (story_end.js openVacation) + 자취방 구하기 (story_room.js)
   { id: 'vacation', title: '방학 보내기', desc: '방학에 할 일을 하나 이상 하고, 2학기에 살 자취방을 구해요',
-    goal: { parts: [['방학 활동 하나 (시간표 T → 방학 보내기)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (망우로8길 15)', (g) => !!g.s.home, 'myroom']] }, target: 'parts', reward: { xp: 50 } },
+    goal: { parts: [['방학 활동 하나 (시간표 T → 🏖️ 방학 보내기: 을왕리·본가·계절학기·알바 중 하나)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (망우로8길 15)', (g) => !!g.s.home, 'myroom']] }, target: 'parts', reward: { xp: 50 } },
   { id: 'sem2', title: '2학기 준비', desc: '자취방에서 첫 밤을 보내고, 2학기 수강신청과 졸업·진로를 알아봐요',
     goal: { parts: [['자취방에서 첫 밤 (망우로8길 15)', (g) => g.s.flags.living != null, 'myroom'], ['2학기 수강신청 (정문 앞 PC방)', (g) => g.s.tt.term >= 1 && g.s.tt.list.length > 0, 'pcbang'],
       ['졸업사정 보기 (시간표 T)', did('audit')], ['복수전공·부전공·전과 알아보기 (가방 → 📱 학교생활)', did('major')], ['학생회관 대학일자리플러스센터', did('career'), 'sc']] }, target: 'parts', reward: { xp: 60 } },

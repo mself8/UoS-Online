@@ -295,6 +295,7 @@ export class Player {
     const yaw = camYaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     let dx = rx * mv.x - fx * mv.y, dz = rz * mv.x - fz * mv.y;
+    if (Math.hypot(dx, dz) < 0.05 && this.auto && input.enabled) { dx = this.auto[0]; dz = this.auto[1]; } // 자동 길 따라가기 (game.js autoTick): 손으로 안 움직일 때만, 땅 위 방향
     const amt = Math.hypot(dx, dz);
     let target = 0;
     if (amt > 0.05) {
