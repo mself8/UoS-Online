@@ -35,7 +35,7 @@ import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, placeMenuCard }
 import { portrait } from './portrait.js';
 import { runIdCard, showIdCard } from './idcard.js';
 import { runTennis, runFreeThrow } from './court_games.js';
-import { runCafeteria, runPrint, runShop, runCafe, runScholar } from './facility.js';
+import { runCafeteria, runPrint, runShop, runCafe, runScholar, runDiner, runWorkout, runStudy, runBookJob } from './facility.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -1066,13 +1066,16 @@ export class Game {
       }
       case 'study': { // 열람실 06~24시 (중앙도서관 이용 안내, 좌석 발권기 kiosk.js 와 같게)
         const open = h >= 6;
-        return { label: a.label, sub: open ? '체력 10, 2시간' : '열람실 06~24시', disabled: !open || s.energy < 10, onClick: () => {
+        return { label: a.label, sub: open ? '체력 10, 2시간' : '열람실 06~24시', disabled: !open || s.energy < 10, onClick: async () => {
+          const r = await runStudy(this, P); // 열람실 안 (facility.js): 자리 → 2시간 동안 딴짓 거리 세 번 치우기
+          if (!r) return;
+          const all = r.focus >= r.of;
           s.energy -= 10; this.advance(120);
           (s.studyLog ||= []).push(this.day); if (s.studyLog.length > 20) s.studyLog.shift(); // 시험 준비 (exam.js prepOf: 시험 전 7일 공부 횟수)
           const burst = Math.random() < 0.15;
-          this.gainXP(this.boost((burst ? 70 : 35) + (s.inv.pen ? 10 : 0) + (this.kiosk.seat() ? 10 : 0))); // 발권한 내 자리가 있으면 +10
-          this.toast(burst ? '집중력 폭발! 경험치 두 배' : '두 시간 동안 집중해서 공부했다.', burst ? 'gold' : '');
-          this.emit('study', 1); this.emit('action', { type: 'study', place: P.id });
+          this.gainXP(this.boost((burst ? 70 : 35) + (s.inv.pen ? 10 : 0) + (this.kiosk.seat() ? 10 : 0) + (all ? 10 : 0))); // 발권한 내 자리가 있으면 +10, 딴짓 거리를 다 치우면 +10
+          this.toast(burst ? '집중력 폭발! 경험치 두 배' : all ? '딴짓 하나 없이 두 시간 집중! 경험치 +10' : '두 시간 동안 공부했다.', burst || all ? 'gold' : '');
+          this.emit('study', 1); this.emit('action', { type: 'study', place: P.id }); this.refreshHUD(); this.save();
         } };
       }
       case 'mt': { // 총MT (story_mt.js): 회기역에서 출발 → 상봉역 경춘선 승강장. 날짜·시각 없이 주 퀘스트 차례부터 (evOpen)
@@ -1188,7 +1191,11 @@ export class Game {
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
         const f = FOOD_SPOTS.find((o) => o.id === a.spot), m = f.menu.find((o) => o.name === a.dish);
-        return { label: `${m.icon || f.icon} ${m.name}`, sub: `${won(m.price)}, 체력 +${foodEnergy(m)}`, disabled: s.money < m.price, onClick: () => this.eatFood(a.spot, a.dish) };
+        return { label: `${m.icon || f.icon} ${m.name}`, sub: `${won(m.price)}, 체력 +${foodEnergy(m)} · 들어가기`, disabled: s.money < m.price, onClick: async () => {
+          const r = await runDiner(this, P, f, a.dish); // 가게 안 (facility.js): 메뉴판 → 주문 → 먹기 → 계산
+          if (r) this.eatFood(a.spot, r.dish);
+          this.refreshHUD();
+        } };
       }
       case 'lostfound':
         return this.fun.lostButton();
@@ -1234,10 +1241,11 @@ export class Game {
         } };
       }
       case 'job':
-        return { label: a.label, sub: `+${won(a.pay)}, 체력 ${a.cost}`, disabled: s.energy < a.cost || !(h >= 9 && h < 20), onClick: () => {
+        return { label: a.label, sub: `+${won(a.pay)}, 체력 ${a.cost}`, disabled: s.energy < a.cost || !(h >= 9 && h < 20), onClick: async () => {
+          if (/서점/.test(a.label) && !(await runBookJob(this, P))) return; // 서점 안 (facility.js): 새 책 여섯 권을 맞는 칸에
           s.energy -= a.cost; s.money += a.pay; this.advance(a.hours * 60); this.gainXP(15);
           this.toast(`아르바이트 끝! ${won(a.pay)} 벌었다.`, 'good');
-          this.emit('action', { type: 'job', place: P.id });
+          this.emit('action', { type: 'job', place: P.id }); this.refreshHUD(); this.save();
         } };
       case 'sleep':
         return { label: a.label, sub: h >= 20 || h < 5 ? '내일 아침 7시 30분까지' : '낮잠 2시간', onClick: () => {
@@ -1254,11 +1262,13 @@ export class Game {
         } };
       case 'exercise': {
         const done = s.flags.exDay === this.day;
-        return { label: a.label, sub: done ? '체력 15, 1시간' : `체력 15, 1시간, 최대 체력 +${a.gain}`, disabled: s.energy < 15, onClick: () => {
+        return { label: a.label, sub: done ? '체력 15, 1시간' : `체력 15, 1시간, 최대 체력 +${a.gain}`, disabled: s.energy < 15, onClick: async () => {
+          const r = await runWorkout(this, P); // 운동 (facility.js): 초록 칸에서 박자 맞춰 8번
+          if (!r) return;
           s.energy -= 15; this.advance(60); this.gainXP(15);
           if (!done) { s.flags.exDay = this.day; s.maxEnergy = Math.min(180, s.maxEnergy + a.gain); this.toast(`땀 흘리고 나니 개운하다. 최대 체력 +${a.gain}`, 'good'); }
           else this.toast('오늘 운동 두 번째! 몸이 가볍다.');
-          this.emit('exercise', 1);
+          this.emit('exercise', 1); this.refreshHUD(); this.save();
           if (P.id === 'wellness') setTimeout(() => this.workoutQuiz(), 400); // 웰니스센터: 운동 상식 퀴즈 한 문제
         } };
       }

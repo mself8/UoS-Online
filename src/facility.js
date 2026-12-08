@@ -395,3 +395,136 @@ export function runScholar(g, P) {
     S.say('장학팀 직원', '외부 장학금 신청이요? 서류 세 가지 주세요 (서류를 눌러 창구에 내요)');
   });
 }
+
+// ------------------------------------------------------------------ 동네 맛집 (메뉴판 → 주문 → 먹기 → 계산). 카페는 먼저 결제하고 받는다
+export function runDiner(g, P, f, dish) {
+  const s = g.s, bar = f.type === 'bar', cafe = f.type === 'cafe';
+  return openScene(g, { title: `${f.icon} ${f.name}`, theme: bar ? 'bar' : cafe ? 'cafe' : 'diner' }, (S) => {
+    let sel = Math.max(0, f.menu.findIndex((m) => m.name === dish));
+    const N = 3, m = () => f.menu[sel], ic = (x) => x.icon || f.icon;
+    const menu = () => {
+      S.dots(0, N);
+      S.show(`<div class="menu-board diner"><h4>${esc(f.name)}</h4>${f.kind ? `<small class="mb-kind">${esc(f.kind)}${f.area ? ` · ${esc(f.area)}` : ''}</small>` : ''}
+        ${f.menu.map((x, i) => `<button class="mb-item${i === sel ? ' on' : ''}" data-act="sel" data-arg="${i}" ${x.price > s.money ? 'disabled' : ''}><span>${ic(x)}</span><b>${esc(x.name)}</b><em>${won(x.price)}</em></button>`).join('')}
+        <button class="go" data-act="order" ${m().price > s.money ? 'disabled' : ''}>주문하기</button></div>`, { sel: (i) => { sel = +i; menu(); }, order: () => (cafe ? payNow() : serve()) });
+      S.say('사장님', `어서 오세요!${f.why ? ` <span class="fc-note">${esc(f.why)}</span>` : ''}`);
+    };
+    const payNow = async () => { S.dots(1, N); await pay(S, m().price, { what: m().name }); if (S.over) return; S.paid = { dish: m().name }; serve(); };
+    const serve = () => {
+      S.dots(cafe ? 2 : 1, N);
+      let n = 0;
+      const verb = bar ? '🍻 짠!' : cafe ? '☕ 마시기' : '🥄 먹기';
+      const draw = () => S.show(`<div class="served${n >= 3 ? ' gone' : ''}"><span>${ic(m())}</span><b>${esc(m().name)}</b></div>
+        <div class="fc-row">${n < 3 ? `<button class="go" data-act="bite">${verb} (${n}/3)</button>` : `<button class="go" data-act="next">${cafe ? '👋 잘 마셨습니다' : '💳 계산하러 가기'}</button>`}</div>`,
+      { bite: () => { n++; draw(); }, next: () => (cafe ? S.end(S.paid) : payLater()) });
+      draw();
+      S.say(bar ? '사장님' : '사장님', `${esc(m().name)} 나왔습니다~`);
+    };
+    const payLater = async () => {
+      S.dots(2, N); S.paid = { dish: m().name }; // 먹었으니 여기서 나가도 계산은 된다
+      S.say('사장님', '맛있게 드셨어요?');
+      await pay(S, m().price, { what: m().name });
+      if (!S.over) S.end(S.paid);
+    };
+    menu();
+  });
+}
+
+// ------------------------------------------------------------------ 운동 (웰니스센터: 학생증 태그 → 기구 고르기 → 초록 칸에서 박자 맞춰 8번 / 운동장: 트랙)
+export function runWorkout(g, P) {
+  const gym = P.id === 'wellness';
+  return openScene(g, { title: gym ? '🏋️ 웰니스센터 피트니스룸' : '🏃 대운동장 트랙', theme: 'gym', photo: gym ? 'data/places/wellness.jpg' : 'data/places/field.jpg', credit: `바탕 사진: ${gym ? '웰니스센터' : '대운동장'} · 서울시립대학교` }, (S) => {
+    const MOVES = gym ? [['🏃', '러닝머신', '발 구르기'], ['🏋️', '벤치프레스', '들어 올리기'], ['🦵', '스쿼트', '앉았다 일어나기'], ['🚴', '실내 자전거', '페달 밟기']] : [['🏃', '트랙 달리기 (400m)', '발 맞추기']];
+    const N = gym ? 3 : 2;
+    const gate = () => {
+      S.dots(0, N);
+      S.show(`<div class="cl-desk"><div class="cl-sign gym">웰니스센터 출입</div><button class="go" data-act="in">${g.s.inv.idcard ? '🪪 학생증 태그' : '📱 모바일 학생증 QR 태그'}</button></div>`, { in: choose });
+      S.say('', '입구 게이트에 학생증을 대고 들어가요');
+    };
+    const choose = () => {
+      S.dots(gym ? 1 : 0, N);
+      S.show(`<div class="lg-seats">${MOVES.map(([ic, n], i) => `<button data-act="mv" data-arg="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`, { mv: (i) => rhythm(MOVES[i]) });
+      S.say('', gym ? '오늘은 뭘 할까요?' : '트랙 한 바퀴 400m. 몸 풀고 달려 볼까요?');
+    };
+    const rhythm = (mv) => {
+      S.dots(N - 1, N);
+      const NEED = 8, t0 = performance.now();
+      let ok = 0, miss = 0;
+      const pos = () => { const p = ((performance.now() - t0) / 900) % 2; return p < 1 ? p : 2 - p; }; // 0 → 1 → 0, 한 번 가는 데 0.9초
+      const good = () => { const p = pos(); return p > 0.38 && p < 0.62; };
+      window.__fcRh = { pos, good }; // 시험용 (court_games 의 window.__mg 와 같은 쓰임)
+      S.show(`<div class="rh"><div class="rh-ic">${mv[0]}</div><div class="rh-bar"><i></i><b></b></div><div class="rh-cnt">0 / ${NEED}</div></div>
+        <div class="fc-row"><button class="go" data-act="rep">💪 ${esc(mv[2])}</button></div>`, {
+        rep: () => {
+          const hit = good(), icEl = S.$('.rh-ic');
+          if (hit) ok++; else miss++;
+          S.$('.rh-cnt').textContent = `${ok} / ${NEED}`;
+          icEl.classList.remove('bump', 'shake'); void icEl.offsetWidth; icEl.classList.add(hit ? 'bump' : 'shake');
+          S.say('', hit ? ['좋아요!', '한 번 더!', '자세 좋다', '호흡 유지!'][ok % 4] : '박자가 어긋났어요. 초록 칸에 왔을 때 눌러요');
+          if (ok >= NEED) S.end({ move: mv[1], miss });
+        },
+      });
+      S.say('', `막대가 <b>초록 칸</b>에 올 때 눌러요 (Space). ${NEED}번 성공하면 끝`);
+      const loop = () => { const b = S.$('.rh-bar b'); if (S.over || !b) return; b.style.left = `${pos() * 100}%`; requestAnimationFrame(loop); };
+      loop();
+    };
+    if (gym) gate(); else choose();
+  });
+}
+
+// ------------------------------------------------------------------ 열람실 공부 (자리 → 2시간: 딴짓 거리 세 번 눌러 치우기)
+export function runStudy(g, P) {
+  const seat = g.kiosk?.seat?.();
+  return openScene(g, { title: '📚 중앙도서관 열람실', theme: 'lib', photo: 'data/places/libseat.jpg', credit: '바탕 사진: 중앙도서관 · 서울시립대학교' }, (S) => {
+    const POP = [['📱', '단톡방 알림 99+'], ['😴', '졸음이 쏟아진다'], ['🗣️', '옆자리 속닥속닥']];
+    S.dots(0, 2);
+    S.show(`<div class="st-desk"><div class="st-lamp"></div><span>📖</span><p>${seat ? `내 자리 ${esc(seat.room)} ${seat.no}번` : '빈자리에 앉았어요'}</p></div>
+      <div class="fc-row"><button class="go" data-act="go">📖 공부 시작 (2시간)</button></div>`, { go: focus });
+    S.say('', seat ? '발권한 내 자리예요 (경험치 +10)' : '좌석 발권기로 자리를 잡고 오면 경험치 +10');
+    async function focus() {
+      S.dots(1, 2);
+      let got = 0;
+      S.show('<div class="st-focus"><div class="clock"><i class="slow"></i></div><div class="st-pops"></div><div class="st-prog"><i></i></div></div>', { pop: (_, b) => { got++; b.classList.add('hit'); b.disabled = true; } });
+      S.say('', '딴짓 거리가 뜨면 바로 눌러서 치워요');
+      for (let i = 0; i < POP.length && !S.over; i++) {
+        await wait(700);
+        if (S.over) return;
+        const [ic, t] = POP[i], [x, y] = [[6, 10], [60, 12], [54, 68]][i]; // 가운데 시계를 비켜서
+        S.$('.st-pops').insertAdjacentHTML('beforeend', `<button class="st-pop p${i}" data-act="pop" style="left:${x}%;top:${y}%"><span>${ic}</span>${esc(t)}</button>`);
+        await wait(1600);
+        const b = S.$(`.p${i}`);
+        if (b && !b.disabled) { b.classList.add('miss'); b.disabled = true; }
+      }
+      await wait(500);
+      if (!S.over) S.end({ focus: got, of: POP.length });
+    }
+  });
+}
+
+// ------------------------------------------------------------------ 서점 아르바이트 (카트의 책 여섯 권을 맞는 칸에 꽂기)
+export function runBookJob(g, P) {
+  return openScene(g, { title: '📚 학생회관 서점 아르바이트', theme: 'books' }, (S) => {
+    const SH = [['전공', '#3d6fb6'], ['교양', '#3d9a6b'], ['수험·어학', '#c0703a']];
+    const BOOKS = [['회계원리', 0], ['토익 보카', 2], ['철학의 이해', 1], ['미시경제학', 0], ['한국사능력검정', 2], ['글쓰기의 기초', 1]];
+    const at = BOOKS.map(() => -1);
+    let pick = -1;
+    const draw = () => {
+      const left = at.filter((v) => v < 0).length;
+      S.dots(left ? 0 : 1, 2);
+      S.show(`<div class="bk"><div class="bk-cart">${BOOKS.map(([n], i) => (at[i] >= 0 ? '' : `<button class="bk-book${i === pick ? ' on' : ''}" data-act="book" data-arg="${i}" style="--h:${(i * 47) % 360}">${esc(n)}</button>`)).join('') || '<span class="bk-empty">카트가 비었어요</span>'}</div>
+        <div class="bk-shelves">${SH.map(([n, c], j) => `<button data-act="shelf" data-arg="${j}" style="--c:${c}"><b>${n}</b><span>${BOOKS.map(([bn], i) => (at[i] === j ? `<i>${esc(bn)}</i>` : '')).join('')}</span></button>`).join('')}</div></div>
+        <div class="fc-row">${left ? '' : '<button class="go" data-act="done">💼 근무 끝 (2시간)</button>'}</div>`, {
+        book: (i) => { pick = +i; draw(); S.say('서점 사장님', `<b>${esc(BOOKS[pick][0])}</b>, 어느 칸이지?`); },
+        shelf: (j) => {
+          if (pick < 0) { S.say('서점 사장님', '카트에서 책부터 골라요'); return; }
+          if (BOOKS[pick][1] !== +j) { S.say('서점 사장님', `음… ${esc(BOOKS[pick][0])}는 그 칸이 아니야`); return; }
+          at[pick] = +j; pick = -1; draw();
+          S.say('서점 사장님', at.every((v) => v >= 0) ? '오늘 정리 끝! 수고했어' : '좋아, 다음 책');
+        },
+        done: () => S.end({ ok: true }),
+      });
+    };
+    draw();
+    S.say('서점 사장님', '새로 들어온 책 정리 좀 부탁해. 책을 누르고 맞는 칸을 눌러');
+  });
+}
