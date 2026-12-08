@@ -89,7 +89,9 @@ export const LOOKS = {
   '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
   // 시대인재관 (캠퍼스맵 13번 2026년 사진): 서쪽 끝 동과 계단탑 사이 좁은 남쪽 벽에 1층 높이 짙은 회색 문틀, 흰 글자, 몇 단 계단
   '시대인재관': { type: 'frame', color: '#2f3236', height: 4.0, depth: 1.0, extra: 3.0, door: 2.4, text: '#f0f0f0', rise: 0.2 },
-  '정보기술관': { type: 'slab', color: '#d0d3d6', depth: 2.0, extra: 2.0, thick: 0.25 },
+  // 정보기술관 (위키미디어 공용 서울시립대학교 정보기술관.jpg): 동관·남관 사이 초록 유리 아트리움 앞, 검은 '정보기술관' 글자 흰 상자 차양.
+  // 크기와 자리는 수치지형도 무벽건물 …6500 (x 118.2 ~ 123.3, z 3.5 ~ 16.1: 벽에서 7.1m, 폭 12.6m, building_overrides noCanopy 로 가는 기둥 차양 대신)
+  '정보기술관': { type: 'box', color: '#ecebe7', soffit: '#e2e1dc', fascia: 1.2, depth: 7.1, extra: 9.0, text: '#3d4247', piers: 'square', pierW: 0.5 },
   // 대강당 (캠퍼스맵 27번 사진): 유리 로비 폭 그대로 넓은 붉은 벽돌 단과 계단 서너 단, 문 오른쪽 단 위와 계단 밑에 벽돌 화단 둘
   '대강당': { type: 'none', rise: 0.6, landW: 18, landD: 2.6, stepColor: '#8e4a3c',
     wallPlanters: [{ u0: 3.6, u1: 5.0, v0: 0.9, d: 1.3, h: 1.05, kind: 'balls' }, { u0: 4.0, u1: 6.2, v0: 2.9, d: 1.5, h: 0.5, kind: 'balls' }] },
