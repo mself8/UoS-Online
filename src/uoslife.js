@@ -11,6 +11,7 @@ import { examOf, heldOf } from './exam.js';
 import { dateOfDay } from './season.js';
 import { openRooms } from './story_room.js';
 import { openVacation } from './story_end.js';
+import { runClinic, runLounge } from './facility.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
@@ -335,13 +336,15 @@ export function lifeAction(g, P, a) {
     case 'clinic': { // 보건소: 학생회관 2층, 평일 9~18 (점심 12~13), 진료 무료 (14-1)
       const open = g.mainTurn('clinic') || (weekday && h >= 9 && h < 18 && !(h >= 12 && h < 13)); // 주 퀘스트 차례면 언제든
       return { label: a.label, sub: !open ? '평일 09~18시 (점심 12~13시 쉼)' : F.clinic === g.day ? '오늘은 이미 진료받았어요' : '학생증만 있으면 무료 · 체력 +25 · 30분', disabled: !open || F.clinic === g.day,
-        onClick: () => {
+        onClick: async () => {
           const flu = s.energy < 25; // 체력이 바닥난 채 오면 독감 → 동네 병원 진단서('격리 필요')는 출석인정이 된다 (openExcuse)
+          const r = await runClinic(g, P, flu); // 보건소 안 (facility.js): 학생증 → 문진표 → 약 → 침대
+          if (!r) return;
           F.clinic = g.day; s.energy = Math.min(s.maxEnergy, s.energy + 25); g.advance(30);
           g.emit('action', { type: 'clinic', place: P.id }); // 주 퀘스트 '새내기 행정 투어'
           if (!F.healthCert) F.healthCert = true;
           (s.proofs ||= []).push(flu ? { day: g.day, kind: 'flu', name: '병원 진단서 (독감 · 격리 필요)' } : { day: g.day, kind: 'clinic', name: '보건소 진료확인서' });
-          g.modal('🏥 보건소', `<p>진료를 받고 감기약과 파스를 받았어요 (무료). 체력 +25</p>${flu ? '<p><b>독감 같대요.</b> 근처 병원에서 "격리 필요" 진단서를 뗐어요. 📱학교생활 → 출석인정 신청에 붙이면 빠진 수업이 공결이 돼요.</p>' : ''}<p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+          g.modal('🏥 보건소', `<p>진료를 받고 ${r.med}${eul(r.med)} 받았어요 (무료). 체력 +25</p>${flu ? '<p><b>독감 같대요.</b> 근처 병원에서 "격리 필요" 진단서를 뗐어요. 📱학교생활 → 출석인정 신청에 붙이면 빠진 수업이 공결이 돼요.</p>' : ''}<p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
         } };
     }
     case 'career': { // 대학일자리플러스센터: 학생회관 2층 205호 (15-1), 교환학생 (15-4)
@@ -349,7 +352,11 @@ export function lifeAction(g, P, a) {
       return { label: a.label, sub: open ? '자소서 · 면접 연습, 교환학생 안내 · UOStory 마일리지' : '평일 09~18시', disabled: !open, onClick: () => { g.emit('action', { type: 'career', place: P.id }); careerMenu(g); } }; // 주 퀘스트 '2학기 준비'
     }
     case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기. 주 퀘스트 차례면 체력이 가득이어도 (mainTurn)
-      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy && !g.mainTurn('lounge'), onClick: () => { s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.emit('action', { type: 'lounge', place: P.id }); g.toast('🛋️ 라운지에서 잠깐 쉬었다. 체력 +10', 'good'); } };
+      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy && !g.mainTurn('lounge'), onClick: async () => {
+        const r = await runLounge(g, P); // 라운지 안 (facility.js): 자리 고르기 → 30분
+        if (!r) return;
+        s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.emit('action', { type: 'lounge', place: P.id }); g.toast(`🛋️ ${r.line}. 체력 +10`, 'good'); g.refreshHUD(); g.save();
+      } };
     case 'dormlife': return { label: a.label, sub: s.dorm?.in ? `벌점 ${s.dorm.pen || 0} / 10점` : s.dorm?.out ? '퇴거됐어요 (다음 학기에 다시 신청)' : '입사 신청 (건강진단서 필요)', onClick: () => dormMenu(g) };
     case 'snackline': { // 시험기간 학생회 야식사업: 중간·기말 주 저녁 8~10시. 줄 서기 → 학생증 확인 → 간식 (해마다 학생회 공지라 시간은 게임 값, 20장 10번)
       const ex = examOf(g.day), open = ex && h >= 20 && h < 22;

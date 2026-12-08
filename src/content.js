@@ -269,14 +269,14 @@ export const PLACES = [
   //   전농관 1층 'Cafe 이룸 & 이루매#'(카페와 이루매 굿즈샵), 학생회관 1층 카페, 학생회관 지하 1층 CU 편의점, 지하 1층 B120 복사실(글뱅크).
   //   값은 찾지 못해 게임용 어림값이다
   { id: 'irum', name: '카페 이룸·이루매샵', icon: '☕', b: '전농관', actions: [
-    { type: 'cafe', label: '☕ 카페 이룸 아메리카노', price: 2500, energy: 15 },
+    { type: 'cafe', label: '☕ 카페 이룸 아메리카노', drink: '아메리카노', price: 2500, energy: 15 },
     { type: 'shop', label: '🧸 이루매 굿즈샵 둘러보기', shop: 'goods' },
   ] },
-  { id: 'sccafe', name: '학생회관 카페', icon: '☕', b: '학생회관', actions: [{ type: 'cafe', label: '☕ 1층 카페 라테', price: 3000, energy: 17 }] },
+  { id: 'sccafe', name: '학생회관 카페', icon: '☕', b: '학생회관', actions: [{ type: 'cafe', label: '☕ 1층 카페 라테', drink: '카페라테', price: 3000, energy: 17 }] },
   { id: 'sccu', name: '학생회관 CU', icon: '🏪', b: '학생회관', actions: [{ type: 'shop', label: '🏪 지하 1층 CU 편의점', shop: 'cvs' }] },
   { id: 'print', name: '복사실 (학생회관 B120)', icon: '🖨️', b: '학생회관', actions: [{ type: 'print', label: '🖨️ 과제 출력하기 (흑백 10장)', price: 500 }] },
-  { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', price: 2500, energy: 15 }] },
-  { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', price: 3500, energy: 18 }] },
+  { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', drink: '아메리카노', price: 2500, energy: 15 }] },
+  { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', drink: '카페라테', price: 3500, energy: 18 }] },
   // 수강신청 풀코스 (sugang.js): 정문 앞 레드포스 PC방 시립대점 (전농로 222 3층, 네이버 플레이스 37.58394, 127.05362 → 게임 좌표)
   { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, sign: { cat: 'internet_cafe', name: '레드포스 PC방' }, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
   // 아크(ARK) PC방: 망우로 74 지하 1층, 회기역 동쪽 (조사 places_offcampus.md 4번, 네이버 플레이스 37.5896075, 127.0613778 → 게임 좌표). 수강신청 두 번째 자리

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { pointInPoly, closestOnPoly, polyBounds } from './world.js';
 import { SEASONS, SEASON_LABEL, SETTING_LABEL, seasonSetting, setSeasonSetting, seasonState, dateOfDay } from './season.js';
 import { makeBike } from './player.js';
-import { Dining, MEALS, fmtH, mealEnergy } from './dining.js';
+import { Dining, MEALS, fmtH } from './dining.js';
 import { Catalog, clash, gridHTML, hm, WEEKDAYS, EARLY, LATE, COLORS } from './timetable.js';
 import { EXAM, examOf, heldOf, gradeOfCourse, runExam, runAllNight } from './exam.js';
 import { openCert, openPost, postOpen, CERT_FEE } from './errands.js';
@@ -35,6 +35,7 @@ import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, placeMenuCard }
 import { portrait } from './portrait.js';
 import { runIdCard, showIdCard } from './idcard.js';
 import { runTennis, runFreeThrow } from './court_games.js';
+import { runCafeteria, runPrint, runShop, runCafe, runScholar } from './facility.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -1094,7 +1095,8 @@ export class Game {
       case 'scholar': { // 학생서비스센터 장학 창구: 평일 09~18시, 증명서를 뗀 뒤
         const open = this.mainTurn('scholar') || (this.weekday < 5 && h >= 9 && h < 18);
         return { label: a.label, sub: !open ? '평일 09:00~18:00에 열어요' : s.flags.cert ? '외부 장학 신청서 내기 · 10분' : '먼저 무인 증명서 발급기에서 재학증명서를 떼 오세요',
-          disabled: !open || !s.flags.cert, onClick: () => {
+          disabled: !open || !s.flags.cert, onClick: async () => {
+            if (!(await runScholar(this, P))) return; // 창구 (facility.js): 신청서·재학증명서·통장 사본 내기 → 접수 도장
             this.advance(10);
             this.toast('🎓 장학 신청서를 냈어요. "결과는 문자로 알려 드려요"', 'good');
             this.emit('action', { type: 'scholar', place: P.id }); this.refreshHUD(); this.save();
@@ -1173,13 +1175,15 @@ export class Game {
         const st = this.dining.status(r, this.day, h);
         const sub = st.weekend ? '주말에는 쉬어요' : st.open.length ? `${st.open[0].meal} 영업 중 · ${this.dining.priceRange(st.open)}`
           : st.next ? `쉬는 시간 · ${st.next.meal} ${fmtH(st.next.t[0])}부터` : '오늘 영업 끝';
-        return { label: `🍚 ${r.short} (${r.floor})`, sub, keep: true, onClick: () => this.restaurantMenu(P, r) };
+        return { label: `🍚 ${r.short} (${r.floor})`, sub: st.open.length ? `${sub} · 들어가기` : sub, keep: !st.open.length, onClick: () => (st.open.length ? this.enterRestaurant(P, r) : this.restaurantMenu(P, r)) };
       }
       case 'cafe': {
         const price = a.price - (s.inv.tumbler ? 500 : 0); // 텀블러 할인
-        return { label: a.label, sub: `${won(price)}${s.inv.tumbler ? ' (텀블러 할인)' : ''}, 체력 +${a.energy}`, disabled: s.money < price, onClick: () => {
-          s.money -= price; s.energy = Math.min(s.maxEnergy, s.energy + a.energy); this.advance(10); this.toast('☕ 카페인 충전 완료');
-          this.emit('action', { type: 'cafe', place: P.id });
+        return { label: a.label, sub: `${won(price)}${s.inv.tumbler ? ' (텀블러 할인)' : ''}, 체력 +${a.energy}`, disabled: s.money < price, onClick: async () => {
+          const r = await runCafe(this, P, a); // 카페 안 (facility.js): 메뉴판 → 결제 → 진동벨 → 받기
+          if (!r) return;
+          s.money -= r.cost; s.energy = Math.min(s.maxEnergy, s.energy + a.energy); this.advance(10); this.toast(`☕ ${r.hot ? '따뜻한' : '아이스'} ${a.drink || '커피'}로 카페인 충전 완료`);
+          this.emit('action', { type: 'cafe', place: P.id }); this.refreshHUD(); this.save();
         } };
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
@@ -1189,7 +1193,13 @@ export class Game {
       case 'lostfound':
         return this.fun.lostButton();
       case 'shop':
-        return { label: a.label, keep: true, onClick: () => this.shopMenu(P, a.shop) };
+        return { label: a.label, sub: '들어가서 골라 담고 계산해요', onClick: async () => {
+          const r = await runShop(this, P, a.shop, SHOPS[a.shop]); // 가게 안 (facility.js): 진열대 → 장바구니 → 계산대
+          if (!r) return;
+          s.money -= r.cost;
+          const got = Object.entries(r.items).map(([id, n]) => { s.inv[id] = (s.inv[id] || 0) + n; return `${SHOPS[a.shop].find((x) => x.id === id)?.name}${n > 1 ? ` ${n}개` : ''}`; });
+          this.toast(`🛍️ ${got.join(', ')}을(를) 샀다`); this.refreshHUD(); this.save();
+        } };
       case 'libseat': { // 중앙도서관 좌석 발권기 (kiosk.js)
         const L = this.kiosk.seat();
         return { label: a.label, sub: L ? `내 자리 ${L.room} ${L.no}번 · ${hm(L.until % 1440)}까지 · 연장 ${L.ext}/3` : '한 번 6시간, 연장 3번 · 내 자리에서 공부하면 경험치 +10', onClick: () => this.kiosk.open() };
@@ -1215,10 +1225,12 @@ export class Game {
       }
       case 'print': { // 학생회관 지하 복사실: 학기 중 평일 09:00~19:30 (학교 편의시설 안내)
         const open = this.mainTurn('print') || (this.day % 7 < 5 && h >= 9 && h < 19.5);
-        return { label: a.label, sub: open ? `${won(a.price)}, 10분` : '평일 09:00~19:30에 열어요', disabled: !open || s.money < a.price, onClick: () => {
-          s.money -= a.price; s.inv.printout = (s.inv.printout || 0) + 1; this.advance(10);
-          this.toast('🖨️ 과제 10장 출력 완료. 아직 따끈따끈하다');
-          this.emit('action', { type: 'print', place: P.id });
+        return { label: a.label, sub: open ? `${won(a.price)}, 10분 · PC 에서 직접 출력` : '평일 09:00~19:30에 열어요', disabled: !open || s.money < a.price, onClick: async () => {
+          const r = await runPrint(this, P, a); // 복사실 안 (facility.js): USB 파일 → 인쇄 설정 → 결제 → 출력
+          if (!r) return;
+          s.money -= r.cost; s.inv.printout = (s.inv.printout || 0) + 1; this.advance(10);
+          this.toast(`🖨️ 과제 10쪽 ${r.color ? '컬러' : '흑백'}${r.duplex ? ' 양면' : ''} 출력 완료. 아직 따끈따끈하다`);
+          this.emit('action', { type: 'print', place: P.id }); this.refreshHUD(); this.save();
         } };
       }
       case 'job':
@@ -1313,10 +1325,7 @@ export class Game {
       }
     }
     if (r.note) html += `<p class="muted small">${esc(r.note)}</p>`;
-    const btns = st.open.map((c) => {
-      const e = mealEnergy(c);
-      return { label: `${c.c} ${c.menu[0]}`, sub: `${won(c.p)} · 체력 +${e}`, disabled: s.money < c.p, onClick: () => this.eatMeal(P, r, c, e) };
-    });
+    const btns = st.open.length ? [{ label: `🍚 ${r.short} 들어가기`, sub: '코너 고르기 → 식권 발매기 → 배식구', cls: 'primary', onClick: () => this.enterRestaurant(P, r) }] : [];
     if (!btns.length) btns.push({ label: st.weekend ? '주말 휴무' : st.next ? '지금은 영업 시간이 아니에요' : '오늘 영업이 끝났어요', sub: st.next ? `${st.next.meal} ${fmtH(st.next.t[0])}부터` : '', disabled: true });
     btns.push({ label: '📅 이번 주 식단', keep: true, onClick: () => this.weekMenu(P, r) });
     this.modal(`🍚 ${r.name}`, html, btns, { wide: true });
@@ -1333,6 +1342,13 @@ export class Game {
       <p class="muted small">출처: 서울시립대 식당 및 식단표 (${esc(this.dining.src.weeks?.join(', ') || '')} 주). 게임 주마다 번갈아 보여 줘요.</p>`,
     [{ label: '← 오늘 메뉴로', keep: true, onClick: () => this.restaurantMenu(P, r) }], { wide: true });
   }
+  // 식당 안 (facility.js): 코너 간판 → 식권 발매기 → 배식구 → 자리. '이번 주 식단'은 겹창으로
+  async enterRestaurant(P, r) {
+    const res = await runCafeteria(this, P, r);
+    if (res?.week) return this.weekMenu(P, r);
+    if (res?.item) this.eatMeal(P, r, res.item, res.energy);
+    this.refreshHUD(); this.save();
+  }
   eatMeal(P, r, c, e) {
     const s = this.s;
     s.money -= c.p; s.energy = Math.min(s.maxEnergy, s.energy + e);
@@ -1340,15 +1356,6 @@ export class Game {
     this.advance(meal ? 30 : 10);
     this.toast(`${c.menu[0]} ${pick(meal ? ['한 그릇 뚝딱!', '오늘 메뉴 성공적!', '든든하게 먹었다.'] : ['냠냠.', '입가심 완료.'])} 체력 +${e}`);
     if (meal) { s.stats.meals++; this.emit('eat', 1); this.emit('action', { type: 'eat', place: P.id }); }
-  }
-
-  shopMenu(P, shopId) {
-    const s = this.s;
-    const items = SHOPS[shopId];
-    this.modal(`${P.icon} ${P.name}`, `<p class="muted small">가진 돈 ${won(s.money)}</p>`, items.map((it) => ({
-      label: `${ITEMS[it.id]?.icon || ''} ${it.name}`, sub: `${won(it.price)} · ${it.desc}`, disabled: s.money < it.price, keep: true,
-      onClick: () => { s.money -= it.price; s.inv[it.id] = (s.inv[it.id] || 0) + 1; this.toast(`${it.name}을(를) 샀다.`); this.shopMenu(P, shopId); },
-    })));
   }
 
   // 웰니스센터 운동 상식 퀴즈 (QUIZ.workout): 맞히면 경험치 +10, 풀이를 보여 준다
