@@ -1428,6 +1428,12 @@ export class Game {
     const el = $('aim'); el.classList.remove('hit', 'miss'); void el.offsetWidth; el.classList.add(hit ? 'hit' : 'miss');
   }
   // 서브 퀘스트 수락 (사용자 2026-12-07 "서브 퀘스트도 수락 버튼이 있고 누르면 주 퀘스트처럼 길찾기"): 한 번에 하나, 장소가 있으면 바로 길 안내
+  // 빌넣 길 안내 (사용자 피드백 2026-12-08 "빌넣: 공간정보창의설계는 길찾기(파란색) 안 떠요"): 남은 빌넣 과목 첫째의 강의 건물
+  billDest() {
+    const e = this.sugang?.bills()[0], P = e && this.placeOfBuilding(e.b);
+    if (!P?.spot) return null;
+    return { ...(this.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] }), short: `${P.name} (빌넣: ${e.name})`, bill: e.key };
+  }
   sideDest(q) {
     const s = this.s, p = this.player.pos;
     let P = null;
@@ -1523,6 +1529,7 @@ export class Game {
     const c = this.current;
     if (npc) { if (c?.kind === 'npc' && c.ref.id === npc) { this.interact(); return true; } return false; }
     if (c?.kind === 'meet') { this.interact(); return true; } // 번개 가게: 동기 부르기
+    if (c?.kind === 'bill') { this.interact(); return true; } // 빌넣: 교수님 연구실 문 두드리기 (sugang.js)
     if (P && types?.includes('class') && this.examWait()) { this.examSkip(P); return true; } // 시험 주 전: 수업을 자동으로 시작하지 않고 시험 주로 넘어갈지 묻는다
     if (P && types?.length) {
       const want = types.map((t) => RING_BTN[t] || t);
@@ -1727,8 +1734,8 @@ export class Game {
     const sideHTML = [
       on && row(on.title, esc(on.desc) + (d?.side === on.id ? far : ''), ` data-side="${on.id}" title="누르면 길 안내·그만두기"`),
       meet && !on?.goal.did?.startsWith('meet_') && row(meet.title, esc(meet.desc) + (d?.meet ? far : '')), // 번개 서브 퀘스트를 수락해 온 연락이면 위 줄과 같다
-      bill && row(bill.title, esc(bill.desc)),
-      d && !d.side && !d.meet && row(`📌 ${d.short || d.name}(으)로 길 안내`, `지도(M)에서 '길 안내 끄기'로 끝내요${far}`),
+      bill && row(bill.title, esc(bill.desc) + (d?.bill ? far : ''), ' data-bill="1" title="누르면 길 안내"'),
+      d && !d.side && !d.meet && !d.bill && row(`📌 ${d.short || d.name}(으)로 길 안내`, `지도(M)에서 '길 안내 끄기'로 끝내요${far}`),
     ].filter(Boolean).join('') + '<li class="side-more" data-qlist="1">📋 서브 퀘스트 보기</li>';
     if (sideHTML !== this._sideH) { this._sideH = sideHTML; $('side').innerHTML = sideHTML; }
     const tb = this.ttBar();
@@ -2036,6 +2043,7 @@ export class Game {
       if (this.modalOpen || this.cineOpen) return;
       const li = e.target.closest('[data-side]');
       if (li) this.openSide(li.dataset.side); else if (e.target.closest('[data-qlist]')) this.openQuestList(true);
+      else if (e.target.closest('[data-bill]')) { const bd = this.billDest(); if (bd) this.setDest(bd); }
     });
     $('q-fold').addEventListener('click', (e) => { e.stopPropagation(); this.foldQuest(); });
     this.foldQuest(localStorage.getItem('uos.questFold') ?? (this.input.isTouch ? '1' : '0')); // 휴대폰은 처음에 접어 둔다

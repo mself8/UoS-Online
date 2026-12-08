@@ -236,6 +236,7 @@ export class Sugang {
     const why = c ? g.whyNot(c, g.catalog.limit(s), g.passedCodes()) : '과목을 찾지 못했어요';
     if (why && why !== 'in') ok = false; // 시간이 겹치거나 학점이 넘치면 증원돼도 못 넣는다
     s.bill.list = s.bill.list.filter((x) => x.key !== e.key);
+    if (g.dest?.bill) { const nd = g.billDest(); if (nd) g.setDest(nd); else g.clearDest(); } // 다음 빌넣 과목으로, 없으면 길 안내 끄기
     if (ok) {
       await say([{ who: '교수님', text: '강의실에 자리가 조금 남아요. 이번만 증원해 줄게요. 대신 결석하지 말고 수업 잘 들어요.' }, { who: 'me', text: '감사합니다! 열심히 듣겠습니다!' }]);
       g.enroll(e.key, true);
@@ -276,6 +277,8 @@ export class Sugang {
     const res = await this.screen();
     // 정원이 차서 놓친 과목: 수강신청 변경 기간(개강 첫 주)이면 교수님께 증원을 부탁해 볼 수 있다 (빌넣)
     if (res.full.length && this.changing()) g.s.bill = { term: g.term, list: res.full.map((c) => ({ key: c.key, code: c.code, name: c.name, b: c.b, kind: c.kind })) };
+    const bd = res.full.length && g.billDest(); // 빌넣할 과목 건물로 파란 길 안내
+    if (bd) g.setDest(bd);
     $('sg').classList.add('hidden');
     await D.fade(true, { ms: 1 });
     g.player.place(px, pz, g.player.heading);
