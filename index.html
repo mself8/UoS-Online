@@ -81,16 +81,18 @@
 
 <!-- HUD -->
 <div id="hud" class="hidden">
+  <div id="topright">
+    <div id="clock" class="panel"><b id="c-time">08:30</b><span id="c-date"></span></div>
+    <div id="minimap-wrap" class="panel"><canvas id="minimap" width="180" height="180"></canvas><small>© OSM</small></div>
+  </div>
+
+  <!-- 왼쪽 위 묶음: 프로필 바로 아래에 퀘스트 칸이 붙는다 (칭호가 길어 프로필이 두 줄이 돼도 겹치지 않게) -->
+  <div id="hud-left">
   <div id="profile" class="panel">
     <div class="who"><b id="p-name"></b> <span id="p-id" class="muted"></span></div>
     <div class="muted small" id="p-college"></div>
     <div class="bar-row"><span id="t-lv">Lv.1</span><div class="bar xp"><i id="b-xp"></i></div><em id="t-xp"></em></div>
     <div class="stats"><span id="t-money"></span><span id="t-credit"></span><span id="t-gpa"></span></div>
-  </div>
-
-  <div id="topright">
-    <div id="clock" class="panel"><b id="c-time">08:30</b><span id="c-date"></span></div>
-    <div id="minimap-wrap" class="panel"><canvas id="minimap" width="180" height="180"></canvas><small>© OSM</small></div>
   </div>
 
   <div id="quest" class="panel">
@@ -104,13 +106,15 @@
     <div class="q-head daily" id="tt-head">시간표</div>
     <div id="tt-bar" title="눌러서 시간표 (T)"></div>
   </div>
+  </div>
 
   <div id="where" class="pill"></div>
   <div id="prompt" class="pill hidden"></div>
   <div id="toasts"></div>
   <div id="rush" class="hidden"></div>
 
-  <div id="hotkeys" class="muted small">WASD 이동 · 마우스 방향 (화면 클릭, Esc 로 풀기) · Alt 둘러보기 · Shift 달리기(자전거도) · Space 점프 · F 상호작용 · 클릭 손 · 우클릭 당겨 보기 · Q 퀘스트 접기 · G 길 자동 따라가기 · Space·Enter 넘기기</div>
+  <!-- 단축키 줄: 키는 키캡 모양, 항목 하나는 줄을 바꾸지 않는다 (좁은 화면에선 항목 사이에서 두 줄로) -->
+  <div id="hotkeys" class="muted small"><span><kbd>WASD</kbd>이동</span><span><kbd>마우스</kbd>방향 (화면 클릭, <kbd>Esc</kbd>로 풀기)</span><span><kbd>Alt</kbd>둘러보기</span><span><kbd>Shift</kbd>달리기(자전거도)</span><span><kbd>Space</kbd>점프</span><span><kbd>F</kbd>상호작용</span><span><kbd>클릭</kbd>손</span><span><kbd>우클릭</kbd>당겨 보기</span><span><kbd>Q</kbd>퀘스트 접기</span><span><kbd>G</kbd>길 자동 따라가기</span><span><kbd>Space</kbd>·<kbd>Enter</kbd>넘기기</span></div>
   <div id="aim"></div><!-- 화면 가운데 기준점: 누르면 손이 이 점 쪽으로 (game.js hand) -->
   <div id="menu-btns">
     <button id="auto-btn" data-open="auto" data-key="G" title="길 자동 따라가기 켜기·끄기 (G)">🧭</button>

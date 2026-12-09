@@ -25,29 +25,33 @@
 #st-bars.off .bot { transform: translateY(101%); }
 /* 대화 중엔 HUD 를 숨긴다 */
 body:has(#st-bars:not(.off)) #hud > :not(#toasts) { opacity: 0; pointer-events: none; transition: opacity .25s; }
+body:has(#st-bars:not(.off)) #hud > :not(#toasts) * { pointer-events: none; } /* 숨은 HUD 안 단추(퀘스트 접기·시간표 막대 등)가 대화 중에 눌리지 않게 */
 body:has(#st-bars:not(.off)) #labels { opacity: 0; }
 
 /* 자막: 아래 검은 띠 안, 가운데. 길면 위로 늘어난다 */
 #st-sub { position: fixed; left: 0; right: 0; bottom: 0; min-height: var(--bar); z-index: 32; cursor: pointer;
   display: flex; align-items: center; justify-content: center; padding: 12px 8vw 16px; text-align: center; animation: st-fade .25s ease-out;
-  background: linear-gradient(0deg, rgba(0,0,0,.72), rgba(0,0,0,.5) 65%, rgba(0,0,0,0)); } /* 검은 띠 대신 자막 뒤만 어둡게 */
-.st-line { max-width: min(27em, 88vw); /* 한 줄 27자 안팎, 두 줄까지 */ font-size: clamp(18px, 1.6vh + 9px, 28px); line-height: 1.5; font-weight: 600; text-shadow: var(--shadow); word-break: keep-all; }
-#st-name { font-weight: 800; margin-right: .5em; color: var(--gold); }
-#st-sub.me #st-name { color: #fff; opacity: .75; }
+  background: linear-gradient(0deg, rgba(0,0,0,.8), rgba(0,0,0,.58) 62%, rgba(0,0,0,0)); } /* 검은 띠 대신 자막 뒤만 어둡게 (밝은 낮 바닥 위에서도 읽히게 조금 진하게) */
+.st-line { display: flex; flex-direction: column; align-items: center; max-width: min(27em, 88vw); /* 한 줄 27자 안팎, 두 줄까지 */ font-size: clamp(18px, 1.6vh + 9px, 28px); line-height: 1.5; font-weight: 600; text-shadow: var(--shadow); word-break: keep-all; }
+/* 이름표: 대사 위 가운데 작은 검은 판, 밑줄은 인물 색 (story.js 가 글자색을 인물 색으로 바꾼다) */
+#st-name { margin: 0 0 5px; padding: 1px 14px 2px; font-size: max(15px, .78em); font-weight: 800; letter-spacing: .04em; line-height: 1.5; color: var(--gold); background: rgba(0,0,0,.6); border-bottom: 2px solid currentColor; }
+#st-name:empty { display: none; }
+#st-sub.me #st-name { color: rgba(255,255,255,.85); }
 #st-text { color: #fff; }
 #st-sub.typing #st-text::after { content: none; }
 #st-sub:not(.typing) #st-text::after { content: '▼'; display: inline-block; margin-left: .45em; font-size: .55em; vertical-align: .25em; color: var(--gold); animation: st-blink 1s steps(2) infinite; }
 #st-sub.asking #st-text::after { content: none; }
-#st-hint { position: absolute; right: 20px; bottom: 10px; font-size: 12px; color: rgba(255,255,255,.5); }
+#st-hint { position: absolute; right: 20px; bottom: 12px; font-size: 13px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
 #st-hint kbd, #st-choices kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin-right: 6px; border: 1px solid rgba(255,255,255,.45); font: 700 12px/1 inherit; color: #fff; }
+#st-hint kbd { border: 0; border-radius: 3px; background: #f4f5f7; color: #12151b; text-shadow: none; box-shadow: 0 2px 0 #7d8694; } /* HUD 키캡과 같은 모양 */
 
 /* 고르기: 자막 위, 각진 메뉴. 마우스를 올린 줄은 흰 바탕 */
 #st-choices { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translateX(-50%); width: min(560px, 90vw); display: flex; flex-direction: column; gap: 3px; text-align: left; }
 #st-choices:empty { display: none; }
-#st-choices .btn { display: flex; align-items: center; margin: 0; padding: 12px 16px; border: 0; border-radius: 0; background: var(--ink); color: #fff; font-size: clamp(16px, 1vh + 9px, 20px); font-weight: 600; transition: none; }
+#st-choices .btn { display: flex; align-items: center; margin: 0; padding: 12px 16px; border: 0; border-left: 3px solid transparent; border-radius: 0; background: var(--ink); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); color: #fff; font-size: clamp(16px, 1vh + 9px, 20px); font-weight: 600; transition: none; }
 #st-choices .btn kbd { width: 24px; height: 24px; margin-right: 14px; border: 0; background: rgba(255,255,255,.18); }
-#st-choices .btn:hover, #st-choices .btn:focus-visible { background: #f5f5f5; color: #000; outline: none; }
-#st-choices .btn:hover kbd { background: #000; color: #fff; }
+#st-choices .btn:hover, #st-choices .btn:focus-visible { background: #f5f5f5; color: #000; border-left-color: var(--gold); outline: none; } /* 고른 줄: 흰 바탕 + 왼쪽 노란 줄 */
+#st-choices .btn:hover kbd, #st-choices .btn:focus-visible kbd { background: #000; color: #fff; }
 
 /* 화면 넘김 (배봉산 야경): 검게 덮었다가 걷는다 */
 #st-fade { position: fixed; inset: 0; z-index: 36; background: #000; opacity: 0; transition: opacity .85s ease; pointer-events: none !important; }
@@ -91,7 +95,7 @@ body:has(#st-bars:not(.off)) #labels { opacity: 0; }
 #st-done.out { opacity: 0; }
 
 /* 목표: 화면 아래 한 줄. 상자 없이 그림자 글자 */
-#st-goal { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 29; width: min(980px, 92vw); padding: 8px 0; text-align: center; pointer-events: none !important;
+#st-goal { position: fixed; left: 50%; bottom: 70px; /* 단축키 줄(두 줄까지) 위, 상호작용 알림 아래 */ transform: translateX(-50%); z-index: 29; width: min(980px, 92vw); padding: 8px 0; text-align: center; pointer-events: none !important;
   font-size: clamp(17px, 1.2vh + 9px, 24px); font-weight: 600; line-height: 1.45; text-shadow: var(--shadow); word-break: keep-all;
   background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.38) 30%, rgba(0,0,0,.38) 70%, rgba(0,0,0,0)); animation: st-fade .4s ease-out; transition: opacity .8s; }
 #st-goal b { color: var(--gold); font-weight: 800; }
@@ -166,6 +170,7 @@ body:has(#modal:not(.hidden)) #st-goal { display: none; }
 #cam-x { pointer-events: auto; position: absolute; right: calc(6% - 6px); top: calc(9% - 52px); width: 40px; height: 40px; padding: 0; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 18px; }
 #cam-ui.snap .cam-hint, #cam-ui.snap #cam-shot { opacity: .3; }
 body.cam-on #hud > :not(#toasts), body.cam-on #labels, body.cam-on #tbtns { opacity: 0; pointer-events: none; }
+body.cam-on #hud > :not(#toasts) * { pointer-events: none; }
 
 /* 단톡방 (chat.js): 휴대폰 모양 창. 오른쪽 아래 💬 단추 쪽에서 커지며 열린다 */
 #menu-btns #chat-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e5484d; color: #fff;
