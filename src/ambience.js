@@ -1,7 +1,7 @@
 // 주변 소리 (몰입감, 사용자 2026-12-09 "웅 다 좋은 듯"): 낮엔 새소리(까치·참새), 여름 낮엔 매미, 여름·가을 밤엔 귀뚜라미, 사람이 많은 곳엔 웅성거림, 비 오는 날은 빗소리.
 // 눈 오는 날은 새가 없고 전체가 조용하다. 소리 파일 없이 효과음(sfx.js)처럼 잡음·사인으로 만들고, 효과음 켜고 끄기(⚙️ 🔊)를 따른다.
 // 크기는 배경 음악(평균 -26 dBFS)보다 한참 작게: 새·귀뚜라미는 최고 -34~-37, 매미 -32, 붐비는 곳 웅성거림은 평균 -44 dBFS 쯤. 휴대폰 부담: 늘 도는 줄기는 웅성거림 하나(처음 필요할 때 만든다)뿐이고, 새·매미·귀뚜라미는 한 소절마다 짧게 만들고 버린다.
-// 장면·대화 동안은 반으로 줄이고, 실내 세트 장면(바깥 캠퍼스를 숨긴 때)과 처음 화면에선 끈다. 0.25초마다 (게임 루프와 따로)
+// 장면·대화 동안은 반으로 줄이고, 실내(세트 장면·시설 안 화면·PC방 수강신청)와 처음 화면에선 끈다. 0.25초마다 (게임 루프와 따로)
 import { sfx } from './sfx.js';
 import { seasonState } from './season.js';
 
@@ -28,7 +28,8 @@ export class Ambience {
     if (!c || c.state !== 'running') return;
     if (!this.bus) this.bus = this.gain(c, 0, sfx.out);
     const t = c.currentTime;
-    const live = g.running && sfx.on && !g.cine?.hidden; // 실내 세트 장면이면 바깥 소리를 끈다 (cine.js setPiece hideWorld)
+    const inside = g.cine?.hidden || g.overlayOpen || g.sugang?.on; // 실내: 세트 장면(cine.js setPiece hideWorld), 시설 안 화면(식당·카페 등 facility.js), PC방 수강신청
+    const live = g.running && sfx.on && !inside; // 실내면 바깥 소리를 끈다
     const st = g.s ? seasonState(g.day) : { season: 'blossom' };
     this.level('busV', this.bus.gain, live ? BUS * (g.cineOpen ? 0.5 : 1) * (st.snowing ? 0.6 : 1) : 0, t, 0.8);
     if (!live) return;
