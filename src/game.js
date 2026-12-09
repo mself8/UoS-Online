@@ -1019,7 +1019,6 @@ export class Game {
     const when = off === 0 ? '' : off === 1 ? '내일 ' : `${WEEKDAYS[x.d]}요일 `;
     return { label: `⏩ ${when}${hm(x.s)} ${e.name}${ex ? ` ${EXAM[ex].name}` : ''}까지 기다리기`, sub: `${when}${hm(x.s - EARLY)}까지 시간이 흘러요${off ? ' · 밤에는 잔 것으로 쳐서 체력이 다 차요' : ''}`,
       keep: true, disabled: this.cineOpen, onClick: () => {
-        if (off) this.player.setRiding(false); // 따릉이는 밤을 넘길 때만 반납 (사용자 2026-12-09 "수업 듣고 퀘스트 깨니까 자전거 없어지는데?": 같은 날 기다리기도 내리게 했었다)
         this.advance(at - s.t);
         if (off) s.energy = s.maxEnergy;
         this.save();
@@ -1042,7 +1041,7 @@ export class Game {
     this.modal(`📝 ${K}는 ${w.week}주차예요`, `<p>지금은 ${w.now}주차예요. ${K}는 ${w.week}주차 수업 시간에 그 강의실에서 봐요.</p>`
       + `<p>시험 주까지 수업을 계속 들어도 되고, 바로 ${w.week}주차로 넘어가도 돼요. 넘어가면 그동안 수업은 모두 출석한 것으로 쳐요.</p>`
       + '<p class="muted small">시험 전에 도서관에서 공부하면 점수가 올라요.</p>',
-      [{ label: `⏩ ${w.week}주차 ${K} 주로 넘어가기`, cls: 'primary', type: 'class', exam: true, onClick: () => this.skipToExam(w.kind) }, // 시험 퀘스트 노란 테 (guideClass)
+      [{ label: `⏩ ${w.week}주차 ${K} 주로 넘어가기`, cls: 'primary nokey', type: 'class', exam: true, onClick: () => this.skipToExam(w.kind) }, // 시험 퀘스트 노란 테 (guideClass). nokey: 몇 주를 건너뛰니 Space·Enter 로는 안 눌린다 (사용자 2026-12-09 팀플 발표 대사를 넘기던 Space 가 발표 뒤 저절로 뜬 이 창을 눌러 8주차로 건너뜀)
         ...(cls ? [{ label: cls.label, sub: cls.sub, onClick: cls.onClick }] : []), { label: '닫기' }]);
   }
   // 시험 주 월요일 아침 8시로. 건너뛴 수업은 출석으로 치고 수업 퀴즈는 지금까지 평균 점수로 (처음이면 3점 중 2점)
@@ -1056,8 +1055,7 @@ export class Game {
       const avg = e.att ? e.pts / e.att : 2;
       e.att += add; e.pts += Math.round(avg * add);
     }
-    this.player.setRiding(false);
-    this.advance(T * 1440 + 8 * 60 - s.t);
+    this.advance(T * 1440 + 8 * 60 - s.t); // 타던 따릉이는 그대로 (기다리기도 같다. 반납은 정류장·집에 가기·잠자기·다음 학기만. 사용자 2026-12-09 "자전거 없어진다" 두 번)
     s.energy = s.maxEnergy;
     this.toast(`⏩ ${EXAM[kind].week}주차 ${EXAM[kind].name} 주로 넘어왔어요 · 그동안 수업은 출석으로 쳤어요`, 'good');
     this.refreshHUD(); this.save();
@@ -1210,7 +1208,7 @@ export class Game {
         return { label: a.label, sub: did ? '오늘 트로이카에 다녀왔어요' : !open ? '주 퀘스트 차례가 오면 열려요' : '회기역 앞 거리 · 세 학교 응원 대결',
           disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.troika = this.day; await runTroika(this); this.emit('action', { type: 'troika', place: P.id }); this.refreshHUD(); this.save(); } };
       }
-      case 'fest': { // 대동제 마지막 밤 대강당 앞 공연 (story_fest.js). 날짜·시각 없이 주 퀘스트 차례부터 (evOpen), 하루 한 번
+      case 'fest': { // 대동제 마지막 밤 자연과학관 앞 공연 (story_fest.js). 날짜·시각 없이 주 퀘스트 차례부터 (evOpen), 하루 한 번
         const open = this.evOpen('fest'), did = s.flags.fest === this.day;
         return { label: a.label, sub: did ? '공연을 봤어요' : !open ? '주 퀘스트 차례가 오면 열려요' : `초대 가수 ${FEST.star}`,
           disabled: !open || did || this.cineOpen, onClick: async () => { s.flags.fest = this.day; await runFest(this); this.emit('action', { type: 'fest', place: P.id }); this.refreshHUD(); this.save(); } };

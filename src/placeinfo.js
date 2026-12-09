@@ -63,7 +63,7 @@ export const PLACE_CARDS = {
     src: U + 'life/facility/physical/physical.do?menuid=2000005006003000000', say: '체전 수고했어! 운동장은 평소에도 저녁 9시까지 열려 있어 ⚽' },
   hall: { name: '대강당', img: 'data/places/hall.jpg', where: '캠퍼스맵 27번 (1층 무대·객석, 2층 객석)',
     tip: '1981년에 지은 약 1,500석 강당이에요. 입학식, 졸업식, 큰 공연이 여기서 열려요.',
-    src: U + 'auos/guide/map/map_view27.do', say: '축제 마지막 밤 최고였지? 대강당은 입학식 했던 거기야 🎭' },
+    src: U + 'auos/guide/map/map_view27.do', say: '대강당은 입학식 했던 거기야 🎭' },
   wellness: { name: '웰니스센터 피트니스룸', img: 'data/places/wellness.jpg', where: '웰니스센터 1층 (지하 1층 스쿼시, 1층 실내 테니스장)',
     hours: '평일·토 07:00~22:00, 일·공휴일 09:00~21:00', 
     steps: ['스포츠건강진흥원 홈페이지 공지에서 이달 접수 안내 보기', '전자식권 등록된 학생증 챙기기', '평일 09:00~18:00에 웰니스센터 안내데스크 가기', '본인이 직접 등록하고 카드 결제 (대리 등록 안 됨)'],

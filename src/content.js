@@ -236,6 +236,7 @@ export const PLACES = [
     { type: 'lecture', subject: 'sci' }, { type: 'lecture', subject: 'math' },
     { type: 'eat', rest: 'nat' },
     { type: 'post', label: '📮 우편취급국 (1층)' },
+    { type: 'fest', label: '🎤 자연과학관 앞 특설무대 (대동제 마지막 밤)' }, // 대동제 무대는 대강당이 아니라 대강당과 21세기관 사이, 자연과학관 앞에 세운다 (사용자 2026-12-09)
   ] },
   { id: 'civil', name: '건설공학관', icon: '🏗️', b: '건설공학관', actions: [{ type: 'lecture', subject: 'urban' }] },
   { id: 'eng2', name: '창의혁신관', icon: '⚙️', b: '창의혁신관', actions: [{ type: 'lecture', subject: 'eng' }] },
@@ -252,7 +253,7 @@ export const PLACES = [
   { id: 'media', name: '미디어관', icon: '🎬', b: '미디어관', actions: [{ type: 'lecture', subject: 'art' }] },
   { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }, { type: 'eat', rest: 'irum' }, { type: 'volley', label: '🏐 체육관 JUMP 배구 정기 운동' }] },
   { id: 'museum', name: '박물관', icon: '🏺', b: '서울시립대학교박물관', stamp: true, actions: [{ type: 'museum', label: '전시 둘러보기' }] },
-  { id: 'hall', name: '대강당', icon: '🎭', b: '대강당', stamp: true, actions: [{ type: 'show', label: '공연 보기' }, { type: 'fest', label: '🎤 대강당 앞 특설무대 (대동제 마지막 밤)' }] },
+  { id: 'hall', name: '대강당', icon: '🎭', b: '대강당', stamp: true, actions: [{ type: 'show', label: '공연 보기' }] },
   { id: 'jajak', name: '자작마루', icon: '🪵', b: '자작마루', actions: [{ type: 'rest', label: '잠깐 쉬어 가기' }] },
   { id: 'greenhouse', name: '자동화온실', icon: '🪴', b: '자동화온실', actions: [{ type: 'rest', label: '식물 구경하기' }] },
   { id: 'dorm', name: '기숙사', icon: '🛏️', b: ['국제학사(본관)', '국제학사(신관)', '생활관'], stamp: true, actions: [
@@ -641,8 +642,8 @@ export const MAIN_QUESTS = [
   // 전농체전 (story_sports.js), 대동제 마지막 밤 (story_fest.js), 트로이카 (story_troika.js)
   { id: 'jeonnong', title: '전농체전 축구', desc: '학과 대항 체육대회! 대운동장에 가면 우리 과 축구팀으로 뛰어요',
     say: '⚽ 전농체전 한대! 우리 과 축구팀 대운동장으로 모여~ 응원도 환영 📣', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
-  { id: 'fest', title: '대동제 마지막 밤', desc: '대강당에 가면 앞 특설무대에서 초대 가수 공연을 봐요',
-    say: '🎤 대동제 마지막 밤! 대강당 앞 특설무대에 비와이 온대!! 같이 가자', goal: { action: 'fest' }, target: 'place:hall', reward: { xp: 30 } },
+  { id: 'fest', title: '대동제 마지막 밤', desc: '대강당과 21세기관 사이, 자연과학관 앞 특설무대에서 초대 가수 공연을 봐요',
+    say: '🎤 대동제 마지막 밤! 자연과학관 앞 특설무대에 비와이 온대!! 같이 가자', goal: { action: 'fest' }, target: 'place:natb', reward: { xp: 30 } },
   { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 행사! 회기역에 가면 시작해요',
     say: '🎉 트로이카다! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 회기역으로~', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
   // 종강 (story_end.js): 마지막 기말고사 → 포털 성적 → 종강총회 (놓치면 다음 날 다시 부른다)

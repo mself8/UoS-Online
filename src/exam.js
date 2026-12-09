@@ -148,7 +148,9 @@ export function buildRoom(course, kind, me, seed) {
   board.position.set(0, 1.55, -RD + 0.115); grp.add(board);
   const tvTex = canvasTex(384, 224, (x, w, h) => {
     x.fillStyle = '#123a73'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `700 40px ${FONT}`; x.fillText(kname, w / 2, h * 0.42); x.font = `400 22px ${FONT}`; x.fillText(exam ? '부정행위 금지 · 휴대폰 OFF' : course.slice(0, 14), w / 2, h * 0.7);
+    x.font = `700 40px ${FONT}`; x.fillText(kname, w / 2, exam ? h * 0.34 : h * 0.42); x.font = `400 22px ${FONT}`;
+    if (exam) { x.fillText('부정행위 금지', w / 2, h * 0.6); x.fillText('휴대폰 OFF · AI 안경 금지', w / 2, h * 0.78); } // AI 안경: 사용자 2026-12-09
+    else x.fillText(course.slice(0, 14), w / 2, h * 0.7);
   });
   for (const sx of [-1, 1]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.78), new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false }));

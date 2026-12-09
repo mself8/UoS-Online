@@ -1,8 +1,9 @@
 // 축제 마지막 밤 (docs/구현계획.md C '축제(대강당 앞 무대)', 4단계 5월): 대동제(5월 18~20일, 운동장 무대는 events.js 그대로)에
-//   대강당 앞 무대를 하나 더 세운다. 마지막 날 밤 9시 초대 가수 공연: 무대 조명, 관객 떼, 불꽃.
-//   정한 날·시각 없이 주 퀘스트 '대동제 마지막 밤' 차례가 되면 대강당에 가서 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만")
+//   특설무대를 하나 더 세운다. 마지막 날 밤 9시 초대 가수 공연: 무대 조명, 관객 떼, 불꽃.
+//   무대는 대강당이 아니라 대강당과 21세기관 사이, 자연과학관 앞에 선다 (사용자 2026-12-09). 광장 남쪽 끝에서 자연과학관을 등지고 북쪽(광장)을 본다
+//   정한 날·시각 없이 주 퀘스트 '대동제 마지막 밤' 차례가 되면 자연과학관 앞에 가서 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만")
 //   초대 가수 이름(비와이)은 포스터와 자막에만 쓰고 노래·가사는 넣지 않는다 (6장 4번: 사용자가 2022년 대동제에서 본 공연)
-// 세트는 대강당 앞 광장을 밤으로 (하늘은 그대로 두고 캠퍼스는 숨긴다). 무대 크기·조명은 어림
+// 세트는 그 광장을 밤으로 (하늘은 그대로 두고 캠퍼스는 숨긴다). 무대 크기·조명은 어림
 import * as THREE from 'three';
 import { CAST } from './story_freshman.js';
 import { Boxes, canvasTex } from './set_hall.js';
@@ -17,7 +18,7 @@ const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sa
 const lam = (o) => new THREE.MeshLambertMaterial(o);
 export const FEST = { hour: 21, star: '비와이' };
 
-// ------------------------------------------------------------ 세트: 대강당 앞 광장, 무대는 -z 쪽 (대강당을 등진다)
+// ------------------------------------------------------------ 세트: 자연과학관 앞 광장, 무대는 -z 쪽 (자연과학관을 등진다). 관객이 무대를 보면 왼쪽(-x) 대강당, 오른쪽(+x) 21세기관
 function posterTex(w, h) {
   return canvasTex(w, h, (x, W, H) => {
     const gr = x.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#2b0f4f'); gr.addColorStop(1, '#b23a8a');
@@ -26,20 +27,22 @@ function posterTex(w, h) {
     x.fillStyle = '#ffd34d'; x.font = `900 ${Math.round(H * 0.16)}px ${FONT}`; x.textAlign = 'center'; x.fillText('2026 대동제', W / 2, H * 0.3);
     x.fillStyle = '#fff'; x.font = `800 ${Math.round(H * 0.11)}px ${FONT}`; x.fillText('LAST NIGHT', W / 2, H * 0.5);
     x.font = `900 ${Math.round(H * 0.2)}px ${FONT}`; x.fillText(FEST.star, W / 2, H * 0.76);
-    x.font = `500 ${Math.round(H * 0.06)}px ${FONT}`; x.fillStyle = '#e9d7ff'; x.fillText('대강당 앞 특설무대 · 오후 9시', W / 2, H * 0.92);
+    x.font = `500 ${Math.round(H * 0.06)}px ${FONT}`; x.fillStyle = '#e9d7ff'; x.fillText('자연과학관 앞 특설무대 · 오후 9시', W / 2, H * 0.92);
   });
 }
 function buildStage(look, mates) {
-  const grp = new THREE.Group(); grp.name = '대강당 앞 축제 무대 (세트)';
+  const grp = new THREE.Group(); grp.name = '자연과학관 앞 축제 무대 (세트)';
   const B = Boxes();
   B.box(120, 0.1, 120, 0, -0.05, 0, '#6f6c66'); // 광장 돌바닥
-  // 대강당 (무대 뒤에 큰 벽돌 건물 윤곽), 무대
-  B.box(46, 16, 18, 0, 8, -26, '#7a4a3a'); B.box(48, 1.2, 19, 0, 16.6, -26, '#5a3a2e');
+  // 무대 뒤 자연과학관 (붉은 벽돌 5층, 높이 19m · 서쪽 끝에 둥근 탑), 양옆 대강당·21세기관 윤곽, 무대
+  B.box(64, 19, 14, 0, 9.5, -31, '#7e4436'); B.box(66, 1.0, 15, 0, 19.3, -31, '#5a3a2e');
+  B.box(18, 12, 36, -29, 6, -6, '#6c5446'); B.box(16, 20, 44, 28, 10, -6, '#7d8790');
   B.box(14, 1.4, 7, 0, 0.7, -12, '#1b1d22'); // 무대 바닥
   for (const sx of [-1, 1]) { B.box(0.4, 9, 0.4, sx * 7.4, 4.5, -15.2, '#3a3d44'); B.box(0.4, 9, 0.4, sx * 7.4, 4.5, -8.8, '#3a3d44'); B.box(1.6, 3.2, 1.4, sx * 9.2, 1.6, -9.4, '#111'); }
   B.box(15.2, 0.5, 0.5, 0, 9, -15.2, '#3a3d44'); B.box(15.2, 0.5, 0.5, 0, 9, -8.8, '#3a3d44');
   B.box(3, 1.2, 1, 0, 0.6, 6, '#2a2d33'); // 음향 부스
   grp.add(B.mesh(lam({ vertexColors: true })));
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 21, 20), lam({ color: '#7e4436' })); tower.position.set(15, 10.5, -23.5); grp.add(tower);
   // 무대 뒤 LED 화면 (포스터), 양옆 세로 현수막
   const led = new THREE.Mesh(new THREE.PlaneGeometry(12, 6.75), new THREE.MeshBasicMaterial({ map: posterTex(1024, 576), toneMapped: false }));
   led.position.set(0, 5.4, -15.0); grp.add(led);
@@ -69,7 +72,7 @@ function buildStage(look, mates) {
   const friends = mates.map((id, i) => { const ch = person(CAST[id].look, { x: [-0.8, 0.8, 1.6][i], z: 4.4 + (i === 2 ? 0.3 : 0), bag: null }); faceTo(ch, 0, -12); grp.add(ch.root); return ch; });
   return { group: grp, beams, crowd, singer, me, friends, led };
 }
-// 불꽃: 대강당 위로 터지는 점 무리 (덧셈 섞기 점)
+// 불꽃: 무대 뒤 하늘로 터지는 점 무리 (덧셈 섞기 점)
 function firework(grp, at, color) {
   const n = 160, pos = new Float32Array(n * 3), vel = [];
   for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1), sp = 7 + Math.random() * 3; vel.push(V(Math.sin(b) * Math.cos(a) * sp, Math.cos(b) * sp, Math.sin(b) * Math.sin(a) * sp)); pos.set([at.x, at.y, at.z], i * 3); }
@@ -106,7 +109,7 @@ export async function runFest(g) {
   // 관객 뒤에서 무대를 본다
   D.frame((t) => W(V(Math.sin(t * 0.1) * 2, 3.2, 12 - Math.min(3, t * 0.25))), W(V(0, 4, -12)));
   await D.fade(false, { ms: 1200 });
-  await D.caption('대동제 마지막 밤', { sub: `대강당 앞 특설무대 · 초대 가수 ${FEST.star}`, ms: 2600 });
+  await D.caption('대동제 마지막 밤', { sub: `자연과학관 앞 특설무대 · 초대 가수 ${FEST.star}`, ms: 2600 });
   await say([{ who: mates[0], text: '와 사람 진짜 많다… 여기 서 있자!' }, { who: mates[1], text: `${FEST.star} 진짜 온대! 포스터 봐 ㅋㅋ` }]);
   // 공연 시작: 불이 꺼졌다 켜지고 함성
   await D.fade(true, { ms: 300 });

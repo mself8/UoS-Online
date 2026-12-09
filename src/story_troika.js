@@ -2,7 +2,7 @@
 //   회기역 앞 거리(세트)에 세 학교 학생들이 과잠 색으로 섞여 있다 → 다른 학교 새내기와 인사 → 세 학교 응원 대결(박자 맞추기) → 셋이 함께 사진.
 // 언제: 정한 날·시각 없이 주 퀘스트 '트로이카' 차례가 되면 회기역에 가서 (사용자 2026-12-07: "조건을 시간이 아니라 장소로만"). 장면은 저녁 7시 반
 // 다들 과잠 (사용자 2026-12-07 "트로이카는 다들 과잠 입는 거로"): 시립대는 실제 시안 모양(gwajam.js: 남색 몸판·흰 소매·등판 UNIVERSITY OF SEOUL),
-//   다른 학교는 어림 색 몸판 + 흰 소매만이고 학교 상징(로고)은 그리지 않는다. 마지막 사진은 등판이 보이게 뒤돌아서 찍는다
+//   다른 학교는 그 학교 색 몸판 + 흰 소매 + 등판 학교 이름 글씨(gwajam.js OTHER)이고 학교 상징(로고)은 그리지 않는다. 마지막 사진은 등판이 보이게 뒤돌아서 찍는다
 import * as THREE from 'three';
 import { CAST } from './story_freshman.js';
 import { Boxes, canvasTex } from './set_hall.js';
@@ -17,7 +17,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const lam = (o) => new THREE.MeshLambertMaterial(o);
 export const TROIKA = { hour: 19 };
-const JACKET = { uos: '#202a52', khu: '#8b1e2d', hufs: '#0f6f73' }; // 과잠 몸판 색 (시립대는 시안의 남색, 둘은 어림)
+const JACKET = { uos: '#202a52', khu: '#8b1e2d', hufs: '#22325e' }; // 과잠 몸판 색 (시립대는 시안의 남색, 경희대는 어림, 외대도 남색: 사용자 2026-12-09 "외대 과잠도 네이비 계열")
 const KHU = '경희대 새내기', HUFS = '외대 새내기';
 
 // ------------------------------------------------------------ 세트: 회기역 앞 거리 (길은 x 방향, 가게는 양옆 z = ±7)
@@ -63,12 +63,12 @@ function buildStreet(look, mates, dept) {
     const x = -30 + r() * 60, z = -4.6 + r() * 9.2;
     if (Math.abs(x) < 3 && Math.abs(z) < 2.5) continue;
     const c = [JACKET.uos, JACKET.khu, JACKET.hufs][i % 3];
-    const ch = person(jk(randomLook(r), c, { uos: c === JACKET.uos, lite: true, dept: DEPTS[Math.floor(i / 3) % DEPTS.length] }), { x, z, bag: null }); ch.root.rotation.y = r() * Math.PI * 2; grp.add(ch.root); crowd.push(ch);
+    const ch = person(jk(randomLook(r), c, { uos: c === JACKET.uos, school: c === JACKET.khu ? 'khu' : c === JACKET.hufs ? 'hufs' : null, lite: true, dept: DEPTS[Math.floor(i / 3) % DEPTS.length] }), { x, z, bag: null }); ch.root.rotation.y = r() * Math.PI * 2; grp.add(ch.root); crowd.push(ch);
   }
   // 나와 동기들, 다른 학교 새내기 둘 (가운데)
   const me = person(jk(look, JACKET.uos, { dept }), { x: 0, z: 0.9, bag: null }); // 동기들도 같은 과 과잠
   const fr = mates.map((id, i) => person(jk(CAST[id].look, JACKET.uos, { dept }), { x: -1.0 + i * 0.4, z: 1.6 - i * 0.2, bag: null }));
-  const khu = person(jk(randomLook(r), JACKET.khu, { uos: false }), { x: 1.1, z: -0.6, bag: null }), hufs = person(jk(randomLook(r), JACKET.hufs, { uos: false }), { x: -0.9, z: -0.8, bag: null });
+  const khu = person(jk(randomLook(r), JACKET.khu, { uos: false, school: 'khu' }), { x: 1.1, z: -0.6, bag: null }), hufs = person(jk(randomLook(r), JACKET.hufs, { uos: false, school: 'hufs' }), { x: -0.9, z: -0.8, bag: null });
   for (const ch of [me, ...fr, khu, hufs]) { faceTo(ch, 0, 0); grp.add(ch.root); }
   return { group: grp, me, fr, khu, hufs, crowd, signsM };
 }
@@ -93,7 +93,7 @@ export async function runTroika(g) {
   await D.caption('트로이카 · 회기역 앞 거리', { sub: '경희대 · 한국외대 · 서울시립대, 회기 세 학교의 밤', ms: 2600 });
   D.frame((t) => W(V(2.6 - t * 0.05, 1.9, 3.2)), W(V(0, 1.4, 0)));
   await say([
-    { who: mates[0], text: '와 과잠 색 봐. 빨간 건 경희대, 청록은 외대래.' },
+    { who: mates[0], text: '와 과잠 봐. 빨간 건 경희대래. 외대는 우리처럼 남색이네!' },
     { who: KHU, text: '안녕하세요! 시립대죠? 저희도 26학번이에요 ㅎㅎ' },
     { who: HUFS, text: '회기에서 맨날 마주치는데 이렇게 같이 노는 건 처음이네요!' },
   ]);
@@ -119,7 +119,8 @@ export async function runTroika(g) {
   // 세 학교가 함께 사진: 과잠은 등판 샷 (사용자 2026-12-07 "사진 찍는 것도 과잠 입고 찍는 걸로(등판 나오게)"). 한 줄로 서서 뒤돌아 손을 든다
   D.frame(W(V(0.4, 1.7, 4.6)), W(V(0, 1.3, 0.9)));
   await say([{ who: mates[1], text: '과잠 사진은 등판이지! 다들 뒤돌아~ 손 들고!' }]);
-  [R.hufs, R.fr[0], R.me, R.fr[1], R.khu].forEach((ch, i) => { ch.root.position.set(-1.6 + i * 0.8, 0, 0.9); faceTo(ch, -1.6 + i * 0.8, -9); ch.armR.rotation.x = -2.7; });
+  [R.fr[0], R.khu, R.me, R.hufs, R.fr[1]].forEach((ch, i) => { // 경희대·나·외대가 가운데 (사용자 2026-12-09 "경희대 시립대 외대 사람이랑 찍으면 좋을 듯 등 보이게")
+    ch.root.position.set(-1.6 + i * 0.8, 0, 0.9); faceTo(ch, -1.6 + i * 0.8, -9); ch.armR.rotation.x = -2.7; });
   for (const c of R.crowd) if (c.root.position.z > 1.3 && Math.abs(c.root.position.x) < 4.5) c.root.visible = false; // 사진기와 줄 사이에 선 사람은 비킨다
   D.frame(W(V(0, 1.55, 4.4)), W(V(0, 1.25, 0.9)));
   await wait(1000);

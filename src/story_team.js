@@ -219,6 +219,7 @@ export async function runTeamPT(g, e, x) {
   R.group.position.copy(base);
   D.setPiece(R.group, { hideWorld: true });
   const W = (v) => v.clone().add(base);
+  S.center = W(V(0, 0.75, 0)); // 말하는 사람 비추는 카메라의 기준점 = 강의실 가운데 (빠져 있어 교수님·조원이 말할 때 카메라가 지도 원점으로 날아갔다. 사용자 2026-12-09 "팀플 발표할 때 화면 전환이 이상해")
   // 내려온 스크린 (가운데 칠판을 가린다)
   const slides = SLIDES(e.name, role);
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.9), new THREE.MeshBasicMaterial({ map: slideTex(0, slides[0], e.name), toneMapped: false }));

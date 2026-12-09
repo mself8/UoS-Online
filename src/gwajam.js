@@ -2,8 +2,8 @@
 //   모양은 서울시립대 과잠 시안(셀티 시안 자료실 '서울시립대 과잠 모음', 2020~2022 학과 주문서 그림)을 따랐다:
 //   남색 몸판 + 흰 가죽 소매, 목·소매 끝·밑단은 남색과 흰 줄무늬 시보리, 가운데 흰 똑딱단추,
 //   가슴 왼쪽에 큰 흰 'S', 등판은 아치형 'UNIVERSITY' · 'OF' · 큰 'SEOUL' 아래 필기체 학과 이름(없으면 'Since 1918').
-//   다른 학교 과잠은 그 학교 색 몸판 + 흰 소매 + 시보리만 (글씨·상징은 그리지 않는다).
-// makeCharacter(player.js)가 look.gwajam 이 있으면 부른다. look.gwajam = { dept: 학과 이름, uos: false(다른 학교), lite: true(멀리 있는 군중: 글씨만) }
+//   다른 학교 과잠은 그 학교 색 몸판 + 흰 소매 + 시보리 + 등판 학교 이름 글씨 (상징·로고는 그리지 않는다. 트로이카 사진에서 세 학교가 보이게: 사용자 2026-12-09).
+// makeCharacter(player.js)가 look.gwajam 이 있으면 부른다. look.gwajam = { dept: 학과 이름, uos: false(다른 학교), school: 'khu'|'hufs'(다른 학교 등판 글씨), lite: true(멀리 있는 군중: 글씨만) }
 import * as THREE from 'three';
 
 export const SLEEVE = '#f1eee6';
@@ -54,6 +54,22 @@ function backMat(body, dept) {
     x.fillStyle = '#f7f5ef'; x.fillText(t, cx, 412);
   });
 }
+// 다른 학교 등판: 아치형 학교 이름 + 가운데 큰 글씨 (영어 이름만, 상징은 그리지 않는다)
+const OTHER = { khu: ['KYUNG HEE', 'UNIVERSITY'], hufs: ['HANKUK UNIV.', 'HUFS'] };
+function otherBackMat(body, school) {
+  const [arch, big] = OTHER[school];
+  return mat(`back:${body}:${school}`, (x, w) => {
+    const R = 340, cx = w / 2, cy = 410, span = 1.2, n = arch.length, px = Math.min(76, Math.round((span * R) / (n - 1) * 1.6));
+    for (let i = 0; i < n; i++) {
+      if (arch[i] === ' ') continue;
+      const a = -span / 2 + (span * i) / (n - 1);
+      x.save(); x.translate(cx + Math.sin(a) * R, cy - Math.cos(a) * R); x.rotate(a); letters(x, arch[i], px, 0, 0, { line: 8 }); x.restore();
+    }
+    let bp = 150; x.font = `900 ${bp}px ${SERIF}`;
+    while (x.measureText(big).width > 450 && bp > 40) { bp -= 4; x.font = `900 ${bp}px ${SERIF}`; }
+    letters(x, big, bp, cx, 250, { line: 10 });
+  });
+}
 // 앞판: 가운데 똑딱단추 줄, 왼가슴 큰 S
 function frontMat() {
   return mat('front', (x, w, h) => {
@@ -98,6 +114,7 @@ const add = (parent, geo, m) => { const o = new THREE.Mesh(geo, m); o.userData.k
 export function wearGwajam(ch, body, o = {}) {
   const G = geos(), uos = o.uos !== false;
   if (uos) { add(ch.body, G.back, backMat(body, o.dept)); add(ch.body, G.front, frontMat()); }
+  else if (OTHER[o.school]) add(ch.body, G.back, otherBackMat(body, o.school));
   if (o.lite) return;
   const rib = ribMat(body);
   add(ch.body, G.hem, rib); add(ch.body, G.collar, rib);
