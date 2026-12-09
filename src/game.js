@@ -51,6 +51,7 @@ import { quizTopic, QUIZ_TOPIC } from './quiz_topics.js';
 import { Bgm } from './bgm.js';
 import { sfx } from './sfx.js';
 import { Ambience } from './ambience.js';
+import { Chatter } from './chatter.js';
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
@@ -145,6 +146,7 @@ export class Game {
     this.sugang = new Sugang(this); // PC방 수강신청 풀코스
     this.kiosk = new Kiosk(this); // 중앙도서관 좌석 발권기
     this.peakView = new PeakView(this); // 배봉산 정상 야경 연출 (seoulview.js)
+    this.chatter = new Chatter(this); // 지나가는 학생 한마디 말풍선
   }
   mainQuest() { return this.s ? MAIN_QUESTS[this.s.quest] : null; }
   // 지금 주 퀘스트가 기다리는 행동인가. 차례면 영업시간·시각 조건 없이 한다 (사용자 2026-12-07 "1 예": 주 퀘스트는 놓침 없이)
@@ -610,6 +612,7 @@ export class Game {
     looTick(this, dt); // 밤 화장실: 강의 건물 앞에서 동기가 학생증을 빌린다 (campus_fun.js)
     this.kiosk.update(dt);
     sfx.update(this); // 발소리 (sfx.js)
+    this.chatter.update(dt); // 지나가는 학생 한마디 (chatter.js)
     this.bgm.update(this); // 장면·대화 때 배경 음악 줄이기, 밤·대동제·시험 주 분위기 (bgm.js)
 
     // 단축키
