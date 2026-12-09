@@ -442,7 +442,10 @@ const ROAD_MARKS = [{ arrow: true, x: -193.3, z: -147.6, dx: 0.021, dz: 1, len: 
   { stop: true, x: -193.32, z: -144.98, dx: 0.021, dz: 1, o0: -1.55, o1: 1.5 },
   // 대학본부 서쪽 길, 북쪽으로 가는 차로의 횡단보도(z -207.6 ~ -203.5) 남쪽 4m 정지선: V-World z19 그늘 속 흰 가로줄 z -199.3, x -194 ~ -190.3
   //   (가운데 노란 선에서 동쪽 차도 가까지). 게임 가운데 선 x -193.8, 동쪽 가 x -190.5
-  { stop: true, x: -192.1, z: -199.3, dx: -0.0407, dz: -1, o0: -1.45, o1: 1.5 }];
+  { stop: true, x: -192.1, z: -199.3, dx: -0.0407, dz: -1, o0: -1.45, o1: 1.5 },
+  // yline: 노란 겹선 (꼭짓점 목록). 정문 안 진입로 두 한 방향 차로(world.js ROAD_FIX, cl) 사이: V-World 항공사진 노란 실선 z -41.3, 횡단보도 서쪽 끝 x -378 까지.
+  //   게임 두 차로가 맞닿는 자리 (북쪽 차로 남쪽 가와 남쪽 차로 북쪽 가 사이 가운데)
+  { yline: [[-393.6, -41.15], [-388.0, -41.45], [-378.2, -41.45]] }];
 // 볼록 다각형 clip 으로 poly 를 자른다 (둘 다 [x, z] 꼭짓점, 방향은 아무쪽이나)
 export function clipConvex(poly, clip) {
   let ar = 0; for (let i = 0; i < clip.length; i++) { const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length]; ar += ax * bz - bx * az; }
@@ -946,6 +949,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
   for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w); }
   for (const m of ROAD_MARKS) {
+    if (m.yline) continue;
     const L = Math.hypot(m.dx, m.dz), dx = m.dx / L, dz = m.dz / L, nx = -dz, nz = dx;
     const at = (s, t) => [m.x + dx * s + nx * t, m.z + dz * s + nz * t];
     if (m.arrow) {
@@ -954,6 +958,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       lines.drape([at(h - hd, -m.hw), at(h, 0), at(h - hd, m.hw)], LIFT.line, C.paint, NONE); // 화살촉
     }
     if (m.stop) lines.drape([at(-0.225, m.o0), at(0.225, m.o0), at(0.225, m.o1), at(-0.225, m.o1)], LIFT.line, C.paint, NONE);
+  }
+  for (const m of ROAD_MARKS) if (m.yline) {
+    const S = resample(m.yline, 1);
+    lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE);
+    lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE);
   }
 
   // 정지선: 교차로 무리를 매긴 뒤(signals.js), 교차로로 들어오는 쪽에만. 선 위 다섯 점 가운데 셋 넘게 다른 차도 위면 교차로 안이라 두지 않는다
@@ -1061,6 +1070,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       // 항공사진: 전농관 남쪽 순환로에 노란 선이 없고 흰 화살표 표시가 보인다 (OSM oneway=yes, 사용자 2026-12 확인)
       // 양쪽 가장자리 흰 실선 (캠퍼스맵 26번 사진 2: 온실 앞 순환로, 항공사진 전농관 남쪽)
       if (campus) for (const side of [-1, 1]) {
+        if (side < 0 && r.cl) continue; // 왼쪽 가는 ROAD_MARKS 노란 가운데선 (정문 안 진입로)
         const eo = side * (w / 2 - 0.4);
         lines.strip(S, Math.min(eo, eo + side * 0.12), Math.max(eo, eo + side * 0.12), LIFT.line, C.paint, NONE, clear(eo));
       }
