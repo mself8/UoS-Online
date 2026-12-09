@@ -1500,7 +1500,8 @@ export class Game {
     const t = quizTopic(course), pool = shuffle(QUIZ_TOPIC[t] || QUIZ[t] || QUIZ[subject] || QUIZ.liberal).slice(0, 3); // 과목 이름에 맞는 세부 주제 (quiz_topics.js)
     if (Math.random() < 0.25) pool[2] = pick(QUIZ.uos);
     const late = cls && this.minuteOfDay > cls.x.s;
-    if (cls) { cls.e.last = `${this.day}:${cls.x.s}`; sfx.play('classbell'); }
+    const first = cls && !cls.e.att && !this.story.ff; // 그 과목 첫 수업: 건물 바깥을 잠깐 비춘다 (classShot, 종소리도 거기서)
+    if (cls) { cls.e.last = `${this.day}:${cls.x.s}`; if (!first) sfx.play('classbell'); }
     let n = 0, right = 0;
     const speak = /^대학영어/.test(course); // 대학영어(R·S·W): 퀴즈 대신 영어 문장 소리 내어 읽기 (speaking.js). 요약 노트는 쓰지 않는다
     const useNote = !speak && (s.inv.note || 0) > 0;
@@ -1553,9 +1554,34 @@ export class Game {
       if (s.credits >= this.catalog.gradCredits(s) && !s.graduated) { s.graduated = true; setTimeout(() => this.graduate(), 900); }
       this.save();
     };
-    if (speak) runSpeaking(this, { course, tag: cls ? ' · 교양' : ' · 청강', title: `${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}` }).then((r) => { right = r; finish(); });
-    else if (dozes(this)) doze(this, `${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}`, ask); // 졸다가 교수님 박수 (story_advise.js, 사용자 2026-12-09)
-    else ask();
+    const go = () => {
+      if (speak) runSpeaking(this, { course, tag: cls ? ' · 교양' : ' · 청강', title: `${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}` }).then((r) => { right = r; finish(); });
+      else if (dozes(this)) doze(this, `${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}`, ask); // 졸다가 교수님 박수 (story_advise.js, 사용자 2026-12-09)
+      else ask();
+    };
+    if (first) this.classShot(P, cls.e).then(go); else go();
+  }
+  // 그 과목 첫 수업 (몰입감, 사용자 2026-12-09): 출석 창 전에 건물 바깥을 3초쯤 비추며 천천히 다가가고, 가운데에 과목 이름과 강의실. 종소리도 이때.
+  // 카메라는 건물 가운데에서 문 앞으로 나온 쪽 26m 밖, 5.5m 높이에서 문 위를 본다 (그 자리가 다른 건물 안이면 당긴다). 연출 동안 시간은 멈춘다
+  async classShot(P, e) {
+    const D = this.cine, W = this.world;
+    if (D.playing || !P.spot || !P.anchor) return;
+    const [sx, sz] = P.spot, L = Math.hypot(sx - P.anchor[0], sz - P.anchor[1]), ux = (sx - P.anchor[0]) / L, uz = (sz - P.anchor[1]) / L;
+    if (!(L > 1)) return; // 문 자리와 건물 가운데가 겹치면 방향을 모른다
+    const solid = (r) => { const c = W.isBlocked(sx + ux * r, sz + uz * r, 1); return c && !c.prop; };
+    let r0 = 26;
+    while (r0 > 10 && solid(r0)) r0 -= 3;
+    const gy = W.groundAt(sx, sz), look = new THREE.Vector3(sx, gy + 6, sz), at = new THREE.Vector3();
+    this.closeModal();
+    D.begin();
+    await D.fade(true, { ms: 350 });
+    D.frame((t) => { const r = r0 * (1 - 0.28 * Math.min(1, t / 3.3)), x = sx + ux * r, z = sz + uz * r; return at.set(x, Math.max(W.groundAt(x, z), gy) + 5.5, z); }, look);
+    await D.fade(false, { ms: 500 });
+    sfx.play('classbell');
+    await D.caption(e.name, { sub: `첫 수업 · ${e.b} ${e.room}`, ms: 1700 });
+    await D.fade(true, { ms: 400 });
+    D.end();
+    await D.fade(false, { ms: 350 });
   }
 
   museum() {
