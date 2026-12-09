@@ -10,6 +10,7 @@ const LINES = {
   fest: ['오늘 공연 라인업 봤어?', '주점 가자!', '공연 몇 시부터야?', '대동제다!'],
   festNight: ['불꽃놀이 한대!', '무대 앞으로 가자!'],
   snow: ['눈 온다!', '미끄러우니까 조심해', '눈사람 만들까?'],
+  rain: ['우산 챙길걸…', '신발 다 젖었어', '비 오니까 학식 먹자'],
   blossom: ['벚꽃 진짜 예쁘다', '사진 찍고 가자!'],
   summer: ['아 덥다…', '에어컨 있는 데로 가자'],
   foliage: ['단풍 예쁘다', '벌써 가을이네'],
@@ -39,6 +40,7 @@ export class Chatter {
     if (examWeek(g.day) && wd < 5) out.push(LINES.exam);
     if (g.fun?.ev?.key === 'festival') out.push(h >= 19 ? LINES.festNight : LINES.fest);
     if (st.snowing) out.push(LINES.snow);
+    if (st.raining) out.push(LINES.rain);
     const S = { blossom: 'blossom', summer: 'summer', foliage: 'foliage', winter: 'winter' }[st.season];
     if (S) out.push(LINES[S]);
     const T = h >= 7 && h < 10 ? 'morning' : h >= 11.5 && h < 13.5 ? 'lunch' : h >= 17 && h < 19.5 ? 'evening' : h >= 21 || h < 4 ? 'night' : null;

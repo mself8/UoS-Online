@@ -179,13 +179,13 @@ async function boot() {
   const tmp = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
   const sunDir = new THREE.Vector3();
   // 계절: 게임 날짜(또는 설정)로 정하고, 바뀔 때만 잎 그림과 바닥 색을 다시 칠한다
-  let seasonKey = '', seasonNow = 'blossom';
+  let seasonKey = '', seasonNow = 'blossom', overcast = 0;
   const applySeason = (st) => {
-    const k = `${st.season}|${st.snowing}|${st.cover}`;
+    const k = `${st.season}|${st.snowing}|${st.raining}|${st.cover}`;
     if (k === seasonKey) return;
-    seasonKey = k; seasonNow = st.season;
-    world.setSeason(st.season, { snow: st.cover, falling: fallingOf(st.season, st.snowing) });
-    sky.material.uniforms.cloud.value = st.snowing ? 0.95 : 0.45; // 눈 오는 날은 흐리게
+    seasonKey = k; seasonNow = st.season; overcast = st.raining ? 1 : 0;
+    world.setSeason(st.season, { snow: st.cover, falling: fallingOf(st.season, st.snowing, st.raining) });
+    sky.material.uniforms.cloud.value = st.snowing || st.raining ? 0.95 : 0.45; // 눈·비 오는 날은 흐리게
     crowd.setSeason(st.season);
   };
   // reach: 그림자를 그릴 반지름 (3D 지도에서 멀리 볼 때 넓힌다)
@@ -210,7 +210,7 @@ async function boot() {
     sky.material.uniforms.sunDir.value.copy(day ? sunDir : sunDir.clone().set(0, -1, 0));
     sky.material.uniforms.sunColor.value.copy(tmp[2]);
     sun.color.copy(tmp[2]);
-    sun.intensity = sunI;
+    sun.intensity = sunI * (1 - 0.6 * overcast); // 비 오는 날은 햇빛이 약하다 (그림자가 옅어진다)
     sun.position.set(focus.x + sunDir.x * sd, focus.y + sunDir.y * sd, focus.z + sunDir.z * sd);
     sun.target.position.set(focus.x, focus.y, focus.z);
     hemi.intensity = amb;

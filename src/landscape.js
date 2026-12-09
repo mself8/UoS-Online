@@ -698,6 +698,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   };
   const setSeason = (season, falling) => { T.setSeason(season); fall.setKind(falling); };
   const setNight = (win) => {
+    fall.setNight(win);
     lampMat.emissiveIntensity = win * 2.2;
     glows.visible = win > 0.05;
     glowMat.opacity = win * 0.55;
@@ -719,10 +720,13 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     seats: P.benches.map((b) => ({ x: b.x, z: b.z, y: terrain.heightAt(b.x, b.z), rot: b.rot, kind: 'bench' })) }; // 앉기 (game.js)
 }
 
-// ---------------------------------------------------------------- 떨어지는 것 (벚꽃잎, 낙엽, 눈)
-// 카메라 둘레 상자 안에서 내려오고, 상자를 벗어나면 반대편으로 돌아온다
+// ---------------------------------------------------------------- 떨어지는 것 (벚꽃잎, 낙엽, 눈, 비)
+// 카메라 둘레 상자 안에서 내려오고, 상자를 벗어나면 반대편으로 돌아온다.
+// 비 (몰입감, 사용자 2026-12-09): 같은 점 묶음(도형 하나)을 쓰되 점을 더 많이(빗줄기는 촘촘해야 비 같다) 좁은 상자에서 빠르게 떨어뜨린다.
+// 꽃잎·낙엽·눈은 예전처럼 앞의 N0 개만 그린다. 점 그림은 세로 줄, 밤엔 어둡게. 매 프레임 새로 만드는 것은 없다.
+// 점 그림은 늘 화면을 보고 가까울수록 커지니 빗줄기는 카메라 둘레 2m 기둥 안엔 두지 않는다 (렌즈 앞을 큰 줄이 가로지르지 않게)
 function makeFalling(opts) {
-  const N = opts.low ? 260 : 700, BX = 44, BY = 24;
+  const N0 = opts.low ? 260 : 700, N = opts.low ? 650 : 1500, BX = 44, BY = 24;
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), seed = new Float32Array(N);
   const r = rng(404);
   for (let i = 0; i < N; i++) { pos[i * 3] = (r() - 0.5) * BX; pos[i * 3 + 1] = r() * BY; pos[i * 3 + 2] = (r() - 0.5) * BX; seed[i] = r(); }
@@ -734,6 +738,7 @@ function makeFalling(opts) {
     petal: sprite((g) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(16, 16, 11, 6, 0.6, 0, Math.PI * 2); g.fill(); }),
     leaf: sprite((g) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(16, 3); g.quadraticCurveTo(30, 16, 16, 29); g.quadraticCurveTo(2, 16, 16, 3); g.fill(); }),
     snow: sprite((g) => { const gr = g.createRadialGradient(16, 16, 0, 16, 16, 14); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); }),
+    rain: sprite((g) => { const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = gr; g.fillRect(15.25, 1, 1.5, 31); }),
   };
   const mat = new THREE.PointsMaterial({ size: 0.2, vertexColors: true, transparent: true, alphaTest: 0.35, depthWrite: false, sizeAttenuation: true });
   const points = new THREE.Points(geo, mat);
@@ -742,37 +747,46 @@ function makeFalling(opts) {
     petal: { size: 0.16, speed: 0.7, sway: 0.9, cols: ['#ffd9e4', '#ffe6ee', '#f7c3d3'] },
     leaf: { size: 0.24, speed: 1.1, sway: 1.2, cols: ['#e3b12f', '#d9822b', '#b8562a', '#f0cf45', '#9c5a2c'] },
     snow: { size: 0.11, speed: 1.3, sway: 0.4, cols: ['#ffffff'] },
+    rain: { size: 0.75, speed: 10, sway: 0.03, cols: ['#d4dce6'], n: N, box: [26, 14], test: 0, opacity: 0.6, near: 2 }, // n: 점 수, box: 상자 가로·높이, test: 알파 자르기 없음, near: 카메라 둘레 빈 기둥
   };
-  let kind = null, center = null;
+  const wx = (v, c, B) => v - c > B / 2 ? v - B : v - c < -B / 2 ? v + B : v;
+  let kind = null, center = null, count = N0, night = 0;
+  const tint = () => mat.color.setScalar(kind === 'rain' ? 1 - 0.6 * night : 1); // 빗줄기는 밤에 어둡게 (점 재질은 빛을 안 받는다)
   const setKind = (k) => {
     if (k === kind) return;
     kind = k; points.visible = !!k;
     if (!k) return;
-    const K = KIND[k], c = new THREE.Color();
-    for (let i = 0; i < N; i++) { c.set(K.cols[i % K.cols.length]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-    geo.attributes.color.needsUpdate = true;
-    mat.map = tex[k]; mat.size = K.size; mat.needsUpdate = true;
+    const K = KIND[k], c = new THREE.Color(), [bx, by] = K.box || [BX, BY], o = center || { x: 0, y: 0, z: 0 };
+    count = K.n || N0; geo.setDrawRange(0, count);
+    for (let i = 0; i < count; i++) {
+      c.set(K.cols[i % K.cols.length]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      pos[i * 3] = o.x + (r() - 0.5) * bx; pos[i * 3 + 1] = o.y + (r() - 0.45) * by; pos[i * 3 + 2] = o.z + (r() - 0.5) * bx; // 상자 크기가 바뀌니 새 상자에 고루
+    }
+    geo.attributes.color.needsUpdate = true; geo.attributes.position.needsUpdate = true;
+    mat.map = tex[k]; mat.size = K.size; mat.alphaTest = K.test ?? 0.35; mat.opacity = K.opacity ?? 1; mat.needsUpdate = true;
+    tint();
   };
+  const setNight = (win) => { if (Math.abs(win - night) < 0.02) return; night = win; tint(); };
   const update = (dt, t, cam) => {
     if (!kind) return;
-    const K = KIND[kind];
+    const K = KIND[kind], [bx, by] = K.box || [BX, BY];
     center = cam;
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < count; i++) {
       const s = seed[i];
       let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
       y -= K.speed * (0.7 + s * 0.6) * dt;
       x += Math.sin(t * (0.8 + s) + s * 40) * K.sway * dt + 0.25 * dt;
       z += Math.cos(t * (0.7 + s) + s * 17) * K.sway * dt;
       // 카메라 둘레 상자 안으로 감싸기
-      const wx = (v, c, B) => v - c > B / 2 ? v - B : v - c < -B / 2 ? v + B : v;
-      x = wx(x, cam.x, BX); z = wx(z, cam.z, BX);
-      if (y < cam.y - BY * 0.45) y += BY;
-      if (y > cam.y + BY * 0.55) y -= BY;
+      x = wx(x, cam.x, bx); z = wx(z, cam.z, bx);
+      if (y < cam.y - by * 0.45) y += by;
+      if (y > cam.y + by * 0.55) y -= by;
+      if (K.near) { const dx = x - cam.x, dz = z - cam.z; if (dx * dx + dz * dz < K.near * K.near) x += dx < 0 ? -2 * K.near : 2 * K.near; } // 카메라 둘레 빈 기둥 (비)
       pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
     }
     geo.attributes.position.needsUpdate = true;
   };
-  return { points, setKind, update };
+  return { points, setKind, setNight, update };
 }
 
 // ---------------------------------------------------------------- 상징물

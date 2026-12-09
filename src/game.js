@@ -572,7 +572,7 @@ export class Game {
   dateText() {
     const d = this.day, sem = Math.floor(d / TERM_DAYS), week = Math.floor((d % TERM_DAYS) / 7) + 1;
     const st = seasonState(d);
-    return `${2026 + Math.floor(sem / 2)}년 ${sem % 2 + 1}학기 ${week}주차 ${DAYS[d % 7]} · ${SEASON_LABEL[st.season]}${st.snowing ? ' 눈' : ''}`;
+    return `${2026 + Math.floor(sem / 2)}년 ${sem % 2 + 1}학기 ${week}주차 ${DAYS[d % 7]} · ${SEASON_LABEL[st.season]}${st.snowing ? ' 눈' : st.raining ? ' 비' : ''}`;
   }
   timeText() {
     const m = Math.floor(this.minuteOfDay);
@@ -2424,7 +2424,7 @@ export class Game {
   // 계절 고르기: 자동이면 학사 일정(1학기 3월~6월, 2학기 9월~12월)을 따른다
   openSeason() {
     const d = dateOfDay(this.day), now = seasonSetting();
-    const opts = ['auto', ...SEASONS, 'snow'];
+    const opts = ['auto', ...SEASONS, 'snow', 'rain'];
     this.modal('🍂 계절', `<p class="muted small">오늘은 ${d.month}월 ${d.date}일이에요. 자동으로 두면 학사 일정에 따라 초봄 → 벚꽃 → 봄 → 여름 → 초가을 → 단풍 → 늦가을 → 겨울로 바뀌어요.</p>`,
       opts.map((v) => ({ label: `${v === now ? '✓ ' : ''}${SETTING_LABEL(v)}`, onClick: () => { setSeasonSetting(v); this.refreshHUD(); } })));
   }

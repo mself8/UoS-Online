@@ -1,11 +1,11 @@
-// 주변 소리 (몰입감, 사용자 2026-12-09 "웅 다 좋은 듯"): 낮엔 새소리(까치·참새), 여름 낮엔 매미, 여름·가을 밤엔 귀뚜라미, 사람이 많은 곳엔 웅성거림.
+// 주변 소리 (몰입감, 사용자 2026-12-09 "웅 다 좋은 듯"): 낮엔 새소리(까치·참새), 여름 낮엔 매미, 여름·가을 밤엔 귀뚜라미, 사람이 많은 곳엔 웅성거림, 비 오는 날은 빗소리.
 // 눈 오는 날은 새가 없고 전체가 조용하다. 소리 파일 없이 효과음(sfx.js)처럼 잡음·사인으로 만들고, 효과음 켜고 끄기(⚙️ 🔊)를 따른다.
 // 크기는 배경 음악(평균 -26 dBFS)보다 한참 작게: 새·귀뚜라미는 최고 -34~-37, 매미 -32, 붐비는 곳 웅성거림은 평균 -44 dBFS 쯤. 휴대폰 부담: 늘 도는 줄기는 웅성거림 하나(처음 필요할 때 만든다)뿐이고, 새·매미·귀뚜라미는 한 소절마다 짧게 만들고 버린다.
 // 장면·대화 동안은 반으로 줄이고, 실내 세트 장면(바깥 캠퍼스를 숨긴 때)과 처음 화면에선 끈다. 0.25초마다 (게임 루프와 따로)
 import { sfx } from './sfx.js';
 import { seasonState } from './season.js';
 
-const BUS = 0.9;
+const BUS = 0.9, RAIN = 0.05;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class Ambience {
@@ -50,6 +50,17 @@ export class Ambience {
     const F = g.fun, ev = F?.ev && F.evOpen() ? F.ev : null, evD = ev ? Math.hypot(ev.x - g.player.pos.x, ev.z - g.player.pos.z) : Infinity;
     const lvl = Math.max(Math.min(1, this.crowdN / 14), ev?.key === 'festival' && evD < 70 ? 1 : ev && evD < 25 ? 0.5 : 0);
     if (lvl > 0.05 || this.crowd) this.murmur(c, t, Math.round(lvl * 10) / 10);
+    if (st.raining || this.rainG) this.rain(c, t, st.raining ? 1 : 0);
+  }
+
+  // 빗소리: 잡음을 높은 띠로 거른 쏴아 (처음 비 올 때 만든다)
+  rain(c, t, on) {
+    if (!this.rainG) {
+      this.rainG = this.gain(c, 0, this.bus);
+      const s = c.createBufferSource(); s.buffer = sfx.R.noise; s.loop = true; s.start(0, Math.random());
+      s.connect(this.filter(c, 'highpass', 600, 0.5, this.filter(c, 'lowpass', 6500, 0.5, this.rainG)));
+    }
+    this.level('rainV', this.rainG.gain, on ? RAIN : 0, t, 1.5);
   }
 
   // 플레이어 둘레 R m 안에서 걷거나 서 있는 사람 수 (일행 포함)

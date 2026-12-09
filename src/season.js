@@ -38,6 +38,15 @@ export function snowDay(day) {
   return seasonOf(d.month, d.date) === 'winter' && hash(day) < 0.4;
 }
 
+// 비 오는 날 (몰입감, 사용자 2026-12-09): 겨울이 아닌 날 가운데 여름(장마)은 넷에 하나, 나머지는 여덟에 하나.
+// 대동제(5월 18~20일)와 게임 첫날(입학식)은 맑게
+export function rainDay(day) {
+  if (day <= 0) return false;
+  const d = dateOfDay(day), s = seasonOf(d.month, d.date);
+  if (s === 'winter' || (d.month === 5 && d.date >= 18 && d.date <= 20)) return false;
+  return hash(day + 0.37) < (s === 'summer' ? 0.25 : 0.125);
+}
+
 // 잔디 색 (여름을 1로 둔 배율, 선형 색 공간): 겨울 잔디(들잔디)는 누렇게 마른다
 const GRASS = {
   early: '#8f8a5a', blossom: '#809a52', spring: '#72984d', summer: '#6e8f4e',
@@ -53,21 +62,22 @@ export function grassTint(season) {
 // 한낮 해 높이 배율 (봄가을 = 1): 서울의 한낮 고도는 여름 76도, 봄가을 52도, 겨울 29도쯤
 export const SUN_HEIGHT = { early: 0.85, blossom: 1, spring: 1.12, summer: 1.25, autumn: 1, foliage: 0.88, late: 0.78, winter: 0.62 };
 
-// 떨어지는 것: 벚꽃잎, 낙엽, 눈
-export function fallingOf(season, snowing) {
+// 떨어지는 것: 벚꽃잎, 낙엽, 눈, 비
+export function fallingOf(season, snowing, raining) {
+  if (raining) return 'rain';
   if (snowing) return 'snow';
   if (season === 'blossom') return 'petal';
   if (season === 'foliage' || season === 'late') return 'leaf';
   return null;
 }
 
-// 설정에서 고른 계절 (localStorage). 'auto' 면 게임 달력을 따른다. 'snow' 는 눈 오는 겨울날
+// 설정에서 고른 계절 (localStorage). 'auto' 면 게임 달력을 따른다. 'snow' 는 눈 오는 겨울날, 'rain' 은 오늘 계절에 비
 export const SEASON_KEY = 'uos-online-season';
 let cached = null;
 export function seasonSetting() {
   if (cached) return cached;
   const q = new URLSearchParams(location.search).get('season');
-  if (q && (SEASONS.includes(q) || q === 'snow')) return (cached = q);
+  if (q && (SEASONS.includes(q) || q === 'snow' || q === 'rain')) return (cached = q);
   try { cached = localStorage.getItem(SEASON_KEY) || 'auto'; } catch { cached = 'auto'; }
   return cached;
 }
@@ -75,13 +85,15 @@ export function setSeasonSetting(v) {
   cached = v;
   try { localStorage.setItem(SEASON_KEY, v); } catch { /* 저장 못 하면 이번만 */ }
 }
-export const SETTING_LABEL = (v) => (v === 'auto' ? '자동 (학사 일정)' : v === 'snow' ? '눈 오는 겨울날' : SEASON_LABEL[v]);
+export const SETTING_LABEL = (v) => (v === 'auto' ? '자동 (학사 일정)' : v === 'snow' ? '눈 오는 겨울날' : v === 'rain' ? '비 오는 날' : SEASON_LABEL[v]);
 
-// 지금 보여 줄 계절: { season, snowing(눈이 내리는 중), cover(쌓인 눈 0~1) }
+// 지금 보여 줄 계절: { season, snowing(눈이 내리는 중), raining(비가 오는 중), cover(쌓인 눈 0~1) }
 export function seasonState(day) {
   const set = seasonSetting();
-  if (set === 'snow') return { season: 'winter', snowing: true, cover: 1 };
-  if (set !== 'auto') return { season: set, snowing: false, cover: 0 };
-  const d = dateOfDay(day), snowing = snowDay(day);
-  return { season: seasonOf(d.month, d.date), snowing, cover: snowing ? 1 : snowDay(day - 1) ? 0.55 : 0 };
+  if (set === 'snow') return { season: 'winter', snowing: true, raining: false, cover: 1 };
+  const d = dateOfDay(day);
+  if (set === 'rain') return { season: seasonOf(d.month, d.date), snowing: false, raining: true, cover: 0 };
+  if (set !== 'auto') return { season: set, snowing: false, raining: false, cover: 0 };
+  const snowing = snowDay(day);
+  return { season: seasonOf(d.month, d.date), snowing, raining: rainDay(day), cover: snowing ? 1 : snowDay(day - 1) ? 0.55 : 0 };
 }

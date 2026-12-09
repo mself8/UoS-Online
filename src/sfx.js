@@ -69,7 +69,7 @@ function bell(c, out, t, f, peak, d, parts = [[1, 1], [2.76, 0.35], [5.4, 0.12]]
 // ------------------------------------------------------------ 소리들 (c, out, t, 재료, 옵션)
 // 크기: 배경 음악은 최고 -11·평균 -26 dBFS 쯤 (시험 창에서 잼). 발소리는 최고 -28 dBFS 안팎, 단추 -26, 알림·종 -21~-24, 불꽃 바로 아래 -20
 const SOUNDS = {
-  // 발소리. surf: pave(보도블록) · grass(잔디) · stone(계단·단) · snow(쌓인 눈)
+  // 발소리. surf: pave(보도블록) · grass(잔디) · stone(계단·단) · snow(쌓인 눈) · wet(비에 젖은 포장·계단)
   step(c, out, t, R, { surf = 'pave', run = false, vol = 1 }) {
     const v = 0.85 * vol * (run ? 1.25 : 1) * jit(1, 0.2);
     if (surf === 'grass') {
@@ -78,6 +78,9 @@ const SOUNDS = {
     } else if (surf === 'snow') { // 뽀드득: 짧은 잡음 알갱이 몇 개
       for (let k = 0; k < 4; k++) hiss(c, out, R.noise, t + k * 0.022 + Math.random() * 0.012, { f: jit(1900, 0.3), q: 0.9, a: 0.002, peak: 0.08 * v * (1 - k * 0.15), d: 0.035 });
       tone(c, out, t, { f0: 90, f1: 60, glide: 0.04, peak: 0.03 * v, d: 0.05 });
+    } else if (surf === 'wet') { // 찰박
+      hiss(c, out, R.noise, t, { f: jit(2400, 0.2), q: 0.5, a: 0.004, peak: 0.045 * v, d: 0.09, f1: 1200 });
+      tone(c, out, t, { f0: 110, f1: 70, glide: 0.04, peak: 0.035 * v, d: 0.05 });
     } else { // 보도블록·돌: 굽 '톡' + 쓸리는 소리
       const stone = surf === 'stone';
       hiss(c, out, R.noise, t, { f: jit(stone ? 2300 : 1400, 0.2), q: stone ? 1.8 : 1.2, a: 0.002, peak: (stone ? 0.075 : 0.065) * v, d: stone ? 0.035 : 0.05 });
@@ -194,13 +197,13 @@ class Sfx {
     const vol = Math.min(1, Math.max(0, 1 - (far - 9) / 20)); // 카메라가 멀리 있는 장면이면 작게
     if (vol > 0.05) this.play('step', { surf: this.surface(g, p.pos.x, p.pos.z), run: p.running, vol });
   }
-  // 발밑: 계단·단·다리 위(지형보다 높은 면) = stone, 포장(길·광장) = pave, 나머지 = grass. 눈이 쌓인 날은 포장 밖이 snow
+  // 발밑: 계단·단·다리 위(지형보다 높은 면) = stone, 포장(길·광장) = pave, 나머지 = grass. 눈이 쌓인 날은 포장 밖이 snow, 비 오는 날은 잔디 밖이 wet
   surface(g, x, z) {
     const W = g.world, st = seasonState(g.day);
-    if (W.groundAt(x, z) > W.terrain.heightAt(x, z) + 0.05) return 'stone';
+    if (W.groundAt(x, z) > W.terrain.heightAt(x, z) + 0.05) return st.raining ? 'wet' : 'stone';
     const paved = W.paved ? W.paved(x, z) : true;
     if (st.cover > 0.5) return paved ? 'pave' : 'snow';
-    return paved ? 'pave' : 'grass';
+    return paved ? (st.raining ? 'wet' : 'pave') : 'grass';
   }
 }
 
