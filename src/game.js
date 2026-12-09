@@ -511,6 +511,7 @@ export class Game {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.s)); } catch { /* 저장 공간 없음 */ }
   }
   start() {
+    this.inCampus = undefined; // 지역 제목 카드 (checkZones): 시작한 자리에선 띄우지 않는다
     $('hud').classList.remove('hidden');
     if (this.input.isTouch) $('touch').classList.remove('hidden');
     this.rollDaily();
@@ -688,6 +689,10 @@ export class Game {
     const p0 = pts[0]?.P;
     this.nearPlaces = [...pts.filter((o) => o.P === p0 || Math.hypot(o.P.point[0] - p0.point[0], o.P.point[1] - p0.point[1]) < 1).map((o) => o.P), ...inside.filter((P) => !P.point)];
     $('where').textContent = nearD <= 18 ? `${near.name}${nearD > 0 ? ' 근처' : ''}` : '';
+    // 캠퍼스에 들어오면 (하루 처음) 위 가운데에 학교 이름과 날짜 카드 (지역 제목). 게임을 시작한 자리는 세지 않는다 (inCampus 가 처음엔 undefined)
+    const inC = pointInPoly(x, z, this.data.campus);
+    if (inC && this.inCampus === false && this.campusCardDay !== this.day) { this.campusCardDay = this.day; this.areaCard('서울시립대학교', this.dateText()); }
+    this.inCampus = inC;
 
     // 상호작용 대상 고르기: 인물, 지나가는 사람, 고양이, 따릉이, 장소
     // 가장 가까운 것을 고른다. 장소는 거리 2m로 친다.
@@ -1975,6 +1980,16 @@ export class Game {
     $('toasts').appendChild(el);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
     setTimeout(() => el.remove(), cls.includes('quest') ? 6700 : cls.includes('bond') ? 5300 : 3300); // 퀘스트 알림은 2초 더 (사용자 2026-12-08), 친해졌다는 알림도 2초 더 (사용자 2026-12-09)
+  }
+
+  // 지역 제목 카드 (checkZones 가 캠퍼스에 들어올 때 부른다): 큰 이름과 작은 글이 잠깐 떴다가 사라진다. 모양은 style.css 맨 끝
+  areaCard(title, sub) {
+    let el = $('area-card');
+    if (!el) { el = document.createElement('div'); el.id = 'area-card'; document.body.appendChild(el); }
+    el.innerHTML = `<b>${esc(title)}</b><small>${esc(sub)}</small>`;
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    clearTimeout(this.areaT);
+    this.areaT = setTimeout(() => el.classList.remove('on'), 3600);
   }
 
   // ---------------------------------------------------------- 대화창
