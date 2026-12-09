@@ -138,6 +138,8 @@ body:has(#modal:not(.hidden)) #st-goal { display: none; }
 @keyframes st-phone { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: none; } }
 @keyframes st-blink { 50% { opacity: 0; } }
 
+/* 학식 장면 건너뛰기 단추 (haksik.js) */
+#hs-skip { position: fixed; top: 14px; right: 14px; z-index: 39; padding: 7px 14px; border: 1px solid rgba(255,255,255,.4); border-radius: 999px; background: rgba(10,14,20,.5); color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 /* 새 칭호 알림 (사용자 2026-12-09 "칭호 받을 때 좀 칭호 받앗다는 알람? 좀 멋지게 화면을 구성해줘"): 가운데 빛살과 금빛 이름, 3.4초 뒤 사라진다. 조작은 막지 않는다 */
 #title-up { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; overflow: hidden; }
 #title-up .tu-dim { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.6), rgba(0,0,0,0) 65%); animation: tu-fade .4s both; }

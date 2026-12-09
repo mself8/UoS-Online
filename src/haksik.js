@@ -320,7 +320,7 @@ export async function runHaksik(g, P, c) {
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); doSkip(); } };
   const btn = document.createElement('button');
   btn.textContent = g.input.isTouch ? '⏭ 건너뛰기' : '⏭ 건너뛰기 (Esc)';
-  btn.style.cssText = 'position:fixed;top:14px;right:14px;z-index:39;padding:7px 14px;border:1px solid rgba(255,255,255,.4);border-radius:999px;background:rgba(10,14,20,.5);color:#fff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer';
+  btn.id = 'hs-skip'; // 모양은 story.css
   btn.onclick = (e) => { e.stopPropagation(); doSkip(); };
   // 대사: 말하는 사람을 비추고 (keep 이면 지금 카메라 그대로), 말하는 동안은 숟가락을 내려놓는다
   const say = async (lines, keep = false) => {
