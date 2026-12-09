@@ -3,14 +3,15 @@
 import * as THREE from 'three';
 
 // 걸을 수 있는 길과 걷기 비용 배율 (보도를 조금 더 좋아하게)
-const COST = {
+export const COST = {
   footway: 1, pedestrian: 1, path: 1.05, cycleway: 1.05, steps: 1.15, living_street: 1.05, track: 1.1,
   service: 1.15, residential: 1.15, unclassified: 1.15, tertiary: 1.2, secondary: 1.25, secondary_link: 1.25,
 };
 export const WALK_SPEED = 1.25; // m/s (걸어서 몇 분)
 
 export class Router {
-  constructor(data, world) {
+  // cost: 길 종류마다 걷기 비용 배율 (없거나 0 이면 그 길은 안 걷는다. 예: 계단 없는 길 = { ...COST, steps: 0 })
+  constructor(data, world, cost = COST) {
     const X = [], Z = [], adj = [], key = new Map();
     const node = (x, z) => {
       const k = `${Math.round(x * 2)},${Math.round(z * 2)}`;
@@ -25,7 +26,7 @@ export class Router {
     };
     const solid = (x, z) => { const c = world.isBlocked(x, z, 0); return !!c && !c.prop && !c.water; };
     for (const r of data.roads) {
-      const f = COST[r.t];
+      const f = cost[r.t];
       if (!f || r.pts.length < 2) continue;
       const pts = r.area ? [...r.pts, r.pts[0]] : r.pts; // 광장은 둘레를 걷는다
       // 긴 구간은 8m 마다 점을 넣는다 (길 한가운데서도 가까운 점이 잡히게)
