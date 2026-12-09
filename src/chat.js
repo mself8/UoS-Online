@@ -18,6 +18,7 @@ const GROUP = ['harin', 'jungin', 'dakyung', 'junseo', 'seyeon', 'kjunho', 'juns
 const DAYS = '월화수목금토일';
 const wa = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '과' : '와'; }; // 받침 있으면 '과'
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const TERM = 112; // 한 학기 = 게임 112일 (season.js)
 // 내 생일을 챙기는 날인가: 'day' 생일 당일, 'late' 생일이 방학(게임 달력에 없는 날)이었으면 다음 학기 개강 날 (사용자 2026-12-08 "생일 버그 고쳐줘").
 //   첫 학기 개강 날(입학식, d = 0)은 아직 서로 모르는 사이라 늦은 생일을 챙기지 않는다. 날짜는 월*100+일로 견줘서 2월 29일도 방학 쪽에 들어간다
 export function bdayIs(bd, d) {
@@ -214,6 +215,11 @@ export class Chat {
     if (tday === 70) this.queue(base + 9 * 60 + 5, 'dakyung', '💰 다음 학기 국가장학금 신청 기간이야 (13주차까지)! 안 하면 교내 경제지원장학도 못 받는대. 가방 → 📱 학교생활', { keep: true });
     // 팀플 발표 날 아침 (story_team.js): 준호가 단톡방에 (팀플 조 단톡은 따로 없어서 과 단톡에)
     const T = g.s.flags?.team;
+    // 정송윤 선배 개인 톡 (사용자 2026-12-09 피드백 아이디어: 교과서 거래는 "퀘스트 말고 선배가 알려주는 식", 튜터링은 "선배가 언급만"):
+    //   개강 다음 날 전공책은 에타 책방에서 중고로 먼저, 첫 학기 3주차 수업이 어려우면 튜터링. 에타 자유게시판의 전공책 값·대출 예약 글을 읽고 쓴 말 (원문은 옮기지 않음)
+    if (tday === 1) this.queue(base + 10 * 60 + 30, 'senior', d < TERM ? '전공책은 새로 사면 꽤 비싸! 에타 책방에 선배들이 쓰던 1학년 전공책을 싸게 올리니까 먼저 찾아봐 📚 도서관에서 빌려도 되는데 인기 있는 책은 예약이 밀려 ㅠ'
+      : '이번 학기 전공책도 에타 책방부터 찾아봐! 지난 학기에 다 본 책은 책방에 올려서 팔아도 되고 ㅎㅎ', { dm: true, keep: true });
+    if (d === 15) this.queue(base + 20 * 60 + 30, 'senior', '수업 따라가기 힘든 과목 있으면 튜터링도 알아봐! 그 과목 잘하는 선배가 몇 명 모아서 같이 봐 주는 거야. 모집 공고는 학교 공지에 올라와 (학생회관 📌 공지 게시판)', { dm: true, keep: true });
     if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 강의실 가서 우리 조 발표하자! 떨지 말고 하던 대로 💪`, { keep: true });
     const bk = bdayIs(g.s.birthday, d); // 내 생일 (새 게임에서 고름): 아침에 동기들 축하. 방학 중 생일은 개강 날에 늦게
     if (bk) {
@@ -267,7 +273,8 @@ export class Chat {
         c.inv = i;
         // 다른 동기 둘이 콜
         e.inv.who.slice(1).forEach((f, k) => this.queue(s.t + 3 + k * 4 + Math.random() * 3, f, pick(REPLIES)));
-      } else this.post(e.f, e.x);
+      } else if (e.dm) this.g.story.phone({ from: e.f, text: e.x }); // 개인 톡 (선배 팁): 휴대폰 알림 + 개인 톡방
+      else this.post(e.f, e.x);
     }
     // 번개가 지나갔다
     const inv = this.invite();
