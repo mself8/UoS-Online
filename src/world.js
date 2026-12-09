@@ -39,6 +39,7 @@ import { buildEscalators } from './escalator.js';
 import { cutRoads } from './roadcut.js';
 import { buildTactile } from './tactile.js';
 import { buildRoadBits } from './roadbits.js';
+import { buildMapBoards, MAP_BOARD_KEEP } from './mapboards.js';
 import { faceMatch, buildWallArt, buildIvy, buildEave, buildGableTrim, buildRoofProps, buildFrame3d, buildLouvers, buildCrown, setIvySeason, setWallArtNight, shadeLift } from './wallart.js';
 
 // 계절 값 (바닥 잔디 색, 눈 덮임). 바닥과 지붕 셰이더가 함께 쓴다
@@ -2271,7 +2272,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...WLP.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
-  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES, ...STU_KEEP]; // 나무, 관목을 두지 않는 자리
+  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES, ...STU_KEEP, ...MAP_BOARD_KEEP]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
@@ -2281,6 +2282,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   TAC.group.name = '점자블록'; scene.add(TAC.group);
   const RBT = buildRoadBits(paths.zebra || [], data, terrain, { snowU: SEASON_U.uSnow }, opts); // 과속방지턱·볼라드 (OSM)
   RBT.group.name = '과속방지턱·볼라드'; scene.add(RBT.group);
+  const MB = buildMapBoards(data, terrain, opts); // 캠퍼스 종합안내도 (정문, 후문)
+  MB.group.name = '종합안내도'; scene.add(MB.group);
   paths.walkOn = paths.carOn = null; // 보도·차도 격자(합쳐 50MB 남짓)를 붙잡지 않게 (휴대폰 메모리)
   const K = buildCourts(data, terrain, opts);
   K.group.name = '코트'; scene.add(K.group);
@@ -2398,7 +2401,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     return d + (L.roadMask.on(x, z, 0, true) ? 0.08 : 0.05);
   };
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
-  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...SH.props, ...BN.props, ...SIG.colliders, ...RBT.props]) {
+  for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...SH.props, ...BN.props, ...SIG.colliders, ...RBT.props, ...MB.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
     const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
     B.colliders.push(c); grid.add(c, c);
