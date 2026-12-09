@@ -402,6 +402,7 @@ export class FollowCam {
     this.world = world;
     this.yaw = -Math.PI / 2; // 동쪽을 바라보게 (카메라는 서쪽 뒤에)
     this.pitch = 0.32;
+    this.minPitch = -0.15; // 올려다보는 한계. 대동제 밤 불꽃 아래에선 events.js 가 더 내린다
     this.dist = 5.5; // 배틀그라운드식: 어깨 너머 가까이 (휠로 3~40m)
     this.cur = 5.5;
     this.target = new THREE.Vector3();
@@ -413,7 +414,8 @@ export class FollowCam {
     const alt = !!input.keys?.has('alt');
     if (alt) this.free ||= { yaw: this.yaw, pitch: this.pitch };
     this.yaw -= input.look.dx * 0.005;
-    this.pitch = Math.min(1.25, Math.max(-0.15, this.pitch + input.look.dy * 0.004));
+    const lo = this.minPitch, p = Math.min(1.25, this.pitch + input.look.dy * 0.004);
+    this.pitch = p >= lo ? p : this.pitch < lo ? Math.max(p, this.pitch + (lo - this.pitch) * Math.min(1, dt * 3)) : lo; // 한계가 다시 오르면 끊지 않고 천천히 돌아온다
     if (!alt && this.free) {
       const d = Math.atan2(Math.sin(this.free.yaw - this.yaw), Math.cos(this.free.yaw - this.yaw)), k = Math.min(1, dt * 12); // 가까운 쪽으로 돈다
       this.yaw += d * k; this.pitch += (this.free.pitch - this.pitch) * k;

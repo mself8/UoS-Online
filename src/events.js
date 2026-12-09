@@ -610,8 +610,13 @@ export class Fun {
       const e = this.ev;
       this.fw.update(dt, fire ? { x: e.x, y: this.g.world.groundAt(e.x, e.z), z: e.z, rot: e.obj.rotation.y } : null);
     }
+    // 불꽃 아래(무대 90m 안)에선 하늘을 더 올려다볼 수 있게 한다 (player.js FollowCam.minPitch). 보통 한계로는 불꽃이 화면 위로 벗어난다
+    const P = this.g.player.pos, under = fire && Math.hypot(P.x - this.ev.x, P.z - this.ev.z) < 90;
+    this.g.cam.minPitch = under ? -0.6 : -0.15;
+    if (under && this.fwTip !== this.day) { this.fwTip = this.day; this.g.toast(this.g.input.isTouch ? '🎆 불꽃놀이! 화면을 위로 밀면 하늘을 올려다봐요' : '🎆 불꽃놀이! 마우스를 위로 올리면 하늘을 올려다봐요'); }
   }
   hideAll() {
+    this.g.cam.minPitch = -0.15;
     this.group.visible = false; this.day = -1;
     this.clearWatchers(this.ev); this.clearWatchers(this.fair);
   }
