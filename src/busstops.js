@@ -1,0 +1,196 @@
+// 버스 정류장: 정류장 기둥(둥근 버스 표지, 세로 안내판), 벤치, 쉘터.
+// 근거: OpenStreetMap (© OpenStreetMap contributors, ODbL) highway=bus_stop 점 (Overpass 2026-12-09, 게임 범위).
+//   shelter=yes 인 곳에 쉘터, bench=yes 인 곳에 벤치 (쉘터 안에는 늘 벤치). 태그가 없으면 기둥만.
+//   안내판 글씨는 OSM name 과 route_ref.
+// 모양은 카카오 로드뷰를 참고했다 (사진은 레포에 넣지 않는다).
+//   서울시립대입구 (2025-06): 둥근 버스 표지를 단 기둥과 세로 노선 안내판, 등받이 없는 나무 벤치. 쉘터 없음.
+//   시립대입구 (2025-06): 평지붕, 유리 뒷판, 끝에 밝은 광고판, 안에 벤치. 길이 4~5m.
+// 가운데 버스전용차로 길(lanes.js r.bus: 망우로 등)의 정류장은 길 가운데 섬 위에 있어 여기서는 두지 않는다.
+// 자리: OSM 점에서 가장 가까운 차도의 가장자리(lanes.js 폭)에서 보도 쪽으로. 벤치와 쉘터는 차도를 본다.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { meshHeight } from './paths.js';
+import { roadW } from './landscape.js';
+
+const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+// [x, z, 이름, shelter, bench, route_ref] (OSM 점 번호는 줄 끝)
+const STOPS = [
+  [-1075.0, 131.4, '청량리미주상가앞', 0, 0, ''], // 8721382293
+  [-1069.2, -382.6, '청량리한신아파트.청량사입구', 0, 0, ''], // 8721382290
+  [-1063.0, 138.4, '청량리미주상가앞', 1, 1, ''], // 12241031054
+  [-1043.3, -388.4, '청량리한신아파트.청량사입구', 0, 0, '2228'], // 357873240
+  [-980.9, 46.5, '청량리미주아파트.동대문세무서', 0, 0, ''], // 12241031055
+  [-877.1, -340.6, '동대문노인종합복지관', 0, 0, ''], // 13149289735
+  [-863.3, -327.8, '동대문노인종합복지관', 0, 0, ''], // 8721382289
+  [-811.9, -139.5, '서울성심병원', 1, 1, ''], // 8721382313
+  [-765.0, -172.1, '서울성심병원', 1, 1, '3216;202;241;3215;201;2219;260;2227;420;720;2012;1227;1221;1222;271;1224;270;2230;272;261;2228;105;120;147;410;3220'], // 357877897
+  [-739.4, 278.9, '청량리소화물취급소', 0, 0, ''], // 8721382252
+  [-719.4, 282.2, '청량리소화물취급소', 0, 0, ''], // 8721382267
+  [-663.5, -356.9, '떡전교사거리.동대문노인복지관', 1, 1, '272;261;270;1224;2227;2219;147;271;241;2012;1227;260;201;202;1221;1222;120;105'], // 357832678
+  [-637.5, 127.8, '영광빌딩', 0, 0, ''], // 8721382253
+  [-632.0, -416.5, '시조사', 0, 0, ''], // 12241031056
+  [-624.1, 133.4, '영광빌딩', 0, 0, ''], // 8721382266
+  [-604.2, -166.6, '떡전교앞', 1, 0, ''], // 8721382303
+  [-597.4, -200.9, '떡전교앞', 0, 0, ''], // 8721382304
+  [-555.7, -0.6, '서울시립대', 1, 1, ''], // 8721382254
+  [-536.2, -86.1, '시립대입구', 1, 1, ''], // 8721382264
+  [-490.5, 34.7, '서울시립대입구(공항버스정류장)', 0, 1, ''], // 13525478102
+  [-483.8, 45.4, '서울시립대입구', 0, 1, '602'], // 357963333
+  [-476.8, 56.1, '서울시립대학교앞', 0, 0, '2230;3215;3216;3220;410;420;1227;720'], // 357872554
+  [-474.9, 19.7, '서울시립대입구', 0, 1, '602'], // 13525478101
+  [-439.8, -660.8, '회기동현대아파트', 0, 0, '120;1222;147;261'], // 357824183
+  [-430.5, -635.8, '우산빌딩앞', 0, 0, '1222;261;120;147'], // 357871183
+  [-375.9, -511.7, '휘경동입구', 0, 0, '201;260;241;2228;2219;2227;1224;1221;1227;2012;271;270;272;202;105'], // 357831016
+  [-239.5, 430.5, '서울시동부교육지원청.해성국제컨벤션고교', 0, 0, '2230;3215;720;420;410;3216'], // 357872423
+  [-211.2, -613.7, '시조사삼거리.회기역', 1, 0, '2227;2219;1227;105;202;201;2012;260;272;271;270;2228;1221;1224;241'], // 357873338
+  [-150.3, -756.0, '회기역', 0, 0, ''], // 8721382284
+  [-62.9, -740.7, '회기역종점', 0, 0, ''], // 8721382261
+  [-59.1, -746.7, '회기역종점', 0, 0, '2211'], // 357875323
+  [93.5, -736.2, '삼육서울병원', 0, 0, ''], // 8721382312
+  [95.4, -726.2, '삼육서울병원.삼육보건대학교', 1, 0, '1227;1221;1224;241;202;2227;272;105;270;260;2012;271;2228;201;2219'], // 357869951
+  [215.0, -760.7, '삼육서울병원.삼육보건대학교', 1, 1, '270;105;201;260;271;241;1221;272;2227;2219;2012;202;1227;1224;2228'], // 357833676
+];
+const CAR = new Set(['secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'living_street', 'service']);
+const SH = { len: 4.6, dep: 1.6, h: 2.55 }; // 쉘터 길이, 깊이, 지붕 밑 높이
+
+function nearestCarRoad(roads, x, z) {
+  let best = null;
+  for (const r of roads) {
+    if (r.area || r.hidden || r.pts.length < 2 || !CAR.has(r.t)) continue;
+    const P = r.pts;
+    for (let i = 1; i < P.length; i++) {
+      const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      if (L2 < 1e-6) continue;
+      const s = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * s, pz = az + dz * s, d = Math.hypot(x - px, z - pz);
+      if (!best || d < best.d) { const L = Math.sqrt(L2); best = { r, x: px, z: pz, t: [dx / L, dz / L], d }; }
+    }
+  }
+  return best;
+}
+
+// 자리 잡기 (world.js 에서 나무를 심기 전에: keep 자리에는 나무·벤치·가로등을 두지 않는다)
+export function planBusStops(data) {
+  const list = [], keep = [];
+  for (const [ox, oz, name, shelter, bench, routes] of STOPS) {
+    const nr = nearestCarRoad(data.roads, ox, oz);
+    if (!nr || nr.d > 25 || nr.r.bus) continue; // 가운데 버스전용차로 정류장(섬 위)은 두지 않는다
+    const w = roadW(nr.r) || 6;
+    let n = [-nr.t[1], nr.t[0]];
+    if ((ox - nr.x) * n[0] + (oz - nr.z) * n[1] < 0) n = [-n[0], -n[1]]; // 차도 → 보도 쪽
+    const edge = (o, a = 0) => [nr.x + n[0] * (w / 2 + o) + nr.t[0] * a, nr.z + n[1] * (w / 2 + o) + nr.t[1] * a];
+    const s = { name, routes, t: nr.t, n, pole: edge(0.55, 0) };
+    if (shelter) s.shelter = edge(0.45 + SH.dep / 2, SH.len / 2 + 1.0);
+    else if (bench) s.bench = edge(1.3, 1.6);
+    list.push(s);
+    const box = (c, hl, hd) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [c[0] + nr.t[0] * hl * a + n[0] * hd * b, c[1] + nr.t[1] * hl * a + n[1] * hd * b]);
+    keep.push(box(s.pole, 0.8, 0.8));
+    if (s.shelter) keep.push(box(s.shelter, SH.len / 2 + 0.5, SH.dep / 2 + 0.4));
+    if (s.bench) keep.push(box(s.bench, 1.3, 0.7));
+  }
+  return { list, keep };
+}
+
+// 안내판 그림: 정류장 이름과 노선 번호 (이름마다 한 칸, 한 장에 모은다)
+function panelAtlas(names) {
+  const TW = 128, TH = 256, cols = 8, rows = Math.max(1, Math.ceil(names.length / cols));
+  const c = document.createElement('canvas'); c.width = TW * cols; c.height = TH * rows;
+  const g = c.getContext('2d'), uv = new Map();
+  names.forEach(({ key, name, routes }, i) => {
+    const x0 = (i % cols) * TW, y0 = Math.floor(i / cols) * TH;
+    g.fillStyle = '#f4f5f2'; g.fillRect(x0, y0, TW, TH);
+    g.fillStyle = '#1f6b4a'; g.fillRect(x0, y0, TW, 34);
+    g.fillStyle = '#ffffff'; g.font = `700 18px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('정류장', x0 + TW / 2, y0 + 18);
+    // 이름: 점(.)과 괄호에서 줄을 바꾸고, 긴 줄은 글자 수로 자른다 (세 줄까지)
+    const parts = name.replace(/\(/g, '\n(').split(/[.\n]/).flatMap((p) => (p.length > 7 ? [p.slice(0, 7), p.slice(7)] : [p])).filter(Boolean).slice(0, 3);
+    g.fillStyle = '#16191c'; g.font = `800 19px ${FONT}`;
+    parts.forEach((p, k) => g.fillText(p, x0 + TW / 2, y0 + 56 + k * 24));
+    const rs = routes ? routes.split(';').slice(0, 12) : [];
+    g.font = `700 15px ${FONT}`;
+    rs.forEach((r, k) => {
+      const cx = x0 + 10 + (k % 2) * 56, cy = y0 + 56 + parts.length * 24 + 6 + Math.floor(k / 2) * 24;
+      g.fillStyle = r.length === 4 ? '#4f9e2b' : r.length === 3 && r[0] !== '6' ? '#3b5ba5' : '#7a7f86'; // 4자리 지선 초록, 3자리 간선 파랑
+      g.fillRect(cx, cy, 52, 20); g.fillStyle = '#ffffff'; g.fillText(r, cx + 26, cy + 10.5);
+    });
+    uv.set(key, [x0 / c.width, 1 - (y0 + TH) / c.height, TW / c.width, TH / c.height]);
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { t, uv };
+}
+
+// 둥근 버스 표지: 파란 원에 흰 버스 그림
+function signTexture() {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, N, N);
+  g.fillStyle = '#2a5aa8'; g.beginPath(); g.arc(N / 2, N / 2, N / 2 - 4, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.roundRect(34, 30, 60, 58, 10); g.fill();
+  g.fillStyle = '#2a5aa8'; g.fillRect(41, 40, 46, 22);
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(46, 92, 7, 0, Math.PI * 2); g.arc(82, 92, 7, 0, Math.PI * 2); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function buildBusStops(plan, terrain, opts = {}) {
+  const H = meshHeight(terrain), group = new THREE.Group(), props = [];
+  const names = [], seen = new Set();
+  for (const s of plan.list) { const key = s.name + '|' + s.routes; if (!seen.has(key)) { seen.add(key); names.push({ key, name: s.name, routes: s.routes }); } }
+  const atlas = panelAtlas(names);
+  const poleG = [], panelG = [], signG = [], wood = [], legs = [], roof = [], glass = [], adG = [], lit = [];
+  // 지역 좌표 → 세계: u 길 방향(t), v 보도 쪽(n), y 위
+  const put = (geo, c, t, n, y0) => {
+    const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(t[0], 0, t[1]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n[0], 0, n[1]));
+    m.setPosition(c[0], y0, c[1]); geo.applyMatrix4(m); return geo;
+  };
+  const uvTile = (geo, [u0, v0, du, dv]) => { const a = geo.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, u0 + a.getX(i) * du, v0 + a.getY(i) * dv); return geo; };
+  const bench = (c, t, n, y0) => { // 등받이 없는 나무 벤치 1.8m (판 셋), 쇠 다리 둘
+    for (const v of [-0.13, 0, 0.13]) wood.push(put(new THREE.BoxGeometry(1.8, 0.04, 0.11).translate(0, 0.44, v), c, t, n, y0));
+    for (const u of [-0.7, 0.7]) legs.push(put(new THREE.BoxGeometry(0.06, 0.42, 0.36).translate(u, 0.21, 0), c, t, n, y0));
+  };
+  for (const s of plan.list) {
+    const { t, n } = s;
+    // 기둥: 회색 둥근 기둥 3m, 꼭대기 둥근 표지, 그 아래 세로 안내판 (앞뒤 두 면, 보도 쪽과 차도 쪽)
+    const y = H(s.pole[0], s.pole[1]);
+    poleG.push(put(new THREE.CylinderGeometry(0.05, 0.05, 3.05, 12).translate(0, 1.5, 0), s.pole, t, n, y));
+    for (const side of [1, -1]) {
+      const disc = new THREE.CircleGeometry(0.27, 24); if (side < 0) disc.rotateY(Math.PI);
+      signG.push(put(disc.translate(0, 2.72, 0.055 * side), s.pole, t, n, y));
+    }
+    panelG.push(put(new THREE.BoxGeometry(0.5, 1.45, 0.06).translate(0.3, 1.55, 0), s.pole, t, n, y));
+    for (const side of [1, -1]) {
+      const p = uvTile(new THREE.PlaneGeometry(0.46, 1.4), atlas.uv.get(s.name + '|' + s.routes)); if (side < 0) p.rotateY(Math.PI);
+      adG.push(put(p.translate(0.3, 1.55, 0.032 * side), s.pole, t, n, y));
+    }
+    props.push({ x: s.pole[0], z: s.pole[1], r: 0.12 }); // 가로등처럼 낮게: 가는 기둥이 카메라를 당기지 않게
+    if (s.bench) {
+      const yb = H(s.bench[0], s.bench[1]);
+      bench(s.bench, t, n, yb); // 벤치는 차도를 본다 (앞 = -n)
+      for (const u of [-0.55, 0.55]) props.push({ x: s.bench[0] + t[0] * u, z: s.bench[1] + t[1] * u, r: 0.3, h: 0.45 });
+    }
+    if (s.shelter) {
+      const c = s.shelter, ys = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => H(c[0] + t[0] * a * SH.len / 2 + n[0] * b * SH.dep / 2, c[1] + t[1] * a * SH.len / 2 + n[1] * b * SH.dep / 2)));
+      roof.push(put(new THREE.BoxGeometry(SH.len + 0.2, 0.14, SH.dep + 0.25).translate(0, SH.h + 0.07, 0.05), c, t, n, ys));
+      for (const u of [-SH.len / 2 + 0.1, SH.len / 2 - 0.1]) roof.push(put(new THREE.BoxGeometry(0.09, SH.h + 0.3, 0.09).translate(u, (SH.h - 0.3) / 2 + 0.15, SH.dep / 2 - 0.05), c, t, n, ys - 0.3));
+      glass.push(put(new THREE.BoxGeometry(SH.len - 1.2, 2.1, 0.02).translate(-0.5, 1.2, SH.dep / 2 - 0.05), c, t, n, ys)); // 뒤 유리
+      roof.push(put(new THREE.BoxGeometry(SH.len - 1.2, 0.06, 0.06).translate(-0.5, 0.15, SH.dep / 2 - 0.05), c, t, n, ys));
+      // 끝 광고판 (밝은 상자): 길 방향 끝, 쉘터 깊이만큼
+      roof.push(put(new THREE.BoxGeometry(0.22, 2.3, SH.dep - 0.1).translate(SH.len / 2 - 0.25, 1.2, 0), c, t, n, ys));
+      for (const side of [1, -1]) { const p = new THREE.PlaneGeometry(SH.dep - 0.3, 1.9); p.rotateY(side * Math.PI / 2); lit.push(put(p.translate(SH.len / 2 - 0.25 + side * 0.112, 1.25, 0), c, t, n, ys)); }
+      bench([c[0] + n[0] * 0.25, c[1] + n[1] * 0.25], t, n, ys);
+      for (const u of [-1.6, -0.55, 0.5]) props.push({ x: c[0] + t[0] * u + n[0] * 0.55, z: c[1] + t[1] * u + n[1] * 0.55, r: 0.35, h: 2.4 });
+      props.push({ x: c[0] + t[0] * (SH.len / 2 - 0.25), z: c[1] + t[1] * (SH.len / 2 - 0.25), r: 0.5, h: 2.4 });
+    }
+  }
+  const add = (list, mat, name, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow && !!opts.shadows; m.receiveShadow = !!opts.shadows; m.name = name; group.add(m); };
+  const steel = new THREE.MeshStandardMaterial({ color: '#5d636a', roughness: 0.45, metalness: 0.5 });
+  add(poleG, steel, '정류장 기둥');
+  add(panelG, new THREE.MeshStandardMaterial({ color: '#3f454c', roughness: 0.5, metalness: 0.4 }), '정류장 안내판 틀');
+  add(adG, new THREE.MeshStandardMaterial({ map: atlas.t, roughness: 0.5, emissive: '#ffffff', emissiveMap: atlas.t, emissiveIntensity: 0.12 }), '정류장 안내판');
+  add(signG, new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.45 }), '정류장 표지');
+  add(wood, new THREE.MeshStandardMaterial({ color: '#9a6a42', roughness: 0.75 }), '정류장 벤치');
+  add(legs, steel, '정류장 벤치 다리');
+  add(roof, new THREE.MeshStandardMaterial({ color: '#3a3f45', roughness: 0.5, metalness: 0.4 }), '정류장 쉘터');
+  add(lit, new THREE.MeshStandardMaterial({ color: '#f1f1ec', roughness: 0.3, emissive: '#d9d9d2', emissiveIntensity: 0.45 }), '정류장 쉘터 광고판', false);
+  add(glass, new THREE.MeshStandardMaterial({ color: '#cfe0e6', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false }), '정류장 쉘터 유리', false);
+  return { group, props };
+}
