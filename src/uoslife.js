@@ -296,15 +296,22 @@ function buildSigns(g, from) {
   }
   return grp;
 }
-export function startDungeon(g) {
-  const s = g.s, st = g.placeById.hoegi?.spot, LIMIT = 240; // 회기역 → 후문 길은 약 790m (달리면 1분 40초, 걸으면 3분)
-  if (!st) return;
+export async function startDungeon(g) {
+  const s = g.s, st = g.placeById.hoegi?.spot, LIMIT = 240, D = g.cine; // 회기역 → 후문 길은 약 790m (달리면 1분 40초, 걸으면 3분)
+  if (!st || D.playing) return;
   g.closeModal?.(); g.forceCloseModal?.();
   g.clearDest?.();
   g.player.setRiding(false);
+  // 던전 입구처럼: 화면을 덮고 회기역으로 옮긴 뒤 가운데 큰 글로 이름을 보인다 (바로 옮기면 카메라가 먼 데서 날아오며 길을 보여 준다).
+  //   남은 시간은 화면이 걷힌 뒤부터 잰다
+  D.begin({ bars: false });
+  await D.fade(true, { ms: 500 });
   g.player.place(st[0], st[1], Math.random() * Math.PI * 2); // 방향 힌트는 주지 않는다
+  D.end(); // 카메라를 바로 내 등 뒤로
   const mm = document.getElementById('minimap-wrap'); if (mm) mm.style.visibility = 'hidden';
   const signs = buildSigns(g, st); g.scene.add(signs);
+  await D.fade(false, { ms: 700 });
+  D.caption('후문던전', { sub: '회기역 → 시립대 후문', ms: 1800 });
   // 위 가운데 남은 시간 + 포기 단추 (사용자 2026-12-07 "후문 던전도 포기 버튼이 있어야 할 듯")
   const hud = document.createElement('div'); hud.id = 'dg-hud'; hud.className = 'dg-hud'; hud.innerHTML = '<span></span><button type="button">포기</button>'; document.body.appendChild(hud);
   const txt = hud.firstChild;
