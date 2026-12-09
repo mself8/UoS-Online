@@ -57,6 +57,9 @@ function addXray(ch) {
 }
 
 export const RIDE_LIFT = 0.2; // 따릉이 안장 높이만큼 몸을 올린다
+// 걷기·달리기·자전거·자전거 Shift 빠르기 (m/s). 사용자 2026-12-09 "1.3배 더 빠르게": 4.6·8·11·16 의 1.3배
+const SPEED = { walk: 4.6 * 1.3, run: 8 * 1.3, bike: 11 * 1.3, bikeRun: 16 * 1.3 };
+
 export function animateWalk(ch, speed, dt, seated = false) {
   if (seated) { // 페달 밟기
     ch.phase += dt * Math.min(speed, 11) * 1.1;
@@ -294,14 +297,15 @@ export class Player {
     // 걷는 방향은 늘 지금 카메라 방향 (배틀그라운드식: 마우스로 방향을 꺾는다, 사용자 2026-12-07). Alt 둘러보기 중엔 누를 때 방향 (FollowCam.moveYaw)
     const yaw = camYaw;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    let dx = rx * mv.x - fx * mv.y, dz = rz * mv.x - fz * mv.y;
-    if (Math.hypot(dx, dz) < 0.05 && this.auto && input.enabled) { dx = this.auto[0]; dz = this.auto[1]; } // 자동 길 따라가기 (game.js autoTick): 손으로 안 움직일 때만, 땅 위 방향
+    let dx = rx * mv.x - fx * mv.y, dz = rz * mv.x - fz * mv.y, run = mv.run;
+    // 자동 길 따라가기 (game.js autoTick): 손으로 안 움직일 때만, 땅 위 방향. Shift 를 누른 것처럼 늘 뛴다 (사용자 2026-12-09 "자동으로 시프트 누른걸 디폴트로")
+    if (Math.hypot(dx, dz) < 0.05 && this.auto) { dx = this.auto[0]; dz = this.auto[1]; run = true; } // 지도·단톡방을 보는 동안에도 (game.js update browse)
     const amt = Math.hypot(dx, dz);
     let target = 0;
     if (amt > 0.05) {
       dx /= amt; dz /= amt;
       // 자전거도 Shift 면 더 빠르게 (사용자 2026-12-07 "자전거도 시프트 누르면 더 빠르게"), 체력이 바닥이면 보통 속도
-      target = (this.riding ? (mv.run && energy > 0 ? 16 : 11) : mv.run ? 8 : 4.6) * Math.min(amt, 1);
+      target = (this.riding ? (run && energy > 0 ? SPEED.bikeRun : SPEED.bike) : run ? SPEED.run : SPEED.walk) * Math.min(amt, 1);
       if (energy <= 0 && !this.riding) target *= 0.55;
       const want = Math.atan2(dx, dz);
       let d = want - this.heading;
@@ -323,8 +327,8 @@ export class Player {
     this.pos.x = Math.min(Math.max(this.pos.x, t.x0 + m), t.x0 + t.w - m);
     this.pos.z = Math.min(Math.max(this.pos.z, t.z0 + m), t.z0 + t.d - m);
     this.moved = Math.hypot(this.pos.x - ox, this.pos.z - oz);
-    this.running = mv.run && this.speed > 5 && !this.riding;
-    this.pedaling = mv.run && this.speed > 12 && this.riding; // 자전거 세게 밟기 (체력: game.js)
+    this.running = run && this.speed > 5 && !this.riding;
+    this.pedaling = run && this.speed > 12 && this.riding; // 자전거 세게 밟기 (체력: game.js)
 
     // 점프와 중력
     const gy = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, this.pos.y) : t.heightAt(this.pos.x, this.pos.z); // 출입구 단과 계단 위도 딛는다 (발 높이: 다리 판 밑 길에서는 판으로 올라가지 않게)

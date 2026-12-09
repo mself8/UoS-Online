@@ -219,6 +219,7 @@ export const PLACES = [
     // 학사·생활 심화 (uoslife.js): 조사 파일 14-1 보건소(2층), 15-1 대학일자리플러스센터(205호), 시험기간 학생회 야식사업
     { type: 'clinic', label: '🏥 보건소 진료 (2층, 무료)' },
     { type: 'career', label: '💼 대학일자리플러스센터 (205호)' },
+    { type: 'ithelp', label: '💻 IT Help Center (2층) · 노트북·태블릿 대여' }, // 조사 파일 16-1 (uoslife.js, facility.js runITHelp)
     { type: 'snackline', label: '🍙 학생회 시험기간 야식사업' },
   ] },
   { id: 'it', name: '정보기술관', icon: '💻', b: '정보기술관', stamp: true, actions: [
@@ -354,6 +355,8 @@ export const ITEMS = {
   fest: { name: '대동제 손목밴드', icon: '🎟️' },
   blossom_photo: { name: '벚꽃 사진', icon: '🖼️' },
   idcard: { name: '학생증', icon: '🪪' },
+  laptop: { name: '대여 노트북', icon: '💻', loan: true }, // IT Help Center 에서 30일 (s.flags.itLoan)
+  tablet: { name: '대여 태블릿', icon: '📱', loan: true },
   // 주운 물건: 대학본부에 맡기면 사례 (분실물)
   lost_wallet: { name: '주운 지갑', icon: '👛', lost: true },
   lost_buds: { name: '주운 무선 이어폰', icon: '🎧', lost: true },
@@ -667,6 +670,8 @@ export const SIDE_QUESTS = [
   { id: 'food', title: '맛집 수첩 10곳', desc: '동네 맛집 10곳에서 먹어 맛집 수첩을 채워요', goal: { test: (g) => Object.keys(g.s.food || {}).length >= 10 }, reward: { xp: 60 } },
   // 회기역에서 후문 찾아가기가 어려워서 나온 퀘스트 (사용자 2026-12-07): 수락하면 회기역으로 안내하고, 도착하면 바로 시작
   { id: 'dungeon', title: '후문던전', desc: '수락하고 회기역에 가면 시작 · 미니맵 없이 4분 안에 후문을 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:hoegi', reward: { xp: 40 } },
+  // 조사 파일 16-1 '게임 위치: 노트북 고장 서브퀘스트' (사용자 2026-12-09 "학관에 it 센터 있을걸")
+  { id: 'laptop', title: '노트북이 고장 났어요', desc: '과제는 해야 하는데 노트북이 고장! 학생회관 2층 IT Help Center에서 노트북을 빌려요 (포털 신청 → 학생증)', goal: { action: 'ithelp' }, target: 'place:sc', reward: { xp: 20 } },
   { id: 'gym', title: '땀 흘리기', desc: '법학관 웰니스센터나 운동장에서 운동해요', goal: { test: (g) => g.s.flags.exDay != null }, target: 'place:wellness', reward: { xp: 20 } },
   // 동기들과 (단톡방 번개에 콜!)
   { id: 'ilgu', title: '19에서 삼겹살', desc: '수락하고 일구19고깃집에 가면 동기들과 삼겹살 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_ilgu' }, target: 'place:food_n1603223353', now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },

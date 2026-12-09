@@ -358,6 +358,47 @@ export function runClinic(g, P, flu) {
   });
 }
 
+// ------------------------------------------------------------------ IT Help Center (기기 고르기 → 포털 신청 → 학생증 → 받기)
+// 학생회관 2층. 노트북 150대·태블릿 15대, 기간 30일 (노트북은 5번 연장해 최대 6개월, 태블릿은 최대 3개월).
+//   포털 → IT서비스 신청 → "[학생용] 다기능사무기기 대여"를 신청하고 방문한다 (조사 파일 16-1, cis.uos.ac.kr IT 서비스 안내)
+const IT_DEV = [
+  { kind: 'laptop', icon: '💻', name: '노트북', n: 150, max: '5번 연장, 최대 6개월' },
+  { kind: 'tablet', icon: '📱', name: '태블릿', n: 15, max: '최대 3개월' },
+];
+export function runITHelp(g, P, due, dueText) {
+  const s = g.s;
+  return openScene(g, { title: '💻 IT Help Center (학생회관 2층)', theme: 'ithelp', photo: 'data/places/studenthall.jpg', credit: '바탕 사진: 학생회관 · 서울시립대학교' }, (S) => {
+    const N = 4;
+    let D = null;
+    const desk = () => {
+      S.dots(0, N);
+      S.show(`<div class="cl-desk"><div class="cl-sign">IT Help Center</div><div class="cl-opts">${IT_DEV.map((x) => `<button data-act="dev" data-arg="${x.kind}">${x.icon} ${x.name}<br><small>${x.n}대 · 30일</small></button>`).join('')}</div></div>`, { dev: portal });
+      S.say('직원', '어서 오세요. 노트북이나 태블릿 빌리러 오셨어요? 30일 동안 빌려 드려요');
+    };
+    const portal = (kind) => {
+      D = IT_DEV.find((x) => x.kind === kind);
+      S.dots(1, N);
+      S.show(`<div class="cl-form"><h4>📱 포털 · IT서비스 신청</h4><p class="it-path">포털 › IT서비스 신청 › [학생용] 다기능사무기기 대여</p>
+        <dl class="it-rows"><dt>신청자</dt><dd>${esc(s.name)} (${esc(String(s.sid))})</dd><dt>기기</dt><dd>${D.icon} ${D.name}</dd><dt>기간</dt><dd>30일 · 반납 ${esc(dueText)}</dd><dt>연장</dt><dd>${D.max}</dd></dl>
+        <div class="fc-row"><button class="go" data-act="apply">📝 신청하기</button></div></div>`, { apply: id });
+      S.say('직원', '먼저 포털에서 대여 신청을 해 주셔야 해요. 휴대폰으로 바로 하셔도 돼요');
+    };
+    const id = () => {
+      S.dots(2, N);
+      S.show(`<div class="cl-desk"><div class="cl-sign">신청 확인</div><button class="go" data-act="id">${s.inv.idcard ? '🪪 학생증 보여 주기' : '📱 모바일 학생증 QR 보여 주기'}</button></div>`, { id: give });
+      S.say('직원', '신청 들어왔네요. 학생증 확인할게요');
+    };
+    const give = () => {
+      S.dots(3, N);
+      S.paid = { kind: D.kind, name: D.name, icon: D.icon, due };
+      S.show(`<div class="cl-meds"><div class="cl-pill">${D.icon}<b>${D.name}</b><small>반납 ${esc(dueText)}</small></div></div>
+        <div class="fc-row"><button class="go" data-act="ok">받기</button></div>`, { ok: () => S.end(S.paid) });
+      S.say('직원', `${D.name} 여기 있어요. 연장은 포털에서 하면 되고, 보조배터리도 여기서 빌리면 24시간 무료예요`);
+    };
+    desk();
+  });
+}
+
 // ------------------------------------------------------------------ 21세기관 학생라운지 (자리 고르기 → 30분 쉬기)
 export function runLounge(g, P) {
   return openScene(g, { title: '🛋️ 21세기관 학생라운지 (101호)', theme: 'lounge', photo: 'data/places/lounge.jpg', credit: '바탕 사진: 21세기관 학생라운지 · 서울시립대학교' }, (S) => {

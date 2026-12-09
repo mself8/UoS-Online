@@ -33,7 +33,7 @@ export function openCert(g, where) {
     const c = CERTS.find((x) => x.id === st.pick);
     if (st.step === 'card') return `<h3>증명서 자동발급기 <small>${where}</small></h3><div class="ks-card"><div class="ks-qr"></div><p>학생증(모바일 학생증 QR)을<br>아래 리더에 대 주세요.</p></div>
       <button class="big" data-card="1">📱 모바일 학생증 대기</button><p class="ks-note">24시간 · 국문·영문 한 통 ${won(CERT_FEE)} · 카드·휴대폰 결제</p>`;
-    if (st.step === 'pick') return `<h3>발급할 증명서 <small>${s.name} · ${s.sid}</small></h3><div class="ks-rooms">${CERTS.map((x) => `<button data-pick="${x.id}"><b>${x.name}</b><small>${x.lang}</small><span>${won(CERT_FEE)}</span></button>`).join('')}</div>`;
+    if (st.step === 'pick') return `<h3>발급할 증명서 <small>${s.name} · ${s.sid}</small></h3><div class="ks-rooms">${CERTS.map((x) => `<button data-pick="${x.id}"${x.id.startsWith('enroll') && g.mainTurn('cert') ? ' class="guide-main"' : ''}><b>${x.name}</b><small>${x.lang}</small><span>${won(CERT_FEE)}</span></button>`).join('')}</div>`;
     if (st.step === 'count') return `<h3>${c.name} (${c.lang}) <small>부수를 고르세요</small></h3><div class="ks-rooms">${[1, 2, 3].map((n) => `<button data-n="${n}" ${s.money < CERT_FEE * n ? 'disabled' : ''}><b>${n}부</b><small>${n === 1 ? '장학 서류 한 곳' : '여러 곳에 낼 때'}</small><span>${won(CERT_FEE * n)}</span></button>`).join('')}</div>
       <div class="ks-row" style="margin-top:12px"><button data-back="1" class="gray">이전</button></div>`;
     if (st.step === 'pay') return `<h3>결제 <small>${c.name} ${st.n}부</small></h3><div class="ks-card"><div class="ks-qr" style="background:linear-gradient(135deg,#1d4f91,#5aa0e6)"></div><p>카드를 투입구에 꽂거나<br>휴대폰을 리더에 대 주세요.<br><b>${won(CERT_FEE * st.n)}</b></p></div><button class="big" data-pay="1">💳 결제하기</button>`;
@@ -81,7 +81,7 @@ export function openPost(g) {
   const s = g.s, open = postOpen(g);
   const body = `<p>서울시립대학교우편취급국 · 자연과학관 1층 · 평일 09~18시</p>${open ? '' : '<p class="muted">지금은 문을 닫았어요.</p>'}<p class="muted small">요금: 2026-07-01 고시(편지·등기), 인터넷우체국 요금표(소포)</p>`;
   g.modal('📮 우편취급국', body, POST.map((o) => ({
-    label: `${o.icon} ${o.name}`, sub: `${won(o.price)} · ${o.desc}`, disabled: !open || s.money < o.price,
+    label: `${o.icon} ${o.name}`, sub: `${won(o.price)} · ${o.desc}`, disabled: !open || s.money < o.price, guide: o.id === 'reg' ? ['post'] : null, // 퀘스트는 등기 (노란 테)
     onClick: () => {
       s.money -= o.price; g.advance(10);
       if (o.id === 'reg' && (s.inv.cert || 0) > 0) { s.inv.cert--; g.toast('📮 재학증명서를 등기로 부쳤어요. 등기번호로 배달을 확인할 수 있어요', 'good'); }

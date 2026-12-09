@@ -219,6 +219,6 @@ export async function runCC(g) {
   g.gainXP(g.boost ? g.boost(20) : 20);
   if (c.end === 'couple') g.toast(`💘 ${name}${wa(name)} 사귀게 됐어요!`, 'gold');
   else if (c.end === 'friend') g.toast(`🍻 ${name}${wa(name)}는 좋은 친구로`, 'good');
-  else g.toast(`💗 ${name}${wa(name)} 조금 더 가까워졌어요 (다음: 💛 ${CC_STEPS[c.seen].need})`, 'good');
+  else g.toast(`💗 ${name}${wa(name)} 조금 더 가까워졌어요 (다음: 💛 ${CC_STEPS[c.seen].need})`, 'good bond');
   g.save();
 }

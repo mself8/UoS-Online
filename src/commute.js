@@ -8,6 +8,9 @@ const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.
 const ROUTES = [
   { id: 'hoegi', icon: '🚉', name: '회기역', via: '1호선·경의중앙선', at: 8 * 60 + 20, place: 'hoegi', tip: '역에서 캠퍼스까지 걸어요.' },
   { id: 'cheongnyangni', icon: '🚉', name: '청량리역', via: '1호선·경의중앙선·수인분당선·경춘선', at: 8 * 60 + 10, place: 'cheongnyangni', tip: '조금 멀어요. 역 광장 따릉이를 빌리면 빨라요.' },
+  // 청량리역 4·5번 출구 앞에서 버스로 갈아타 서울시립대 앞에 내린다 (학교 SCQC '오시는 길' scqc.uos.ac.kr/introduction/map, 사용자 2026-12-09 "1 넣어줘").
+  //   회기역에서 시립대로 가는 마을버스는 없다 (동대문01·02 는 경희대·외대, 동대문03 은 휘경동·장안동 쪽)
+  { id: 'transfer', icon: '🚌', name: '청량리역 → 버스 환승', via: '역 4·5번 출구 앞에서 121·420·720번 등', at: 8 * 60 + 25, bike: '서울시립대 정문 앞 B', off: '정문 앞 정류장', tip: '전철에서 버스로 갈아타 정문 앞에 내려요. 걷는 길은 짧지만 갈아타는 시간이 들어요.' },
   { id: 'gate', icon: '🚌', name: '시립대입구 (버스)', via: '정문 앞 정류장', at: 8 * 60 + 35, bike: '서울시립대 정문 앞 B', tip: '내리면 바로 정문. 정문 앞 따릉이를 빌려도 돼요.' },
 ];
 
@@ -49,7 +52,7 @@ export function goHome(g) {
       g.player.place(p[0], p[1], g.player.heading);
       g.snapCamera();
       s.flags.commute = r.id;
-      g.toast(`${r.icon} ${r.name}에 내렸어요. ${today ? `${esc(today.e.b)}까지 가요!` : '오늘도 힘내요!'}`, 'good');
+      g.toast(`${r.icon} ${r.off || r.name}에 내렸어요. ${today ? `${esc(today.e.b)}까지 가요!` : '오늘도 힘내요!'}`, 'good');
       g.refreshHUD(); g.save();
     },
   })));

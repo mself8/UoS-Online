@@ -371,7 +371,7 @@ export class Story {
     for (const [id, n] of Object.entries(map)) {
       B[id] = (B[id] || 0) + n;
       const nm = CAST[id]?.name;
-      if (nm) this.g.toast(`💛 ${gwa(nm)} 조금 더 친해졌어요`, 'good');
+      if (nm) this.g.toast(`💛 ${gwa(nm)} 조금 더 친해졌어요`, 'good bond');
     }
   }
 

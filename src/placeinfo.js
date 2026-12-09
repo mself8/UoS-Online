@@ -28,6 +28,10 @@ export const PLACE_CARDS = {
   clinic: { name: '대학보건소', img: 'data/places/studenthall.jpg', imgOf: '학생회관', where: '학생회관 2층', hours: '월~금 09:00~18:00 (의사 진료는 목요일 14:00~16:00, 방학엔 없음)',
     tip: '상비약, 응급처치, 쉬는 침대, 목발·휠체어 빌리기까지 다 무료예요. 전화 02-6490-6590.',
     src: 'https://www.uos.ac.kr/eng/web/contents/UOS_CampusLife_04_02', say: '보건소는 학생회관 2층이야. 아프면 참지 말고 가, 다 무료야 🏥' },
+  ithelp: { name: 'IT Help Center', img: 'data/places/studenthall.jpg', imgOf: '학생회관', where: '학생회관 2층', hours: '평일 09:00~18:00 (12:00~13:00 쉼)',
+    steps: ['포털 → IT서비스 신청 → "[학생용] 다기능사무기기 대여" 신청', '학생증을 들고 IT Help Center 방문', '노트북(150대)이나 태블릿(15대) 받기, 기간 30일', '연장은 노트북 5번(최대 6개월), 태블릿 최대 3개월'],
+    tip: '보조배터리도 24시간 빌려요. 여기서 빌리면 무료이고, 교내 무인 대여함(학생회관 2층, 중앙도서관 1층 등)에 반납해요.',
+    src: 'https://cis.uos.ac.kr/ithelpdesk/html/itservice/ithelpcenterservice.do', srcName: '서울시립대학교 전산정보원', say: '노트북 빌렸지? IT Help Center는 학생회관 2층이야. 보조배터리도 여기서 빌리면 공짜야 💻' },
   lounge: { name: '21세기관 학생라운지', img: 'data/places/lounge.jpg', where: '21세기관 101호 (1층)', hours: '평일 09:00~22:00 (주말·공휴일 쉼)',
     tip: '학생용 PC와 세미나실이 있어요. 문의 학생과 02-6490-6213.',
     src: U + 'life/facility/etc/etc4.do', say: '21세기관 라운지 좋지? 공강 때 쉬기 딱이야 🛋️' },
@@ -82,7 +86,7 @@ export const PLACE_CARDS = {
 };
 
 // 끝낸 퀘스트(주·서브 id) → 카드
-export const QUEST_CARDS = { club: 'jajuteo', jeonnong: 'field', fest: 'hall', q6: 'pond', jjajang: 'lawn', gym: 'wellness', volley: 'centennial', dorm: 'dorm' };
+export const QUEST_CARDS = { club: 'jajuteo', jeonnong: 'field', fest: 'hall', q6: 'pond', jjajang: 'lawn', gym: 'wellness', volley: 'centennial', dorm: 'dorm', laptop: 'ithelp' };
 // 끝낸 투어 칸(행동 종류, content.js goal.tour) → 카드
 export const TOUR_CARDS = { libseat: 'libseat', print: 'print', cafe: 'irum', clinic: 'clinic', lounge: 'lounge', cert: 'cert', post: 'post', scholar: 'scholar', nscholar: 'nscholar', bill: 'bill', teammeet: 'studyroom' };
 
@@ -100,7 +104,7 @@ export function placeCard(k) {
 // F 장소 창 맨 위 실제 사진·정보 (사용자 2026-12-08 "웰니스 센터 F 누르면 웰니스 센터 정보랑 사진이 나오게, 그 밑에 버튼들(운동하기, 청강하기)").
 //   선배 개인톡 카드(placeCard)와 같은 내용. 장소 id → 카드 (여럿이면 첫 카드만 펼치고 나머지는 접어 둔다)
 export const PLACE_MENU_CARDS = {
-  lib: ['libseat', 'studyroom'], sc: ['clinic', 'cert', 'scholar'], print: ['print'], irum: ['irum'], c21: ['lounge'], mirae: ['cert'], natb: ['post'],
+  lib: ['libseat', 'studyroom'], sc: ['clinic', 'cert', 'scholar', 'ithelp'], print: ['print'], irum: ['irum'], c21: ['lounge'], mirae: ['cert'], natb: ['post'],
   jajuteo: ['jajuteo'], field: ['field'], hall: ['hall'], wellness: ['wellness'], centennial: ['centennial'], dorm: ['dorm'],
   pond: ['pond'], deck: ['pond'], lawn: ['lawn'], music: ['lawn'],
 };

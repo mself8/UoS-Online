@@ -458,7 +458,7 @@ export class Chat {
     const when = d === this.g.day ? '오늘' : `${dateOfDay(d).month}/${dateOfDay(d).date}`;
     const state = { open: '', go: '✅ 간다고 했어요 · 지도에 길 안내 중', no: '이번엔 쉬기로 했어요', done: '🎉 다녀왔어요', miss: '⏰ 못 갔어요', past: '⏰ 지난 번개' }[inv.st] || '';
     return `<div class="ph-inv"><small>⚡ 번개</small><b>${m.icon} ${esc(m.name)}</b><span>${when} ${inv.now || inv.quest ? '지금 바로' : hhmm(m.hour)} · ${esc(inv.who.map((o) => CAST[o].name).join(', '))}</span>`
-      + (inv.st === 'open' && this.invite() === inv ? '<div class="ph-btns"><button data-go="1" type="button" class="go">콜!</button><button data-no="1" type="button">다음에</button></div>' : `<em>${state}</em>`)
+      + (inv.st === 'open' && this.invite() === inv ? `<div class="ph-btns"><button data-go="1" type="button" class="go${inv.main ? ' guide-main' : inv.quest ? ' guide-sub' : ''}">콜!</button><button data-no="1" type="button">다음에</button></div>` : `<em>${state}</em>`)
       + '</div>';
   }
 }

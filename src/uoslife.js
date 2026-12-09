@@ -11,7 +11,7 @@ import { examOf, heldOf } from './exam.js';
 import { dateOfDay } from './season.js';
 import { openRooms } from './story_room.js';
 import { openVacation } from './story_end.js';
-import { runClinic, runLounge } from './facility.js';
+import { runClinic, runLounge, runITHelp } from './facility.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
@@ -27,11 +27,11 @@ const LIFE = { uostory: 100, uostoryWon: 200000 };
 export function openLife(g) {
   const s = g.s, w = week(g.day), kos = kosafOpen(g);
   g.modal('📱 학교생활', `<p class="muted small">${esc(g.termText())} ${w}주차 · UOStory 마일리지 ${s.uostory || 0}점${s.dorm?.in ? ` · 생활관 벌점 ${s.dorm.pen || 0}점` : ''}</p>`, [
-    { label: '🎓 졸업사정', sub: '졸업 요건을 지금 얼마나 채웠나', onClick: () => openAudit(g) },
-    { label: '🧾 등록금 고지서', sub: '이번 학기 등록금과 장학금', onClick: () => openBill(g) },
-    { label: '💰 국가장학금 신청 (한국장학재단)', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.emit('action', { type: 'nscholar' }); g.save(); openLife(g); } },
-    { label: '🎓 복수전공 · 부전공 · 전과', sub: s.major2 ? `${s.major2.type}: ${s.major2.dept}` : '조건과 신청 기간 보기', onClick: () => openMajor(g) },
-    ...(g.mainQuest()?.id === 'vacation' && !(s.vac?.done?.length > 0) && g.term > 0 ? [{ label: '🏖️ 지난 방학 돌아보기', sub: '주 퀘스트 · 방학에 할 일 하나 (계절학기·여행·알바 등)', disabled: g.cineOpen, onClick: () => openVacation(g, { late: true }) }] : []),
+    { label: '🎓 졸업사정', sub: '졸업 요건을 지금 얼마나 채웠나', type: 'audit', onClick: () => openAudit(g) }, // type: 퀘스트 단추 안내 테 (game.js guideClass)
+    { label: '🧾 등록금 고지서', sub: '이번 학기 등록금과 장학금', type: 'bill', onClick: () => openBill(g) },
+    { label: '💰 국가장학금 신청 (한국장학재단)', type: 'nscholar', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.emit('action', { type: 'nscholar' }); g.save(); openLife(g); } },
+    { label: '🎓 복수전공 · 부전공 · 전과', type: 'major', sub: s.major2 ? `${s.major2.type}: ${s.major2.dept}` : '조건과 신청 기간 보기', onClick: () => openMajor(g) },
+    ...(g.mainQuest()?.id === 'vacation' && !(s.vac?.done?.length > 0) && g.term > 0 ? [{ label: '🏖️ 지난 방학 돌아보기', type: 'vacation', sub: '주 퀘스트 · 방학에 할 일 하나 (계절학기·여행·알바 등)', disabled: g.cineOpen, onClick: () => openVacation(g, { late: true }) }] : []),
     { label: '🏠 자취방 구하기', sub: s.home ? `지금: ${s.home.area} 원룸` : '망우로8길 15 원룸 · 하자 찾기 · 계약 상식', disabled: g.cineOpen, onClick: () => openRooms(g) },
     { label: '📝 출석인정 신청 (이루넷)', sub: '유고결석·공결 · 증빙 서류를 붙여 종강 전까지', onClick: () => openExcuse(g) },
     { label: '🍽️ 공강 맛집 추천', sub: '다음 수업 전에 갔다 오기 좋은 곳 · 맛집 전체 가성비 표', onClick: () => openFood(g) },
@@ -350,6 +350,19 @@ export function lifeAction(g, P, a) {
     case 'career': { // 대학일자리플러스센터: 학생회관 2층 205호 (15-1), 교환학생 (15-4)
       const open = g.mainTurn('career') || (weekday && h >= 9 && h < 18);
       return { label: a.label, sub: open ? '자소서 · 면접 연습, 교환학생 안내 · UOStory 마일리지' : '평일 09~18시', disabled: !open, onClick: () => { g.emit('action', { type: 'career', place: P.id }); careerMenu(g); } }; // 주 퀘스트 '2학기 준비'
+    }
+    case 'ithelp': { // IT Help Center: 학생회관 2층, 평일 9~18 (점심 12~13), 노트북·태블릿 30일 대여 (16-1). 서브 퀘스트 '노트북이 고장 났어요' 중이면 언제든
+      const L = F.itLoan, open = s.sideOn === 'laptop' || (weekday && h >= 9 && h < 18 && !(h >= 12 && h < 13));
+      if (L) return { label: `💻 IT Help Center · 빌린 ${L.name} 반납하기`, sub: open ? `반납일 ${mdOf(L.due)}` : '평일 09~18시 (점심 12~13시 쉼)', disabled: !open,
+        onClick: () => { delete s.inv[L.kind]; F.itLoan = null; g.advance(5); g.toast(`💻 ${L.name}${eul(L.name)} 반납했어요`, 'good'); g.refreshHUD(); g.save(); } };
+      return { label: a.label, sub: open ? '포털 신청 → 학생증 → 30일 대여 · 무료' : '평일 09~18시 (점심 12~13시 쉼)', disabled: !open,
+        onClick: async () => {
+          const r = await runITHelp(g, P, g.day + 30, mdOf(g.day + 30)); // 센터 안 (facility.js): 기기 고르기 → 포털 신청 → 학생증 → 받기
+          if (!r) return;
+          s.inv[r.kind] = 1; F.itLoan = { kind: r.kind, name: r.name, due: g.day + 30 }; g.advance(15);
+          g.emit('action', { type: 'ithelp', place: P.id }); // 서브 퀘스트 '노트북이 고장 났어요'
+          g.toast(`${r.icon} ${r.name}${eul(r.name)} 빌렸어요 · 반납일 ${mdOf(F.itLoan.due)} · 가방(Tab)에 있어요`, 'good'); g.refreshHUD(); g.save();
+        } };
     }
     case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기. 주 퀘스트 차례면 체력이 가득이어도 (mainTurn)
       return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy && !g.mainTurn('lounge'), onClick: async () => {

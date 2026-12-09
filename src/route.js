@@ -28,6 +28,14 @@ export class Router {
       adj[a].push([b, d]); adj[b].push([a, d]);
     };
     const solid = (x, z) => { const c = world.isBlocked(x, z, 0); return !!c && !c.prop && !c.water; };
+    // 건물 벽을 뚫고 가는 길 토막(OSM 건물 통로, 건물 벽에 붙은 광장 둘레 등)은 20배로 친다: 다른 길이 있으면 돌아가고, 없을 때만 쓴다
+    //   (사용자 2026-12-09 "막혀서 g 했을 때 못 가는 경우": 자동 따라가기가 정보기술관을 가로지르는 OSM 통로에서 벽에 막혔다)
+    const walled = (ax, az, bx, bz) => {
+      const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
+      let k = 0;
+      for (let s = 1; s < n; s++) if (solid(ax + (bx - ax) * s / n, az + (bz - az) * s / n) && ++k >= 2) return true;
+      return false;
+    };
     for (const r of data.roads) {
       const f = cost[r.t];
       if (!f || r.pts.length < 2) continue;
@@ -36,7 +44,7 @@ export class Router {
       let prev = node(...pts[0]);
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 8));
-        for (let k = 1; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); link(prev, id, f); prev = id; if (r.br) deck.add(id); }
+        for (let k = 1; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); link(prev, id, !r.br && walled(X[prev], Z[prev], X[id], Z[id]) ? f * 20 : f); prev = id; if (r.br) deck.add(id); } // 다리 판(구름다리)은 벽 검사 없이
       }
       if (r.br) deck.add(node(...pts[0]));
     }
@@ -56,6 +64,22 @@ export class Router {
       for (let s = 1; s < n; s++) if (solid(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
       return true;
     };
+    // 게임 중 출발·도착점을 길에 이을 때 (cands, route): 0.25m 마다 보고, 난간·주차한 차 같은 소품(몸 반지름만큼)도 막힘,
+    //   바닥 높이(데크·계단·육교 포함, 지금 높이에서 이어지는 면)가 한 칸에 0.6m 넘게 바뀌어도 막힘. y0 = 출발 높이(육교 위인지 밑인지), y1 = 닿을 길 점 높이
+    //   (사용자 2026-12-09 자동 따라가기 막힘: 1m 마다 보면 두께 0.4m 계단 옆벽을 건너뛰었고, 육교 위에서 밑 길에, 경사로 난간 안에서 난간 너머 길에 이었다.
+    //   길망을 만들 때는 예전 1m 그대로 = 불러오기 시간 그대로)
+    const propNear = (x, z) => { for (const c of world.grid.query(x, z, 0.3)) if (c.prop && x > c.minx - 0.3 && x < c.maxx + 0.3 && z > c.minz - 0.3 && z < c.maxz + 0.3) return true; return false; };
+    const sight = (x0, z0, x1, z1, y0, y1) => {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.25);
+      let h = world.groundAt(x0, z0, y0);
+      for (let s = 1; s <= n; s++) {
+        const x = x0 + (x1 - x0) * s / n, z = z0 + (z1 - z0) * s / n, h2 = world.groundAt(x, z, h);
+        if ((s < n && (solid(x, z) || propNear(x, z))) || Math.abs(h2 - h) > 0.6) return false;
+        h = h2;
+      }
+      return y1 === undefined || Math.abs(h - y1) < 0.6;
+    };
+    const nodeY = (i) => world.groundAt(X[i], Z[i], deck.has(i) ? 1e9 : undefined); // 다리 판 위 점은 판 높이
     // 길찾기에만 쓰는 이음 (땅에 길을 그리면 주차 칸 따위가 비켜 사라지는 곳)
     for (const L of LINKS) for (let i = 1; i < L.length; i++) link(node(...L[i - 1]), node(...L[i]), 1.1);
     // 광장·인도 면 안은 가로질러 걷는다: 면 안(둘레 포함) 길 점끼리 20m 안이면, 곧은 선이 면 밖으로 나가지 않고 막힌 데가 없을 때 잇는다
@@ -109,6 +133,7 @@ export class Router {
         const ux = (X[j] - X[i]) / d, uz = (Z[j] - Z[i]) / d, e = Math.min(0.7, d / 3);
         if (!onArea((X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2, P, 0.3)) continue;
         if (cross(X[i] + ux * e, Z[i] + uz * e, X[j] - ux * e, Z[j] - uz * e, P)) continue;
+        if ((deck.has(i) || deck.has(j)) && Math.abs(nodeY(i) - nodeY(j)) > 0.6) continue; // 다리 판 위 점과 밑 광장 (법학관 구름다리 끝)
         if (clear(X[i], Z[i], X[j], Z[j])) link(i, j, f);
       }
     }
@@ -118,7 +143,7 @@ export class Router {
     //   다리 판 위 점은 잇지 않고(밑을 지나는 길과 겹쳐 보인다), 1m 에 0.6m 넘게 오르내리는 비탈(옹벽·축대)은 건너지 않는다
     //   계단 없는 길(cost.steps 0)에서는 잇지 않는다 (지름길이 계단 옆 비탈로 계단을 대신할 수 있다)
     const wall = (x, z) => !!world.isBlocked(x, z, 0) && !world.isBlocked(x, z, 0).prop;
-    const hAt = (x, z) => world.terrain.heightAt(x, z);
+    const hAt = (x, z) => world.groundAt(x, z); // 데크·계단 높이까지 (땅 높이만 보던 때는 3m 높이 연못 데크 위 길과 밑 길을 난간 너머로 이었다. 사용자 2026-12-09 기숙사 → 정보기술관 막힘)
     const open = (x0, z0, x1, z1) => {
       const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1);
       let h = hAt(x0, z0);
@@ -145,7 +170,7 @@ export class Router {
       if (adj[i].length !== 1) continue;
       for (const [d, j] of near(X[i], Z[i], 5)) {
         if (j === i || adj[i].some(([k]) => k === j) || d < 0.01) continue;
-        if (!clear(X[i], Z[i], X[j], Z[j])) continue;
+        if (!clear(X[i], Z[i], X[j], Z[j]) || Math.abs(nodeY(i) - nodeY(j)) > 0.6) continue; // 높이가 다르면 잇지 않는다 (법학관 구름다리 끝 = 2층 문을 3.5m 밑 길에 이었다, 사용자 2026-12-09)
         link(i, j, 1.1); break;
       }
     }
@@ -169,22 +194,40 @@ export class Router {
         for (const [d, j] of near(X[i], Z[i], 20)) {
           if (comp[j] !== main) continue;
           if (best && d >= best[0]) break;
-          if (clear(X[i], Z[i], X[j], Z[j])) { best = [d, i, j]; break; }
+          if (clear(X[i], Z[i], X[j], Z[j]) && Math.abs(nodeY(i) - nodeY(j)) <= 0.6) { best = [d, i, j]; break; }
         }
       }
       if (best) link(best[1], best[2], 1.1);
     }
     ({ comp, main } = comps());
-    Object.assign(this, { X, Z, adj, near, clear, solid, comp, main, world });
+    Object.assign(this, { X, Z, adj, near, clear: sight, nodeY, solid, comp, main, world });
   }
 
-  // 본 길망 위에서 (x, z) 에 곧게 닿는 가까운 점들 (최대 8개): [[거리, 점], …]
-  cands(x, z) {
+  // 자동 따라가기가 실제로 막힌 곳 (game.js autoTick): 막힌 점 1.5m 안을 지나거나 막은 벽(c, 소품 아닌 것)을 지나는 길 토막을 30배로 쳐서
+  //   다음 길 찾기가 돌아가게 한다 (이번 판 동안). 지도(OSM) 길과 3D 캠퍼스가 어긋나 길이 난간·화분·옹벽을 지나는 곳
+  //   (사용자 2026-12-09 "자동차나 이런 거에 막혀서 g 했을 때 못 가는 경우")
+  block(bx, bz, c) {
+    const { X, Z, adj, world } = this, wall = c && !c.prop;
+    const hit = (u, v) => {
+      const ex = X[v] - X[u], ez = Z[v] - Z[u], L = ex * ex + ez * ez || 1e-9;
+      const t = Math.max(0, Math.min(1, ((bx - X[u]) * ex + (bz - Z[u]) * ez) / L));
+      if (Math.hypot(bx - X[u] - ex * t, bz - Z[u] - ez * t) < 1.5) return true;
+      if (!wall) return false;
+      const n = Math.ceil(Math.sqrt(L) / 0.5);
+      for (let s = 1; s < n; s++) { const x = X[u] + ex * s / n, z = Z[u] + ez * s / n; if (x > c.minx && x < c.maxx && z > c.minz && z < c.maxz && world.isBlocked(x, z, 0) === c) return true; }
+      return false;
+    };
+    const cx = wall ? (c.minx + c.maxx) / 2 : bx, cz = wall ? (c.minz + c.maxz) / 2 : bz, R = wall ? Math.hypot(c.maxx - c.minx, c.maxz - c.minz) / 2 + 20 : 12;
+    for (const [, u] of this.near(cx, cz, R)) for (const e of adj[u]) if (hit(u, e[0])) e[1] *= 30;
+  }
+
+  // 본 길망 위에서 (x, z) 에 곧게 닿는 가까운 점들 (최대 8개): [[거리, 점], …]. y: 서 있는 높이 (육교 위면 판 위 길 점만)
+  cands(x, z, y) {
     const ok = (i) => this.comp[i] === this.main;
     for (const R of [25, 60, 150]) {
       const out = [];
       for (const [d, i] of this.near(x, z, R)) {
-        if (!ok(i) || !this.clear(x, z, this.X[i], this.Z[i])) continue;
+        if (!ok(i) || !this.clear(x, z, this.X[i], this.Z[i], y, this.nodeY(i))) continue;
         out.push([d, i]);
         if (out.length >= 8) break;
       }
@@ -194,17 +237,17 @@ export class Router {
     return n.length ? [n[0]] : [];
   }
 
-  // 출발점에서 도착점(하나, 또는 [[x, z], …] 가운데 가장 가까운 곳)까지: { pts: [[x, z], …], len, end }
+  // 출발점에서 도착점(하나, 또는 [[x, z], …] 가운데 가장 가까운 곳)까지: { pts: [[x, z], …], len, end }. y0: 출발 높이 (없으면 땅)
   // 길 밖 구간은 1.2배로 쳐서, 가까운 길 점 여러 개를 모두 출발, 도착 후보로 둔다
-  route(x0, z0, x1, z1) {
+  route(x0, z0, x1, z1, y0) {
     const goals = Array.isArray(x1) ? x1 : [[x1, z1]];
     const { X, Z, adj } = this, N = X.length, OFF = 1.2;
     // 30m 안에 곧게 보이는 도착점이면 바로 간다
     for (const end of goals) {
       const len = Math.hypot(end[0] - x0, end[1] - z0);
-      if (len < 30 && this.clear(x0, z0, end[0], end[1])) return { pts: [[x0, z0], end], len, end };
+      if (len < 30 && this.clear(x0, z0, end[0], end[1], y0)) return { pts: [[x0, z0], end], len, end };
     }
-    const src = this.cands(x0, z0);
+    const src = this.cands(x0, z0, y0);
     const tcost = new Map(), tgoal = new Map();
     goals.forEach(([gx, gz], j) => {
       for (const [d, i] of this.cands(gx, gz)) if (!(tcost.get(i) <= d * OFF)) { tcost.set(i, d * OFF); tgoal.set(i, j); }
@@ -262,7 +305,7 @@ export class Router {
       if (back && Math.abs(gy(ax, az) - gy(cx, cz)) < 1 && this.clear(ax, az, cx, cz)) { pts.splice(i, 1); if (i > 1) i--; } else i++;
     }
     // 처음과 끝에서 되돌아가는 꺾임 줄이기: 출발점에서 둘째 점이 곧게 보이면 첫 길 점을 건너뛴다
-    if (pts.length > 3 && this.clear(x0, z0, pts[2][0], pts[2][1]) && Math.hypot(pts[2][0] - x0, pts[2][1] - z0) < Math.hypot(pts[1][0] - x0, pts[1][1] - z0) + Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]) - 0.5) pts.splice(1, 1);
+    if (pts.length > 3 && this.clear(x0, z0, pts[2][0], pts[2][1], y0) && Math.hypot(pts[2][0] - x0, pts[2][1] - z0) < Math.hypot(pts[1][0] - x0, pts[1][1] - z0) + Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]) - 0.5) pts.splice(1, 1);
     const n = pts.length;
     if (n > 3 && this.clear(ex, ez, pts[n - 3][0], pts[n - 3][1]) && Math.hypot(pts[n - 3][0] - ex, pts[n - 3][1] - ez) < Math.hypot(pts[n - 2][0] - ex, pts[n - 2][1] - ez) + Math.hypot(pts[n - 3][0] - pts[n - 2][0], pts[n - 3][1] - pts[n - 2][1]) - 0.5) pts.splice(n - 2, 1);
     let len = 0;

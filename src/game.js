@@ -71,8 +71,8 @@ export function hasSave() {
 
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
-const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4] };
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife' };
+const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검)
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp' };
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -92,7 +92,7 @@ const MAP_MAIN = '#f2b51c', MAP_SUB = '#2f86ff';
 // 퀘스트 행동 이름 → 그 장소 단추 이름 (다른 것만, game.ringDo)
 const RING_BTN = { enroll: 'sugang' };
 // 기록으로 끝나는 서브 퀘스트가 바라는 단추 (game.js guideButtons): 땀 흘리기 = 운동하기, 첫 알바 = 편의점·서점 알바, 생활관 = 생활관 생활, 짜장면 = 시켜 먹기
-const SIDE_BTN = { gym: ['exercise'], jobs: ['convjob', 'job'], dorm: ['dormlife'], jjajang: ['jjajang'] };
+const SIDE_BTN = { gym: ['exercise'], jobs: ['convjob', 'job'], dorm: ['dormlife'], jjajang: ['jjajang'], cc: ['ccpick'], army: ['vacation'] };
 
 export class Game {
   constructor(ctx) {
@@ -327,7 +327,7 @@ export class Game {
     if (!this.waypoint) return;
     this.router ||= new Router(this.data, this.world);
     const p = this.player.pos, goals = this.dest && this.dest.doors || [[this.dest ? this.dest.x : this.waypoint[0], this.dest ? this.dest.z : this.waypoint[1]]];
-    const r = this.router.route(p.x, p.z, goals);
+    const r = this.router.route(p.x, p.z, goals, undefined, p.y); // p.y: 육교 위인지 밑인지
     this.route = r;
     if (r) { this.waypoint = r.end; this.routeLine.set(r.pts); } else this.routeLine.hide();
   }
@@ -348,14 +348,14 @@ export class Game {
     const R = on && this.autoPath();
     if (on && !R) { this.toast(this.dgGoal ? '🧭 후문던전에서는 자동 따라가기를 못 써요' : '🧭 따라갈 길이 없어요 · 주 퀘스트 노란 길이나 지도(M)에서 고른 파란 길이 있을 때 켜요'); on = false; }
     if (on === !!this.autoOn) return;
-    this.autoOn = on; this.autoKind = R?.kind; this.autoEnd = null; this.player.auto = null; this.autoStuck = 0;
+    this.autoOn = on; this.autoKind = R?.kind; this.autoEnd = null; this.player.auto = null; this.autoStuck = 0; this.autoChk = null; this.autoBlk = 0; this.autoPen = 0;
     if (on && this.player.seat) this.player.standUp();
     $('auto-btn')?.classList.toggle('on', on);
-    if (!quiet) this.toast(on ? `🧭 ${R.kind === 'blue' ? '파란' : '노란'} 길 자동 따라가기 켬 · G 로 끄기 · Shift 를 누르면 뛰어요` : `🧭 자동 따라가기 끔${why ? ` (${why})` : ''}`);
+    if (!quiet) this.toast(on ? `🧭 ${R.kind === 'blue' ? '파란' : '노란'} 길 자동 따라가기 켬 · 뛰어서 가요 · G 로 끄기` : `🧭 자동 따라가기 끔${why ? ` (${why})` : ''}`);
   }
   autoTick(dt) {
     const p = this.player, R = this.autoPath(), mv = this.input.move();
-    if (Math.hypot(mv.x, mv.y) > 0.3) return this.toggleAuto(false, '직접 움직임');
+    if (this.input.enabled && Math.hypot(mv.x, mv.y) > 0.3) return this.toggleAuto(false, '직접 움직임'); // 창을 보는 동안 친 글자는 빼고
     const x = p.pos.x, z = p.pos.z, E = this.autoEnd, near = !!E && Math.hypot(E[0] - x, E[1] - z) < 12;
     // 길이 없어졌으면 끈다 (도착해서 지워진 거면 원이 이미 '도착했어요'를 띄웠다). 새로 고른 파란 길은 이어서 따라간다
     if (!R || (R.kind !== this.autoKind && R.kind !== 'blue')) return this.toggleAuto(false, near ? '' : '길 안내가 끝남', near);
@@ -368,18 +368,62 @@ export class Game {
       const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)), d = Math.hypot(x - ax - ex * t, z - az - ez * t);
       if (d < bd) { bd = d; bi = i; bt = t; }
     }
-    let cx = pts[bi][0] + (pts[bi + 1][0] - pts[bi][0]) * bt, cz = pts[bi][1] + (pts[bi + 1][1] - pts[bi][1]) * bt, need = 3.5;
-    for (let i = bi + 1; i < pts.length && need > 0; i++) {
-      const [qx, qz] = pts[i], seg = Math.hypot(qx - cx, qz - cz);
-      if (seg >= need) { cx += (qx - cx) * need / seg; cz += (qz - cz) * need / seg; need = 0; } else { need -= seg; cx = qx; cz = qz; }
-    }
+    const ahead = (need) => {
+      let cx = pts[bi][0] + (pts[bi + 1][0] - pts[bi][0]) * bt, cz = pts[bi][1] + (pts[bi + 1][1] - pts[bi][1]) * bt;
+      for (let i = bi + 1; i < pts.length && need > 0; i++) {
+        const [qx, qz] = pts[i], seg = Math.hypot(qx - cx, qz - cz);
+        if (seg >= need) { cx += (qx - cx) * need / seg; cz += (qz - cz) * need / seg; need = 0; } else { need -= seg; cx = qx; cz = qz; }
+      }
+      return [cx, cz];
+    };
     const end = this.autoEnd = pts[pts.length - 1];
     if (Math.hypot(end[0] - x, end[1] - z) < 2.5) { p.auto = null; return this.toggleAuto(false, '도착'); }
+    // 가는 쪽이 막혔으면 (계단 옆벽 모서리, 주차한 차, 볼라드 등): 덜 앞을 보고, 그래도 막히면 옆으로 비켜 간다
+    //   (사용자 2026-12-09 "자동차나 이런 거에 막혀서 g 했을 때 못 가는 경우": 3.5m 앞을 곧장 보다 계단 입구 모서리를 미리 꺾어 옆벽 바깥으로 미끄러졌다).
+    //   목적지 8m 안은 그대로 (문이 건물 안이면 벽 앞에서 멈춰 '도착')
+    const Wd = this.world, pad = p.radius - 0.08, py = p.pos.y;
+    let hitC = null; // 마지막으로 막은 것
+    const free = ([tx, tz], [ox, oz] = [x, z]) => { // ox, oz 에서 tx, tz 까지 몸이 지나가나
+      const n = Math.max(1, Math.ceil(Math.hypot(tx - ox, tz - oz) / 0.25));
+      for (let s = 1; s <= n; s++) {
+        const c = Wd.isBlocked(ox + (tx - ox) * s / n, oz + (tz - oz) * s / n, pad);
+        if (c && !c.water && !(c.bottom !== undefined && py + 1.6 < c.bottom)) { hitC = c; return false; }
+      }
+      return true;
+    };
+    let [cx, cz] = ahead(3.5);
+    this.autoSideT = (this.autoSideT || 0) - dt;
+    const far = Math.hypot(end[0] - x, end[1] - z) > 8, blocked = far && !free([cx, cz]);
+    this.autoBlk = blocked ? (this.autoBlk || 0) + dt : Math.max(0, (this.autoBlk || 0) - dt); // 비켜 가는 중인 시간 (떨기만 하는 것 잡기)
+    if (blocked) {
+      const q = [2, 1, 0.3].map((d) => ahead(d)).find((t) => free(t));
+      if (q) [cx, cz] = q;
+      else { // 옆으로 비켜 가기: 30도씩 돌려 1.5m 앞이 빈 쪽 (방금 비킨 쪽을 먼저)
+        const a0 = Math.atan2(cz - z, cx - x), keep = this.autoSideT > 0 ? this.autoSide : 0;
+        const order = keep ? [1, 2, 3, 4].map((k) => [keep, k]).concat([1, 2, 3, 4].map((k) => [-keep, k])) : [1, 2, 3, 4].flatMap((k) => [[1, k], [-1, k]]);
+        for (const [sg, k] of order) {
+          const a = a0 + sg * k * Math.PI / 6, tx = x + Math.cos(a) * 1.5, tz = z + Math.sin(a) * 1.5;
+          if (free([tx, tz])) { cx = tx; cz = tz; this.autoSide = sg; this.autoSideT = 0.8; break; }
+        }
+      }
+    }
     const dx = cx - x, dz = cz - z, L = Math.hypot(dx, dz) || 1;
     p.auto = [dx / L, dz / L];
-    // 막힘: 1초에 0.8m 도 못 가는 게 3초 넘으면 끈다
-    this.autoStuck = p.moved < dt * 0.8 ? (this.autoStuck || 0) + dt : 0;
-    if (this.autoStuck > 3) { p.auto = null; return this.toggleAuto(false, Math.hypot(end[0] - x, end[1] - z) < 12 ? '도착' : '앞이 막힘 · 조금 옮긴 뒤 G'); } // 목적지가 건물 안이면 벽 앞에서 멈춘다 = 도착
+    // 막힘: 1초마다 실제로 나아간 거리를 보고 0.8m 도 못 간 게 3번 이어지거나, 4초 넘게 비켜 가기만 하면 (제자리에서 떨기)
+    //   → 길을 따라 앞 8m 안에서 몸이 못 지나가는 첫 곳을 길찾기에 '막힘'으로 알리고 바로 다시 찾는다 (route.js block). 세 번 해도 막히면 끈다
+    const ck = this.autoChk ||= { x, z, t: 0 };
+    if ((ck.t += dt) >= 1) { this.autoStuck = Math.hypot(x - ck.x, z - ck.z) < 0.8 ? (this.autoStuck || 0) + 1 : 0; Object.assign(ck, { x, z, t: 0 }); }
+    if (far && (this.autoStuck >= 3 || this.autoBlk > 4) && (this.autoPen || 0) < 3 && this.router) {
+      let b = null, q0 = ahead(0);
+      for (let k = 1; k <= 16 && !b; k++) { const q = ahead(k * 0.5); if (!free(q, q0)) b = [(q[0] + q0[0]) / 2, (q[1] + q0[1]) / 2]; q0 = q; }
+      if (!b) { hitC = null; free(ahead(3.5)); }
+      this.router.block(...(b || ahead(3.5)), hitC);
+      this.autoPen = (this.autoPen || 0) + 1; this.autoStuck = 0; this.autoBlk = 0; this.autoChk = null;
+      this.routeTimer = 0; this.questRouteT = 0;
+      this.toast('🧭 앞이 막혀 다른 길로 가요');
+      return;
+    }
+    if (this.autoStuck >= 3 || this.autoBlk > 4) { p.auto = null; return this.toggleAuto(false, Math.hypot(end[0] - x, end[1] - z) < 12 ? '도착' : '앞이 막힘 · 조금 옮긴 뒤 G'); } // 목적지가 건물 안이면 벽 앞에서 멈춘다 = 도착
     // 카메라도 걷는 쪽으로 천천히 돈다 (마우스를 움직이는 동안은 그쪽이 먼저)
     const C = this.cam;
     if (C && !C.free && Math.abs(this.input.look?.dx || 0) < 0.5) { const want = p.heading + Math.PI, d = Math.atan2(Math.sin(want - C.yaw), Math.cos(want - C.yaw)); C.yaw += d * Math.min(1, dt * 1.6); }
@@ -513,10 +557,13 @@ export class Game {
     if (!this.running) return;
     if (this.hearts?.length) this.heartTick(dt);
     const s = this.s, p = this.player;
-    const paused = this.modalOpen || this.mapOpen || this.overlayOpen || this.cineOpen; // overlayOpen: 업데이트 내역 (changelog.js), cineOpen: 이야기 (story.js)
+    const win = this.modalOpen || this.mapOpen || this.overlayOpen || this.cineOpen; // 창이 열려 있다. overlayOpen: 업데이트 내역 (changelog.js), cineOpen: 이야기 (story.js)
+    // 자동 길 따라가기 중 지도(M)·단톡방(P)·가방(Tab)·시간표(T)·도장판(B)을 보는 동안은 멈추지 않고 계속 간다 (사용자 2026-12-09 "g를 켰을 땐 p, m 등등 눌러도 안 멈추게")
+    const browse = win && this.autoOn && !this.cineOpen && (this.mapOpen || this.chat.on || (this.modalOpen && this.browseModal));
+    const paused = win && !browse;
     this.achT = (this.achT || 0) + dt;
     if (this.achT > 2) { this.achT = 0; checkAchievements(this); } // 업적: 2초마다 기록 확인
-    this.input.enabled = !paused;
+    this.input.enabled = !win;
     if (!paused) {
       this.advance(dt * (s.rush ? 0.25 : 1.0)); // 현실 1초 = 게임 1분 (10분 연강 타임어택 중엔 4배 느리게: 쉬는 10분 = 40초)
       const drain = p.running ? 0.18 : p.pedaling ? 0.06 : p.riding ? 0.015 : p.speed > 0.5 ? 0.02 : 0; // 사용자 2026-12-07 "좀 느리게 떨어지게": 예전의 절반쯤
@@ -537,7 +584,7 @@ export class Game {
     if (this.zoneTimer <= 0) { this.zoneTimer = 0.2; this.checkZones(); }
     this.fun.update(dt);
     this.giant.update(dt);
-    $('aim').classList.toggle('off', paused || this.photo.on);
+    $('aim').classList.toggle('off', win || this.photo.on);
     if (this.input.locked && !this.input.lockOK()) document.exitPointerLock(); // 창이 열리면 마우스를 풀어 단추를 누를 수 있게
     this.chat.update(dt);
     this.kiosk.update(dt);
@@ -546,16 +593,16 @@ export class Game {
     const k = (a, b) => this.input.consume(a) || (b && this.input.consume(b));
     if (this.photo.on) this.photo.keys(); // 사진기: 찍기·나가기
     else if (this.chat.on) this.chat.keys(); // 단톡방: 닫기, 번개 콜
-    else if (!paused) {
+    else if (!win) {
       if (this.s.name === '개발자' && k('enter')) { this.devQueued = true; if (this.story.busy) this.story.ff = true; } // 개발자 모드: 엔터 = 지금 주 퀘스트 건너뛰기 (E 는 그대로 상호작용)
       if (k('f')) this.interact(); // 상호작용은 F 만 (배틀그라운드식, 사용자 2026-12-07)
       if (k('tap')) this.hand();
       if (k('c', 'ㅊ')) this.photo.open();
       if (k('p', 'ㅔ')) this.chat.open();
       if (k('m', 'ㅡ')) this.openMap();
-      if (k('b', 'ㅠ')) this.openStamps();
-      if (k('tab')) this.openBag(); // 가방은 Tab (배틀그라운드 인벤토리)
-      if (k('t', 'ㅅ')) this.openTimetable();
+      if (k('b', 'ㅠ')) this.browseOpen(() => this.openStamps());
+      if (k('tab')) this.browseOpen(() => this.openBag()); // 가방은 Tab (배틀그라운드 인벤토리)
+      if (k('t', 'ㅅ')) this.browseOpen(() => this.openTimetable());
       if (k('q', 'ㅂ')) this.foldQuest();
       if (k('g', 'ㅎ')) this.toggleAuto(); // 자동 길 따라가기 켜고 끄기 (교수님·송윤 2026-12-08)
       if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
@@ -592,20 +639,20 @@ export class Game {
       if (this.questRouteT <= 0) {
         this.questRouteT = 1.5;
         this.router ||= new Router(this.data, this.world);
-        const r = this.questRoute = this.router.route(p.pos.x, p.pos.z, [tg]);
+        const r = this.questRoute = this.router.route(p.pos.x, p.pos.z, [tg], undefined, p.pos.y);
         if (r) this.questLine.set(r.pts); else this.questLine.hide();
       }
       this.questLine.tick(dt);
     } else { this.questLine.hide(); this.questRoute = null; this.questRouteT = 0; }
-    // 자동 길 따라가기: 창·장면이 열리면 끈다, 지도를 보는 동안은 멈춰 기다린다
+    // 자동 길 따라가기: 창·장면이 열리면 끈다. 지도·단톡방·가방·시간표·도장판은 보면서 계속 간다 (browse, 지도는 0.5초마다 다시 그려 내 자리를 옮긴다)
     if (this.autoOn) {
-      if (this.modalOpen || this.cineOpen || this.overlayOpen || dg) this.toggleAuto(false, '', true);
-      else if (this.mapOpen) p.auto = null;
+      if (paused || dg) this.toggleAuto(false, '', true);
       else this.autoTick(dt);
+      if (browse && this.mapOpen && (this.mapDrawT = (this.mapDrawT || 0) - dt) <= 0) { this.mapDrawT = 0.5; this.mapRedraw(); }
     }
 
     this.hudTimer -= dt;
-    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); if (!paused && !this.sideTick()) this.ringTick(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
+    if (this.hudTimer <= 0) { this.hudTimer = 0.25; this.checkQuest(); this.refreshHUD(); if (!win && !this.sideTick()) this.ringTick(); } // 기록으로 판정하는 퀘스트(test, parts)도 여기서
     this.miniTimer -= dt;
     if (this.miniTimer <= 0) { this.miniTimer = 1 / 20; this.drawMinimap(); }
     this.saveTimer -= dt;
@@ -868,16 +915,36 @@ export class Game {
   // F 창 퀘스트 단추 안내 (아이디어 2026-12-08 "퀘스트 할 때는 F 누르면 노란색으로 버튼을 감싸고 깜빡이게, 서브는 파란색"):
   //   지금 주 퀘스트를 나아가게 하는 단추는 노란 테가 깜빡이고, 수락한 서브 퀘스트의 단추는 파란 테가 깜빡인다. 못 누르는 단추는 그대로
   guideButtons(btns) {
-    const s = this.s, q = MAIN_QUESTS[s.quest], st = this.story?.step;
+    for (const b of btns) { const c = this.guideClass(b); if (c) b.cls = `${b.cls || ''} ${c}`.trim(); }
+  }
+  // 단추 하나의 안내 테: 'guide-main' 노랑 | 'guide-sub' 파랑 | ''. b.type = 그 단추가 하는 행동, b.guide = 그 단추 너머 창에서 할 행동들
+  //   (사용자 2026-12-09 "등기 부치기 퀘스트에서 왜 버튼에 노란색 번쩍번쩍이 안 뜨는 거지? 다른 퀘스트도 점검": 대화창(modal)마다 이걸로 테를 두른다)
+  guideClass(b) {
+    const s = this.s;
+    if (!s || b.disabled || (!b.type && !b.guide) || /\bguide-/.test(b.cls || '')) return '';
+    const q = MAIN_QUESTS[s.quest], st = this.story?.step;
     const storyT = q?.target === 'story' && st?.on?.action ? RING_BTN[st.on.action] || st.on.action : null;
     const sq = SIDE_QUESTS.find((o) => o.id === s.sideOn && s.side?.[o.id] == null);
     const sideT = sq ? (sq.goal.action ? [RING_BTN[sq.goal.action] || sq.goal.action] : SIDE_BTN[sq.id] || []) : [];
-    for (const b of btns) {
-      if (!b.type || b.disabled) continue;
-      const main = b.type === 'class' ? !!b.cls?.includes('primary') && (this.mainTurn('class') || this.mainTurn('teampt') || storyT === 'class')
-        : this.mainTurn(b.type) || storyT === b.type;
-      const side = !main && sideT.includes(b.type); // 장소는 따지지 않는다 (첫 알바는 편의점도 서점도, 땀 흘리기는 웰니스도 운동장도)
-      if (main || side) b.cls = `${b.cls || ''} ${main ? 'guide-main' : 'guide-sub'}`.trim();
+    // 강의실에서 하는 주 퀘스트: 중간고사·기말고사 칸은 시험 단추, 1학년 수료·졸업은 수업 단추
+    const col = q?.target === 'college' ? (q.id === 'midterm' ? 'exam' : 'class') : q?.goal.parts && this.questParts(q).find((o) => !o.done)?.at === 'college' ? 'exam' : null;
+    const keys = b.guide || [];
+    const main = (b.type === 'class' ? !!b.cls?.includes('primary') && (col === 'class' || (col === 'exam' && b.exam) || this.mainTurn('class') || this.mainTurn('teampt') || storyT === 'class')
+      : !!b.type && (this.mainTurn(b.type) || storyT === b.type)) || keys.some((t) => this.mainTurn(t) || storyT === t);
+    const side = !main && (sideT.includes(b.type) || keys.some((t) => sideT.includes(t))); // 장소는 따지지 않는다 (첫 알바는 편의점도 서점도, 땀 흘리기는 웰니스도 운동장도)
+    return main ? 'guide-main' : side ? 'guide-sub' : '';
+  }
+  // 오른쪽 아래 메뉴 단추도 깜빡인다 (사용자 2026-12-09 "가방 그림에 노란색 번쩍번쩍 띄우면서"): 그 창 안에 퀘스트 단추가 있을 때. refreshHUD 가 부른다
+  menuGuide() {
+    const s = this.s, M = (t) => this.mainTurn(t), allDone = s.tt.list.length > 0 && s.tt.list.every((e) => e.done), inv = this.chat?.invite?.();
+    const want = {
+      bag: M('nscholar') || M('bill') || M('major') || (this.term > 0 && M('vacation')) ? 'main' : s.sideOn === 'cc' && !s.cc ? 'sub' : '',
+      tt: M('audit') || (allDone && (M('portal') || M('vacation'))) ? 'main' : '',
+      chat: inv?.st === 'open' && (inv.main || inv.quest) ? (inv.main ? 'main' : 'sub') : '',
+    };
+    for (const [k, v] of Object.entries(want)) {
+      const el = document.querySelector(`#menu-btns [data-open="${k}"]`);
+      el?.classList.toggle('guide-main', v === 'main'); el?.classList.toggle('guide-sub', v === 'sub');
     }
   }
 
@@ -918,7 +985,7 @@ export class Game {
           if (e[ex] != null) continue;
           const Q = placeOf(e.b), K = EXAM[ex].name;
           if (m >= x.s - EARLY && m <= x.s + LATE) {
-            if (Q) out.push({ label: `📝 ${e.name} ${K} 보기${m > x.s ? ' (지각)' : ''}`, sub: `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 체력 15`, cls: 'primary',
+            if (Q) out.push({ label: `📝 ${e.name} ${K} 보기${m > x.s ? ' (지각)' : ''}`, sub: `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 체력 15`, cls: 'primary', exam: true,
               disabled: s.energy < 15, onClick: () => this.takeExam(e, x, ex) });
             else out.push({ label: `📝 지금 ${e.name} ${K} 중`, sub: `${e.b} ${e.room}에서 봐요`, disabled: true });
           } else if (Q && x.s > m && x.s - m <= 120 && !(wait && nc.x === x)) out.push({ label: `🕘 ${hm(x.s)} ${e.name} ${K}`, sub: `${EARLY}분 전부터 들어갈 수 있어요 · ${e.room}`, disabled: true });
@@ -952,7 +1019,7 @@ export class Game {
     const when = off === 0 ? '' : off === 1 ? '내일 ' : `${WEEKDAYS[x.d]}요일 `;
     return { label: `⏩ ${when}${hm(x.s)} ${e.name}${ex ? ` ${EXAM[ex].name}` : ''}까지 기다리기`, sub: `${when}${hm(x.s - EARLY)}까지 시간이 흘러요${off ? ' · 밤에는 잔 것으로 쳐서 체력이 다 차요' : ''}`,
       keep: true, disabled: this.cineOpen, onClick: () => {
-        this.player.setRiding(false);
+        if (off) this.player.setRiding(false); // 따릉이는 밤을 넘길 때만 반납 (사용자 2026-12-09 "수업 듣고 퀘스트 깨니까 자전거 없어지는데?": 같은 날 기다리기도 내리게 했었다)
         this.advance(at - s.t);
         if (off) s.energy = s.maxEnergy;
         this.save();
@@ -975,7 +1042,7 @@ export class Game {
     this.modal(`📝 ${K}는 ${w.week}주차예요`, `<p>지금은 ${w.now}주차예요. ${K}는 ${w.week}주차 수업 시간에 그 강의실에서 봐요.</p>`
       + `<p>시험 주까지 수업을 계속 들어도 되고, 바로 ${w.week}주차로 넘어가도 돼요. 넘어가면 그동안 수업은 모두 출석한 것으로 쳐요.</p>`
       + '<p class="muted small">시험 전에 도서관에서 공부하면 점수가 올라요.</p>',
-      [{ label: `⏩ ${w.week}주차 ${K} 주로 넘어가기`, cls: 'primary', onClick: () => this.skipToExam(w.kind) },
+      [{ label: `⏩ ${w.week}주차 ${K} 주로 넘어가기`, cls: 'primary', type: 'class', exam: true, onClick: () => this.skipToExam(w.kind) }, // 시험 퀘스트 노란 테 (guideClass)
         ...(cls ? [{ label: cls.label, sub: cls.sub, onClick: cls.onClick }] : []), { label: '닫기' }]);
   }
   // 시험 주 월요일 아침 8시로. 건너뛴 수업은 출석으로 치고 수업 퀴즈는 지금까지 평균 점수로 (처음이면 3점 중 2점)
@@ -1105,7 +1172,7 @@ export class Game {
             this.emit('action', { type: 'scholar', place: P.id }); this.refreshHUD(); this.save();
           } };
       }
-      case 'clinic': case 'career': case 'lounge': case 'dormlife': case 'snackline': return lifeAction(this, P, a); // uoslife.js
+      case 'clinic': case 'career': case 'lounge': case 'dormlife': case 'snackline': case 'ithelp': return lifeAction(this, P, a); // uoslife.js
       case 'drillbus': return drillAction(this, P, a); // 학생예비군 버스 (story_army.js)
       case 'jjajang': { // 짜장면 배달 (story_jjajang.js): 동기가 있어야. 시간 조건은 뺐다 (사용자 2026-12-07 "시간 조건 있는 것들 걍 없애줘")
         const open = true;
@@ -1742,6 +1809,8 @@ export class Game {
     if (!s || s.daily.day === this.day) return;
     s.daily = { day: this.day, tasks: [], visited: [] }; // 오늘의 할 일은 없앴다 (12-07): 퀘스트는 본·서브만, 지나가다 고양이를 쓰다듬으면 보상
     if (this.mainQuest()?.id === 'teampt') reschedulePT(this); // 팀플 발표 날을 놓쳤으면 다음 수업 날로 (story_team.js)
+    const L = s.flags.itLoan; // IT Help Center 에서 빌린 노트북·태블릿: 30일이 지나면 반납 (uoslife.js)
+    if (L && this.day >= L.due) { delete s.inv[L.kind]; s.flags.itLoan = null; this.toast(`💻 ${L.name} 대여 30일이 끝나 IT Help Center에 반납했어요`); }
     this.chat?.daily(); // 단톡방: 오늘의 공지·수다·번개
     jongAgain(this); // 종강총회를 놓쳤으면 다시 부른다 (story_end.js)
   }
@@ -1890,6 +1959,7 @@ export class Game {
     const tb = this.ttBar();
     if (tb.html !== this._ttb) { this._ttb = tb.html; $('tt-bar').innerHTML = tb.html; } // 바뀔 때만 (0.25초마다 다시 쓰면 마우스 올린 설명이 깜빡인다)
     $('tt-head').textContent = tb.head;
+    this.menuGuide(); // 오른쪽 아래 메뉴 단추 안내 테
   }
 
   // 퀘스트 칸 접기·펼치기. v 가 없으면 뒤집는다. 접은 상태는 다음에 열 때도 그대로
@@ -1906,7 +1976,7 @@ export class Game {
     el.textContent = text;
     $('toasts').appendChild(el);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
-    setTimeout(() => el.remove(), cls.includes('quest') ? 6700 : 3300); // 퀘스트 알림은 2초 더 (사용자 2026-12-08)
+    setTimeout(() => el.remove(), cls.includes('quest') ? 6700 : cls.includes('bond') ? 5300 : 3300); // 퀘스트 알림은 2초 더 (사용자 2026-12-08), 친해졌다는 알림도 2초 더 (사용자 2026-12-09)
   }
 
   // ---------------------------------------------------------- 대화창
@@ -1921,7 +1991,7 @@ export class Game {
     box.innerHTML = '';
     for (const b of buttons) {
       const el = document.createElement('button');
-      el.className = `btn ${b.cls || ''}`;
+      el.className = `btn ${b.cls || ''} ${this.guideClass(b)}`.trim(); // 퀘스트 단추 안내 테 (guideClass)
       el.innerHTML = `<span>${b.raw ? b.label : esc(b.label)}</span>${b.sub ? `<small>${esc(b.sub)}</small>` : ''}`;
       el.disabled = !!b.disabled;
       el.onclick = () => {
@@ -1943,8 +2013,10 @@ export class Game {
   closeModal() {
     if (this.modalNoClose && this.modalOpen) return;
     $('modal').classList.add('hidden');
-    this.modalOpen = false;
+    this.modalOpen = false; this.browseModal = false;
   }
+  // 자동 따라가기 중에도 보면서 걸을 수 있는 창 (가방·시간표·도장판: update browse). 그 창에서 넘어간 다음 쪽도 닫을 때까지 같다
+  browseOpen(fn) { fn(); this.browseModal = this.modalOpen; }
   forceCloseModal() { this.modalNoClose = false; this.closeModal(); }
 
   // ---------------------------------------------------------- 수강신청, 시간표
@@ -2165,9 +2237,9 @@ export class Game {
     }
     const btns = [];
     if (!list.length && pc) btns.push({ label: '✨ 추천 시간표 채우기', sub: `${year}학년 전공${year === 1 ? ' + 교양필수' : ''}, ${C.rule.std}학점 안팎`, keep: true, onClick: () => { this.autoFill(); this.openTimetable('grid', f); } });
-    btns.push({ label: '🎓 졸업사정', sub: '졸업 요건 · 우주공강 · 조교 한마디', onClick: () => openAudit(this) });
-    if (list.length && list.every((e) => e.done)) btns.push({ label: '🖥️ 포털 성적 조회', sub: '평점·재수강·성적 확인 메일', onClick: () => openPortal(this) },
-      { label: '🏖️ 방학 보내기', sub: '을왕리·평택·계절학기·알바 중에 골라요', cls: 'primary', onClick: () => (this.s.vac?.term === term ? openVacation(this) : runTermEnd(this)) });
+    btns.push({ label: '🎓 졸업사정', sub: '졸업 요건 · 우주공강 · 조교 한마디', type: 'audit', onClick: () => openAudit(this) });
+    if (list.length && list.every((e) => e.done)) btns.push({ label: '🖥️ 포털 성적 조회', sub: '평점·재수강·성적 확인 메일', type: 'portal', onClick: () => openPortal(this) },
+      { label: '🏖️ 방학 보내기', sub: '을왕리·평택·계절학기·알바 중에 골라요', cls: 'primary', type: 'vacation', onClick: () => (this.s.vac?.term === term ? openVacation(this) : runTermEnd(this)) });
     if (list.length && list.every((e) => e.done)) btns.push({ label: '🏖️ 방학 건너뛰고 다음 학기로', sub: `${this.termText(term + 1)} 첫날 아침`, cls: 'primary', onClick: () => this.nextTerm() });
     this.modal(`🗓️ ${this.termText()} 시간표`, html, btns, { wide: true });
     $('m-body').onclick = (ev) => {
@@ -2204,12 +2276,12 @@ export class Game {
     const mates = bonds.length ? `<p class="small">동기 ${bonds.map(([id, n]) => `${esc(CAST[id]?.name || id)} ${'💛'.repeat(Math.min(5, n))}`).join(' · ')}</p>` : '';
     this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}${ttl ? ` · 칭호 「${esc(ttl.name)}」` : ''}</p>${mates}${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, [
       { label: '📷 앨범', sub: '찍은 사진 보기', keep: true, onClick: () => openAlbum(this) },
-      { label: '📱 학교생활', sub: '졸업사정 · 등록금 · 장학 · 다전공 · 공강 맛집 · 후문던전', keep: true, onClick: () => openLife(this) },
-      { label: '💘 마음에 드는 사람', sub: s.cc?.end === 'couple' ? `${CAST[s.cc.id].name}${wa(CAST[s.cc.id].name)} 사귀는 중` : s.cc ? `${CAST[s.cc.id].name} · 친해지면 연락이 와요` : '고르면 친해질 때마다 장면이 열려요', keep: true, onClick: () => openCC(this) },
+      { label: '📱 학교생활', sub: '졸업사정 · 등록금 · 장학 · 다전공 · 공강 맛집 · 후문던전', keep: true, guide: ['nscholar', 'bill', 'major', ...(this.term > 0 ? ['vacation'] : [])], onClick: () => openLife(this) },
+      { label: '💘 마음에 드는 사람', sub: s.cc?.end === 'couple' ? `${CAST[s.cc.id].name}${wa(CAST[s.cc.id].name)} 사귀는 중` : s.cc ? `${CAST[s.cc.id].name} · 친해지면 연락이 와요` : '고르면 친해질 때마다 장면이 열려요', keep: true, type: s.cc ? null : 'ccpick', onClick: () => openCC(this) }, // ccpick: 서브 퀘스트 '씨씨' 파란 테
     ].concat(rows.map(([id, n]) => {
       const it = ITEMS[id] || { name: id, icon: '📦' };
       const u = it.use, hugged = u?.daily && s.fun?.hug === this.day;
-      const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
+      const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : it.loan && s.flags.itLoan ? `반납일 ${dateOfDay(s.flags.itLoan.due).month}월 ${dateOfDay(s.flags.itLoan.due).date}일 · 학생회관 2층 IT Help Center` : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
       if (id === 'idcard') return { label: `${it.icon} ${it.name}`, sub: '눌러서 보기', keep: true, onClick: () => showIdCard(this) }; // 학생증 그림 (idcard.js)
       return { label: `${it.icon} ${it.name} × ${n}`, sub, disabled: !u || hugged, keep: true, onClick: () => this.useItem(id) };
     })));
@@ -2270,7 +2342,7 @@ export class Game {
       if (this.photo.on || this.cineOpen) return;
       if (this.chat.on && w !== 'chat') this.chat.close();
       if (w === 'auto') { this.toggleAuto(); return; }
-      if (w === 'map') this.openMap(); else if (w === 'camera') { if (!this.modalOpen && !this.mapOpen) this.photo.open(); } else if (w === 'chat') this.chat.on ? this.chat.close() : this.chat.open(); else if (w === 'stamps') this.openStamps(); else if (w === 'bag') this.openBag(); else if (w === 'tt') this.openTimetable(); else this.openSystem();
+      if (w === 'map') this.openMap(); else if (w === 'camera') { if (!this.modalOpen && !this.mapOpen) this.photo.open(); } else if (w === 'chat') this.chat.on ? this.chat.close() : this.chat.open(); else if (w === 'stamps') this.browseOpen(() => this.openStamps()); else if (w === 'bag') this.browseOpen(() => this.openBag()); else if (w === 'tt') this.browseOpen(() => this.openTimetable()); else this.openSystem();
     }));
     this.bindMapGestures();
     $('map-zoom').addEventListener('click', (e) => {
