@@ -259,6 +259,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pm-card img { display: block; width: 100%; height: 200px; object-fit: cover; border-radius: 10px; background: #2a2f36; }
 .pm-card figcaption { position: absolute; left: 8px; bottom: 6px; padding: 1px 8px; border-radius: 6px; background: rgba(0,0,0,.55); font-size: 11.5px; color: rgba(255,255,255,.85); }
 .pm-card details { margin-top: 6px; padding: 6px 10px 8px; border-radius: 8px; background: rgba(255,255,255,.06); }
+.pm-card details figure { margin: 6px 0 4px; } /* 펼친 시설 칸 안의 시설 사진 (사용자 2026-12-09) */
 .pm-card summary { cursor: pointer; font-size: 15px; font-weight: 800; color: #fff; }
 .pm-card span { display: block; margin-top: 4px; color: rgba(255,255,255,.86); }
 .pm-card span em { margin-right: 7px; font-style: normal; font-weight: 700; color: #8fc4ff; }

@@ -13,8 +13,13 @@ const U = 'https://www.uos.ac.kr/kor/html/';
 const GAL = (seq) => `https://www.uos.ac.kr/korEventPhoto/view.do?list_id=JC3&seq=${seq}&sort=1&viewAuth=Y&writeAuth=N&menuid=2000001008003000000&identified=anonymous`;
 const GALN = '서울시립대학교 홈페이지 갤러리', ENG = 'https://www.uos.ac.kr/eng/web/contents/UOS_CampusLife_04_04', ENGN = '서울시립대학교 영문 홈페이지', MAPN = '서울시립대학교 캠퍼스맵';
 const SH = { imgSrc: GAL(34), imgSrcName: GALN }; // 학생회관 사진 (studenthall.jpg, 2023년 여름 전경)
+// 건물 안 편의시설 카드의 출처 (2026-12-09): 학교 편의시설 안내(etc.do~etc11.do), 식당 및 식단표, 스포츠건강진흥원
+const ETC = (n) => `${U}life/facility/etc/etc${n}.do`, FOOD = (c) => `https://www.uos.ac.kr/food/placeList.do${c ? `?rstcde=${c}` : ''}`, FOODN = '서울시립대학교 식당 및 식단표';
+const SPORT = (p) => `https://his.uos.ac.kr/physical/web/contents/${p}`, SPORTN = '서울시립대학교 스포츠건강진흥원', LIBN = '서울시립대학교 중앙도서관';
 export const PLACE_CARDS = {
-  cafeteria: { name: '학생회관 학생식당', img: 'data/places/cafeteria.jpg', imgSrc: GAL(308), imgSrcName: GALN }, // 1층 B코너 배식대 (2026 사랑의 야식)
+  cafeteria: { name: '학생회관 학생식당', img: 'data/places/cafeteria.jpg', imgSrc: GAL(308), imgSrcName: GALN, // 1층 B코너 배식대 (2026 사랑의 야식)
+    where: '학생회관 1층', hours: '아침 08:30~09:10, 점심 11:00~14:00, 저녁 17:00~18:30',
+    tip: 'B코너 5,000원, C코너 3,800원, A코너 라면 2,500원이에요. 라면은 오후 3~5시에도 팔아요. 메뉴는 학교 홈페이지 식단표에서 날마다 볼 수 있어요.', src: FOOD(''), srcName: FOODN },
   libseat: { name: '중앙도서관 열람실 좌석 발권', img: 'data/places/libseat.jpg', imgOf: '3층 좌석 키오스크',
     where: '중앙도서관 3층 (0dB 집중열람실, 0ZONE, 노트북실), 키오스크는 1층·3층',
     hours: '06:00~24:00 (0dB·0ZONE 중 하루씩 번갈아 24시간), 노트북실 24시간',
@@ -90,7 +95,64 @@ export const PLACE_CARDS = {
   lawn: { name: '음악관 앞 잔디', img: 'data/places/lawn.jpg', imgSrc: GAL(126), imgSrcName: GALN, where: '음악관 앞 (음악관 3층 콘서트홀)',
     tip: '잔디에 앉아 연못을 보며 쉬기 좋은 곳이에요. 음악관은 2016년에 지었어요.',
     src: U + 'auos/guide/map/map_view09.do', say: '짜장면 맛있었지? 음악관 앞 잔디는 날 좋을 때 최고야 🥢' },
+  // 건물 안 편의시설 (사용자 2026-12-09 "나머지 건물들도 21라운지 처럼 추가적인 시설이 잇는 건 다 표시해줘(ex 법학관 라운지. 학관 식당. 미래관 서브웨이 등등)").
+  //   F 장소 창에서 이름만 접어 두고, 누르면 사진·정보. 정보는 학교 편의시설 안내·식당 및 식단표·스포츠건강진흥원·중앙도서관 누리집.
+  //   사진은 같은 안내 페이지의 공식 사진(작은 것은 그대로), 큰 공식 사진이 있으면 갤러리·영문 누리집·도서관 것. 학생식당(cafeteria, 맨 위)·IT Help Center 는 이미 있던 사진.
+  //   아느칸은 공식 사진이 없어 네이버 블로그 사진에 출처를 단다. 얼굴이 보이는 사람은 모자이크 (아느칸 1명, 실내 테니스장 1명, 커뮤니티라운지 4명)
+  ankan: { name: '양식당 아느칸', img: 'data/places/ankan.jpg', imgSrc: 'https://blog.naver.com/honestbread/223991755132', imgSrcName: '네이버 블로그 honestbread',
+    where: '학생회관 2층', hours: '점심 11:30~13:50',
+    tip: '돈가스, 파스타, 스테이크 같은 양식과 샐러드를 팔아요 (대부분 5,000~8,000원). 면·밥·스테이크는 11:30부터 30분마다 10~30개씩 준비해요.', src: FOOD('030'), srcName: FOODN },
+  sccafe: { name: '학생회관 카페', img: 'data/places/sccafe.jpg', where: '학생회관 1층', hours: '평일 08:00~19:00',
+    tip: '커피, 케이크, 음료를 팔아요. 편하게 쉬어 가는 자리도 있어요. 전화 02-6490-5865.', src: ETC(2) },
+  sclounge: { name: '학생회관 라운지', img: 'data/places/sclounge.jpg', where: '학생회관 1층', hours: '자율 운영',
+    tip: '학생들이 쉬고 모이는 공간이에요. 문의 학생과 02-6490-6213.', src: ETC(4) },
+  screst: { name: '학생 휴게실 (남·여)', img: 'data/places/screst.jpg', where: '학생회관 2층', hours: '평일 09:00~22:00 (주말·공휴일 쉼)',
+    tip: '남학생 휴게실과 여학생 휴게실이 따로 있어요. 시설 점검 때는 못 쓸 수 있어요. 문의 학생과 02-6490-6213.', src: ETC(4) },
+  sccu: { name: '학생회관 CU', img: 'data/places/sccu.jpg', where: '학생회관 지하 1층', hours: '학기 중 평일 08:30~20:00, 방학 평일 08:50~19:30 (주말·공휴일 쉼)',
+    tip: '과자, 음료, 생활용품을 팔아요. 전화 02-6490-5861.', src: ETC('') },
+  books: { name: '서점·문구점', img: 'data/places/books.jpg', where: '학생회관 지하 1층 B102호', hours: '학기 중 09:00~19:00, 방학 10:00~16:00 (주말·공휴일 쉼)',
+    tip: '수업 책, 고시·자격증 책과 문구, 선물 포장 용품을 팔아요. 전화 02-6490-2962.', src: ETC(5) },
+  seminar: { name: '세미나실', img: 'data/places/seminar.jpg', where: '학생회관 지하 1층 B101호', hours: '평일 09:00~18:00',
+    tip: '예약해서 쓰는 방이에요. 문의 학생과 02-6490-6213.', src: ETC(4) },
+  subway: { name: '써브웨이', img: 'data/places/subway.jpg', where: '미래관 1층', hours: '학기 중 평일 09:00~20:00, 방학 평일 10:00~19:00',
+    tip: '여러 가지 샌드위치를 팔아요. 전화 02-6490-5866.', src: ETC(2) },
+  mirlounge: { name: '미래관 학생라운지', img: 'data/places/mirlounge.jpg', where: '미래관 1층', hours: '자율 운영',
+    tip: '학생들이 쉬고 모이는 공간이에요. 문의 학생과 02-6490-6213.', src: ETC(4) },
+  rtlounge: { name: '법학관 알티라운지', img: 'data/places/rtlounge.jpg', where: '법학관 3층', hours: '평일 09:00~22:00 (주말·공휴일 쉼)',
+    tip: '학생용 PC와 세미나실이 있어요. 문의 학생과 02-6490-6213.', src: ETC(4) },
+  jncafe: { name: '카페 이룸 (전농관 카페)', img: 'data/places/jncafe.jpg', where: '전농관 1층', hours: '평일 08:00~19:00, 토 11:00~17:00',
+    tip: '케이크와 음료를 팔아요. 안쪽에 이루매 굿즈샵이 있어요. 전화 02-6490-5872.', src: ETC(2) },
+  woori: { name: '우리은행', img: 'data/places/bank.jpg', where: '대학본부 1층', hours: '평일 09:00~16:00 (주말·공휴일 쉼)',
+    tip: '학생증 체크카드를 만들 수 있어요. 예금·적금, 인터넷·모바일 뱅킹 가입, 대출, 환전도 해요. 전화 02-2243-7825.', src: ETC(11) },
+  natfood: { name: '자연과학관 식당', img: null, where: '자연과학관',
+    tip: '점심과 저녁에 한식 백반을 내요. 메뉴는 학교 홈페이지 식단표에서 날마다 볼 수 있어요. 문의 02-6490-5855.', src: FOOD('040'), srcName: FOODN },
+  cgym: { name: '100주년 체육관', img: 'data/places/cgym.jpg', imgSrc: ENG, imgSrcName: ENGN, where: '100주년 기념관', hours: '평일 09:00~21:00',
+    tip: '농구, 배구, 배드민턴을 해요. 한 시간에 농구 코트 10,000원, 배드민턴 코트 5,000원이에요. 예약은 스포츠건강진흥원 홈페이지에서 하고, 실내화와 운동복을 챙겨요.', src: SPORT('indoor'), srcName: SPORTN },
+  golf: { name: '실내 골프 연습장', img: 'data/places/golf.jpg', imgSrc: ENG, imgSrcName: ENGN, where: '100주년 기념관 (체육관 안)', hours: '평일 07:00~21:00',
+    tip: '12타석이 있어요 (왼손 1타석 포함). 한 타석 한 시간 6,000원, 30분 더 하면 4,000원이에요. 예약은 스포츠건강진흥원 홈페이지에서 해요.', src: SPORT('ingolf'), srcName: SPORTN },
+  irumlounge: { name: '이룸라운지 (식당)', img: 'data/places/irumlounge.jpg', imgSrc: GAL(148), imgSrcName: GALN, where: '100주년 기념관 나동 4층',
+    hours: '평일 아침 08:00~09:00 (김밥), 점심 11:30~14:00, 저녁 17:30~19:00',
+    tip: '일반식은 7,000원이고 샐러드·음료 코너가 있어요. 문 닫기 20분 전까지 들어가야 해요. 전화 02-6490-5858.', src: FOOD('010'), srcName: FOODN },
+  pb: { name: '파리바게뜨', img: 'data/places/pb.jpg', where: '100주년 기념관 가동 3층', hours: '평일 08:30~19:00',
+    tip: '빵, 커피, 음료를 팔아요. 전화 02-6490-5864.', src: ETC(2) },
+  dormcvs: { name: '기숙사 편의점', img: 'data/places/dormcvs.jpg', where: '국제학사 1층', hours: '1년 내내 08:00~22:00 (밤 22:00~08:00엔 무인 운영)',
+    tip: '빵, 과자, 음료, 생활용품을 팔아요. 쉬어 가는 자리도 있어요. 전화 02-6490-5863.', src: ETC('') },
+  itennis: { name: '실내 테니스장', img: 'data/places/itennis.jpg', imgSrc: ENG, imgSrcName: ENGN, where: '웰니스센터 1층', hours: '07:00~22:00 (수업·행사 때는 못 써요)',
+    tip: '한 시간에 평일 15,000원, 주말·공휴일 20,000원이에요. 예약은 스포츠건강진흥원 홈페이지에서 하고, 돈은 웰니스센터 카운터에서 카드로 내요.', src: SPORT('wellness2'), srcName: SPORTN },
+  squash: { name: '스쿼시장', img: 'data/places/squash.jpg', imgSrc: ENG, imgSrcName: ENGN, where: '웰니스센터 지하 1층', hours: '07:00~22:00',
+    tip: '한 시간에 평일 6,000원, 주말·공휴일 7,500원이에요. 예약은 스포츠건강진흥원 홈페이지에서 해요.', src: SPORT('wellness2'), srcName: SPORTN },
+  community: { name: '커뮤니티라운지', img: 'data/places/community.jpg', where: '중앙도서관 1층', hours: '24시간',
+    tip: 'PC와 창가 좌석, 자유석, 1인 스터디룸, 오픈스터디룸이 있어요. 번호가 붙은 자리는 키오스크로 배정받고, 번호 없는 자리는 그냥 앉아요.',
+    src: 'https://library.uos.ac.kr/htmlmanager/service/5280', srcName: LIBN },
+  librest: { name: '도서관 휴게실 (남·여)', img: 'data/places/librest.jpg', imgSrc: ETC(4), imgSrcName: '서울시립대학교 홈페이지', where: '중앙도서관 3층', hours: '06:00~23:00 (시험 기간엔 24시간)',
+    tip: '남학생 휴게실과 여학생 휴게실이 따로 있어요. 평일 14~15시 청소 시간엔 못 쓸 수 있어요.', src: 'https://library.uos.ac.kr/htmlmanager/service/5151', srcName: LIBN },
   // 건물·시설 외관 (F 장소 창 맨 위 사진만, 정보 줄 없음). 창의혁신관·시대인재관은 위키미디어 공용 CC BY-SA 4.0 사진(저작자 표기 필수)
+  //   2026-12-09: 시설 사진이 맨 위에 있던 4곳(21세기관·중앙도서관·자연과학관·웰니스센터)과 학생회관에 건물 사진 카드를 따로 둔다
+  sc: { name: '학생회관', img: 'data/places/studenthall.jpg', ...SH },
+  c21: { name: '21세기관', img: 'data/places/c21.jpg', imgSrc: GAL(8), imgSrcName: GALN },
+  lib: { name: '중앙도서관', img: 'data/places/lib.jpg', imgSrc: GAL(32), imgSrcName: GALN },
+  natb: { name: '자연과학관', img: 'data/places/natb.jpg', imgSrc: GAL(34), imgSrcName: GALN },
+  wellcenter: { name: '웰니스센터', img: 'data/places/wellcenter.jpg', imgSrc: U + 'auos/guide/map/map_view32.do', imgSrcName: MAPN },
   gate: { name: '정문', img: 'data/places/gate.jpg', imgSrc: GAL(298), imgSrcName: GALN },
   hq: { name: '대학본부', img: 'data/places/hq.jpg', imgSrc: GAL(3), imgSrcName: GALN },
   it: { name: '정보기술관', img: 'data/places/it.jpg', imgSrc: GAL(34), imgSrcName: GALN },
@@ -115,8 +177,7 @@ export const PLACE_CARDS = {
   tennis: { name: '실외 테니스장', img: 'data/places/tennis.jpg', imgSrc: ENG, imgSrcName: ENGN },
   bball: { name: '농구장', img: 'data/places/bball.jpg', imgSrc: ENG, imgSrcName: ENGN },
   backgate: { name: '후문 (하늘문)', img: 'data/places/backgate.jpg', imgSrc: GAL(146), imgSrcName: GALN }, // 2024 후문 환경개선공사 개소식, 지금 이름은 하늘문
-  sccafe: { name: '학생회관 카페', img: 'data/places/sccafe.jpg', src: U + 'life/facility/etc/etc2.do' },
-  sccu: { name: '학생회관 CU', img: 'data/places/sccu.jpg', src: U + 'life/facility/etc/etc.do' },
+  // 학생회관 카페·CU 카드(sccafe·sccu)는 위 '건물 안 편의시설'에 위치·운영과 함께 있다
   // 학교 밖: 역 2곳과 회기역 파전골목 (위키미디어 공용의 자유 이용 사진, 저작자·라이선스 표기)
   hoegi: { name: '회기역 2번 출구', img: 'data/places/hoegi.jpg', imgSrc: 'https://commons.wikimedia.org/wiki/File:Korail-Hoegi-station-entrance-2-20191023-112252.jpg', imgSrcName: 'LERK, CC BY-SA 4.0, 위키미디어 공용' },
   cheongnyangni: { name: '청량리역', img: 'data/places/cheongnyangni.jpg', imgSrc: 'https://commons.wikimedia.org/wiki/File:Korail-Cheongnyangni_Stn-Building.jpg', imgSrcName: 'IRTC1015, 퍼블릭 도메인, 위키미디어 공용' },
@@ -197,14 +258,18 @@ export function placeCard(k) {
 }
 
 // F 장소 창 맨 위 실제 사진·정보 (사용자 2026-12-08 "웰니스 센터 F 누르면 웰니스 센터 정보랑 사진이 나오게, 그 밑에 버튼들(운동하기, 청강하기)").
-//   선배 개인톡 카드(placeCard)와 같은 내용. 장소 id → 카드 (여럿이면 첫 카드만 펼치고 나머지는 접어 둔다)
+//   선배 개인톡 카드(placeCard)와 같은 내용. 장소 id → 카드. 첫 카드 = 건물 사진 (사용자 2026-12-09 "우선 건물 f누르면 건물사진과 밑에 추가적인 시설 이름만 잇고
+//   누르면 시설 사진과 설명으로"): 그 밑의 시설은 이름만 접어 두고, 누르면 그 시설 사진과 정보. 건물 안 시설 순서는 층 순서 (1층 → 2층 → 지하)
 export const PLACE_MENU_CARDS = {
-  lib: ['libseat', 'studyroom'], sc: ['cafeteria', 'clinic', 'cert', 'scholar', 'ithelp'], print: ['print'], sccafe: ['sccafe'], sccu: ['sccu'], backgate: ['backgate'], irum: ['irum'], c21: ['lounge'], mirae: ['cert', 'mirae'], natb: ['post'],
-  jajuteo: ['jajuteo'], field: ['field'], hall: ['hall'], wellness: ['wellness'], centennial: ['centennial'], dorm: ['dorm'],
+  lib: ['lib', 'libseat', 'studyroom', 'community', 'librest'],
+  sc: ['sc', 'cafeteria', 'sccafe', 'sclounge', 'ankan', 'clinic', 'ithelp', 'scholar', 'cert', 'screst', 'sccu', 'books', 'print', 'seminar'],
+  // 가게 장소(print·sccafe·sccu·irum)는 자기 카드가 첫 카드 (shopBg 바탕 사진 출처가 첫 카드). 학생회관 안에선 sc 와 같이 열려 학생회관 순서를 따른다
+  print: ['print'], sccafe: ['sccafe'], sccu: ['sccu'], backgate: ['backgate'], irum: ['irum'], c21: ['c21', 'lounge'], mirae: ['mirae', 'subway', 'mirlounge', 'cert'], natb: ['natb', 'post', 'natfood'],
+  jajuteo: ['jajuteo'], field: ['field'], hall: ['hall'], wellness: ['wellcenter', 'wellness', 'itennis', 'squash'], centennial: ['centennial', 'cgym', 'golf', 'irumlounge', 'pb'], dorm: ['dorm', 'dormcvs'],
   pond: ['pond'], deck: ['pond'], lawn: ['lawn'], music: ['music', 'lawn'],
-  // 2026-12-09 건물 외관 사진 (미래관은 증명 발급기 카드 사진이 학생회관이라 미래관 사진을 뒤에 둔다)
-  gate: ['gate'], hq: ['hq'], it: ['it'], law: ['law'], humb: ['humb'], civil: ['civil'], eng2: ['eng2'], aihall: ['aihall'], baebong: ['baebong'],
-  jeonnong: ['jeonnong'], gyeongnong: ['gyeongnong'], art: ['art'], scitech: ['scitech'], fusion: ['fusion'], changgong: ['changgong'], media: ['media'],
+  // 2026-12-09 건물 외관 사진
+  gate: ['gate'], hq: ['hq', 'woori'], it: ['it'], law: ['law', 'rtlounge'], humb: ['humb'], civil: ['civil'], eng2: ['eng2'], aihall: ['aihall'], baebong: ['baebong'],
+  jeonnong: ['jeonnong', 'jncafe', 'irum'], gyeongnong: ['gyeongnong'], art: ['art'], scitech: ['scitech'], fusion: ['fusion'], changgong: ['changgong'], media: ['media'],
   museum: ['museum'], jajak: ['jajak'], greenhouse: ['greenhouse'], tennis: ['tennis'], bball: ['bball'],
   hoegi: ['hoegi'], cheongnyangni: ['cheongnyangni'], food_n19873214: ['pajeon'], food_n20601524: ['pajeon'], // 버드나무파전·이모네왕파전 = 파전골목 사진
 };
@@ -390,11 +455,13 @@ export function placeMenuCard(keys, noPhoto = () => false, know = []) {
   const tip = know.length ? `<details open><summary>💡 알고 있나요?</summary><p>${esc(know[Math.floor(Math.random() * know.length)])}</p></details>` : '';
   if (!cards.length) return tip ? `<div class="pm-card">${tip}</div>` : '';
   const pic = cards.find((P) => P.img && !noPhoto(P));
-  const has = (P) => !!(P.where || P.hours || P.tip || P.steps?.length), open = cards.find(has);
-  const info = (P) => (P.where ? `<span><em>위치</em>${esc(P.where)}</span>` : '') + (P.hours ? `<span><em>운영</em>${esc(P.hours)}</span>` : '')
+  const has = (P) => !!(P.where || P.hours || P.tip || P.steps?.length);
+  const own = (P) => P !== pic && P.img && P.img !== pic?.img && !noPhoto(P); // 펼친 칸 안 시설 사진: 맨 위 사진과 다를 때만
+  const fig = (P, cap) => `<figure><img src="${esc(P.img)}" alt="${esc(P.name)}" loading="lazy"${P.pos != null ? ` style="object-position:50% ${P.pos}%"` : ''}>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`;
+  const info = (P) => (own(P) ? fig(P, P.imgOf) : '') + (P.where ? `<span><em>위치</em>${esc(P.where)}</span>` : '') + (P.hours ? `<span><em>운영</em>${esc(P.hours)}</span>` : '')
     + (P.tip ? `<p>${esc(P.tip)}</p>` : '') + (P.steps?.length ? `<ol>${P.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')
-    + (P === pic ? credit(P, '사진·정보') : P.src ? link(P.src, `정보: ${esc(P.srcName || '서울시립대학교 홈페이지')}`) : ''); // 사진 출처는 보이는 사진(pic) 카드에만
-  // 사진만 있는 건물 카드(정보 줄 없음)는 접는 칸 없이 사진 바로 밑에 출처 한 줄만. 정보가 있는 첫 카드를 펼친다
-  return `<div class="pm-card">${pic ? `<figure><img src="${esc(pic.img)}" alt="${esc(pic.name)}" loading="lazy"${pic.pos != null ? ` style="object-position:50% ${pic.pos}%"` : ''}><figcaption>${esc(pic.imgOf || pic.name)}</figcaption></figure>${has(pic) ? '' : credit(pic, '사진')}` : ''}`
-    + cards.map((P) => (has(P) ? `<details${P === open ? ' open' : ''}><summary>📍 ${esc(P.name)}</summary>${info(P)}</details>` : '')).join('') + tip + '</div>';
+    + (own(P) ? credit(P, '사진·정보') : P.src ? link(P.src, `정보: ${esc(P.srcName || '서울시립대학교 홈페이지')}`) : ''); // 사진 출처는 그 사진이 보이는 곳에만
+  // 맨 위 사진 바로 밑에 사진 출처 한 줄. 시설은 모두 접어 두고 이름만 (사용자 2026-12-09 "기본은 접힌 상태로")
+  return `<div class="pm-card">${pic ? fig(pic, pic.imgOf || pic.name) + credit(pic.imgSrc ? { ...pic, src: null } : pic, '사진') : ''}`
+    + cards.map((P) => (has(P) ? `<details><summary>📍 ${esc(P.name)}</summary>${info(P)}</details>` : '')).join('') + tip + '</div>';
 }
