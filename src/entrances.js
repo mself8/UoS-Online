@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { roadW } from './landscape.js';
 import { meshHeight, Raster } from './paths.js';
+const SIGN_GLOW = 0.3; // 차양 이름 글자 낮 밝기 (법학관 벽 글자 glow 0.45 보다 약하게: 금색이 해 드는 앞면에서 뜨지 않게)
 
 function pointInPoly(x, z, pts) {
   let inside = false;
@@ -758,8 +759,12 @@ export function buildEntrances(ents, terrain, opts) {
   if (WT) add(doorsW, woodMat, false);
   if (marks.length) { const mm = add(marks, new THREE.MeshStandardMaterial({ map: markTexture(), transparent: true, alphaTest: 0.3, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false); if (mm) mm.renderOrder = 1; }
   for (const { g, text, sub } of vsigns) add([g], new THREE.MeshStandardMaterial({ map: vTextTexture(text, sub), transparent: true, alphaTest: 0.3, roughness: 0.5 }), false);
+  let signMat = null;
   if (NT) {
-    const sm = add(signs, new THREE.MeshStandardMaterial({ map: NT.tex, transparent: true, alphaTest: 0.4, roughness: 0.4, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false);
+    // 차양 이름 글자: 금속 글자라 그늘진 차양 앞면에서도 밝게 보인다 (캠퍼스맵 21번 사진 1 중앙도서관 금색, 13번 사진 3 시대인재관 흰 글자) → 낮에 조금 스스로 밝게
+    signMat = new THREE.MeshStandardMaterial({ map: NT.tex, transparent: true, alphaTest: 0.4, roughness: 0.4, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      emissive: 0xffffff, emissiveMap: NT.tex, emissiveIntensity: SIGN_GLOW });
+    const sm = add(signs, signMat, false);
     if (sm) sm.renderOrder = 1;
   }
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -767,6 +772,7 @@ export function buildEntrances(ents, terrain, opts) {
   if (gm) { gm.receiveShadow = false; gm.visible = false; gm.renderOrder = 2; }
 
   const setNight = (win) => {
+    if (signMat) signMat.emissiveIntensity = SIGN_GLOW * (1 - win);
     doorMat.emissiveIntensity = win * 0.9; frostMat.emissiveIntensity = 0.3 + win * 0.5; if (woodMat) woodMat.emissiveIntensity = win * 0.8; lampMat.emissiveIntensity = 0.4 + win * 1.4;
     if (gm) { gm.visible = win > 0.05; glowMat.opacity = win * 0.6; }
   };

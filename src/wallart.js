@@ -213,6 +213,7 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.8, depthWrite: false,
       ...(m.glow ? { emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: m.glow } : {}) });
+    if (m.glow) SHEEN.push([mat, m.glow]); // 낮에만 (밤에는 비칠 빛이 없다)
     group.add(plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04 + (m.out ?? 0), mat)); // out: 벽 앞 내민 띠(frame3d) 위에 쓴 글자
   }
   return group;
