@@ -444,9 +444,13 @@ export class Fun {
     this.lightProp();
     this.onEventLabel?.(this.ev ? `${this.ev.def.icon} ${this.ev.def.name}` : '');
     if (announce) {
-      if (this.ev) setTimeout(() => this.g.toast(`📣 ${this.ev.news} (${hoursText(this.ev.def)})`, 'gold'), 1600);
-      else if (snowing) setTimeout(() => this.g.toast('❄️ 눈이 와서 오늘 바깥 행사는 쉬어요'), 1600);
-      if (F.found !== day) setTimeout(() => this.g.toast(`🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요${outfit ? ` (${eul(OUTFIT_LABEL[outfit])} 했대요)` : ''}`), 3000);
+      // 창·장면·화면 덮개가 다 걷힌 채로 1.5초가 지나야 알린다 (집에서 자고 오면 소식이 아침 등교 창 뒤에 떠서 안 보였다.
+      //   장면이 끝나고 등교 창이 열리기까지 0.9초 틈이 있어 1.5초를 기다린다). 아무것도 안 가리면 예전처럼 1.6초·3초 뒤. 그사이 날이 또 바뀌면 버린다
+      const g = this.g, busy = () => g.modalOpen || g.cineOpen || document.getElementById('st-fade')?.classList.contains('on');
+      const say = (ms, text, cls) => { let calm = 0; const t = () => { if (this.day !== day) return; calm = busy() ? 0 : calm + 1; if (calm >= 4) g.toast(text, cls); else setTimeout(t, 500); }; setTimeout(t, ms); };
+      if (this.ev) say(100, `📣 ${this.ev.news} (${hoursText(this.ev.def)})`, 'gold');
+      else if (snowing) say(100, '❄️ 눈이 와서 오늘 바깥 행사는 쉬어요');
+      if (F.found !== day) say(1500, `🦅 소문: 오늘 이루매가 ${P.name} 근처에 숨었대요${outfit ? ` (${eul(OUTFIT_LABEL[outfit])} 했대요)` : ''}`);
     }
   }
   // 천막 여러 동 (동아리 박람회는 분과마다, 플리마켓은 def.stalls 마다 한 동). 첫 천막은 마당 둘레, 나머지는 그 곁(16m 안)에서 서로 떨어지게, 저마다 옆 길 쪽을 본다
