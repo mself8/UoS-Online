@@ -1286,8 +1286,10 @@ export class Game {
       case 'gohome': // 통학: 역에서 집에 가면 내일 아침 등교 길을 고른다 (commute.js)
         return { label: a.label, sub: h >= 17 || h < 4 || this.mainTurn('gohome') ? '집에서 자고 내일 아침 회기역·청량리역·시립대입구 중 골라 등교' : '저녁 5시부터 집에 갈 수 있어요', disabled: !(h >= 17 || h < 4 || this.mainTurn('gohome')), onClick: () => goHome(this) };
       case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
-        const n = s.tt.list.length;
-        return { label: a.label, sub: n ? `이번 학기는 이미 ${n}과목 신청했어요` : '장바구니에 담고, 서버시간 10시 정각에 광클', disabled: !!n, onClick: async () => {
+        // 종강 뒤(방학)엔 끝난 과목이 시간표에 남아 있다: 다음 학기 첫날 아침으로 넘어가(closeTerm 이 시간표를 비운다) 신청 (사용자 2026-12-09 "2학기 수강신청하려고 하는데 이미 4과목 신청됐다면서 안 되네")
+        const n = s.tt.list.length, vac = n > 0 && s.tt.list.every((e) => e.done);
+        return { label: a.label, sub: vac ? `${this.termText(this.term + 1)} 수강신청 · 개강 첫날 아침으로 넘어가요` : n ? `이번 학기는 이미 ${n}과목 신청했어요` : '장바구니에 담고, 서버시간 10시 정각에 광클', disabled: !!n && !vac, onClick: async () => {
+          if (vac) this.nextTerm();
           const r = await this.sugang.run(P);
           if (r) this.toast(r.got ? `🎓 수강신청 끝! ${r.got}과목 신청${r.miss ? ` · 놓친 과목 ${r.miss}개는 '시간표 고치기'로 다른 과목을` : ' · 올클!'}` : '수강신청을 하나도 못 했어요… 시간표(T)에서 채워 주세요', r.got && !r.miss ? 'gold' : '');
           if (r?.got && !s.flags.sugangPC) { s.flags.sugangPC = true; this.gainXP(30); }
