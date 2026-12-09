@@ -159,7 +159,7 @@ async function ceremonyCine({ g, s }, st) {
   H.seated.me.root.visible = false;
   D.firstPerson(fp.eye, { yaw: Math.PI, pitch: 0.06 });
   await say([
-    { who: 'harin', text: '와, 응원단 진짜 멋있다!' },
+    { who: 'harin', text: '와, 응원단 진짜 멋있다! 2019년엔 전국대학치어리딩대회에서 우승도 했대.' }, // 나무위키 응원단 문단 (2026-12-09)
     { choice: [
       { label: '같이 박수 치기', bond: { harin: 1 }, lines: [{ who: 'harin', text: '나 동아리 박람회 하면 응원단 부스부터 가 볼래.' }] },
       { label: '응원 동작 따라 하기', bond: { harin: 1 }, lines: [{ who: 'harin', text: '하하, 너 벌써 응원단 같아!' }] },
@@ -193,6 +193,8 @@ export const CHAPTER = {
       cast: { senior: SENIOR }, target: 'npc:senior', on: { talk: 'senior' }, reward: { xp: 20 },
       talk: { senior: [
         { who: 'senior', text: ({ name }) => `어서 와! ${name} 맞지? 입학 축하해. 나는 새내기 도우미 정송윤이야.` },
+        // '시대' 별명 (나무위키 '서울시립대학교' 개요, 2026-12-09)
+        { who: 'senior', text: '우리끼린 학교를 "시대"라고 줄여 불러. 서울대랑 헷갈리는 사람이 많거든. 학생, 동문, 교직원 다 합쳐서 "시대인"이야.' },
         { who: 'senior', text: '시립대는 1918년에 경성공립농업학교로 시작했어. 백 년이 넘은 학교지.' },
         { choice: [
           { label: '백 년이요? 생각보다 오래됐네요', lines: [{ who: 'senior', text: '그치? 캠퍼스에 그때 지은 건물도 아직 남아 있어. 나중에 찾아봐.' }] },

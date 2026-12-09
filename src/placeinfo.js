@@ -118,8 +118,57 @@ export const PLACE_CARDS = {
   pajeon: { name: '회기역 파전골목', img: 'data/places/pajeon.jpg', imgSrc: 'https://commons.wikimedia.org/wiki/File:Hoegi_Station_Pajeon_Alley.jpg', imgSrcName: '한국관광공사(촬영 이범수), 공공누리 제1유형, 위키미디어 공용' },
 };
 
+// '알고 있나요?' (F 장소 창 카드 밑에 한 줄씩 골라 보여 준다): 장소 id → 이야기 여러 줄.
+//   나무위키 '서울시립대학교' 문서들(캠퍼스·상징·역사·이야기·학풍)과 배봉산·전농동·회기역·역동전·대학 언론 문서에서 고른 사실을
+//   우리 말로 다시 썼다 (사용자 2026-12-09 "다 좋아", 조사 목록 scratchpad/namu/ideas.md). 판본마다 다르거나 소문인 것은 '~대요'로 쓴다
+const POND = [
+  '밤에 하늘못 나무다리를 둘이 손잡고 건너면 사귀게 된다는 소문이 있어요. 밤이면 다리 밑에 불이 켜져 분위기가 좋아서 생긴 말이래요.',
+  '별명 "배봉탕"은 옆에 배봉산이 있어서 붙었다고들 해요. 옛날에 누가 여기 들어가 목욕을 했다는 소문도 있고요.',
+  '학생들은 하늘못 오리를 "봉덕이"라고 불러요. 평일 오후나 주말엔 잘 안 보여서 "공무원 오리"라는 별명도 있대요.',
+  '2011년 무렵부터 붕어 떼와 잉어가 살고 있대요.',
+  '1학년 수업에서 하늘못 물로 수질을 재는 실습을 한대요. 미생물 실험 시료로도 쓰고요.',
+];
+const EMBLEM = '교표는 서울의 S를 바탕으로 했어요. 안쪽으로 모이는 모양은 화합을 뜻한대요.';
+const SEONBYEOK = '경농관·박물관·자작마루를 고친 "선벽원"은 2013년 서울시 건축상 최우수상을 받았대요.';
+const LAWN = ['음악관 앞 계단식 잔디(노천극장)는 주말이면 동네 주민들이 돗자리를 펴고 쉬거나 운동하러 와요. 2008년 전엔 그냥 잔디 언덕이었대요.'];
+const PAJEON = ['회기 파전골목은 1960년대부터 주머니 가벼운 대학생들에게 크고 싼 파전을 팔던 곳이래요.', '한 번 부친 파전을 기름에 다시 튀기듯 구워 내는 집도 있대요.'];
+const SUGANG = ['우리 학교는 2021학년도 1학기부터 수강신청 때 창이나 탭을 여러 개 띄우면 안 된대요.'];
+export const PLACE_KNOW = {
+  pond: POND, deck: POND,
+  gate: ['전농동이라는 이름은 조선 임금이 농사 시범을 보이던 밭(적전)이 이 동네에 있어서 붙었어요.',
+    '정문 진입로 가운데 흰 ㅅ자 탑은 2010년 12월에 세웠대요. 서울의 "ㅅ"과 사람 "人"을 본뜬 모양이래요.', EMBLEM, '정문에서 후문까지는 걸어서 15분쯤 걸려요.'],
+  fusion: [EMBLEM],
+  hq: ['대학본부 앞 동문탑 위의 새는 학교 상징 동물 장산곶매예요. 작지만 강하고 도전하는 새라서 골랐대요.'],
+  sc: ['학교 교훈은 진리·창조·봉사예요. 학생회관 근처에 교훈탑이 있대요.'],
+  gyeongnong: ['경농관은 농업학교 시절인 1937년에 지은 건물이에요. 2020년 12월 서울시 등록문화유산이 됐대요.', SEONBYEOK],
+  museum: ['박물관 건물도 1937년에 지었어요. 경농관, 자작마루와 함께 농업학교 시절부터 있던 건물이에요.', '박물관은 한 해에 두 가지 주제로 전시를 연대요.', SEONBYEOK],
+  jajak: ['자작마루도 1937년 건물이에요. 고친 뒤 안에 소강당이 생겨서 동아리 공연 장소로 인기래요.', SEONBYEOK],
+  jeonnong: ['전농관 앞 전농광장에선 해마다 조각 전공 학생들의 조각작품전이 열린대요.'],
+  mirae: ['미래관은 2011년에 지은 12층 건물이에요. 청량리역에서 보이는 시립대 건물은 미래관뿐이래요.'],
+  field: ['운동장 북쪽 쪽문은 미래관에서 이름을 따 "미래문"이라고 불러요.'],
+  changgong: ['창공관의 옛 이름은 경상관이에요.'],
+  aihall: ['시대인재관의 옛 이름은 "언무관"이에요. 신문·방송사(언론)와 학군단(武)이 같이 써서 붙은 이름이래요.'],
+  law: ['법학관은 2008년에 지었고, 서울시 건축상을 받았대요.'],
+  c21: ['21세기관은 2017년에 카페처럼 고쳤대요.'],
+  baebong: ['배봉관은 1977년에 지었고, 처음엔 중앙도서관이었대요.', '배봉관 앞 분수는 2005년 조경학과 30주년을 기념해 놓았대요.'],
+  lawn: LAWN, music: LAWN,
+  media: ['미디어관엔 학내 언론이 모여 있어요. 서울시립대신문, 방송국 JBS, 영자신문 The UOS Times, 1978년에 창간한 교지 "대학문화"까지요.'],
+  dorm: ['생활관은 2006년에 지었어요. 1층 식당은 2019년에 문을 닫고 학생들이 쓰는 주방·카페테리아가 됐대요.', '국제학사는 2011년, 신관은 2018년에 지었어요.'],
+  hall: ['2010학년도 입학식 때는 입구에서 서울 수돗물 "아리수" 병을 나눠 줬대요.', '2022학년도 입학식에선 이루매가 내레이션을 맡았대요.'],
+  jajuteo: ['가을엔 동아리 축제 인향제가 열려요. 세 학교 체육 교류전 역동전과 같은 때 열린대요.'],
+  peak: ['배봉산은 해발 108m예요. 2015년까지 꼭대기에 군부대가 있어서 정상이 넓고 평평해요.',
+    '사도세자의 첫 무덤(수은묘, 뒤에 영우원)이 배봉산 자락에 있었대요. 정조가 1789년에 수원으로 옮겼어요.', '1968년 옛 무덤 자리에서 묘지석이 나왔대요.'],
+  backgate: ['회기역 쪽 후문의 이름은 하늘못에서 딴 "하늘문"이에요.',
+    '회기역에서 하늘문까지 길이 복잡해서 "회기 던전"이라고 불러요. 길바닥 흰 화살표를 계속 따라가면 후문 언덕이 나온대요.', '후문 너머 휘경동엔 하숙을 하는 집이 많아요.'],
+  // 회기 세 학교 (나무위키 '역동전': 2019년부터 가을, 트로이카 행사의 한 부분)
+  hoegi: ['회기엔 경희대·한국외대·서울시립대 세 학교가 모여 있어요. 세 학교가 함께 여는 행사가 트로이카예요.',
+    '가을엔 세 학교가 축구·농구·e스포츠로 겨루는 체육 교류전 "역동전"이 열려요. 2019년부터 해 왔대요.'],
+  food_n19873214: PAJEON, food_n20601524: PAJEON, // 버드나무파전·이모네왕파전
+  pcbang: SUGANG, ark: SUGANG,
+};
+
 // 끝낸 퀘스트(주·서브 id) → 카드
-export const QUEST_CARDS = { club: 'jajuteo', jeonnong: 'field', fest: 'hall', q6: 'pond', jjajang: 'lawn', gym: 'wellness', volley: 'centennial', dorm: 'dorm', laptop: 'ithelp' };
+export const QUEST_CARDS ={ club: 'jajuteo', jeonnong: 'field', fest: 'hall', q6: 'pond', jjajang: 'lawn', gym: 'wellness', volley: 'centennial', dorm: 'dorm', laptop: 'ithelp' };
 // 끝낸 투어 칸(행동 종류, content.js goal.tour) → 카드
 export const TOUR_CARDS = { libseat: 'libseat', print: 'print', cafe: 'irum', clinic: 'clinic', lounge: 'lounge', cert: 'cert', post: 'post', scholar: 'scholar', nscholar: 'nscholar', bill: 'bill', teammeet: 'studyroom' };
 
@@ -155,9 +204,11 @@ export const PLACE_MENU_CARDS = {
   hoegi: ['hoegi'], cheongnyangni: ['cheongnyangni'], food_n19873214: ['pajeon'], food_n20601524: ['pajeon'], // 버드나무파전·이모네왕파전 = 파전골목 사진
 };
 // noPhoto(카드): 사진이 다른 건물이면 true (미래관 무인 발급기 카드의 사진은 학생회관) → 사진은 빼고 정보만
-export function placeMenuCard(keys, noPhoto = () => false) {
+// know: 그 장소들의 '알고 있나요?' 줄 (PLACE_KNOW) → 창을 열 때마다 하나를 골라 카드 맨 밑에 펼쳐 둔다
+export function placeMenuCard(keys, noPhoto = () => false, know = []) {
   const cards = [...new Set(keys)].map((k) => PLACE_CARDS[k]).filter(Boolean);
-  if (!cards.length) return '';
+  const tip = know.length ? `<details open><summary>💡 알고 있나요?</summary><p>${esc(know[Math.floor(Math.random() * know.length)])}</p></details>` : '';
+  if (!cards.length) return tip ? `<div class="pm-card">${tip}</div>` : '';
   const pic = cards.find((P) => P.img && !noPhoto(P));
   const has = (P) => !!(P.where || P.hours || P.tip || P.steps?.length), open = cards.find(has);
   const info = (P) => (P.where ? `<span><em>위치</em>${esc(P.where)}</span>` : '') + (P.hours ? `<span><em>운영</em>${esc(P.hours)}</span>` : '')
@@ -165,5 +216,5 @@ export function placeMenuCard(keys, noPhoto = () => false) {
     + (P === pic ? credit(P, '사진·정보') : P.src ? link(P.src, `정보: ${esc(P.srcName || '서울시립대학교 홈페이지')}`) : ''); // 사진 출처는 보이는 사진(pic) 카드에만
   // 사진만 있는 건물 카드(정보 줄 없음)는 접는 칸 없이 사진 바로 밑에 출처 한 줄만. 정보가 있는 첫 카드를 펼친다
   return `<div class="pm-card">${pic ? `<figure><img src="${esc(pic.img)}" alt="${esc(pic.name)}" loading="lazy"><figcaption>${esc(pic.imgOf || pic.name)}</figcaption></figure>${has(pic) ? '' : credit(pic, '사진')}` : ''}`
-    + cards.map((P) => (has(P) ? `<details${P === open ? ' open' : ''}><summary>📍 ${esc(P.name)}</summary>${info(P)}</details>` : '')).join('') + '</div>';
+    + cards.map((P) => (has(P) ? `<details${P === open ? ' open' : ''}><summary>📍 ${esc(P.name)}</summary>${info(P)}</details>` : '')).join('') + tip + '</div>';
 }

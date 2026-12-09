@@ -191,12 +191,14 @@ export async function runCC(g) {
     D.frame((t) => at(0.6, -4.2 + Math.min(1.6, t * 0.12)).add(V(0, 1.9 - Math.min(0.3, t * 0.02), 0)), look);
     await D.fade(false, { ms: 1400 });
     await D.caption('밤 하늘못', { sub: `${g.timeText()} · ${name}`, ms: 2200 });
-    await say([{ who: Y, text: '…밤에 오니까 진짜 예쁘다.' }, { who: Y, text: '있잖아.' }]);
+    // 하늘못 나무다리 전설 (나무위키 하늘못 문단: 밤에 둘이 손잡고 건너면 사귄다는 소문, 사용자 2026-12-09 승인)
+    await say([{ who: Y, text: '…밤에 오니까 진짜 예쁘다.' }, { who: Y, text: '그거 알아? 밤에 저 나무다리를 둘이 손잡고 건너면 사귀게 된대.' }, { who: Y, text: '있잖아.' }]);
     D.frame(at(-0.9, 1.3).add(V(0, 1.6, 0)), at(0.45, 0).add(V(0, 1.55, 0)));
     await wait(600);
     await say([{ who: Y, text: '배봉탕에서 맥주 먹을래? …나랑, 앞으로도.' }]);
     const o = await choose([
       { label: '좋아. 너랑이면.', end: 'couple' },
+      { label: '(손을 내밀며) 우리도 저 다리 건너 볼래?', end: 'couple', lines: [{ who: Y, text: '…그 소문 진짜인지 확인해 보자. ㅎㅎ' }] },
       { label: '(웃으며) 맥주만?', end: 'couple', lines: [{ who: Y, text: '…아니. 너랑 있고 싶어서.' }] },
       { label: '우리 좋은 친구로 지내자', end: 'friend', lines: [{ who: Y, text: '…그래. 그래도 맥주는 마시자 ㅎㅎ' }] },
     ]);

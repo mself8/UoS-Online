@@ -33,7 +33,7 @@ import { PhotoMode } from './photomode.js';
 import { Chat } from './chat.js';
 import { Sugang } from './sugang.js';
 import { goHome } from './commute.js';
-import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, placeMenuCard } from './placeinfo.js';
+import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, PLACE_KNOW, placeMenuCard } from './placeinfo.js';
 import { portrait } from './portrait.js';
 import { runIdCard, showIdCard, runIdPlus } from './idcard.js';
 import { runTennis, runFreeThrow } from './court_games.js';
@@ -931,9 +931,9 @@ export class Game {
     this.guideButtons(btns);
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
     const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
-    // 맨 위에 그 장소의 실제 사진·정보 (placeinfo.js placeMenuCard, 사용자 2026-12-08). 사진이 다른 건물 것이면 사진은 뺀다
+    // 맨 위에 그 장소의 실제 사진·정보 (placeinfo.js placeMenuCard, 사용자 2026-12-08). 사진이 다른 건물 것이면 사진은 뺀다. 그 밑에 '알고 있나요?' 한 줄 (PLACE_KNOW)
     const own = list.flatMap((Q) => [].concat(Q.b || [])), blds = new Set(this.places.flatMap((Q) => [].concat(Q.b || [])));
-    const card = placeMenuCard(list.flatMap((Q) => PLACE_MENU_CARDS[Q.id] || []), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf));
+    const card = placeMenuCard(list.flatMap((Q) => PLACE_MENU_CARDS[Q.id] || []), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf), [...new Set(list.flatMap((Q) => PLACE_KNOW[Q.id] || []))]);
     const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
     this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${card}${food}<p class="muted small">${desc} ${this.timeText()}, 가진 돈 ${won(this.s.money)}</p>`, btns);
   }
@@ -1378,7 +1378,7 @@ export class Game {
         const open = h >= 12 && h < 21, done = s.flags.showDay === this.day;
         return { label: a.label, sub: done ? '오늘 공연은 끝났어요' : open ? '1시간 30분' : '공연 12~21시', disabled: done || !open, onClick: () => {
           s.flags.showDay = this.day; this.advance(90); this.gainXP(25);
-          this.toast(pick(SHOWS));
+          this.toast(pick(a.lines || SHOWS)); // a.lines: 그 장소만의 공연 (자작마루 소강당)
         } };
       }
       case 'idcard': // 포털 동의 → 우리WON뱅킹 신청 → 모바일ID QR → 카드 받기 (idcard.js, 아이디어 2026-12-08)
@@ -1411,7 +1411,7 @@ export class Game {
       case 'rest': {
         const ok = (s.flags.restAt || -999) < s.t - 60;
         return { label: a.label, sub: ok ? '20분' : '조금 전에 쉬었어요', disabled: !ok, onClick: () => {
-          s.flags.restAt = s.t; this.advance(20); this.toast('바람이 선선하다. 잠깐의 여유.');
+          s.flags.restAt = s.t; this.advance(20); this.toast(a.text || '바람이 선선하다. 잠깐의 여유.'); // a.text: 그 장소만의 한 줄 (생활관 공용 주방)
         } };
       }
     }

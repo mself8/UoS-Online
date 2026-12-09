@@ -153,7 +153,7 @@ export async function runRoom(g, r) {
   ]);
   $('st-sub').classList.add('hidden');
   if (dec.id === 'no') {
-    await say([{ who: AG, text: '그래요, 방은 발품이에요. 다른 데도 보고 와요.' }]);
+    await say([{ who: AG, text: '그래요, 방은 발품이에요. 다른 데도 보고 와요. 후문 휘경동 쪽엔 밥 주는 하숙집도 많아요.' }]); // 하숙: 나무위키 주변 상권(후문) 문단 (2026-12-09)
     await D.fade(true, { ms: 700 }); D.end(); await D.fade(false, { ms: 500 });
     g.advance(40); g.toast(`🏠 ${r.area} 원룸 · 찾은 하자 ${found.length} / ${r.bad.length}`);
     return;
