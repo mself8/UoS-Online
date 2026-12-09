@@ -25,6 +25,7 @@ import { drillAction } from './story_army.js';
 import { JJAJANG, runJjajang } from './story_jjajang.js';
 import { dozes, doze } from './story_advise.js';
 import { roomsAction } from './story_club.js';
+import { runHawk, runFish, looTick } from './campus_fun.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
@@ -603,6 +604,7 @@ export class Game {
     $('aim').classList.toggle('off', win || this.photo.on);
     if (this.input.locked && !this.input.lockOK()) document.exitPointerLock(); // 창이 열리면 마우스를 풀어 단추를 누를 수 있게
     this.chat.update(dt);
+    looTick(this, dt); // 밤 화장실: 강의 건물 앞에서 동기가 학생증을 빌린다 (campus_fun.js)
     this.kiosk.update(dt);
 
     // 단축키
@@ -1365,6 +1367,8 @@ export class Game {
           if (P.id === 'wellness') setTimeout(() => this.workoutQuiz(), 400); // 웰니스센터: 운동 상식 퀴즈 한 문제
         } };
       }
+      case 'hawk': return { label: a.label, sub: s.flags.hawk == null ? '서울시립대 상징 장산곶매 · 경험치 +15' : '다시 날아오를까?', disabled: this.cineOpen, onClick: () => runHawk(this) }; // 이루매 벽화 (campus_fun.js)
+      case 'fish': return { label: a.label, sub: s.flags.fishDay === this.day ? '오늘은 이미 잡아 봤어요 · 잡으면 바로 놓아줘요' : '손으로 잡았다가 바로 놓아주기 · 경험치 +10', disabled: this.cineOpen, onClick: () => runFish(this) }; // 하늘못 잉어 (campus_fun.js)
       case 'wish': // 소원을 고르고 동전 던지는 장면 (story_wish.js, 사용자 2026-12-09)
         return { label: a.label, sub: won(100), disabled: s.money < 100 || this.cineOpen, onClick: async () => {
           const w = await chooseWish(this);

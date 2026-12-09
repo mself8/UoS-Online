@@ -274,7 +274,7 @@ export const PLACES = [
   { id: 'fusion', name: '시대융합관', icon: '🧩', b: '시대융합관', actions: [{ type: 'lecture', subject: 'liberal' }, { type: 'lecture', subject: 'cs' }] },
   { id: 'changgong', name: '창공관', icon: '🚀', b: '창공관', actions: [{ type: 'lecture', subject: 'biz' }] },
   { id: 'media', name: '미디어관', icon: '🎬', b: '미디어관', actions: [{ type: 'lecture', subject: 'art' }] },
-  { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }, { type: 'eat', rest: 'irum' }, { type: 'volley', label: '🏐 체육관 JUMP 배구 정기 운동' }] },
+  { id: 'centennial', name: '100주년 기념관', icon: '💯', b: '100주년 기념관', stamp: true, actions: [{ type: 'lecture', subject: 'sport' }, { type: 'lecture', subject: 'liberal' }, { type: 'eat', rest: 'irum' }, { type: 'volley', label: '🏐 체육관 JUMP 배구 정기 운동' }, { type: 'hawk', label: '🦅 남쪽 벽 이루매 벽화 올려다보기' }] }, // hawk: campus_fun.js (사용자 2026-12-09)
   { id: 'museum', name: '박물관', icon: '🏺', b: '서울시립대학교박물관', stamp: true, actions: [{ type: 'museum', label: '전시 둘러보기' }] },
   { id: 'hall', name: '대강당', icon: '🎭', b: '대강당', stamp: true, actions: [{ type: 'show', label: '공연 보기' }] },
   // 자작마루 소강당: 1937년 건물을 고친 뒤 안에 생긴 작은 공연장, 동아리 공연이 많다 (나무위키 '서울시립대학교/캠퍼스', 2026-12-09). 공연은 하루 한 번 (대강당과 같이 센다)
@@ -288,7 +288,7 @@ export const PLACES = [
   ] },
   { id: 'wellness', name: '웰니스센터', icon: '🏋️', b: '웰니스센터', actions: [{ type: 'exercise', label: '운동하기' }, { type: 'lecture', subject: 'sport' }] },
   { id: 'field', name: '운동장', icon: '⚽', area: '운동장', campus: true, stamp: true, actions: [{ type: 'exercise', label: '트랙 달리기' }, { type: 'jeonnong', label: '⚽ 전농체전 학과 대항 축구' }] },
-  { id: 'pond', name: '하늘못', icon: '🌊', area: '하늘못', stamp: true, actions: [{ type: 'wish', label: '동전 던지고 소원 빌기' }] },
+  { id: 'pond', name: '하늘못', icon: '🌊', area: '하늘못', stamp: true, actions: [{ type: 'wish', label: '동전 던지고 소원 빌기' }, { type: 'fish', label: '🐟 잉어 잡기' }] }, // fish: campus_fun.js (사용자 2026-12-09)
   { id: 'jajuteo', name: '자주터', icon: '🌳', area: '자주터', stamp: true, actions: [{ type: 'rest', label: '벤치에 앉아 쉬기' }] },
   { id: 'peak', name: '배봉산 정상', icon: '⛰️', poi: { cat: 'peak' }, r: 18, stamp: true, actions: [{ type: 'view', label: '서울 내려다보기' }] },
   { id: 'cvs', name: '편의점', icon: '🏪', poi: { cat: 'convenience', name: '편의점', campus: true }, r: 9, actions: [{ type: 'shop', label: '편의점 들르기', shop: 'cvs' }] },

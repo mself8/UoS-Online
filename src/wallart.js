@@ -66,7 +66,7 @@ const PAINT = '#f1eee8';
 const KO_FONT = '"Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
 
 // 매: 다각형 꼭짓점 사이 가운데를 지나는 2차 곡선으로 매끈하게 채운다
-function hawkCanvas() {
+export function hawkCanvas() { // campus_fun.js 가 날아오르는 이루매로도 쓴다
   const W = 1024, H = Math.round(W / HAWK_ASPECT);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -214,7 +214,9 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.8, depthWrite: false,
       ...(m.glow ? { emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: m.glow } : {}) });
     if (m.glow) SHEEN.push([mat, m.glow]); // 낮에만 (밤에는 비칠 빛이 없다)
-    group.add(plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04 + (m.out ?? 0), mat)); // out: 벽 앞 내민 띠(frame3d) 위에 쓴 글자
+    const pm = plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04 + (m.out ?? 0), mat); // out: 벽 앞 내민 띠(frame3d) 위에 쓴 글자
+    group.add(pm);
+    if (m.kind === 'hawk') { pm.name = 'hawk-mural'; pm.userData.n = W.n; } // 이루매 벽화: 올려다보면 날아오른다 (campus_fun.js, 사용자 2026-12-09)
   }
   return group;
 }
