@@ -128,7 +128,7 @@ export function buildOutStairs(plans, terrain, opts = {}) {
       // 계단코 미끄럼막이 홈 두 줄 (보수공사 '계단 디테일', paths.js 계단과 같게): 돌 디딤판만, 벽돌 디딤판(treadColor)은 없음.
       // 근거: 학생회관 바깥 계단 블로그 사진 (uos_everything 2024-11) — 화강석 디딤판 앞 모서리 뒤 짙은 줄
       if (!S.treadColor) for (const [o0, o1] of [[0.03, 0.045], [0.065, 0.08]]) {
-        const yy = y + 0.003;
+        const yy = y + 0.006; // 0.003 은 groundcheck.js 겹침 기준(gap 3mm)과 같아 디딤판과 깜빡였다
         quad(pos.nose, V(s0 + o0, -hw + 0.04, yy), V(s0 + o0, hw - 0.04, yy), V(s0 + o1, hw - 0.04, yy), V(s0 + o1, -hw + 0.04, yy));
       }
       surfaces.push({ e, u0: 0, u1: w, v0: s0, v1: s1, y: y + 0.01, minx: Math.min(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[0])) - 0.5, maxx: Math.max(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[0])) + 0.5, minz: Math.min(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[1])) - 0.5, maxz: Math.max(...[P(s0, -hw), P(s1, hw), P(s0, hw), P(s1, -hw)].map((p) => p[1])) + 0.5 });
