@@ -11,6 +11,7 @@ import { makeCharacter, animateWalk } from './player.js';
 import { randomLook } from './figure.js';
 import { roadW } from './landscape.js';
 import { pointInPoly } from './world.js';
+import { ss, wait } from './cine.js';
 import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, CLUB_BRANCHES, CLUB_PERKS, BUSKING_LINES, FESTIVAL_LINES, FESTIVAL_NIGHT_LINES, ITEMS, QUIZ } from './content.js';
 
 const eul = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를'); // 받침 따라 을/를
@@ -189,7 +190,7 @@ class Fireworks {
   }
   update(dt, src) { // src: {x, y, z, rot} 이면 새로 쏘고, null 이면 하늘에 남은 것만 마저 탄다
     if (src && (this.wait -= dt) <= 0) {
-      this.wait = 0.9 + Math.random() * 1.6;
+      this.wait = this.rush ? 0.4 + Math.random() * 0.7 : 0.9 + Math.random() * 1.6; // rush: '공연 보기' 동안 더 자주 (watchFireworks)
       const lx = (Math.random() * 2 - 1) * 20, lz = -15 - Math.random() * 22, c = Math.cos(src.rot), sn = Math.sin(src.rot);
       const x = src.x + lx * c + lz * sn, z = src.z - lx * sn + lz * c, top = src.y + 42 + Math.random() * 18;
       this.list.push({ p: this.points(1, '#ffe2a8', 0.9), o: [x, src.y + 2, z], top, t: 0, life: 1.1, color: FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)] });
@@ -706,8 +707,9 @@ export class Fun {
       g.toast(`${m.icon} ${m.name} 냠냠!`);
     } });
     // 밴드 동아리면 공연 보기 경험치 2배
-    const watch = (lines, xp0, min, xp = xp0 * (this.buff() === 'band' ? 2 : 1)) => ({ label: '공연 보기', sub: done.watch ? `${min}분 · 오늘은 이미 봤어요` : `${min}분 · 경험치 +${xp}`, onClick: () => {
-      g.advance(min);
+    const watch = (lines, xp0, min, xp = xp0 * (this.buff() === 'band' ? 2 : 1)) => ({ label: '공연 보기', sub: done.watch ? `${min}분 · 오늘은 이미 봤어요` : `${min}분 · 경험치 +${xp}`, onClick: async () => {
+      if (e.key === 'festival' && (this.night || 0) > 0.45) await this.watchFireworks(e, () => g.advance(min)); // 대동제 밤: 무대와 불꽃을 비춘다
+      else g.advance(min);
       if (!done.watch) { done.watch = true; g.gainXP(xp); }
       g.toast(lines[Math.floor(Math.random() * lines.length)].replace('{at}', e.P.name));
       g.emit('action', { type: 'event', place: e.P.id });
@@ -763,6 +765,33 @@ export class Fun {
       btns.push({ label: '🎖️ 기념 배지 받기', sub: s.inv.badge ? '이미 받았어요' : '1918년 5월 1일 개교', disabled: !!s.inv.badge, onClick: () => { s.inv.badge = 1; g.gainXP(20); g.toast('🎖️ 개교기념 배지를 받았다!', 'gold'); } });
     }
     g.modal(`${def.icon} ${def.name}`, body, btns);
+  }
+  // 대동제 밤 '공연 보기': 관객 맨 뒤에서 무대를 보다가 고개를 들어 무대 뒤 하늘의 불꽃을 본다.
+  //   무대 앞에선 불꽃이 40~60도 위에서 터져, 따라가는 카메라로는 끝까지 올려다봐도 화면 위로 벗어난다. inside: 화면이 검을 때 할 일 (본 시간 넘기기)
+  async watchFireworks(e, inside) {
+    const g = this.g, D = g.cine;
+    if (D.playing) { inside(); return; }
+    const r = e.obj.rotation.y, fx = Math.sin(r), fz = Math.cos(r), y0 = g.world.groundAt(e.x, e.z); // 무대 앞(소품 +z) 방향
+    const at = (fwd, up) => new THREE.Vector3(e.x + fx * fwd, y0 + up, e.z + fz * fwd);
+    D.begin();
+    await D.fade(true, { ms: 350 });
+    this.fw ||= new Fireworks(this.group);
+    this.fw.rush = true;
+    const cam = g.cam.camera, stage = at(0, 2.6), sky = at(-24, 30), look = new THREE.Vector3(), t0 = performance.now();
+    // 무대 앞 17m (구경꾼 뒤) 눈높이에서 조금씩 다가가며, 2.7초부터 2.6초 동안 무대에서 하늘로 고개를 든다
+    D.shot(() => {
+      const t = (performance.now() - t0) / 1000, d = 17 - Math.min(t, 10) * 0.12;
+      const x = e.x + fx * d + fz * 1.2, z = e.z + fz * d - fx * 1.2;
+      cam.position.set(x, g.world.groundAt(x, z) + 1.9, z);
+      cam.lookAt(look.lerpVectors(stage, sky, ss(2.7, 5.3, t)));
+    });
+    await D.fade(false, { ms: 700 });
+    await wait(8800);
+    await D.fade(true, { ms: 800 });
+    this.fw.rush = false;
+    inside();
+    D.end();
+    await D.fade(false, { ms: 700 });
   }
   quiz() {
     const g = this.g, s = this.s, q = QUIZ.uos[Math.floor(Math.random() * QUIZ.uos.length)], prize = this.buff() === 'coding' ? 10000 : 5000;
