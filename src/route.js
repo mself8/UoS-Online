@@ -52,6 +52,60 @@ export class Router {
       for (let s = 1; s < n; s++) if (solid(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
       return true;
     };
+    // 광장·인도 면 안은 가로질러 걷는다: 면 안(둘레 포함) 길 점끼리 20m 안이면, 곧은 선이 면 밖으로 나가지 않고 막힌 데가 없을 때 잇는다
+    // (길게 가로지를 땐 점 여럿을 거친다. 40m 로 잇던 첫 판은 길망 만들기가 0.3초 → 2초).
+    // 예전엔 면을 둘레로만 걸어, 대강당 남쪽 광장 안을 지나는 길에서 건너편 둘레로 못 건너가 광장을 앞뒤로 지그재그로 돌았다 (회기역 → 대강당)
+    const inPoly = (x, z, P) => {
+      let c = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [xi, zi] = P[i], [xj, zj] = P[j];
+        if ((zi > z) !== (zj > z) && x < xi + (z - zi) * (xj - xi) / (zj - zi)) c = !c;
+      }
+      return c;
+    };
+    const edgeDist = (x, z, P) => {
+      let m = Infinity;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [ax, az] = P[j], [bx, bz] = P[i], ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-9;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L));
+        m = Math.min(m, Math.hypot(x - ax - ex * t, z - az - ez * t));
+      }
+      return m;
+    };
+    const onArea = (x, z, P, tol) => inPoly(x, z, P) || edgeDist(x, z, P) < tol;
+    // 두 토막이 서로 가로지르나 (끝이 닿는 것은 아님)
+    const cross = (ax, az, bx, bz, P) => {
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [cx, cz] = P[j], [dx, dz] = P[i];
+        const d1 = (bx - ax) * (cz - az) - (bz - az) * (cx - ax), d2 = (bx - ax) * (dz - az) - (bz - az) * (dx - ax);
+        if ((d1 > 1e-6) === (d2 > 1e-6) || Math.abs(d1) < 1e-6 || Math.abs(d2) < 1e-6) continue;
+        const d3 = (dx - cx) * (az - cz) - (dz - cz) * (ax - cx), d4 = (dx - cx) * (bz - cz) - (dz - cz) * (bx - cx);
+        if ((d3 > 1e-6) !== (d4 > 1e-6) && Math.abs(d3) > 1e-6 && Math.abs(d4) > 1e-6) return true;
+      }
+      return false;
+    };
+    for (const r of data.roads) {
+      const f = cost[r.t];
+      if (!r.area || !f || r.pts.length < 3) continue;
+      const P = r.pts;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      const ids = [];
+      for (let cx = Math.floor((x0 - 1) / C); cx <= Math.floor((x1 + 1) / C); cx++) for (let cz = Math.floor((z0 - 1) / C); cz <= Math.floor((z1 + 1) / C); cz++) {
+        for (const i of cell.get(`${cx},${cz}`) || []) if (onArea(X[i], Z[i], P, 0.6)) ids.push(i);
+      }
+      ids.sort((p, q) => X[p] - X[q]);
+      for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+        const i = ids[a], j = ids[b];
+        if (X[j] - X[i] > 20) break;
+        const d = Math.hypot(X[i] - X[j], Z[i] - Z[j]);
+        if (d < 0.5 || d > 20 || adj[i].some(([k]) => k === j)) continue;
+        const ux = (X[j] - X[i]) / d, uz = (Z[j] - Z[i]) / d, e = Math.min(0.7, d / 3);
+        if (!onArea((X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2, P, 0.3)) continue;
+        if (cross(X[i] + ux * e, Z[i] + uz * e, X[j] - ux * e, Z[j] - uz * e, P)) continue;
+        if (clear(X[i], Z[i], X[j], Z[j])) link(i, j, f);
+      }
+    }
     // 끊긴 끝점(이웃 하나)은 5m 안의 다른 길 점에 잇는다 (OSM 에서 살짝 떨어진 이음매)
     for (let i = 0; i < X.length; i++) {
       if (adj[i].length !== 1) continue;
@@ -164,6 +218,13 @@ export class Router {
     ids.reverse();
     const end = goals[tgoal.get(prev[t])], [ex, ez] = end;
     const pts = [[x0, z0], ...ids.map((i) => [X[i], Z[i]]), [ex, ez]];
+    // 이음매의 짧은 되돌기 (한쪽 다리가 2.5m 안이고 120도 넘게 되꺾임): 그 점을 뺀다
+    for (let i = 1; i < pts.length - 1;) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+      const l1 = Math.hypot(bx - ax, bz - az), l2 = Math.hypot(cx - bx, cz - bz);
+      const back = l1 < 0.05 || l2 < 0.05 || ((l1 < 2.5 || l2 < 2.5) && ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) < -0.5 * l1 * l2);
+      if (back && this.clear(ax, az, cx, cz)) { pts.splice(i, 1); if (i > 1) i--; } else i++;
+    }
     // 처음과 끝에서 되돌아가는 꺾임 줄이기: 출발점에서 둘째 점이 곧게 보이면 첫 길 점을 건너뛴다
     if (pts.length > 3 && this.clear(x0, z0, pts[2][0], pts[2][1]) && Math.hypot(pts[2][0] - x0, pts[2][1] - z0) < Math.hypot(pts[1][0] - x0, pts[1][1] - z0) + Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]) - 0.5) pts.splice(1, 1);
     const n = pts.length;
