@@ -335,17 +335,13 @@ function buildCourt(F, box, lists, colliders) {
   box(F, lists.metal, e1 - 0.07, e1 - 0.03, S + 0.04, S + R.w, F.top + 0.1, F.top + 0.13);
   for (const v of [S + 0.1, S + R.w / 2, S + R.w - 0.05]) box(F, lists.metal, e1 - 0.075, e1 - 0.025, v - 0.025, v + 0.025, F.top - 0.05, F.top + RAIL);
   col(F.rect(e1 - 0.12, e1 + 0.02, S, S + R.w), F.top + RAIL);
-  // 남쪽 (법학관 북쪽 벽 앞): 아래층 유리 벽 (1.8m 살), 그 앞 긴 평지붕 차양 (무벽건물 …7953, 폭 1.5m, 바닥 + 3.8m), 6m 마다 가는 기둥
+  // 남쪽 (법학관 북쪽 벽 앞): 아래층 유리 벽 (1.8m 살), 그 앞 긴 평지붕 차양 (무벽건물 …7953, 폭 1.5m, 바닥 + 3.8m).
+  // 기둥 없이 벽에서 내민 판: 캠퍼스맵 32번 사진 1(법학관 쪽 유리문 줄 위 판, 15m 남짓 보이는 데 기둥 없음)·사진 2(차양 끝 모서리 밑이 비어 있음)
   const CN = F.canopy;
   for (let u = 0; u < F.len - 1e-6; u += 1) {
     const ue = Math.min(F.len, u + 1), v = F.sv((u + ue) / 2);
     box(F, lists.glass, u, ue + 0.01, v - 0.06, v - 0.02, fl, fl + 3.3);
     if (Math.round(u * 10) % 18 === 0) box(F, lists.frame, u - 0.03, u + 0.03, v - 0.09, v - 0.02, fl, fl + 3.3);
     box(F, lists.panel, u, ue + 0.01, v - CN.gap - CN.w, v - CN.gap, fl + CN.h, fl + CN.h + 0.22);
-  }
-  for (let u = 3; u < F.len - 1; u += 6) {
-    const v = F.sv(u) - CN.gap - CN.w + 0.15, [x, z] = F.P(u, v);
-    box(F, lists.frame, u - 0.06, u + 0.06, v - 0.06, v + 0.06, fl, fl + CN.h);
-    col([[x - 0.1, z - 0.1], [x + 0.1, z - 0.1], [x + 0.1, z + 0.1], [x - 0.1, z + 0.1]], fl + CN.h);
   }
 }

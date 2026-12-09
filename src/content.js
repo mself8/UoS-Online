@@ -585,8 +585,13 @@ export { FOOD_SPOTS };
 export const FOOD_TYPES = { food: '음식점', cafe: '카페', bar: '술집' };
 export const foodEnergy = (m) => Math.min(60, Math.round(m.price / 250));
 PLACES.push(...FOOD_SPOTS.map((f) => ({ id: `food_${f.id}`, name: f.name, icon: f.icon, poi: { cat: f.cat || 'restaurant', name: f.poi, campus: false }, r: 7, food: f.id, actions: f.menu.map((m) => ({ type: 'food', spot: f.id, dish: m.name })) })));
+// 지도 자료(OSM) 점이 옛 자리에 있는 교내 시설: 이름·종류가 같은 점을 옮긴다 (addFoodPois 에서)
+//   서울시립대학교우체국(우편취급국): OSM 점은 학생회관 안 (45.7, -60.8)인데 지금은 자연과학관 1층 (사용자 2026-12-09 "최근 정보로는 학생회관이 아니라
+//   자연과학관 1층", 학교 캠퍼스맵 8번 층별 안내 1층 '우체국', errands.js). 창구 자리는 몰라 북쪽 주출입구 (-31.2, 46.7) 안쪽 3.5m 에 둔다
+const POI_FIX = [{ name: '서울시립대학교우체국', cat: 'post_office', p: [-31.0, 50.2] }];
 // 지도 자료(OSM)에 간판이 없는 집은 그 자리(p)에 가게 점을 넣는다 → 간판(signs.js)과 장소 자리가 생긴다. world 를 짓기 전에 부른다 (main.js)
 export function addFoodPois(data) {
+  for (const f of POI_FIX) for (const o of data.pois) if (o.name === f.name && o.cat === f.cat) o.p = f.p.slice();
   for (const f of FOOD_SPOTS) if (f.fix) for (const o of data.pois) if (o.name === f.poi) o.p = f.fix.slice(); // 지도 점을 옮긴 가게 (food_spots.js fix)
   for (const f of FOOD_SPOTS) if (f.p && !data.pois.some((o) => o.name === f.poi && o.cat === f.cat)) data.pois.push({ cat: f.cat, name: f.poi, p: f.p, campus: false, cuisine: null });
   // 이야기 가게(PC방·당구장·아워에라 …)도 지도 자료에 간판이 없으면 그 자리에 가게 점을 넣는다 (사용자 2026-12-07 "간판이 없는 경우도 있네 (아워에라)")

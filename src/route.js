@@ -3,14 +3,18 @@
 import * as THREE from 'three';
 
 // 걸을 수 있는 길과 걷기 비용 배율 (보도를 조금 더 좋아하게)
-const COST = {
+export const COST = {
   footway: 1, pedestrian: 1, path: 1.05, cycleway: 1.05, steps: 1.15, living_street: 1.05, track: 1.1,
   service: 1.15, residential: 1.15, unclassified: 1.15, tertiary: 1.2, secondary: 1.25, secondary_link: 1.25,
 };
 export const WALK_SPEED = 1.25; // m/s (걸어서 몇 분)
+// 길찾기에만 쓰는 이음: 창의혁신관 서쪽 주차장. 북쪽 순환로 위 주차장 입구(횡단보도 자리, 길 점 (-56.0, -224.1))에서 통로(차 칸 줄 사이, x -53) 를
+// 따라 남쪽 끝 시대융합관 동쪽 보도 (-59.5, -201.5, world.js ROAD_FIX) 까지 (OSM 에 주차장 안 길이 없어 과학기술관 → 창의혁신관이 대학본부를 한 바퀴 돌았다)
+const LINKS = [[[-56.0, -224.1], [-53.0, -219.0], [-53.0, -203.5], [-59.5, -201.5]]];
 
 export class Router {
-  constructor(data, world) {
+  // cost: 길 종류마다 걷기 비용 배율 (없거나 0 이면 그 길은 안 걷는다. 예: 계단 없는 길 = { ...COST, steps: 0 })
+  constructor(data, world, cost = COST) {
     const X = [], Z = [], adj = [], key = new Map(), deck = new Set(); // deck: 다리 판 위 점 (밑 길과 높이가 달라 지름길로 잇지 않는다)
     const node = (x, z) => {
       const k = `${Math.round(x * 2)},${Math.round(z * 2)}`;
@@ -25,7 +29,7 @@ export class Router {
     };
     const solid = (x, z) => { const c = world.isBlocked(x, z, 0); return !!c && !c.prop && !c.water; };
     for (const r of data.roads) {
-      const f = COST[r.t];
+      const f = cost[r.t];
       if (!f || r.pts.length < 2) continue;
       const pts = r.area ? [...r.pts, r.pts[0]] : r.pts; // 광장은 둘레를 걷는다
       // 긴 구간은 8m 마다 점을 넣는다 (길 한가운데서도 가까운 점이 잡히게)
@@ -52,10 +56,67 @@ export class Router {
       for (let s = 1; s < n; s++) if (solid(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
       return true;
     };
+    // 길찾기에만 쓰는 이음 (땅에 길을 그리면 주차 칸 따위가 비켜 사라지는 곳)
+    for (const L of LINKS) for (let i = 1; i < L.length; i++) link(node(...L[i - 1]), node(...L[i]), 1.1);
+    // 광장·인도 면 안은 가로질러 걷는다: 면 안(둘레 포함) 길 점끼리 20m 안이면, 곧은 선이 면 밖으로 나가지 않고 막힌 데가 없을 때 잇는다
+    // (길게 가로지를 땐 점 여럿을 거친다. 40m 로 잇던 첫 판은 길망 만들기가 0.3초 → 2초).
+    // 예전엔 면을 둘레로만 걸어, 대강당 남쪽 광장 안을 지나는 길에서 건너편 둘레로 못 건너가 광장을 앞뒤로 지그재그로 돌았다 (회기역 → 대강당)
+    const inPoly = (x, z, P) => {
+      let c = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [xi, zi] = P[i], [xj, zj] = P[j];
+        if ((zi > z) !== (zj > z) && x < xi + (z - zi) * (xj - xi) / (zj - zi)) c = !c;
+      }
+      return c;
+    };
+    const edgeDist = (x, z, P) => {
+      let m = Infinity;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [ax, az] = P[j], [bx, bz] = P[i], ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-9;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L));
+        m = Math.min(m, Math.hypot(x - ax - ex * t, z - az - ez * t));
+      }
+      return m;
+    };
+    const onArea = (x, z, P, tol) => inPoly(x, z, P) || edgeDist(x, z, P) < tol;
+    // 두 토막이 서로 가로지르나 (끝이 닿는 것은 아님)
+    const cross = (ax, az, bx, bz, P) => {
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [cx, cz] = P[j], [dx, dz] = P[i];
+        const d1 = (bx - ax) * (cz - az) - (bz - az) * (cx - ax), d2 = (bx - ax) * (dz - az) - (bz - az) * (dx - ax);
+        if ((d1 > 1e-6) === (d2 > 1e-6) || Math.abs(d1) < 1e-6 || Math.abs(d2) < 1e-6) continue;
+        const d3 = (dx - cx) * (az - cz) - (dz - cz) * (ax - cx), d4 = (dx - cx) * (bz - cz) - (dz - cz) * (bx - cx);
+        if ((d3 > 1e-6) !== (d4 > 1e-6) && Math.abs(d3) > 1e-6 && Math.abs(d4) > 1e-6) return true;
+      }
+      return false;
+    };
+    for (const r of data.roads) {
+      const f = cost[r.t];
+      if (!r.area || !f || r.pts.length < 3) continue;
+      const P = r.pts;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      const ids = [];
+      for (let cx = Math.floor((x0 - 1) / C); cx <= Math.floor((x1 + 1) / C); cx++) for (let cz = Math.floor((z0 - 1) / C); cz <= Math.floor((z1 + 1) / C); cz++) {
+        for (const i of cell.get(`${cx},${cz}`) || []) if (onArea(X[i], Z[i], P, 0.6)) ids.push(i);
+      }
+      ids.sort((p, q) => X[p] - X[q]);
+      for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+        const i = ids[a], j = ids[b];
+        if (X[j] - X[i] > 20) break;
+        const d = Math.hypot(X[i] - X[j], Z[i] - Z[j]);
+        if (d < 0.5 || d > 20 || adj[i].some(([k]) => k === j)) continue;
+        const ux = (X[j] - X[i]) / d, uz = (Z[j] - Z[i]) / d, e = Math.min(0.7, d / 3);
+        if (!onArea((X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2, P, 0.3)) continue;
+        if (cross(X[i] + ux * e, Z[i] + uz * e, X[j] - ux * e, Z[j] - uz * e, P)) continue;
+        if (clear(X[i], Z[i], X[j], Z[j])) link(i, j, f);
+      }
+    }
     // 지름길: 길 점마다 12m 안에서 곧게 닿는 다른 길 점 가까운 6개에 잇는다 (길 밖이라 1.25배). OSM 에서 서로 엇갈리는데 점을 같이 안 쓰는 길
     //   (광장 둘레와 보도 등), 몇 m 떨어져 나란한 길, 잔디·마당을 가로지르는 짧은 길을 잇는다. 사용자 2026-12-08 "길 찾기 할 때 돌아가는 경우"
     //   (대강당 → 자연과학관 안내 269m, 실제 걸을 수 있는 길 약 50m). 물(하늘못)은 건너지 않는다.
     //   다리 판 위 점은 잇지 않고(밑을 지나는 길과 겹쳐 보인다), 1m 에 0.6m 넘게 오르내리는 비탈(옹벽·축대)은 건너지 않는다
+    //   계단 없는 길(cost.steps 0)에서는 잇지 않는다 (지름길이 계단 옆 비탈로 계단을 대신할 수 있다)
     const wall = (x, z) => !!world.isBlocked(x, z, 0) && !world.isBlocked(x, z, 0).prop;
     const hAt = (x, z) => world.terrain.heightAt(x, z);
     const open = (x0, z0, x1, z1) => {
@@ -69,7 +130,7 @@ export class Router {
       return true;
     };
     const N0 = X.length;
-    for (let i = 0; i < N0; i++) {
+    if (cost.steps) for (let i = 0; i < N0; i++) {
       let k = 0;
       for (const [d, j] of near(X[i], Z[i], 12)) {
         if (k >= 6) break;
@@ -114,7 +175,7 @@ export class Router {
       if (best) link(best[1], best[2], 1.1);
     }
     ({ comp, main } = comps());
-    Object.assign(this, { X, Z, adj, near, clear, solid, comp, main });
+    Object.assign(this, { X, Z, adj, near, clear, solid, comp, main, world });
   }
 
   // 본 길망 위에서 (x, z) 에 곧게 닿는 가까운 점들 (최대 8개): [[거리, 점], …]
@@ -191,6 +252,15 @@ export class Router {
     ids.reverse();
     const end = goals[tgoal.get(prev[t])], [ex, ez] = end;
     const pts = [[x0, z0], ...ids.map((i) => [X[i], Z[i]]), [ex, ez]];
+    // 이음매의 짧은 되돌기 (한쪽 다리가 8m 안이고 120도 넘게 되꺾임, 예: Y 자로 만나는 두 길의 이음점까지 갔다 되돌아 나오기): 그 점을 뺀다.
+    // 높이가 1m 넘게 다르면 계단·경사로 지그재그라 두고, 막힌 데가 있어도 둔다
+    const gy = (x, z) => this.world.groundAt(x, z);
+    for (let i = 1; i < pts.length - 1;) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+      const l1 = Math.hypot(bx - ax, bz - az), l2 = Math.hypot(cx - bx, cz - bz);
+      const back = l1 < 0.05 || l2 < 0.05 || (Math.min(l1, l2) < 8 && ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) < -0.5 * l1 * l2);
+      if (back && Math.abs(gy(ax, az) - gy(cx, cz)) < 1 && this.clear(ax, az, cx, cz)) { pts.splice(i, 1); if (i > 1) i--; } else i++;
+    }
     // 처음과 끝에서 되돌아가는 꺾임 줄이기: 출발점에서 둘째 점이 곧게 보이면 첫 길 점을 건너뛴다
     if (pts.length > 3 && this.clear(x0, z0, pts[2][0], pts[2][1]) && Math.hypot(pts[2][0] - x0, pts[2][1] - z0) < Math.hypot(pts[1][0] - x0, pts[1][1] - z0) + Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]) - 0.5) pts.splice(1, 1);
     const n = pts.length;

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { roadW } from './landscape.js';
 import { meshHeight, Raster } from './paths.js';
+const SIGN_GLOW = 0.3; // 차양 이름 글자 낮 밝기 (법학관 벽 글자 glow 0.45 보다 약하게: 금색이 해 드는 앞면에서 뜨지 않게)
 
 function pointInPoly(x, z, pts) {
   let inside = false;
@@ -54,12 +55,17 @@ const DARK = new Set(['metalSilver', 'curtain', 'darkCurtain', 'modern', 'darkSt
 // overhang: height 내민 바닥 높이, glassW 유리벽 폭, wallSign [u, 높이] 벽에 붙인 이름 글자 자리
 export const LOOKS = {
   '건설공학관': { type: 'box', color: '#7b6a68', fascia: 1.5, depth: 3.2, extra: 3.6, text: '#d9b866' },
-  // 창공관: 짙은 회색 높은 띠의 큰 상자 캐노피(밑면은 흰 격자 천장), 굵은 벽돌 기둥, 넓은 단 앞 가운데 계단과 양옆 벽돌 화단(회양목, 파란 안내판)
+  // 창공관: 짙은 회색 높은 띠의 큰 상자 캐노피(밑면은 흰 격자 천장), 굵은 벽돌 기둥, 넓은 단 앞 동쪽(오른쪽)으로 붙은 계단과 서쪽 벽돌 화단(회양목, 파란 안내판).
+  //   계단 자리: 수치지형도 계단 …139 x 108.2 ~ 114.9 (캐노피 동쪽 끝까지), 위키미디어 경상관.jpg 2011·캠퍼스맵 4번 사진 2 도 화단은 왼쪽, 계단은 오른쪽
   // 크기는 수치지형도 무벽건물 …6499 (폭 9.7, 벽에서 10m) 와 계단 C039 …139 (폭 6.5, 캐노피 앞 끝): 문 3.6 + 6.0, 단은 캐노피 밑을 채운다
-  '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 9.8, extra: 6.0, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.75, landW: 9.6, landD: 9.4, steps: 6.5, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6 },
+  //   단 높이: 2011 위키 사진 계단 서쪽 끝 7 단(1m 남짓), 동쪽 끝은 맨 아랫단이 땅에 묻힘 → rise 0.45 (0.75 는 입구가 13m 서쪽이던 때 값: 계단이 9 단이었다). 앞마당 깊이에 rise 몫이 들어 있어 courtD 6 → 6.7 로 마당 끝은 그대로
+  '창공관': { type: 'box', color: '#2b2d30', soffit: '#e6e3dc', fascia: 1.6, depth: 9.8, extra: 6.0, text: '#f2f2f2', piers: 'brick', pierW: 0.9, rise: 0.45, landW: 9.6, landD: 9.4, steps: 6.5, stepsU: 1.55, sink: true, frontPlanters: true, sign: true, benches: 4, court: 'brick', courtW: 4, courtD: 6.7 },
   // 창의혁신관 (위키미디어 '창의혁신관(구.제2공학관).jpg' 2026-05-28): 옛 노란 처마 대신 짙은 회색 두꺼운 ㄷ자 문틀, 밑면 나무 판, 문틀 안에 흰 돌 계단
   // 같은 사진: 문틀 안 안쪽 면은 벽 없이 통유리 (문 양옆과 위, 세로 살) → glassWall
-  '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true },
+  // 같은 사진 (계단을 크게): 계단과 단은 흰 화강석, 계단 서쪽 끝은 문틀 서쪽 기둥 안에 위 끝이 비스듬히 내려가는 짙은 회색 볼벽(slopeCheek), 문틀 앞은 붉은 벽돌 마당
+  '창의혁신관': { type: 'frame', color: '#3b3c3f', soffit: '#8a6849', height: 4.6, depth: 4.2, extra: 4.5, landD: 1.4, rise: 1.35, glassWall: true,
+    stepColor: '#e6e5e0', court: 'brick', steps: 6.45, stepsU: 0.225, slopeCheek: { side: -1, w: 0.45, up: 0.5, color: '#3b3c3f' },
+    ceil: { front: 1.3, line: '#3f4043', n: 6 } }, // 천장: 앞 나무 띠 뒤로 짙은 줄로 나뉜 밝은 판 여섯 줄 (같은 사진)
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
   '시대융합관': { type: 'none', rise: 0.15, walkLook: 'white' }, // walkLook: 문 앞에서 가까운 길로 긋는 보도 빛 (항공사진: 동쪽 보도까지 밝은 포장)
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
@@ -89,7 +95,9 @@ export const LOOKS = {
   '배봉관': { type: 'slab', color: '#c9c9c4', depth: 1.8, extra: 2.4, thick: 0.25, rise: 0.15 }, // 사진(위키미디어 배봉관): 문이 앞마당과 거의 같은 높이
   // 시대인재관 (캠퍼스맵 13번 2026년 사진): 서쪽 끝 동과 계단탑 사이 좁은 남쪽 벽에 1층 높이 짙은 회색 문틀, 흰 글자, 몇 단 계단
   '시대인재관': { type: 'frame', color: '#2f3236', height: 4.0, depth: 1.0, extra: 3.0, door: 2.4, text: '#f0f0f0', rise: 0.2 },
-  '정보기술관': { type: 'slab', color: '#d0d3d6', depth: 2.0, extra: 2.0, thick: 0.25 },
+  // 정보기술관 (위키미디어 공용 서울시립대학교 정보기술관.jpg): 동관·남관 사이 초록 유리 아트리움 앞, 검은 '정보기술관' 글자 흰 상자 차양.
+  // 크기와 자리는 수치지형도 무벽건물 …6500 (x 118.2 ~ 123.3, z 3.5 ~ 16.1: 벽에서 7.1m, 폭 12.6m, building_overrides noCanopy 로 가는 기둥 차양 대신)
+  '정보기술관': { type: 'box', color: '#ecebe7', soffit: '#e2e1dc', fascia: 1.2, depth: 7.1, extra: 9.0, text: '#3d4247', piers: 'square', pierW: 0.5 },
   // 대강당 (캠퍼스맵 27번 사진): 유리 로비 폭 그대로 넓은 붉은 벽돌 단과 계단 서너 단, 문 오른쪽 단 위와 계단 밑에 벽돌 화단 둘
   '대강당': { type: 'none', rise: 0.6, landW: 18, landD: 2.6, stepColor: '#8e4a3c',
     wallPlanters: [{ u0: 3.6, u1: 5.0, v0: 0.9, d: 1.3, h: 1.05, kind: 'balls' }, { u0: 4.0, u1: 6.2, v0: 2.9, d: 1.5, h: 0.5, kind: 'balls' }] },
@@ -125,7 +133,7 @@ export function planEntrances(data, terrain, isBlocked) {
   const osm = data.entrances || [];
   const out = [];
   for (const b of data.buildings) {
-    if (!b.campus || b.style === 'glass' || b.style === 'shed') continue;
+    if (!b.campus || ((b.style === 'glass' || b.style === 'shed') && !b.entrances)) continue; // 유리·가건물도 building_overrides 가 문을 정해 주면 둔다 (학생회관 동쪽 뜰 가건물 차양 밑 문)
     if (b.area < (b.name ? 120 : 400) && !b.entrances) continue; // 작은 조각도 정해 준 출입구(building_overrides entrances)는 둔다
     const pts = signedArea(b.pts) < 0 ? b.pts.slice().reverse() : b.pts;
     // 벽 i 의 위치 t 에 문을 둘 수 있는지 보고, 되면 자리 정보를 돌려준다
@@ -144,14 +152,15 @@ export function planEntrances(data, terrain, isBlocked) {
       return { x, z, nx, nz, i, t };
     };
     const cand = [];
-    const add = (x, z, prio, kind, courtU = 0, deck) => {
+    const add = (x, z, prio, kind, courtU = 0, doorW, deck) => {
       const w = nearestWall(x, z, pts);
-      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind, courtU, deck });
+      if (w.d < 3.5 || prio === 0) cand.push({ i: w.i, t: w.t, prio, kind, courtU, doorW, deck });
     };
     // 정해 준 출입구: [x, z] 주출입구, [x, z, 'side'] 작은 문. 빈 목록이면 문을 두지 않는다 (옆 조각에 문이 있는 덩어리).
     // [x, z, 'main', u]: 앞마당을 문 가운데가 아니라 벽을 따라 u m 옮긴다 (+ = 바깥을 보고 왼쪽)
-    // [x, z, kind, u, y]: y 를 주면 그 높이(구름다리 판)에 문만 둔다 — 단·계단 없이 (법학관 구름다리 2층 문, 사용자 2026-12-08)
-    if (b.entrances) for (const [x, z, k, u, y] of b.entrances) add(x, z, 0, k || 'main', u || 0, y);
+    // [x, z, 'side', u, w]: 문 폭 w m (좁은 벽의 작은 현관 동: 창공관 서쪽 1층 동 벽 3.1m)
+    // [x, z, kind, u, w, y]: y 를 주면 그 높이(구름다리 판)에 문만 둔다 — 단·계단 없이 (법학관 구름다리 2층 문, 사용자 2026-12-08). w 가 null 이면 보통 폭
+    if (b.entrances) for (const [x, z, k, u, dw, y] of b.entrances) add(x, z, 0, k || 'main', u || 0, dw, y);
     else {
       for (const [x, z, k] of osm) add(x, z, k === 'main' ? 1 : 2, k);
       for (const r of data.roads) {
@@ -164,7 +173,7 @@ export function planEntrances(data, terrain, isBlocked) {
     const max = b.area > 1500 ? 3 : 2;
     for (const c of cand) {
       if (chosen.length >= max) break;
-      const W = chosen.length === 0 ? (LOOKS[b.name]?.door ?? 3.6) : (b.sideLook?.door ?? 2.4);
+      const W = c.doorW ?? (chosen.length === 0 ? (LOOKS[b.name]?.door ?? 3.6) : (b.sideLook?.door ?? 2.4));
       const e = at(c.i, c.t, W);
       if (!e || chosen.some((o) => !o.deck === (c.deck == null) && Math.hypot(o.x - e.x, o.z - e.z) < 10)) continue; // 구름다리 문은 밑 1층 문과 따로 센다
       chosen.push({ ...e, W, kind: c.kind, courtU: c.courtU, deck: c.deck });
@@ -448,16 +457,27 @@ export function buildEntrances(ents, terrain, opts) {
       surfaces.push({ e, u0: -LW / 2, u1: LW / 2, v0: 0, v1: LD, y: top });
     }
     // 앞 계단 (단 폭 그대로)
-    const hf = Math.min(H(...W2(e, -LW / 2, LD + 0.6)), H(...W2(e, LW / 2, LD + 0.6)), H(...W2(e, 0, LD + 0.6)));
+    const SWd = Math.min(LW, L.steps ?? LW), SU = Math.max(-(LW - SWd) / 2, Math.min((LW - SWd) / 2, L.stepsU ?? 0)); // stepsU: 계단 가운데를 단 가운데에서 벽 따라 옮긴 거리 (+ 는 바깥에서 볼 때 오른쪽, 단 끝까지만)
+    // 계단 밑 땅: 계단을 한쪽으로 붙였으면(stepsU) 계단 폭 안에서만 잰다 (단 반대쪽 화단 밑 낮은 땅으로 단 수를 세지 않게)
+    const hu = L.stepsU ? [SU - SWd / 2, SU, SU + SWd / 2] : [-LW / 2, 0, LW / 2];
+    const hf = Math.min(...hu.map((u) => H(...W2(e, u, LD + 0.6))));
     const n = L.grade || e.deck ? 0 : Math.max(0, Math.min(14, Math.round((top - hf) / 0.15) - 1)), riser = (top - hf) / (n + 1), tread = 0.34;
-    const SWd = Math.min(LW, L.steps ?? LW);
-    for (let k = 1, last = top; k <= n; k++) {
-      const v0 = LD + (k - 1) * tread, yk = Math.max(top - k * riser, Math.max(...under(-SWd / 2, SWd / 2, v0, v0 + tread)) + 0.09); // 길(지형 위 4~8cm)보다 위
-      if (yk > last - 0.04) continue; // 땅이 솟아 앞 단과 붙으면 뺀다
-      last = yk;
-      const st = boxAt(e, 0, v0 + tread / 2, (yk + bottom) / 2, SWd, yk - bottom, tread);
-      if (L.stepColor) solid.push(tint(st, k % 2 ? L.stepColor : shade(L.stepColor, 0.92))); else stone.push(st);
-      surfaces.push({ e, u0: -SWd / 2, u1: SWd / 2, v0, v1: v0 + tread, y: yk });
+    // sink: 땅이 계단 폭을 따라 기울면 아랫단이 높은 쪽 땅에 묻힌다 (창공관 2011 사진: 서쪽 끝 7 단, 동쪽 끝은 맨 아랫단이 땅에 묻힘).
+    //   계단을 폭 따라 80cm 남짓 토막으로 나눠, 제 높이가 그 토막 밑 땅(+9cm)에 못 미치는 토막은 뺀다 (윗단 앞면이 땅까지 내려간다).
+    //   없으면 한 판으로, 계단 밑 가장 높은 땅 위에서 멈춘다
+    const segN = L.sink ? Math.max(1, Math.round(SWd / 0.8)) : 1, sw = SWd / segN, lastS = new Array(segN).fill(top);
+    for (let k = 1; k <= n; k++) {
+      const v0 = LD + (k - 1) * tread;
+      for (let j = 0; j < segN; j++) {
+        const ua = SU - SWd / 2 + j * sw, ub = ua + sw, g = Math.max(...under(ua, ub, v0, v0 + tread)) + 0.09; // 길(지형 위 4~8cm)보다 위
+        if (L.sink && top - k * riser < g) continue;
+        const yk = Math.max(top - k * riser, g);
+        if (yk > lastS[j] - 0.04) continue; // 땅이 솟아 앞 단과 붙으면 뺀다
+        lastS[j] = yk;
+        const st = boxAt(e, (ua + ub) / 2, v0 + tread / 2, (yk + bottom) / 2, sw, yk - bottom, tread);
+        if (L.stepColor) solid.push(tint(st, k % 2 ? L.stepColor : shade(L.stepColor, 0.92))); else stone.push(st);
+        surfaces.push({ e, u0: ua, u1: ub, v0, v1: v0 + tread, y: yk });
+      }
     }
     const SL = n * tread; // 계단 길이
     // ramp { toward: [dx, dz], len, w, rail }: 단 옆 끝에서 벽을 따라 내려가는 경사로 (자연과학관 주출입구 동쪽: 2011·2026 사진의 난간 경사로).
@@ -485,6 +505,16 @@ export function buildEntrances(ents, terrain, opts) {
       const cw = (LW - SWd) / 2, u = sgn * (SWd / 2 + cw / 2);
       solid.push(tint(boxAt(e, u, LD + SL / 2, (top + bottom) / 2, cw, top - bottom, SL), L.cheeks));
       surfaces.push({ e, u0: u - cw / 2, u1: u + cw / 2, v0: LD, v1: LD + SL, y: top });
+    }
+    // slopeCheek { side, w, color, up }: 계단 한쪽(side -1 = 바깥에서 볼 때 왼쪽) 옆, 단 끝에서 계단을 따라 위 끝이 비스듬히 내려가는 볼벽.
+    //   폭 w 는 단 가장자리 안쪽 (steps/stepsU 로 계단을 그만큼 비켜 둔다). 문틀(frame) 안에서는 문틀 앞 끝(depth)까지만 (창의혁신관 2026 사진)
+    if (L.slopeCheek && n >= 2) {
+      const C = L.slopeCheek, cw = C.w ?? 0.45, up = C.up ?? 0.2, uc = (C.side ?? -1) * (LW / 2 - cw / 2);
+      const vEnd = Math.min(LD + SL, L.type === 'frame' ? (L.depth ?? 1.4) : LD + SL), yEnd = top - (vEnd - LD) / tread * riser;
+      const g = new THREE.BoxGeometry(cw, 1, vEnd - LD), P = g.attributes.position;
+      for (let k = 0; k < P.count; k++) { const vz = P.getZ(k) + (vEnd - LD) / 2; P.setY(k, P.getY(k) > 0 ? (vz <= 0.001 ? top : yEnd) + up : bottom); }
+      g.computeVertexNormals(); g.translate(uc, 0, (LD + vEnd) / 2);
+      solid.push(tint(place(g, e, 0), C.color ?? '#3b3c3f'));
     }
     // 난간 (계단 양옆, 높이 0.9)
     if (L.rails && n >= 3) {
@@ -515,7 +545,8 @@ export function buildEntrances(ents, terrain, opts) {
     // 계단 양옆을 채우는 벽돌 화단 (창공관): 단 앞 가장자리에서 계단 끝까지, 단보다 50cm 높게, 회양목과 둥근 관목
     if (L.frontPlanters && SWd < LW - 1 && !e.deck) {
       for (const sgn of [-1, 1]) {
-        const u0 = sgn * SWd / 2, u1 = sgn * LW / 2, um = (u0 + u1) / 2, pw = Math.abs(u1 - u0), v0 = LD - 1.4, v1 = LD + Math.max(SL, 1.2);
+        const u0 = SU + sgn * SWd / 2, u1 = sgn * LW / 2, um = (u0 + u1) / 2, pw = Math.abs(u1 - u0), v0 = LD - 1.4, v1 = LD + Math.max(SL, 1.2);
+        if ((u1 - u0) * sgn < 0.6) continue; // 계단을 한쪽으로 붙이면 그쪽 화단은 없다
         const yb = Math.min(H(...W2(e, um, v1)), top) - 0.3, yt = top + 0.12;
         solid.push(tint(boxAt(e, um, (v0 + v1) / 2, (yb + yt) / 2, pw, yt - yb, v1 - v0), '#6c3a2f'));
         hedge.push(boxAt(e, um, (v0 + v1) / 2, yt + 0.2, pw - 0.3, 0.45, v1 - v0 - 0.3));
@@ -630,7 +661,14 @@ export function buildEntrances(ents, terrain, opts) {
         colliders.push({ x: cx, z: cz, r: 0.45, h: FH });
       }
       solid.push(tint(boxAt(e, 0, FD / 2, top + FH - BH / 2, CW, BH, FD), L.color));
-      if (L.soffit) solid.push(tint(boxAt(e, 0, FD / 2, top + FH - BH - 0.03, CW - 2 * FT, 0.06, FD), L.soffit)); // 윗보 밑면 (나무 판 등)
+      // ceil { front, line, n }: 윗보 밑면 나무 판(soffit)은 앞 front m 띠만, 그 뒤 문 쪽 천장은 밝은 판에 앞뒤로 짙은 줄 n-1 개 (창의혁신관 2026 사진)
+      const SF = L.ceil ? Math.min(FD, L.ceil.front ?? 1.2) : FD;
+      if (L.soffit) solid.push(tint(boxAt(e, 0, FD - SF / 2, top + FH - BH - 0.03, CW - 2 * FT, 0.06, SF), L.soffit)); // 윗보 밑면 (나무 판 등)
+      if (L.ceil && FD - SF > 0.2) {
+        const C = L.ceil, IW = CW - 2 * FT, cd = FD - SF, yc = top + FH - BH - 0.03, nn = C.n ?? 6;
+        { const cg = new THREE.PlaneGeometry(IW, cd); cg.rotateX(Math.PI / 2); cg.translate(0, yc - 0.03, cd / 2); ceil.push(place(cg, e, 0)); } // 밝은 천장 판 (box 캐노피 천장과 같은 재질: 그늘이라도 밝게)
+        for (let k = 1; k < nn; k++) solid.push(tint(boxAt(e, -IW / 2 + IW * k / nn, cd / 2, yc - 0.035, 0.05, 0.02, cd), C.line ?? '#3f4043'));
+      }
       if (L.panel) {
         solid.push(tint(boxAt(e, 0, 0.12, top + 3.1, Math.min(W + 0.8, CW - 2 * FT), 0.55, 0.1), L.panel));
         if (L.text) sign(e, 0.18, top + 3.1, 0.4, Math.min(W + 0.6, CW - 2 * FT - 0.2));
@@ -723,8 +761,12 @@ export function buildEntrances(ents, terrain, opts) {
   if (WT) add(doorsW, woodMat, false);
   if (marks.length) { const mm = add(marks, new THREE.MeshStandardMaterial({ map: markTexture(), transparent: true, alphaTest: 0.3, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false); if (mm) mm.renderOrder = 1; }
   for (const { g, text, sub } of vsigns) add([g], new THREE.MeshStandardMaterial({ map: vTextTexture(text, sub), transparent: true, alphaTest: 0.3, roughness: 0.5 }), false);
+  let signMat = null;
   if (NT) {
-    const sm = add(signs, new THREE.MeshStandardMaterial({ map: NT.tex, transparent: true, alphaTest: 0.4, roughness: 0.4, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), false);
+    // 차양 이름 글자: 금속 글자라 그늘진 차양 앞면에서도 밝게 보인다 (캠퍼스맵 21번 사진 1 중앙도서관 금색, 13번 사진 3 시대인재관 흰 글자) → 낮에 조금 스스로 밝게
+    signMat = new THREE.MeshStandardMaterial({ map: NT.tex, transparent: true, alphaTest: 0.4, roughness: 0.4, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      emissive: 0xffffff, emissiveMap: NT.tex, emissiveIntensity: SIGN_GLOW });
+    const sm = add(signs, signMat, false);
     if (sm) sm.renderOrder = 1;
   }
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -732,6 +774,7 @@ export function buildEntrances(ents, terrain, opts) {
   if (gm) { gm.receiveShadow = false; gm.visible = false; gm.renderOrder = 2; }
 
   const setNight = (win) => {
+    if (signMat) signMat.emissiveIntensity = SIGN_GLOW * (1 - win);
     doorMat.emissiveIntensity = win * 0.9; frostMat.emissiveIntensity = 0.3 + win * 0.5; if (woodMat) woodMat.emissiveIntensity = win * 0.8; lampMat.emissiveIntensity = 0.4 + win * 1.4;
     if (gm) { gm.visible = win > 0.05; glowMat.opacity = win * 0.6; }
   };

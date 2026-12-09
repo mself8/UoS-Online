@@ -11,6 +11,7 @@
 //           grid: [가로 칸, 세로 칸] 이면 창 하나를 그만큼 틀로 나눈다 (계단탑의 여러 칸 큰 창). arch: true 면 위가 반원 (창 하나 꼴에서만)
 //           유리 색은 facade.glass[0], facade.sheen(0~1)을 주면 그늘에서도 하늘빛(glass[1])이 비친다
 //   mural   [{ face, from, to, y0, y1, kind: 'hawk' | 'text', lines, align, color?, out? }]: 흰 칠 그림(text 는 color 로 다른 색). y0/y1 은 1층 바닥 위 높이(m), out 벽에서 띄울 거리
+//           glow: 스스로 밝은 정도 (0 ~ 1, 그늘에서도 밝게 보이는 금속·흰 글자 간판. 예: 법학관 '법학관 Law School')
 //           hawk 는 hawk.js 의 윤곽(사진을 정면으로 펴서 딴 것), text 는 글줄마다 상자 너비에 맞춰 쓴다
 //   ivy     [{ face, from, to, y1, y0?, top? }]: 담쟁이. 땅(y0 없으면)에서 y1(1층 바닥 위 m, 'top' 이면 벽 위 끝)까지 덩굴이 자라 오르고
 //           창 자리는 비운다(world.js 가 외관 창 배치로 구멍 함수를 준다). top: 'flat' 이면 윗선이 고르다(가운데만 높지 않게)
@@ -210,7 +211,9 @@ export function buildWallArt(b, pts, base, fh, opts = {}) {
     if (!W) continue;
     const cv = m.kind === 'text' ? textCanvas(m.lines || [''], W.len * (m.to - m.from) / (m.y1 - m.y0), m.align, m.color) : hawkCanvas();
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.8, depthWrite: false });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.8, depthWrite: false,
+      ...(m.glow ? { emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: m.glow } : {}) });
+    if (m.glow) SHEEN.push([mat, m.glow]); // 낮에만 (밤에는 비칠 빛이 없다)
     group.add(plane(W, null, W.len * m.from, W.len * m.to, base + m.y0, base + m.y1, 0.04 + (m.out ?? 0), mat)); // out: 벽 앞 내민 띠(frame3d) 위에 쓴 글자
   }
   return group;
