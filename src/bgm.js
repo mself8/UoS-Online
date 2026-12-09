@@ -91,7 +91,8 @@ export class Bgm {
     if (!this.ctx) {
       this.ctx = audioCtx();
       if (!this.ctx) return;
-      this.vol = this.ctx.createGain(); this.vol.connect(this.ctx.destination);
+      this.vol = this.ctx.createGain(); this.duckG = this.ctx.createGain(); // duckG: 장면 때 줄이기 (duck)
+      this.vol.connect(this.duckG); this.duckG.connect(this.ctx.destination);
       this.band = makeBand(this.ctx, this.vol);
       this.i = 0; this.next = 0;
       setInterval(() => this.tick(), 250);
@@ -102,6 +103,13 @@ export class Bgm {
     const t = this.ctx.currentTime;
     this.vol.gain.cancelScheduledValues(t); this.vol.gain.setValueAtTime(0, t); this.vol.gain.linearRampToValueAtTime(1, t + 3); // 천천히 들어온다
     this.next = Math.max(this.next, t + 0.15);
+  }
+  // 매 프레임 (game.update): 장면·대화 동안 음악을 1초쯤에 걸쳐 줄이고 끝나면 되돌린다 (몰입감, 사용자 2026-12-09). 사진기는 빼고
+  update(g) {
+    const on = g.cineOpen && !g.photo.on;
+    if (!this.ctx || on === this.ducked) return;
+    this.ducked = on;
+    this.duckG.gain.setTargetAtTime(on ? 0.4 : 1, this.ctx.currentTime, on ? 0.3 : 0.6);
   }
   tick() {
     if (!this.playing || this.ctx.state !== 'running') return;

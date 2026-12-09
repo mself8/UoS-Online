@@ -608,6 +608,7 @@ export class Game {
     looTick(this, dt); // 밤 화장실: 강의 건물 앞에서 동기가 학생증을 빌린다 (campus_fun.js)
     this.kiosk.update(dt);
     sfx.update(this); // 발소리 (sfx.js)
+    this.bgm.update(this); // 장면·대화 때 배경 음악 줄이기 (bgm.js)
 
     // 단축키
     const k = (a, b) => this.input.consume(a) || (b && this.input.consume(b));
