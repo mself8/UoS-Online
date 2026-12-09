@@ -33,7 +33,7 @@ import { PhotoMode } from './photomode.js';
 import { Chat } from './chat.js';
 import { Sugang } from './sugang.js';
 import { goHome } from './commute.js';
-import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, PLACE_KNOW, placeMenuCard } from './placeinfo.js';
+import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, PLACE_KNOW, placeMenuCard, shopBg } from './placeinfo.js';
 import { portrait } from './portrait.js';
 import { runIdCard, showIdCard, runIdPlus } from './idcard.js';
 import { runTennis, runFreeThrow } from './court_games.js';
@@ -935,7 +935,8 @@ export class Game {
     const own = list.flatMap((Q) => [].concat(Q.b || [])), blds = new Set(this.places.flatMap((Q) => [].concat(Q.b || [])));
     const card = placeMenuCard(list.flatMap((Q) => PLACE_MENU_CARDS[Q.id] || []), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf), [...new Set(list.flatMap((Q) => PLACE_KNOW[Q.id] || []))]);
     const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
-    this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${card}${food}<p class="muted small">${desc} ${this.timeText()}, 가진 돈 ${won(this.s.money)}</p>`, btns);
+    this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${card}${food}<p class="muted small">${desc} ${this.timeText()}, 가진 돈 ${won(this.s.money)}</p>`, btns,
+      { bg: list.map((Q) => shopBg(Q.id)?.bg).find(Boolean) }); // 가게면 그 가게 사진을 흐리게 깐다 (사용자 2026-12-09)
   }
 
   // F 창 퀘스트 단추 안내 (아이디어 2026-12-08 "퀘스트 할 때는 F 누르면 노란색으로 버튼을 감싸고 깜빡이게, 서브는 파란색"):
@@ -2037,6 +2038,8 @@ export class Game {
     $('m-body').onclick = null;
     const mb = $('modal').querySelector('.modal-box');
     mb.classList.toggle('wide', !!opt.wide);
+    // opt.bg: 미리 흐리게 만든 작은 가게 사진 (placeinfo.js shopBg) 을 어둡게 덮어 깐다. 다음 창을 열면 지워진다
+    mb.style.background = opt.bg ? `linear-gradient(rgba(10,12,16,.55), rgba(10,12,16,.8)), url('${opt.bg}') center / cover` : '';
     mb.scrollTop = 0;
     const box = $('m-btns');
     box.innerHTML = '';

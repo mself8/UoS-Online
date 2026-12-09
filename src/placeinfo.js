@@ -1,11 +1,12 @@
 // 장소 카드 (사용자 2026-12-08 "채팅에 사진도 넣어줄래? 보건소 퀘스트는 보건소 사진을 넣고 몇층에 있다 등등을 정보를 넣는 거지 … 정보 제공이 돼야돼").
 //   투어 한 칸이나 퀘스트를 끝내면 정송윤 선배가 개인톡으로 "실제로는 이렇게 하면 돼" 하고 보낸다 (game.js sendCard). 사진·정보는 서울시립대학교 공식 홈페이지에서 가져와 출처를 단다
 //   (사용자가 고른 1안 '학교 공식 사진'). 학교 밖 장소(회기역 등)는 사진 없이 정보만.
-//   PLACE_CARDS[key] = { name, img: data/places/ 사진(없으면 null), where 위치, hours 운영, steps 이용 절차, tip 한 줄, src 출처 주소, srcName 출처 이름, say 선배 말 }
+//   PLACE_CARDS[key] = { name, img: data/places/ 사진(없으면 null), where 위치, hours 운영, steps 이용 절차, tip 한 줄, src 출처 주소, srcName 출처 이름, say 선배 말, pos F 창 사진 세로 위치 % }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 //   사진 © 서울시립대학교 (홈페이지·중앙도서관 홈페이지, 카드마다 실린 페이지를 src 로). 2026-12-08 조사.
-//   공식 사진이 없는 곳(보건소·증명 발급기·장학팀·자주터)은 그 건물 사진을 쓰고 imgOf 로 밝힌다
+//   공식 사진이 없는 곳(보건소·증명 발급기·장학팀)은 그 건물 사진을 쓰고 imgOf 로 밝힌다
+//   2026-12-09 사람이 나온 사진 4장(학생식당 배식대·IT Help Center 개소식·자주터 동아리 부스·후문 개소식)은 얼굴을 모두 모자이크해서 쓴다 (사용자 "모자이크 해서 넣어줘")
 const U = 'https://www.uos.ac.kr/kor/html/';
 // 2026-12-09 사진 조사(사용자 "학식이나 스시마루 등등은 서칭해줘 그리고 다른 건물이나 가게들도 다 서칭해줘"): 건물 외관은 학교 홈페이지 갤러리의 2023~2026 전경 사진,
 //   운동 시설은 영문 홈페이지 사진. 사진을 정보와 다른 곳에서 가져왔으면 imgSrc·imgSrcName 으로 사진 출처를 따로 단다 (credit). 폭 960px 로 줄였다
@@ -13,6 +14,7 @@ const GAL = (seq) => `https://www.uos.ac.kr/korEventPhoto/view.do?list_id=JC3&se
 const GALN = '서울시립대학교 홈페이지 갤러리', ENG = 'https://www.uos.ac.kr/eng/web/contents/UOS_CampusLife_04_04', ENGN = '서울시립대학교 영문 홈페이지', MAPN = '서울시립대학교 캠퍼스맵';
 const SH = { imgSrc: GAL(34), imgSrcName: GALN }; // 학생회관 사진 (studenthall.jpg, 2023년 여름 전경)
 export const PLACE_CARDS = {
+  cafeteria: { name: '학생회관 학생식당', img: 'data/places/cafeteria.jpg', imgSrc: GAL(308), imgSrcName: GALN }, // 1층 B코너 배식대 (2026 사랑의 야식)
   libseat: { name: '중앙도서관 열람실 좌석 발권', img: 'data/places/libseat.jpg', imgOf: '3층 좌석 키오스크',
     where: '중앙도서관 3층 (0dB 집중열람실, 0ZONE, 노트북실), 키오스크는 1층·3층',
     hours: '06:00~24:00 (0dB·0ZONE 중 하루씩 번갈아 24시간), 노트북실 24시간',
@@ -33,7 +35,7 @@ export const PLACE_CARDS = {
   clinic: { name: '대학보건소', img: 'data/places/studenthall.jpg', imgOf: '학생회관', ...SH, where: '학생회관 2층', hours: '월~금 09:00~18:00 (의사 진료는 목요일 14:00~16:00, 방학엔 없음)',
     tip: '상비약, 응급처치, 쉬는 침대, 목발·휠체어 빌리기까지 다 무료예요. 전화 02-6490-6590.',
     src: 'https://www.uos.ac.kr/eng/web/contents/UOS_CampusLife_04_02', say: '보건소는 학생회관 2층이야. 아프면 참지 말고 가, 다 무료야 🏥' },
-  ithelp: { name: 'IT Help Center', img: 'data/places/studenthall.jpg', imgOf: '학생회관', ...SH, where: '학생회관 2층', hours: '평일 09:00~18:00 (12:00~13:00 쉼)',
+  ithelp: { name: 'IT Help Center', img: 'data/places/ithelp.jpg', imgSrc: GAL(191), imgSrcName: GALN, where: '학생회관 2층', hours: '평일 09:00~18:00 (12:00~13:00 쉼)',
     steps: ['포털 → IT서비스 신청 → "[학생용] 다기능사무기기 대여" 신청', '학생증을 들고 IT Help Center 방문', '노트북(150대)이나 태블릿(15대) 받기, 기간 30일', '연장은 노트북 5번(최대 6개월), 태블릿 최대 3개월'],
     tip: '보조배터리도 24시간 빌려요. 여기서 빌리면 무료이고, 교내 무인 대여함(학생회관 2층, 중앙도서관 1층 등)에 반납해요.',
     src: 'https://cis.uos.ac.kr/ithelpdesk/html/itservice/ithelpcenterservice.do', srcName: '서울시립대학교 전산정보원', say: '노트북 빌렸지? IT Help Center는 학생회관 2층이야. 보조배터리도 여기서 빌리면 공짜야 💻' },
@@ -60,7 +62,7 @@ export const PLACE_CARDS = {
     steps: ['포털(WISE) 등록금 메뉴에서 고지서 확인 (우편으로 안 와요)', '고지서에 적힌 우리은행 가상계좌로 "학생납부금액"을 그대로 입금', '카드로 내려면 카드사 홈페이지에서', '다음 날 오전 11시 뒤 포털 등록정보에서 "완납" 확인'],
     tip: '메뉴 이름은 해마다 조금씩 바뀔 수 있어요. 학교 공지를 같이 보세요.',
     src: 'https://www.uos.ac.kr/korNotice/view.do?list_id=FA2&seq=6845&identified=anonymous', srcName: '서울시립대학교 공지', say: '고지서 봤지? 납부는 이렇게 하고, 다음 날 완납 확인까지 꼭 해 🧾' },
-  jajuteo: { name: '자주터', img: 'data/places/studenthall.jpg', imgOf: '학생회관', ...SH, where: '학생회관 앞 광장',
+  jajuteo: { name: '자주터', img: 'data/places/jajuteo.jpg', where: '학생회관 앞 광장', // 사진도 서울시립대신문 기사 (동아리홍보제 부스)
     tip: '동아리홍보제 무대와 부스가 서는 곳이에요. 축제 때 총학생회 부스와 심야영화제도 여기서 열려요.',
     src: 'https://press.uos.ac.kr/news/articleView.html?idxno=14123', srcName: '서울시립대신문', say: '동아리 들었구나! 자주터는 학생회관 앞 광장이야. 행사 때마다 여기 모여 🌳' },
   field: { name: '대운동장', img: 'data/places/field.jpg', imgSrc: ENG, imgSrcName: ENGN, where: '캠퍼스맵 28번', hours: '07:00~21:00',
@@ -112,6 +114,9 @@ export const PLACE_CARDS = {
   greenhouse: { name: '자동화온실', img: 'data/places/greenhouse.jpg', imgSrc: U + 'auos/guide/map/map_view26.do', imgSrcName: MAPN },
   tennis: { name: '실외 테니스장', img: 'data/places/tennis.jpg', imgSrc: ENG, imgSrcName: ENGN },
   bball: { name: '농구장', img: 'data/places/bball.jpg', imgSrc: ENG, imgSrcName: ENGN },
+  backgate: { name: '후문 (하늘문)', img: 'data/places/backgate.jpg', imgSrc: GAL(146), imgSrcName: GALN }, // 2024 후문 환경개선공사 개소식, 지금 이름은 하늘문
+  sccafe: { name: '학생회관 카페', img: 'data/places/sccafe.jpg', src: U + 'life/facility/etc/etc2.do' },
+  sccu: { name: '학생회관 CU', img: 'data/places/sccu.jpg', src: U + 'life/facility/etc/etc.do' },
   // 학교 밖: 역 2곳과 회기역 파전골목 (위키미디어 공용의 자유 이용 사진, 저작자·라이선스 표기)
   hoegi: { name: '회기역 2번 출구', img: 'data/places/hoegi.jpg', imgSrc: 'https://commons.wikimedia.org/wiki/File:Korail-Hoegi-station-entrance-2-20191023-112252.jpg', imgSrcName: 'LERK, CC BY-SA 4.0, 위키미디어 공용' },
   cheongnyangni: { name: '청량리역', img: 'data/places/cheongnyangni.jpg', imgSrc: 'https://commons.wikimedia.org/wiki/File:Korail-Cheongnyangni_Stn-Building.jpg', imgSrcName: 'IRTC1015, 퍼블릭 도메인, 위키미디어 공용' },
@@ -194,7 +199,7 @@ export function placeCard(k) {
 // F 장소 창 맨 위 실제 사진·정보 (사용자 2026-12-08 "웰니스 센터 F 누르면 웰니스 센터 정보랑 사진이 나오게, 그 밑에 버튼들(운동하기, 청강하기)").
 //   선배 개인톡 카드(placeCard)와 같은 내용. 장소 id → 카드 (여럿이면 첫 카드만 펼치고 나머지는 접어 둔다)
 export const PLACE_MENU_CARDS = {
-  lib: ['libseat', 'studyroom'], sc: ['clinic', 'cert', 'scholar', 'ithelp'], print: ['print'], irum: ['irum'], c21: ['lounge'], mirae: ['cert', 'mirae'], natb: ['post'],
+  lib: ['libseat', 'studyroom'], sc: ['cafeteria', 'clinic', 'cert', 'scholar', 'ithelp'], print: ['print'], sccafe: ['sccafe'], sccu: ['sccu'], backgate: ['backgate'], irum: ['irum'], c21: ['lounge'], mirae: ['cert', 'mirae'], natb: ['post'],
   jajuteo: ['jajuteo'], field: ['field'], hall: ['hall'], wellness: ['wellness'], centennial: ['centennial'], dorm: ['dorm'],
   pond: ['pond'], deck: ['pond'], lawn: ['lawn'], music: ['music', 'lawn'],
   // 2026-12-09 건물 외관 사진 (미래관은 증명 발급기 카드 사진이 학생회관이라 미래관 사진을 뒤에 둔다)
@@ -203,6 +208,181 @@ export const PLACE_MENU_CARDS = {
   museum: ['museum'], jajak: ['jajak'], greenhouse: ['greenhouse'], tennis: ['tennis'], bball: ['bball'],
   hoegi: ['hoegi'], cheongnyangni: ['cheongnyangni'], food_n19873214: ['pajeon'], food_n20601524: ['pajeon'], // 버드나무파전·이모네왕파전 = 파전골목 사진
 };
+
+// 동네 가게 사진 (사용자 2026-12-09 "걍 넣어줘"): 네이버 플레이스의 업체 사진·방문자 리뷰 사진, 네이버 블로그 사진. 3:2 로 잘라 폭 960px(작으면 그대로)로 줄이고
+//   EXIF 를 지웠다. 사람 얼굴은 모자이크, 간판·광고 속 그림 얼굴은 그대로. 사진은 data/places/shops/<가게 id>.jpg, 가게 F 창 맨 위에 나오고 출처를 단다.
+//   [장소 id, 가게 이름, 출처 (p:플레이스 번호 · r:플레이스 방문자 리뷰 · b:블로그 id/글 번호), 사진 세로 위치 %(간판이 보이게, 없으면 가운데)]
+const SHOP_PHOTOS = [
+  ['food_kimbapae', '김밥에빠지다', 'p:1918533705'],
+  ['food_fourhands', '포핸즈', 'r:1411631795'],
+  ['food_jokbo', '낙소당', 'p:2013730180'],
+  ['food_jeyuk', '제육볶음나라', 'p:1542038224'],
+  ['food_daebok', '대복칼국수', 'p:1458227476', 19],
+  ['food_jeonju', '전주식당', 'p:1794944765'],
+  ['food_sushimaru', '스시마루', 'p:1608048174'],
+  ['food_ogwang', '오광수산', 'p:1094573560', 15],
+  ['food_gachiroa', '가치로아', 'b:aofl514/224507615424'],
+  ['food_chunha', '춘하추우동', 'b:mom_restart10/224426153860'],
+  ['food_green', '그린김밥', 'p:1230565962', 25],
+  ['food_maengja', '맹자네 떡볶이', 'b:superstar917/224498293892', 0],
+  ['food_juya', '주야식탁', 'p:1288371910'],
+  ['food_mara', '마라대국', 'p:1474742592', 38],
+  ['food_n35368305', '전주콩나물국밥 회기점', 'p:35368305'],
+  ['food_n1413008941', '153구포국수 회기역점', 'b:83079796/224486489069'],
+  ['food_n2081513383', '파찌', 'b:kub1231/224451404531', 24],
+  ['food_n1104393067', '화계전통 서울시립대점', 'p:1104393067'],
+  ['food_n1378597960', '윌리하우스', 'b:dido05_/224502622944'],
+  ['food_n1144780269', '카츠정연', 'p:1144780269', 10],
+  ['food_n1226458672', '꽃닭', 'p:1226458672'],
+  ['food_n2095387791', '우정식당', 'p:2095387791'],
+  ['food_n1277439274', '국수천천히', 'p:1277439274'],
+  ['food_n37026590', '맘스터치 서울시립대점', 'r:37026590'],
+  ['food_n32448657', '맘스터치 휘경점', 'p:32448657'],
+  ['food_n1971638204', '등갈비의신화', 'b:ludy_archive/224330779842', 38],
+  ['food_n1713641730', '백두산국밥집', 'r:1713641730'],
+  ['food_n1505242058', '고기호랑이', 'p:1505242058', 37],
+  ['food_n1259979615', '돈돈돼지갈비후라이드 짬뽕', 'p:1259979615'],
+  ['food_n1018664890', '진주돈까스', 'p:1018664890', 19],
+  ['food_n1435965657', '새마을식당 청량리점', 'b:syanslem/224418076859', 23],
+  ['food_n1081849096', '한우개비싸서차린집', 'b:roridays/224505336249'],
+  ['food_n18107992', '보성장', 'r:18107992'],
+  ['food_n1233205579', '하오짬 중화요리', 'p:1233205579'],
+  ['food_n1414769961', '정가양갈비', 'b:dtr_forest/224462232968', 23],
+  ['food_n1171803897', '스시준', 'b:idmine4391/224448614771'],
+  ['food_n1908897855', '지노돈까스', 'p:1908897855', 9],
+  ['food_n1902396116', '세븐패티버거 청량리점', 'b:yuni_blog/224503944488'],
+  ['food_n1717353429', '정육정', 'p:1717353429', 4],
+  ['food_n55808346', '칼리앤메리', 'b:ch_xny/224482086809'],
+  ['food_n1750816654', '착한초밥', 'p:1750816654', 4],
+  ['food_n33399508', '마카나이 시립대점', 'r:33399508'],
+  ['food_n166828417', '한솥도시락 시립대앞점', 'p:166828417'],
+  ['food_n1224760848', 'BBQ치킨 휘경점', 'p:1224760848'],
+  ['food_n1621228936', '김밥천국 회기점', 'p:1621228936', 12],
+  ['food_n1183391464', '김밥천국', 'p:1183391464', 5],
+  ['food_n35483039', '휘경할매순대국', 'p:35483039'],
+  ['food_n1210709283', '이문동그집 회기역 직영점', 'p:1210709283', 38],
+  ['food_n31744096', '숙이네김밥', 'p:31744096'],
+  ['food_n20923317', '피자스쿨 시립대점', 'p:20923317', 41],
+  ['food_n1935023558', '마루한', 'p:1935023558'],
+  ['food_n881873613', '청년다방 서울시립대점', 'p:881873613'],
+  ['food_n18092388', '피자스쿨 경희대점', 'r:18092388'],
+  ['food_n1554370905', '밥은화 시립대점', 'p:1554370905', 23],
+  ['food_n38232283', '역전우동0410 회기역점', 'b:sisblog/224494814515'],
+  ['food_n11626056', '혜성칼국수', 'p:11626056', 9],
+  ['food_n1062947147', '타코비 회기점', 'p:1062947147'],
+  ['food_n12027076', '안씨네쭈꾸미', 'p:12027076'],
+  ['food_n1519069792', '장군뽈따구', 'b:rladkfks6782/224282923390'],
+  ['food_n1004869182', '최원석의돼지한판&서해쭈꾸미 시립대점', 'b:yoo_familytrip/224490134737'],
+  ['food_n762086477', '봄솔레씨네', 'b:hannahgo_/224270688184'],
+  ['food_n36727976', '김치만선생', 'r:36727976'],
+  ['food_n20881593', '서울뼈구이 본점', 'p:20881593', 0],
+  ['food_n139393560', '카레집', 'p:139393560', 37],
+  ['food_n1000180565', '골목족발', 'p:1000180565'],
+  ['food_n20691128', '놀부만두', 'p:20691128'],
+  ['food_n20601515', '독', 'p:20601515'],
+  ['food_n1603223353', '일구19고깃집', 'b:m_zzi_/224497085275'],
+  ['food_achieve', '어치브먼트', 'r:1017599940'],
+  ['food_n1465450152', '오앤디', 'r:1465450152'],
+  ['food_n1840071083', '포엠베이크', 'r:1840071083'],
+  ['food_n2026625205', '카페우르르', 'p:2026625205'],
+  ['food_n1038429378', '파랑', 'p:1038429378'],
+  ['food_n1126748882', '코미토리', 'b:yang_e123/224381253528'],
+  ['food_n1069120180', '웰컴투마이홈', 'b:yeobyeobyeoby/224467680784'],
+  ['food_n1126255190', '미드나잇 롤러코스터 클럽', 'b:mom_restart10/224408447327'],
+  ['food_n1137823573', '싸가지', 'p:1137823573'],
+  ['food_n1431249739', '디스위크커피', 'b:seoa__257/224367707614'],
+  ['food_n1412876805', '한시십일분', 'p:1412876805'],
+  ['food_n35756594', '설빙 서울 회기역점', 'b:ttukk2/224498992187'],
+  ['food_n1030255415', '투썸플레이스 휘경점', 'r:1030255415'],
+  ['food_n1426290427', '솔리드웍스 경희대점', 'b:djdy1616/224459552292'],
+  ['food_n1788281621', '이포크', 'p:1788281621', 62],
+  ['food_n37049594', '여느일', 'b:qndbgjti/224468381617'],
+  ['food_n1928266959', '망우로30', 'p:1928266959'],
+  ['food_n1606902512', '카페시사', 'b:jsweet06/224424429195'],
+  ['food_n81033019', '너디블루', 'p:81033019'],
+  ['food_n1989742554', '잭펍 회기점 홀덤펍', 'p:1989742554'],
+  ['food_n1803377347', '설맥 회기역점', 'b:yonzzzang/224461483420'],
+  ['food_n1478848889', '육회왕자연어공주 회기점', 'b:pure1924/224484470683'],
+  ['food_n1827502637', '이십세기분식포차', 'p:1827502637'],
+  ['food_n2074325264', '엔 회기점', 'p:2074325264'],
+  ['food_n2054888262', '구팔영', 'p:2054888262'],
+  ['food_n1959202312', '회기호프', 'p:1959202312'],
+  ['food_n2012524790', '바다생산 대광어 동대문본점', 'b:bigstar_nh/224497118137'],
+  ['food_n1188030507', '할매포차', 'p:1188030507'],
+  ['food_n1050979600', '청량회관', 'p:1050979600'],
+  ['food_n1626562405', '광어2마리착한횟집', 'p:1626562405', 9],
+  ['food_n1015685446', '명동이발관', 'p:1015685446'],
+  ['food_n33831606', '개인의 취향', 'p:33831606'],
+  ['food_n1286348940', '피식', 'p:1286348940'],
+  ['food_n1189862594', '봉구비어 서울시립대점', 'r:1189862594'],
+  ['food_n37021094', '이팔사팔공사팔', 'b:zzzzzzzzzzzzz298/223845628958'],
+  ['food_n916488048', '간데메소주집', 'p:916488048'],
+  ['food_n1283176721', '쏘맥치기 본점', 'p:1283176721'],
+  ['food_n32873483', '별주점 시립대점', 'p:32873483', 43],
+  ['food_n11762184', '투다리 경희대점', 'p:11762184'],
+  ['food_n1040181218', '부산슈퍼', 'p:1040181218', 17],
+  ['food_n36215494', '실크로드', 'p:36215494'],
+  ['food_n1585227152', '다사리아닭꼬치', 'p:1585227152'],
+  ['food_n11763327', '투다리 전농2점', 'p:11763327'],
+  ['food_n1875756148', '화야', 'p:1875756148'],
+  ['food_n33868942', '북촌가는길', 'p:33868942'],
+  ['food_n1843495292', '해피디쉬클럽', 'b:sksk0127/224480787496'],
+  ['food_n1082353698', '와인처럼 청량리점', 'p:1082353698'],
+  ['food_n1005819918', '후루사토', 'p:1005819918', 25],
+  ['pcbang', '레드포스 PC방', 'p:1637243826'],
+  ['ark', '아크 PC방', 'p:2054108910'],
+  ['billiards', '프라자당구장', 'p:20850595'],
+  ['gs25', 'GS25 휘경럭키점', 'p:36210500'],
+  ['ourera', '아워에라 시대네컷', 'p:2097376037'],
+];
+// 블로그 이름: rss.blog.naver.com/<id>.xml 의 제목 (2026-12-09)
+const BLOGS = {
+  '83079796': 'Trip to trip',
+  aofl514: 'sᴇɪᴢᴇ ᴛʜᴇ ᴅᴀʏ, sᴇʀᴇɴᴅɪᴘɪᴛʏ',
+  bigstar_nh: '황뚠뚠의 미식은 경험이다',
+  ch_xny: 'EVERYTHING RECORD',
+  dido05_: '추억은 방울방울',
+  djdy1616: '도란찌의 일상생활',
+  dtr_forest: '도토리숲 일상생활 :)',
+  hannahgo_: 'My favorite things',
+  idmine4391: '하다밍의 여행/맛집/리뷰♡',
+  jsweet06: '솔로그의 지구별 탐방기',
+  kub1231: '벤자민 여행 일기',
+  ludy_archive: 'ludy_archive님의 블로그',
+  m_zzi_: '나는 나를 지나가는 중',
+  mom_restart10: '리텐의 온도| 따듯한 집밥, 초등교육, 엄마의 성장',
+  pure1924: '퓨어의 냠냠룰루 —̳͟͞͞♡',
+  qndbgjti: '대추나무 인생 걸렸네',
+  rladkfks6782: '애러니의 작은 공간',
+  roridays: '로리데이즈',
+  seoa__257: '배부르면 행복하잖아요',
+  sisblog: '배 부 른 삶 ♥',
+  sksk0127: '나루의 일상 속 이야기',
+  superstar917: '댕조쉬 BLOG',
+  syanslem: '::♥ 데일리셔스 라이프 ♥:: 감칠맛나는 맛있는 인생',
+  ttukk2: '콩이는 놀거야',
+  yang_e123: '소소한 졍',
+  yeobyeobyeoby: '여비',
+  yonzzzang: 'an ordinary day',
+  yoo_familytrip: '육아해Yoo',
+  yuni_blog: 'daily archive',
+  zzzzzzzzzzzzz298: '고슴이의 맛집탐방기',
+};
+const SHOP_BG = { food_n19873214: 'pajeon', food_n20601524: 'pajeon', irum: 'irum', print: 'print', sccafe: 'sccafe', sccu: 'sccu' }; // 장소 id → 흐린 바탕 파일 (가게 사진 표 밖)
+for (const [id, name, src, pos] of SHOP_PHOTOS) {
+  const [k, ref] = src.split(':'), file = id.replace(/^food_/, '');
+  PLACE_CARDS[id] = { name, img: `data/places/shops/${file}.jpg`, pos, imgSrc: k === 'b' ? `https://blog.naver.com/${ref}` : `https://map.naver.com/p/entry/place/${ref}?placePath=/photo`,
+    imgSrcName: k === 'b' ? `네이버 블로그 '${BLOGS[ref.split('/')[0]]}'` : `네이버 플레이스 '${name}'${k === 'r' ? ' 방문자 리뷰' : ''}` };
+  PLACE_MENU_CARDS[id] = [id];
+  SHOP_BG[id] = file;
+}
+// 가게 F 창·가게 안 화면 바탕에 까는 흐린 가게 사진 (사용자 2026-12-09 "배경으로 그 가게 사진을 블러 처리해서 넣어줘"): 미리 흐리게 만든 64px 사진(1KB 안팎, 너무 밝은 사진은 글씨가 읽히게 어둡게)을
+//   늘려 깐다 → 큰 사진에 CSS 흐림을 걸지 않아 가볍고, 그 가게를 열 때만 받는다. 사진 없는 가게는 null. credit = 화면 구석 출처 한 줄
+export function shopBg(id) {
+  if (!SHOP_BG[id]) return null;
+  const P = PLACE_CARDS[PLACE_MENU_CARDS[id]?.[0]];
+  return { bg: `data/places/shops/bg/${SHOP_BG[id]}.jpg`, credit: `바탕 사진: ${P?.imgSrcName || P?.srcName || '서울시립대학교 홈페이지'}` };
+}
 // noPhoto(카드): 사진이 다른 건물이면 true (미래관 무인 발급기 카드의 사진은 학생회관) → 사진은 빼고 정보만
 // know: 그 장소들의 '알고 있나요?' 줄 (PLACE_KNOW) → 창을 열 때마다 하나를 골라 카드 맨 밑에 펼쳐 둔다
 export function placeMenuCard(keys, noPhoto = () => false, know = []) {
@@ -215,6 +395,6 @@ export function placeMenuCard(keys, noPhoto = () => false, know = []) {
     + (P.tip ? `<p>${esc(P.tip)}</p>` : '') + (P.steps?.length ? `<ol>${P.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '')
     + (P === pic ? credit(P, '사진·정보') : P.src ? link(P.src, `정보: ${esc(P.srcName || '서울시립대학교 홈페이지')}`) : ''); // 사진 출처는 보이는 사진(pic) 카드에만
   // 사진만 있는 건물 카드(정보 줄 없음)는 접는 칸 없이 사진 바로 밑에 출처 한 줄만. 정보가 있는 첫 카드를 펼친다
-  return `<div class="pm-card">${pic ? `<figure><img src="${esc(pic.img)}" alt="${esc(pic.name)}" loading="lazy"><figcaption>${esc(pic.imgOf || pic.name)}</figcaption></figure>${has(pic) ? '' : credit(pic, '사진')}` : ''}`
+  return `<div class="pm-card">${pic ? `<figure><img src="${esc(pic.img)}" alt="${esc(pic.name)}" loading="lazy"${pic.pos != null ? ` style="object-position:50% ${pic.pos}%"` : ''}><figcaption>${esc(pic.imgOf || pic.name)}</figcaption></figure>${has(pic) ? '' : credit(pic, '사진')}` : ''}`
     + cards.map((P) => (has(P) ? `<details${P === open ? ' open' : ''}><summary>📍 ${esc(P.name)}</summary>${info(P)}</details>` : '')).join('') + tip + '</div>';
 }

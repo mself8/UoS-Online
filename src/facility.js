@@ -10,13 +10,15 @@ import { wait } from './cine.js';
 import { ITEMS } from './content.js';
 import { MEALS, fmtH, isMeal } from './dining.js';
 import { runHaksik } from './haksik.js';
+import { shopBg } from './placeinfo.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (n) => `${n.toLocaleString('ko-KR')}원`;
 let cur = null; // 한 번에 하나만
 
 // 화면 하나 열기. run(S) 가 S.end(결과) 를 부르면 닫힌다 (✕·Esc 는 결제 전 null, 결제 뒤 S.paid)
-async function openScene(g, { title, theme, photo, credit }, run) {
+//   bg: 가게 사진 바탕 (placeinfo.js shopBg 의 미리 흐린 64px 사진, 사용자 2026-12-09). 늘려 깔고 CSS 흐림 없이 어둡게 덮는다 (밝은 편의점 화면은 밝게)
+async function openScene(g, { title, theme, photo, credit, bg }, run) {
   if (cur) return null;
   cur = true;
   const D = g.cine;
@@ -26,7 +28,8 @@ async function openScene(g, { title, theme, photo, credit }, run) {
   const root = document.createElement('div');
   root.id = 'fc'; root.className = `fc-${theme}`;
   const touch = !!g.input?.isTouch;
-  root.innerHTML = `<div class="fc-bg"${photo ? ` style="background-image:url('${photo}')"` : ''}></div>
+  const veil = theme === 'cvs' ? 'rgba(246,248,250,.62), rgba(236,241,244,.84)' : 'rgba(14,16,22,.45), rgba(14,16,22,.7)';
+  root.innerHTML = `<div class="fc-bg"${photo ? ` style="background-image:url('${photo}')"` : bg ? ` style="background:linear-gradient(${veil}), url('${bg}') center / cover;filter:none"` : ''}></div>
     <div class="fc-top"><b>${esc(title)}</b><span class="fc-dots"></span>${touch ? '' : '<small>Enter 다음 · Esc 나가기</small>'}<button class="fc-x" title="나가기">✕</button></div>
     <div class="fc-main"></div><div class="fc-say"></div>${credit ? `<div class="fc-credit">${esc(credit)}</div>` : ''}`;
   document.body.appendChild(root);
@@ -236,8 +239,8 @@ const SHOP_LOOK = {
   goods: { title: '🧸 이루매 굿즈샵', theme: 'goods', clerk: '굿즈샵 직원', hi: '이루매 보러 오셨어요?', photo: 'data/places/irum.jpg', credit: '바탕 사진: 이루매 굿즈샵 · 서울시립대학교' },
 };
 export function runShop(g, P, shopId, list) {
-  const s = g.s, L = SHOP_LOOK[shopId] || SHOP_LOOK.cvs;
-  return openScene(g, { title: P?.name && shopId === 'cvs' ? `🏪 ${P.name}` : L.title, theme: L.theme, photo: L.photo, credit: L.credit }, (S) => {
+  const s = g.s, L = SHOP_LOOK[shopId] || SHOP_LOOK.cvs, sb = !L.photo && shopBg(P?.id);
+  return openScene(g, { title: P?.name && shopId === 'cvs' ? `🏪 ${P.name}` : L.title, theme: L.theme, photo: L.photo, credit: L.credit || sb?.credit, bg: sb?.bg }, (S) => {
     const N = 3, bag = {};
     const sum = () => Object.entries(bag).reduce((t, [id, n]) => t + list.find((x) => x.id === id).price * n, 0);
     const icon = (it) => ITEMS[it.id]?.icon || '🛍️';
@@ -278,8 +281,8 @@ export function runShop(g, P, shopId, list) {
 // ------------------------------------------------------------------ 카페 (메뉴판 → 결제 → 진동벨 → 받기)
 const CAFE_PHOTO = { irum: ['data/places/irum.jpg', 'cafe이룸'] };
 export function runCafe(g, P, a) {
-  const s = g.s, ph = CAFE_PHOTO[P.id], drink = a.drink || '커피';
-  return openScene(g, { title: `☕ ${P.name}`, theme: 'cafe', photo: ph?.[0], credit: ph ? `바탕 사진: ${ph[1]} · 서울시립대학교` : '' }, (S) => {
+  const s = g.s, ph = CAFE_PHOTO[P.id], drink = a.drink || '커피', sb = !ph && shopBg(P.id);
+  return openScene(g, { title: `☕ ${P.name}`, theme: 'cafe', photo: ph?.[0], credit: ph ? `바탕 사진: ${ph[1]} · 서울시립대학교` : sb?.credit || '', bg: sb?.bg }, (S) => {
     const N = 4, o = { hot: false, cup: !!s.inv.tumbler };
     const board = () => {
       S.dots(0, N);
@@ -443,8 +446,8 @@ export function runScholar(g, P) {
 
 // ------------------------------------------------------------------ 동네 맛집 (메뉴판 → 주문 → 먹기 → 계산). 카페는 먼저 결제하고 받는다
 export function runDiner(g, P, f, dish) {
-  const s = g.s, bar = f.type === 'bar', cafe = f.type === 'cafe';
-  return openScene(g, { title: `${f.icon} ${f.name}`, theme: bar ? 'bar' : cafe ? 'cafe' : 'diner' }, (S) => {
+  const s = g.s, bar = f.type === 'bar', cafe = f.type === 'cafe', sb = shopBg(P?.id);
+  return openScene(g, { title: `${f.icon} ${f.name}`, theme: bar ? 'bar' : cafe ? 'cafe' : 'diner', bg: sb?.bg, credit: sb?.credit }, (S) => {
     let sel = Math.max(0, f.menu.findIndex((m) => m.name === dish));
     const N = 3, m = () => f.menu[sel], ic = (x) => x.icon || f.icon;
     const menu = () => {
