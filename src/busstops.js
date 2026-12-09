@@ -5,8 +5,28 @@
 // 모양은 카카오 로드뷰를 참고했다 (사진은 레포에 넣지 않는다).
 //   서울시립대입구 (2025-06): 둥근 버스 표지를 단 기둥과 세로 노선 안내판, 등받이 없는 나무 벤치. 쉘터 없음.
 //   시립대입구 (2025-06): 평지붕, 유리 뒷판, 끝에 밝은 광고판, 안에 벤치. 길이 4~5m.
-// 가운데 버스전용차로 길(lanes.js r.bus: 망우로 등)의 정류장은 길 가운데 섬 위에 있어 여기서는 두지 않는다.
+// 가운데 버스전용차로 길(lanes.js r.bus: 망우로 등)의 정류장은 길 가운데 섬 위에 있어 길가에는 두지 않는다 (섬은 아래 ISLANDS).
 // 자리: OSM 점에서 가장 가까운 차도의 가장자리(lanes.js 폭)에서 보도 쪽으로. 벤치와 쉘터는 차도를 본다.
+//
+// 가운데 정류장 섬 (사용자 2026-12-09 "웅 다 반영해줘": 지도 디테일 제안 #11 "망우로 가운데 정류장 섬과 쉘터를 만든다").
+// 근거: 항공사진(Esri World Imagery)에서 가운데 버스차로 사이에 쉘터 지붕이 줄지어 선 섬이 보인 네 곳 (OSM 정류장 점 5개),
+//   2026-07 카카오 로드뷰 시조사삼거리 (-209.6, -620.9): 가운데 섬에 난간, 평지붕 쉘터와 광고판, 지붕 밑 안내 화면, 쓰레기통.
+//   at: 섬 가운데 어림 (항공사진 지붕 줄 가운데), len: 섬 길이 (지붕 줄 길이로 어림, ±5m), cross: 섬 끝 횡단보도 쪽 (항공사진).
+//   섬은 cross 쪽으로 게임 횡단보도(OSM 보도 선)까지 늘인다 (planIsland)
+// 청량리미주상가앞 (OSM 8721382293, 12241031054)은 항공사진에 섬이 보이지 않아 두지 않는다.
+// 휘경동입구 (357831016)는 항공사진에서 길가 빨간 버스 칸 옆이라 길가 정류장(기둥)으로 둔다 (CURB_ON_BUS).
+// 섬 자리를 내려고 섬 둘레의 짝 차도 두 줄(lanes.js)을 바깥으로 ISL_W/2 씩 옮긴다 (섬 앞뒤 ISL_T 에 걸쳐 차츰). 차도 옆 보도도 같이 옮긴다.
+// 아스팔트, 차선, 달리는 차가 모두 옮긴 차도를 따른다. 차츰 벌어지는 틈은 아스팔트로 채운다 (data.islands flares, paths.js).
+const ISLANDS = [
+  { at: [-216.0, -609.5], len: 52, cross: [-246, -600] }, // 시조사삼거리.회기역 (357873338)
+  { at: [101.0, -727.5], len: 46, cross: [74, -718] },    // 삼육서울병원 (8721382312), 삼육서울병원.삼육보건대학교 (357869951)
+  { at: [205.0, -760.0], len: 44, cross: [233, -770] },   // 삼육서울병원.삼육보건대학교 (357833676)
+  { at: [-970.5, 34.0], len: 34, cross: [-981, 55] },     // 청량리미주아파트.동대문세무서 (12241031055)
+];
+const ISL_W = 2.6, ISL_T = 22, ISL_TOP = 0.205; // 섬 폭, 차도가 벌어지는 길이, 섬 윗면 높이 (paths.js 차도 LIFT.road + 경계석 0.13m)
+const WALK_B = 13; // 차도와 같이 옮길 보도·옆길: 섬 축에서 이 거리 안 (차도 가장자리 약 11m 에 붙은 보도 선과 인도 면, 옆길 입구)
+const XC = 3; // 섬 끝이 횡단보도 가운데 선에서 더 나가는 길이 (큰길 횡단보도 폭 4m 의 반 + 1m)
+const CURB_ON_BUS = new Set(['휘경동입구']);
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
@@ -68,12 +88,86 @@ function nearestCarRoad(roads, x, z) {
   return best;
 }
 
+// 가운데 정류장 섬 하나: 짝 차도를 옮기고 섬(data.islands)을 더한다. 섬 축 가운데 C, 길 방향 u, 옆 방향 v
+function planIsland(data, I) {
+  let best = null;
+  for (const r of data.roads) {
+    if (!r.bus || !r.med || r.area || r.pts.length < 2) continue;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      if (L2 < 1e-6) continue;
+      const s = Math.max(0, Math.min(1, ((I.at[0] - ax) * dx + (I.at[1] - az) * dz) / L2)), px = ax + dx * s, pz = az + dz * s, d = Math.hypot(I.at[0] - px, I.at[1] - pz);
+      if (!best || d < best.d) { const L = Math.sqrt(L2); best = { r, d, px, pz, t: [dx / L, dz / L] }; }
+    }
+  }
+  if (!best || best.d > 12) return null;
+  const u = best.t, v = [u[1], -u[0]]; // v: 차도의 왼쪽 (짝 쪽, lanes.js)
+  const C = [best.px + v[0] * best.r.med, best.pz + v[1] * best.r.med];
+  const half = I.len / 2;
+  const ab = ([x, z]) => [(x - C[0]) * u[0] + (z - C[1]) * u[1], (x - C[0]) * v[0] + (z - C[1]) * v[1]];
+  const end = Math.sign(ab(I.cross)[0]) || 1; // 횡단보도 쪽 끝
+  // 섬은 횡단보도까지 늘인다: 가운데 정류장으로 건너는 횡단보도가 섬 끝에 닿는다 (lanes.js 항공사진 메모). len 은 지붕 줄 길이라,
+  // 그쪽 끝 너머 ISL_T 안에서 섬 축을 가로지르는 보도 선(횡단보도)이 있으면 섬 끝을 그 선 너머 XC 까지 늘인다 (쉘터·난간·기둥 자리는 그대로)
+  let lo = -half, hi = half;
+  for (const r of data.roads) {
+    if (!/^(footway|pedestrian|path)$/.test(r.t) || r.area) continue;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [a0, b0] = ab(r.pts[i - 1]), [a1, b1] = ab(r.pts[i]);
+      if ((b0 > 0) === (b1 > 0)) continue;
+      const a = a0 + (a1 - a0) * b0 / (b0 - b1);
+      if (a * end > half - XC && a * end < half + ISL_T) { if (end > 0) hi = Math.max(hi, a + XC); else lo = Math.min(lo, a - XC); }
+    }
+  }
+  const fall = (a) => { const s = (a < lo ? lo - a : a > hi ? a - hi : 0) / ISL_T; return s <= 0 ? 1 : s >= 1 ? 0 : 1 - s * s * (3 - 2 * s); };
+  // 점을 섬 축에서 멀어지는 쪽으로 ISL_W/2 (섬 앞뒤 ISL_T 에 걸쳐 차츰). 축 옆 lim 안은 다 옮기고, 그 밖은 fade m 에 걸쳐 차츰 덜 옮긴다
+  const move = (p, lim, fade = 0) => {
+    const [a, b] = ab(p), g = Math.abs(b) <= lim ? 1 : fade ? Math.max(0, 1 - (Math.abs(b) - lim) / fade) : 0, o = Math.sign(b) * ISL_W / 2 * fall(a) * g;
+    return o ? [+(p[0] + v[0] * o).toFixed(2), +(p[1] + v[1] * o).toFixed(2)] : [p[0], p[1]];
+  };
+  // 짝 차도 (축 옆 12m 안)
+  for (const r of data.roads) if (r.bus && r.med && r.pair === best.r.pair) r.pts = r.pts.map((p) => move(p, 12));
+  // 차도 옆 보도·횡단보도 선, 인도 면, 들어오는 옆길도 같이 옮긴다: 안 옮기면 넓어진 차도가 보도를 덮고, 횡단보도 보도 쪽 끝 점자블록(tactile.js)이
+  // 설 자리가 없어진다 (옆길 입구가 그대로면 보도 모서리가 옆길에 먹힌다). 축 옆 WALK_B 안은 다, 그 밖 6m 에 걸쳐 차츰 (먼 끝은 제자리라 다른 길과 이어진 채).
+  // 듬성한 선·변은 섬 둘레에서 4m 마다 점을 더해 차도처럼 차츰 옮긴다. 옮긴 점이 건물 바닥 안이면 그 점은 그대로 둔다 (건물이 보도에 붙은 곳)
+  const near = (p) => { const [a, b] = ab(p); return a > lo - ISL_T && a < hi + ISL_T && Math.abs(b) < WALK_B + 6; };
+  const blds = (data.buildings || []).filter((b) => b.pts && b.pts.some((p) => { const [a, bb] = ab(p); return a > lo - ISL_T - 30 && a < hi + ISL_T + 30 && Math.abs(bb) < WALK_B + 36; }));
+  const inBld = ([x, z]) => blds.some(({ pts: Q }) => {
+    let c = false;
+    for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > z) !== (Q[j][1] > z) && x < (Q[j][0] - Q[i][0]) * (z - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c;
+    return c;
+  });
+  const dense = (P) => P.flatMap((q, i) => {
+    if (!i) return [q];
+    const p = P[i - 1], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4), at = (k) => [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n];
+    if (n < 2 || ![...Array(n + 1).keys()].some((k) => near(at(k)))) return [q];
+    return [...Array(n).keys()].map((k) => (k === n - 1 ? q : at(k + 1)));
+  });
+  for (const r of data.roads) {
+    if (r.pts.length < 2 || (r.bus && r.med && r.pair === best.r.pair)) continue;
+    const D = dense(r.pts);
+    if (D.some(near)) r.pts = D.map((p) => { const q = move(p, WALK_B, 6); return (q[0] !== p[0] || q[1] !== p[1]) && inBld(q) ? [p[0], p[1]] : q; });
+  }
+  const P = (a, b) => [C[0] + u[0] * a + v[0] * b, C[1] + u[1] * a + v[1] * b];
+  const pts = [P(lo, -ISL_W / 2), P(hi, -ISL_W / 2), P(hi, ISL_W / 2), P(lo, ISL_W / 2)];
+  // 섬 앞뒤 차츰 좁아지는 틈: 옮긴 차도 안쪽 가를 따라 (끝은 뾰족)
+  const flares = [1, -1].map((sg) => {
+    const L = [], R = [];
+    for (let k = 0; k <= 8; k++) { const a = (sg > 0 ? hi : lo) + sg * ISL_T * k / 8, h = ISL_W / 2 * fall(a); L.push(P(a, h)); if (k < 8) R.push(P(a, -h)); }
+    return { pts: [...L, ...R.reverse()], lift: -0.006 };
+  });
+  data.islands = [...(data.islands || []), { pts, flares }];
+  const stops = STOPS.filter(([x, z]) => Math.hypot(x - C[0], z - C[1]) < half + 10);
+  const named = stops.find((s) => s[5]) || stops[0];
+  return { C, u, v, len: I.len, end, name: named ? named[2] : '', routes: named ? named[5] : '' };
+}
+
 // 자리 잡기 (world.js 에서 나무를 심기 전에: keep 자리에는 나무·벤치·가로등을 두지 않는다)
 export function planBusStops(data) {
-  const list = [], keep = [];
+  const list = [], keep = [], islands = [];
+  for (const I of ISLANDS) { const s = planIsland(data, I); if (s) islands.push(s); }
   for (const [ox, oz, name, shelter, bench, routes] of STOPS) {
     const nr = nearestCarRoad(data.roads, ox, oz);
-    if (!nr || nr.d > 25 || nr.r.bus) continue; // 가운데 버스전용차로 정류장(섬 위)은 두지 않는다
+    if (!nr || nr.d > 25 || (nr.r.bus && !CURB_ON_BUS.has(name))) continue; // 가운데 버스전용차로 정류장은 섬 위 (ISLANDS)
     const w = roadW(nr.r) || 6;
     let n = [-nr.t[1], nr.t[0]];
     if ((ox - nr.x) * n[0] + (oz - nr.z) * n[1] < 0) n = [-n[0], -n[1]]; // 차도 → 보도 쪽
@@ -87,7 +181,9 @@ export function planBusStops(data) {
     if (s.shelter) keep.push(box(s.shelter, SH.len / 2 + 0.5, SH.dep / 2 + 0.4));
     if (s.bench) keep.push(box(s.bench, 1.3, 0.7));
   }
-  return { list, keep };
+  // 섬 위 정류장 기둥: 횡단보도 쪽 끝 (기둥 그리기는 길가 정류장과 같게, 섬 윗면 높이만큼 올린다)
+  for (const I of islands) list.push({ name: I.name, routes: I.routes, t: I.u, n: I.v, pole: [I.C[0] + I.u[0] * I.end * (I.len / 2 - 0.8), I.C[1] + I.u[1] * I.end * (I.len / 2 - 0.8)], lift: ISL_TOP });
+  return { list, keep, islands };
 }
 
 // 안내판 그림: 정류장 이름과 노선 번호 (이름마다 한 칸, 한 장에 모은다)
@@ -150,7 +246,7 @@ export function buildBusStops(plan, terrain, opts = {}) {
   for (const s of plan.list) {
     const { t, n } = s;
     // 기둥: 회색 둥근 기둥 3m, 꼭대기 둥근 표지, 그 아래 세로 안내판 (앞뒤 두 면, 보도 쪽과 차도 쪽)
-    const y = H(s.pole[0], s.pole[1]);
+    const y = H(s.pole[0], s.pole[1]) + (s.lift || 0);
     poleG.push(put(new THREE.CylinderGeometry(0.05, 0.05, 3.05, 12).translate(0, 1.5, 0), s.pole, t, n, y));
     for (const side of [1, -1]) {
       const disc = new THREE.CircleGeometry(0.27, 24); if (side < 0) disc.rotateY(Math.PI);
@@ -180,6 +276,54 @@ export function buildBusStops(plan, terrain, opts = {}) {
       for (const u of [-1.6, -0.55, 0.5]) props.push({ x: c[0] + t[0] * u + n[0] * 0.55, z: c[1] + t[1] * u + n[1] * 0.55, r: 0.35, h: 2.4 });
       props.push({ x: c[0] + t[0] * (SH.len / 2 - 0.25), z: c[1] + t[1] * (SH.len / 2 - 0.25), r: 0.5, h: 2.4 });
     }
+  }
+  // 가운데 정류장 섬 위 (로드뷰 2026-07 시조사삼거리): 쉘터 두 채 (평지붕, 가운데 유리 칸막이, 양쪽 벤치, 끝 광고판, 지붕 밑 안내 화면),
+  // 쉘터 밖 섬 가에 난간, 횡단보도 반대쪽 끝에 쓰레기통. 쉘터 길이·난간 높이는 어림 (쉘터 9m, 지붕 밑 2.6m, 난간 1m)
+  const bit = [], SL = 9, MH = 2.6;
+  for (const I of plan.islands || []) {
+    const { C, u, v, len, end } = I, half = len / 2;
+    const at = (a, b = 0) => [C[0] + u[0] * a + v[0] * b, C[1] + u[1] * a + v[1] * b];
+    const yAt = (a, b = 0) => { const p = at(a, b); return H(p[0], p[1]) + ISL_TOP; };
+    const spans = [-(SL + 2.5) / 2, (SL + 2.5) / 2].map((a) => a - end * 2); // 쉘터 가운데 (횡단보도 쪽 끝은 비워 둔다)
+    for (const a0 of spans) {
+      const c = at(a0), y = Math.min(yAt(a0 - SL / 2), yAt(a0), yAt(a0 + SL / 2));
+      roof.push(put(new THREE.BoxGeometry(SL + 0.2, 0.14, ISL_W - 0.3).translate(0, MH + 0.07, 0), c, u, v, y));
+      for (const a of [-SL / 2 + 0.15, 0, SL / 2 - 0.15]) roof.push(put(new THREE.BoxGeometry(0.1, MH, 0.1).translate(a, MH / 2, 0), c, u, v, y));
+      glass.push(put(new THREE.BoxGeometry(SL - 1.4, 2.0, 0.02).translate(-0.3, 1.15, 0), c, u, v, y)); // 가운데 유리 칸막이
+      for (const sd of [1, -1]) bench(at(a0 - 1.2, sd * 0.55), u, v, y);
+      roof.push(put(new THREE.BoxGeometry(0.22, 2.3, 1.7).translate(SL / 2 - 0.3, 1.2, 0), c, u, v, y)); // 끝 광고판
+      for (const side of [1, -1]) { const p = new THREE.PlaneGeometry(1.4, 1.9); p.rotateY(side * Math.PI / 2); lit.push(put(p.translate(SL / 2 - 0.3 + side * 0.112, 1.25, 0), c, u, v, y)); }
+      roof.push(put(new THREE.BoxGeometry(1.5, 0.38, 0.1).translate(0, MH - 0.32, 0), c, u, v, y)); // 지붕 밑 안내 화면
+      for (const side of [1, -1]) { const p = new THREE.PlaneGeometry(1.4, 0.3); if (side < 0) p.rotateY(Math.PI); bit.push(put(p.translate(0, MH - 0.32, side * 0.052), c, u, v, y)); }
+      for (const a of [-SL / 2 + 0.15, 0, SL / 2 - 0.15]) { const p = at(a0 + a); props.push({ x: p[0], z: p[1], r: 0.2, h: 2.4 }); }
+      for (const sd of [1, -1]) { const p = at(a0 - 1.2, sd * 0.55); props.push({ x: p[0], z: p[1], r: 0.4, h: 0.45 }); }
+    }
+    // 난간: 섬 양쪽 가, 쉘터 자리는 비운다 (버스 타는 곳)
+    const cuts = spans.map((a0) => [a0 - SL / 2 - 0.2, a0 + SL / 2 + 0.2]).sort((p, q) => p[0] - q[0]);
+    const runs = [];
+    let a = -half + 0.3;
+    for (const [c0, c1] of cuts) { if (c0 - a > 0.8) runs.push([a, c0]); a = Math.max(a, c1); }
+    if (half - 0.3 - a > 0.8) runs.push([a, half - 0.3]);
+    for (const sd of [1, -1]) for (const [a0, a1] of runs) {
+      const b = sd * (ISL_W / 2 - 0.15), L = a1 - a0, c = at((a0 + a1) / 2, b), y = Math.min(yAt(a0, b), yAt(a1, b));
+      for (const hy of [0.55, 1.0]) poleG.push(put(new THREE.BoxGeometry(L, 0.05, 0.05).translate(0, hy, 0), c, u, v, y));
+      const n = Math.max(1, Math.ceil(L / 2));
+      for (let k = 0; k <= n; k++) poleG.push(put(new THREE.BoxGeometry(0.05, 1.0, 0.05).translate(-L / 2 + L * k / n, 0.5, 0), c, u, v, y));
+      for (let s = 0.5; s < L; s += 1) { const p = at(a0 + s, b); props.push({ x: p[0], z: p[1], r: 0.2, h: 1.0 }); }
+    }
+    // 쓰레기통: 횡단보도 반대쪽 쉘터 끝 옆
+    const far = end > 0 ? Math.min(...spans) : Math.max(...spans), at0 = far - end * (SL / 2 + 0.7), tc = at(at0), ty = yAt(at0);
+    roof.push(put(new THREE.CylinderGeometry(0.24, 0.22, 0.85, 12).translate(0, 0.425, 0), tc, u, v, ty), put(new THREE.CylinderGeometry(0.27, 0.27, 0.06, 12).translate(0, 0.88, 0), tc, u, v, ty));
+    props.push({ x: tc[0], z: tc[1], r: 0.3, h: 0.9 });
+  }
+  if (bit.length) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 56;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, 256, 56);
+    g.fillStyle = '#ff9a2e'; g.font = `700 30px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('버스 도착 안내', 128, 30);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(mergeGeometries(bit), new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.6, roughness: 0.4 }));
+    m.name = '정류장 안내 화면'; group.add(m);
   }
   const add = (list, mat, name, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow && !!opts.shadows; m.receiveShadow = !!opts.shadows; m.name = name; group.add(m); };
   const steel = new THREE.MeshStandardMaterial({ color: '#5d636a', roughness: 0.45, metalness: 0.5 });
