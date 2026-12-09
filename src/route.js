@@ -71,12 +71,15 @@ export class Router {
     //   (사용자 2026-12-09 자동 따라가기 막힘: 1m 마다 보면 두께 0.4m 계단 옆벽을 건너뛰었고, 육교 위에서 밑 길에, 경사로 난간 안에서 난간 너머 길에 이었다.
     //   길망을 만들 때는 예전 1m 그대로 = 불러오기 시간 그대로)
     const propNear = (x, z) => { for (const c of world.grid.query(x, z, 0.3)) if (c.prop && x > c.minx - 0.3 && x < c.maxx + 0.3 && z > c.minz - 0.3 && z < c.maxz + 0.3) return true; return false; };
+    // 물: 길망은 다리 때문에 물을 지나갈 수 있게 만들지만(solid), 길에 이을 때는 물 위도 막힘 (다리 판은 수면 +0.57m 이상이라 충돌체 윗면(수면 +0.5m)보다 높아 지나간다).
+    //   (하늘못: 학생회관·창공관에서 가면 마지막 토막이 못 위를 곧게 지나가 물가에서 멈췄다)
+    const stop = (x, z, h) => { const c = world.isBlocked(x, z, 0); return !!c && !c.prop && (!c.water || h < c.top); };
     const sight = (x0, z0, x1, z1, y0, y1) => {
       const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.25);
       let h = world.groundAt(x0, z0, y0);
       for (let s = 1; s <= n; s++) {
         const x = x0 + (x1 - x0) * s / n, z = z0 + (z1 - z0) * s / n, h2 = world.groundAt(x, z, h);
-        if ((s < n && (solid(x, z) || propNear(x, z))) || Math.abs(h2 - h) > 0.6) return false;
+        if ((s < n && (stop(x, z, h2) || propNear(x, z))) || Math.abs(h2 - h) > 0.6) return false;
         h = h2;
       }
       return y1 === undefined || Math.abs(h - y1) < 0.6;
