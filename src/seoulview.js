@@ -177,7 +177,7 @@ export class PeakView {
   // 정상 둘레 나무가 서울 쪽을 가린다 (사용자 2026-12-09 "서울이 다 내려다 보인다는데 앞에 나무때문에 안 보여"):
   //   연출 동안만 보는 쪽(남남동~서, 양옆 50° 더) R m 안 나무와 내 둘레 8m 안 나무를 치우고, 끝나면 그대로 되돌린다.
   //   화면이 검을 때 치우고 검을 때 되돌려서 사라지는 게 보이지 않는다. 돌려주는 함수 = 되돌리기
-  clearView(x, z, a0, a1, R = 60) {
+  clearView(x, z, a0, a1, R = 90) {
     const T = this.g.scene.getObjectByName('나무'), m = new THREE.Matrix4(), v = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0), undo = [];
     const mid = (a0 + a1) / 2, half = (a1 - a0) / 2 + 50 * Math.PI / 180;
     T?.traverse((o) => {

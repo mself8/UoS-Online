@@ -1943,11 +1943,10 @@ export class Game {
   openQuestList() {
     const s = this.s;
     const row = (icon, t, sub) => `<div class="tt-item"><div>${icon} <b>${esc(t)}</b>${sub ? `<br><small>${sub}</small>` : ''}</div></div>`;
-    const main = MAIN_QUESTS.map((q, i) => {
-      if (i !== s.quest) return row(i < s.quest ? '✅' : '⬜', q.title, '');
-      const parts = this.questParts(q);
-      return row('▶️', q.title, esc(this.questDesc(q)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : ''));
-    }).join('');
+    // 주 퀘스트: 지금 것만 크게, 전체 순서는 한 단락으로 (17줄을 크게 늘어놓으면 서브 퀘스트가 한참 아래로 밀렸다)
+    const cur = MAIN_QUESTS[s.quest], parts = cur && this.questParts(cur);
+    const main = (cur ? row('▶️', cur.title, esc(this.questDesc(cur)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : '')) : '')
+      + `<p class="muted small" style="margin:6px 4px 0;line-height:1.7">${MAIN_QUESTS.map((q, i) => `${i < s.quest ? '✅' : i === s.quest ? '▶️' : '⬜'} ${esc(q.title)}`).join(' · ')}</p>`;
     const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
     this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list big">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list big">${side}</div>`, [{ label: '닫기' }], { wide: true });
     $('m-body').onclick = (e) => { const r = e.target.closest('[data-side]'); if (r) this.openSide(r.dataset.side); };
