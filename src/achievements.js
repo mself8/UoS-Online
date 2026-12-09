@@ -1,5 +1,5 @@
-// 업적과 칭호: 저장된 기록(걸은 거리, 도장, 고양이, 이루매 스티커, 분실물, 수업, 학식, 행사 기념품 …)이 기준을 넘으면 열린다.
-// 열린 업적마다 경험치 +30. 하나를 골라 칭호로 달면 HUD 이름 옆과 가방에 보인다 (고르지 않으면 가장 최근 것)
+// 업적: 저장된 기록(걸은 거리, 도장, 고양이, 이루매 스티커, 분실물, 수업, 학식, 행사 기념품 …)이 기준을 넘으면 열린다.
+// 열린 업적마다 경험치 +30. 칭호는 업적이 아니라 레벨로 정한다 (LEVEL_TITLES: HUD 이름 옆과 가방에 보인다)
 const met = (s) => Object.values(s.cats || {}).filter((c) => c.met).length;
 const stickers = (s) => Object.keys(s.fun?.stickers || {}).length;
 export const ACHIEVEMENTS = [
@@ -43,19 +43,20 @@ export function checkAchievements(g) {
   if (fresh.length) g.save();
   return fresh;
 }
-// 지금 단 칭호 (고른 것, 없으면 가장 최근에 연 것)
+// 레벨 칭호: 1레벨 초짜부터 5레벨마다 바뀐다 (사용자 2026-12-09 "1레벨에 어울리는 초짜 칭호 … 5레벨 단위로 칭호 바뀌게")
+export const LEVEL_TITLES = [[1, '초짜 새내기'], [5, '길치 탈출 새내기'], [10, '학식 단골'], [15, '시립대 적응 완료'], [20, '과방 터줏대감'], [25, '캠퍼스 인싸'],
+  [30, '믿음직한 선배'], [35, '전설의 고학번'], [40, '배봉산 신선'], [45, '시립대의 자랑'], [50, '살아 있는 시립대 역사']];
 export function currentTitle(s) {
-  const got = ACHIEVEMENTS.filter((a) => s.ach?.[a.id]);
-  if (!got.length) return null;
-  return got.find((a) => a.id === s.title) || got.reduce((b, a) => (s.ach[a.id] >= s.ach[b.id] ? a : b));
+  const lv = s.lv || 1, i = LEVEL_TITLES.reduce((k, [l], j) => (lv >= l ? j : k), 0), next = LEVEL_TITLES[i + 1];
+  return { name: LEVEL_TITLES[i][1], desc: `Lv.${LEVEL_TITLES[i][0]} 칭호${next ? ` · Lv.${next[0]}에 「${next[1]}」` : ''}` };
 }
-// 도장판 아래 업적 모음: 연 것은 눌러서 칭호로 단다 (data-ach)
+// 도장판 아래 업적 모음
 export function achievementsHTML(s, esc) {
-  const t = currentTitle(s), n = ACHIEVEMENTS.filter((a) => s.ach?.[a.id]).length;
+  const n = ACHIEVEMENTS.filter((a) => s.ach?.[a.id]).length;
   const cells = ACHIEVEMENTS.map((a) => {
     const got = s.ach?.[a.id];
-    return got ? `<div class="stamp got ach${t?.id === a.id ? ' on' : ''}" data-ach="${a.id}" title="${esc(a.desc)} · 누르면 칭호로 달기"><div class="ico">${a.icon}</div>${esc(a.name)}</div>`
+    return got ? `<div class="stamp got ach" title="${esc(a.desc)}"><div class="ico">${a.icon}</div>${esc(a.name)}</div>`
       : `<div class="stamp" title="${esc(a.desc)}"><div class="ico">🔒</div><span class="muted">${esc(a.desc)}</span></div>`;
   }).join('');
-  return `<p style="margin-top:16px"><b>업적</b> <span class="muted small">${n}/${ACHIEVEMENTS.length}${t ? ` · 칭호 「${esc(t.name)}」 (연 업적을 누르면 칭호를 바꿔요)` : ''}</span></p><div class="grid">${cells}</div>`;
+  return `<p style="margin-top:16px"><b>업적</b> <span class="muted small">${n}/${ACHIEVEMENTS.length}</span></p><div class="grid">${cells}</div>`;
 }

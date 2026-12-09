@@ -290,12 +290,11 @@ export async function runDrill(g, { taxi = false } = {}) {
   await D.caption(hit === 3 ? '15:30 조기 퇴소' : '17:00 퇴소', { sub: '훈련 끝! 빠진 수업은 이루넷에서 출석인정을 신청해요', ms: 2400 });
   await D.fade(true, { ms: 800 });
   D.end();
-  // 결과: 시간 · 체력 · 공결 증빙(이루넷 출석인정 신청, uoslife.js) · 마일리지
+  // 결과: 시간 · 공결 증빙(이루넷 출석인정 신청, uoslife.js) · 마일리지
   const endH = hit === 3 ? 16.5 : 18;
   const today = g.day;
   (s.proofs ||= []).push({ day: today, kind: 'drill', name: '예비군 훈련 확인서', end: endH });
   if (g.day === today) g.advance(Math.max(0, today * 1440 + endH * 60 - s.t));
-  s.energy = Math.max(0, s.energy - 35);
   dr.done = true; dr.hit = hit; s.army.drills = (s.army.drills || 0) + 1;
   syncDrillAction(g);
   g.gainXP(g.boost ? g.boost(40 + hit * 10) : 40 + hit * 10);

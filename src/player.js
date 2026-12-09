@@ -287,11 +287,11 @@ export class Player {
     this.pos.x = s.x - Math.sin(s.rot) * 0.75; this.pos.z = s.z - Math.cos(s.rot) * 0.75; // 앉는 쪽 앞으로 일어선다
     this.pos.y = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, s.y + 0.5) : s.y;
   }
-  update(dt, input, camYaw, energy) {
+  update(dt, input, camYaw) {
     if (this.seat) {
       const m = input.enabled ? input.move() : { x: 0, y: 0 };
       if (input.enabled && (Math.hypot(m.x, m.y) > 0.3 || input.consume(' '))) this.standUp();
-      else { this.moved = 0; this.running = this.pedaling = false; this.sync(); return; }
+      else { this.moved = 0; this.running = false; this.sync(); return; }
     }
     const mv = input.enabled ? input.move() : { x: 0, y: 0, run: false };
     // 걷는 방향은 늘 지금 카메라 방향 (배틀그라운드식: 마우스로 방향을 꺾는다, 사용자 2026-12-07). Alt 둘러보기 중엔 누를 때 방향 (FollowCam.moveYaw)
@@ -304,9 +304,8 @@ export class Player {
     let target = 0;
     if (amt > 0.05) {
       dx /= amt; dz /= amt;
-      // 자전거도 Shift 면 더 빠르게 (사용자 2026-12-07 "자전거도 시프트 누르면 더 빠르게"), 체력이 바닥이면 보통 속도
-      target = (this.riding ? (run && energy > 0 ? SPEED.bikeRun : SPEED.bike) : run ? SPEED.run : SPEED.walk) * Math.min(amt, 1);
-      if (energy <= 0 && !this.riding) target *= 0.55;
+      // 자전거도 Shift 면 더 빠르게 (사용자 2026-12-07 "자전거도 시프트 누르면 더 빠르게")
+      target = (this.riding ? (run ? SPEED.bikeRun : SPEED.bike) : run ? SPEED.run : SPEED.walk) * Math.min(amt, 1);
       const want = Math.atan2(dx, dz);
       let d = want - this.heading;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -328,7 +327,6 @@ export class Player {
     this.pos.z = Math.min(Math.max(this.pos.z, t.z0 + m), t.z0 + t.d - m);
     this.moved = Math.hypot(this.pos.x - ox, this.pos.z - oz);
     this.running = run && this.speed > 5 && !this.riding;
-    this.pedaling = run && this.speed > 12 && this.riding; // 자전거 세게 밟기 (체력: game.js)
 
     // 점프와 중력
     const gy = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, this.pos.y) : t.heightAt(this.pos.x, this.pos.z); // 출입구 단과 계단 위도 딛는다 (발 높이: 다리 판 밑 길에서는 판으로 올라가지 않게)

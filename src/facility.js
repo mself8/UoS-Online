@@ -8,7 +8,7 @@
 // 나가기(✕·Esc): 결제 전이면 아무 일도 없고, 결제 뒤면 남은 단계를 건너뛰고 산 것을 받는다 (S.paid).
 import { wait } from './cine.js';
 import { ITEMS } from './content.js';
-import { MEALS, fmtH, mealEnergy } from './dining.js';
+import { MEALS, fmtH } from './dining.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (n) => `${n.toLocaleString('ko-KR')}원`;
@@ -131,7 +131,7 @@ export function runCafeteria(g, P, r) {
           S.dots(2, N); S.say('', '카드를 대면 식권이 나와요');
           await pay(S, c.p, { what: `${r.short} ${pick.c} · ${c.menu[0]}` });
           if (S.over) return;
-          const res = { item: c, energy: mealEnergy(c) };
+          const res = { item: c };
           S.paid = res;
           ticket(c, res);
         },
@@ -324,8 +324,9 @@ const SYM = [
   { id: 'head', label: '🤕 머리가 아파요', med: '진통제' },
   { id: 'muscle', label: '💪 근육통', med: '파스' },
   { id: 'stomach', label: '🤢 속이 안 좋아요', med: '소화제' },
+  { id: 'fever', label: '🌡️ 열이 펄펄 나요', med: '해열제' }, // 독감 → 동네 병원 진단서 (예전엔 체력이 바닥일 때만, 체력을 없애며 문진표로 옮김 2026-12-09)
 ];
-export function runClinic(g, P, flu) {
+export function runClinic(g, P) {
   const s = g.s;
   return openScene(g, { title: '🏥 대학보건소 (학생회관 2층)', theme: 'clinic', photo: 'data/places/studenthall.jpg', credit: '바탕 사진: 학생회관 · 서울시립대학교' }, (S) => {
     const N = 4;
@@ -340,9 +341,9 @@ export function runClinic(g, P, flu) {
       S.say('간호사', `${esc(s.name)} 학생, 확인됐어요. 어디가 불편해요?`);
     };
     const give = (id) => {
-      const x = SYM.find((y) => y.id === id);
+      const x = SYM.find((y) => y.id === id), flu = x.id === 'fever';
       S.dots(2, N);
-      S.paid = { sym: x.id, med: x.med };
+      S.paid = { sym: x.id, med: x.med, flu };
       S.show(`<div class="cl-meds"><div class="cl-pill">${x.id === 'muscle' ? '🩹' : '💊'}<b>${esc(x.med)}</b><small>무료</small></div>${flu ? '<div class="cl-pill hot">🌡️<b>38.4℃</b><small>열이 많이 나요</small></div>' : ''}</div>
         <div class="fc-row"><button class="go" data-act="bed">🛏️ 침대에서 잠깐 쉬었다 가기</button></div>`, { bed: rest });
       S.say('간호사', flu ? '열이 많이 나네요. 독감 같아요. 약 먹고 쉬었다가, 근처 병원에서 진단서를 꼭 받아요' : `${esc(x.med)} 드릴게요. 보건소 약은 다 무료예요`);

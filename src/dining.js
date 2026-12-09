@@ -43,8 +43,3 @@ export class Dining {
   dayLabel(day) { return WD[day % 7]; }
 }
 
-// 체력 회복: 열량이 있으면 열량으로, 없으면 값으로 어림
-export function mealEnergy(c) {
-  if (c.kcal) return Math.max(12, Math.min(60, Math.round(c.kcal / 22)));
-  return Math.max(3, Math.min(55, Math.round(c.p / 150)));
-}

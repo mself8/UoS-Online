@@ -201,7 +201,6 @@ export class Story {
     if (step.bond) this.bond(step.bond);
     if (step.learn) this.st.learned.push(step.learn.text);
     if (step.reward?.xp) this.g.gainXP(step.reward.xp);
-    if (step.reward?.money) this.g.s.money += step.reward.money;
     step.done?.(this.ctx());
     this.st.step++;
     this.g.save();
@@ -463,13 +462,12 @@ export class Story {
       <small>${esc(this.ch.title)}</small><h2>${esc(this.ch.kicker)} 완료</h2>
       <div class="st-stats">${row('걸은 거리', walked >= 1000 ? (walked / 1000).toFixed(1) + 'km' : Math.round(walked) + 'm')}${this.ch.stats ? this.ch.stats(this.ctx()).map(([k, v]) => row(k, v)).join('') : row('먹은 학식', `${meals}번`) + row('새로 만난 사람', `${met}명`)}${row('알게 된 것', `${st.learned.length}개`)}</div>
       <h3>알게 된 것</h3><ol>${st.learned.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
-      <p class="st-reward"><span>보상</span><b>${[r.xp ? `+${r.xp} XP` : '', r.money ? `₩${r.money.toLocaleString('ko-KR')}` : ''].filter(Boolean).join(' · ')}</b></p>
+      <p class="st-reward"><span>보상</span><b>${r.xp ? `+${r.xp} XP` : ''}</b></p>
       <button id="st-end-ok"><kbd>Space</kbd>계속하기</button></div>`;
     el.classList.remove('hidden');
     await new Promise((res) => { this.endOK = res; $('st-end-ok').onclick = () => { this.endOK = null; res(); }; });
     el.classList.add('hidden');
     st.done = true;
-    if (r.money) s.money += r.money;
     if (r.xp) g.gainXP(r.xp);
     g.cineOpen = false; this.busy = false;
     this.placeCast(null);

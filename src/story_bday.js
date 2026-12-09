@@ -142,7 +142,6 @@ export async function runBirthday(g, inv) {
   await D.fade(false, { ms: 800 });
   st.bond(Object.fromEntries(inv.who.map((id) => [id, 1])));
   g.gainXP(g.boost ? g.boost(40) : 40);
-  s.energy = Math.min(s.maxEnergy, s.energy + 25);
-  g.toast('🎂 최고의 생일! 체력 +25', 'gold');
+  g.toast('🎂 최고의 생일!', 'gold');
   return { blackout: false, photo: true };
 }

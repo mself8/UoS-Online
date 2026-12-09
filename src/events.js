@@ -660,7 +660,6 @@ export class Fun {
     for (const gf of gifts) {
       F.gifts.push(gf.n);
       s.inv[gf.item] = (s.inv[gf.item] || 0) + 1;
-      if (gf.maxEnergy) { s.maxEnergy += gf.maxEnergy; s.energy = s.maxEnergy; }
       html += `<p class="gift">🎁 ${esc(gf.text)} (${ITEMS[gf.item].icon} ${esc(ITEMS[gf.item].name)})</p>`;
     }
     html += '<p class="muted small">이루매는 서울시립대 상징 동물 장산곶매의 어린 매예요. 내일은 또 다른 곳에 숨어요. 스티커는 도장판(B)에서 볼 수 있어요.</p>';
@@ -706,13 +705,13 @@ export class Fun {
   // ---------------------------------------------------------- 하루 행사
   eventMenu(branch) {
     const g = this.g, s = this.s, e = this.menuEv || this.ev, def = e.def, done = this.F.ev.done;
-    const buy = (m) => ({ label: `${m.icon} ${m.name}`, sub: `${won(m.price)} · 체력 +${m.energy}`, disabled: s.money < m.price, onClick: () => {
-      s.money -= m.price; s.energy = Math.min(s.maxEnergy, s.energy + m.energy); g.advance(10);
-      g.toast(`${m.icon} ${m.name} 냠냠! 체력 +${m.energy}`);
+    const buy = (m) => ({ label: `${m.icon} ${m.name}`, sub: won(m.price), disabled: s.money < m.price, onClick: () => {
+      s.money -= m.price; g.advance(10);
+      g.toast(`${m.icon} ${m.name} 냠냠!`);
     } });
     // 밴드 동아리면 공연 보기 경험치 2배
-    const watch = (lines, xp0, min, xp = xp0 * (this.buff() === 'band' ? 2 : 1)) => ({ label: '공연 보기', sub: done.watch ? `${min}분 · 오늘은 이미 봤어요` : `${min}분 · 경험치 +${xp}, 체력 +5`, onClick: () => {
-      g.advance(min); s.energy = Math.min(s.maxEnergy, s.energy + 5);
+    const watch = (lines, xp0, min, xp = xp0 * (this.buff() === 'band' ? 2 : 1)) => ({ label: '공연 보기', sub: done.watch ? `${min}분 · 오늘은 이미 봤어요` : `${min}분 · 경험치 +${xp}`, onClick: () => {
+      g.advance(min);
       if (!done.watch) { done.watch = true; g.gainXP(xp); }
       g.toast(lines[Math.floor(Math.random() * lines.length)].replace('{at}', e.P.name));
       g.emit('action', { type: 'event', place: e.P.id });

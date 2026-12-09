@@ -173,11 +173,10 @@ export async function runJjajang(g) {
   await D.fade(true, { ms: 800 });
   D.end();
   s.money -= JJAJANG.price; g.advance(60);
-  s.energy = Math.min(s.maxEnergy, s.energy + 30);
   st.bond(Object.fromEntries(mates.map((id) => [id, 1])));
   s.flags.jjajang = (s.flags.jjajang || 0) + 1;
   g.gainXP(g.boost ? g.boost(30) : 30);
   g.save(); g.refreshHUD();
   await D.fade(false, { ms: 600 });
-  g.toast(`🥢 하늘못 짜장면 · ${JJAJANG.price.toLocaleString('ko-KR')}원 (1/n) · 체력 +30`, 'gold');
+  g.toast(`🥢 하늘못 짜장면 · ${JJAJANG.price.toLocaleString('ko-KR')}원 (1/n)`, 'gold');
 }

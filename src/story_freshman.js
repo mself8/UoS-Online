@@ -80,13 +80,13 @@ export const CHAPTER = {
   kicker: '1장',
   title: '신입생 첫 주',
   sub: '서울시립대에서 보내는 첫 일주일',
-  reward: { money: 10000 },
+  reward: { xp: 50 }, // 퀘스트 보상은 경험치만 (사용자 2026-12-09, 예전엔 10,000원)
   // 첫 단계였던 '정문에서 만난 선배'(학교 역사, 이루매, 조작법)는 2026-12-06 프롤로그 입학식(story_ceremony.js) 부스로 옮겼다
   steps: [
     {
       id: 'idcard', title: '학생증 받기',
       goal: '[대학본부]에서 학생증을 받으세요',
-      cast: { harin: 'hq' }, target: 'place:hq', on: { action: 'idcard' }, reward: { xp: 30, money: 10000 },
+      cast: { harin: 'hq' }, target: 'place:hq', on: { action: 'idcard' }, reward: { xp: 30 },
       already: ({ s }) => !!s.inv.idcard,
       idle: { harin: '너도 학생증 받으러 왔어? 대학본부 안에서 받으면 돼.' },
       after: [

@@ -191,7 +191,6 @@ export async function runHangang(g, inv) {
   g.player.place(home[0], home[1], g.player.heading);
   const cost = Math.min(s.money, HANGANG.cost);
   s.money -= cost;
-  s.energy = Math.min(s.maxEnergy, s.energy + 20);
   D.end();
   await D.fade(false, { ms: 900 });
   st.bond(Object.fromEntries(inv.who.map((id) => [id, 1])));

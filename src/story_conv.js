@@ -15,7 +15,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const lam = (o) => new THREE.MeshLambertMaterial(o);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
-export const CONV = { wage: 10320, hours: 4, cost: 30, vacShifts: 12 };
+export const CONV = { wage: 10320, hours: 4, vacShifts: 12 };
 export const convPay = () => CONV.wage * CONV.hours;
 const ITEMS = [['삼각김밥', 1400, '#f2f2f0'], ['바나나우유', 1700, '#f2d24e'], ['컵라면', 1300, '#d2452f'], ['생수', 900, '#9fd3ef'], ['과자', 1800, '#e88a3a']];
 
@@ -104,7 +104,7 @@ export async function runConvJob(g, { vacation = false } = {}) {
   await D.fade(false, { ms: 600 });
   const shifts = vacation ? CONV.vacShifts : 1, pay = convPay() * shifts;
   s.money += pay;
-  if (!vacation) { s.energy = Math.max(0, s.energy - CONV.cost); g.advance(CONV.hours * 60); }
+  if (!vacation) g.advance(CONV.hours * 60);
   s.flags.conv = (s.flags.conv || 0) + shifts;
   g.gainXP(g.boost ? g.boost(15 + good * 3) : 15 + good * 3);
   g.toast(vacation ? `🏪 방학 동안 ${shifts}번 일했어요 (주 2일 × 6주) · ${won(pay)}` : `🏪 알바 끝! ${won(pay)} 벌었어요`, 'gold');
@@ -112,7 +112,7 @@ export async function runConvJob(g, { vacation = false } = {}) {
 // 두 번째부터: 장면 없이 4시간 일한다
 export function quickConvJob(g) {
   const s = g.s, pay = convPay();
-  s.energy = Math.max(0, s.energy - CONV.cost); s.money += pay; g.advance(CONV.hours * 60);
+  s.money += pay; g.advance(CONV.hours * 60);
   s.flags.conv = (s.flags.conv || 0) + 1;
   g.gainXP(g.boost ? g.boost(15) : 15);
   g.toast(`🏪 GS25 알바 4시간 끝! ${won(pay)} 벌었어요`, 'good');

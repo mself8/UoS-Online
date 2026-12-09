@@ -27,7 +27,6 @@ export function goHome(g) {
   g.player.setRiding(false);
   const next = (g.minuteOfDay < 4 * 60 ? g.day : g.day + 1) * 1440; // 새벽(0~4시)에 가면 같은 날 아침
   g.advance(next + 7 * 60 - s.t);
-  s.energy = s.maxEnergy;
   const nc = g.nextClass(), today = nc && nc.off === 0 ? nc : null;
   const goal = today && g.placeOfBuilding(today.e.b);
   const G = (p) => g.world.groundAt(p[0], p[1]);
@@ -45,7 +44,7 @@ export function goHome(g) {
   }).filter(Boolean);
   const head = today ? `<p>📗 오늘 첫 수업: <b>${esc(today.e.name)}</b> ${hm(today.x.s)} · ${esc(today.e.b)} ${esc(today.e.room)}</p>` : '<p class="muted">오늘은 수업이 없어요. 천천히 나와도 돼요.</p>';
   const tips = opts.map(({ r }) => `${r.icon} <b>${esc(r.name)}</b> ${esc(r.via)} · ${esc(r.tip)}`).join('<br>');
-  g.modal('🌅 좋은 아침! 어디로 등교할까요?', `${head}<p class="muted small">집에서 푹 자서 체력이 가득 찼어요. 길마다 도착 시각과 언덕이 달라요.${goal ? ' 거리·오르막·여유 시간은 첫 수업 건물까지 걸어갈 때예요.' : ''}</p><p class="small">${tips}</p>`, opts.map(({ r, p, info }) => ({
+  g.modal('🌅 좋은 아침! 어디로 등교할까요?', `${head}<p class="muted small">길마다 도착 시각과 언덕이 달라요.${goal ? ' 거리·오르막·여유 시간은 첫 수업 건물까지 걸어갈 때예요.' : ''}</p><p class="small">${tips}</p>`, opts.map(({ r, p, info }) => ({
     label: `${r.icon} ${r.name}`, sub: `${hm(r.at)} 도착${info ? ` · ${info}` : ''}`, cls: 'primary',
     onClick: () => {
       g.advance(next + r.at - s.t);

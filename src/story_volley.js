@@ -109,11 +109,9 @@ export async function runVolley(g) {
   await say([pts >= 2 ? { who: 'JUMP 주장', text: `오 신입 공격 좋은데? 오늘 ${pts}점! 다음 주 서울시민리그 연습에도 와.` } : pts === 1 ? { who: 'JUMP 주장', text: '첫 득점 축하! 리시브만 조금 더 연습하자.' } : { who: 'JUMP 주장', text: '괜찮아, 다들 처음엔 공 맞히기도 힘들어. 다음 주에 또 보자!' }]);
   await D.fade(true, { ms: 800 });
   g.advance(120);
-  s.energy = Math.max(0, s.energy - 20);
-  s.maxEnergy = Math.min(180, s.maxEnergy + (pts >= 2 ? 1 : 0)); // 웰니스 운동과 같은 상한
   D.end();
   await D.fade(false, { ms: 600 });
   g.gainXP(g.boost ? g.boost(20 + pts * 10) : 20 + pts * 10);
-  g.toast(`🏐 정기 운동 끝! 스파이크 ${pts}/3${pts >= 2 ? ' · 최대 체력 +1' : ''}`, 'gold');
+  g.toast(`🏐 정기 운동 끝! 스파이크 ${pts}/3`, 'gold');
   return pts;
 }

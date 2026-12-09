@@ -298,7 +298,6 @@ export async function runAllNight(g, P) {
   await D.fade(true, { ms: 500 });
   D.end();
   g.advance(wake * 1440 + 6 * 60 + 10 - s.t);
-  s.energy = Math.max(10, Math.min(s.energy, 40));
   s.allnight = wake;
   (s.studyLog ||= []).push(wake); if (s.studyLog.length > 20) s.studyLog.splice(0, s.studyLog.length - 20);
   await D.fade(false, { ms: 600 });

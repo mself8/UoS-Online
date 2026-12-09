@@ -128,7 +128,7 @@ export function openVacation(g, { late = false } = {}) {
   const done = (k) => s.vac.done.includes(k), hot = summer(term);
   const run = (k, f) => async () => { s.vac.done.push(k); g.save(); await f(); g.refreshHUD(); g.save(); openVacation(g, { late }); };
   const re = retakeList(g);
-  g.modal(`🏖️ ${hot ? '여름' : '겨울'}방학`, `<p>방학에 할 일을 골라요. 하나씩 장면으로 보고, 다 했으면 개강해요.</p><p class="muted small">가진 돈 ${won(s.money)} · 체력 ${Math.round(s.energy)}</p>`, [
+  g.modal(`🏖️ ${hot ? '여름' : '겨울'}방학`, `<p>방학에 할 일을 골라요. 하나씩 장면으로 보고, 다 했으면 개강해요.</p><p class="muted small">가진 돈 ${won(s.money)}</p>`, [
     { label: '🌊 동기들과 을왕리 (바이킹·조개구이)', sub: done('beach') ? '다녀왔어요' : hot ? '1박 2일 · 회비 5만 원' : '여름방학에만', disabled: done('beach') || !hot || s.money < 50000, onClick: run('beach', () => runBeach(g)) },
     { label: '🏠 본가 평택 다녀오기', sub: done('home') ? '다녀왔어요' : '1호선 · 고등학교 친구들과 선생님', disabled: done('home'), onClick: run('home', () => runHome(g)) },
     { label: '📚 계절학기 (재수강·교양)', sub: done('season') ? '들었어요' : `최대 ${SEASON.maxCr}학점 · 학점당 ${won(SEASON.fee)}${re.length ? ` · 재수강 가능 ${re.length}과목` : ''}`, disabled: done('season'), onClick: () => openSeason(g, late) },

@@ -181,7 +181,6 @@ export async function runTeamMeet(g, e) {
   ]);
   await D.fade(true, { ms: 800 });
   s.flags.team = { day: d, course: e.name, rider: o.rider };
-  if (o.rider === 'self') s.energy = Math.max(0, s.energy - 10);
   g.advance(120);
   D.end();
   await D.fade(false, { ms: 700 });

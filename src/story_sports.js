@@ -127,7 +127,6 @@ export async function runJeonnong(g) {
   ]);
   await D.fade(true, { ms: 900 });
   g.advance(Math.max(60, 18.5 * 60 - Math.floor(g.minuteOfDay)));
-  s.energy = Math.max(0, s.energy - 30);
   D.end();
   await D.fade(false, { ms: 700 });
   st.bond(Object.fromEntries(mates.map((id) => [id, 1])));

@@ -12,7 +12,7 @@ export const CHAPTER = {
   kicker: '2장',
   title: '선배와 밥약',
   sub: '선배가 사 주는 첫 동네 밥',
-  reward: { money: 5000 },
+  reward: { xp: 50 }, // 퀘스트 보상은 경험치만 (사용자 2026-12-09, 예전엔 5,000원)
   stats: ({ s }) => [['맛집 수첩', `${Object.keys(s.food || {}).length}곳`]],
   steps: [
     {

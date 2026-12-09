@@ -43,7 +43,7 @@ export function openLife(g) {
 // 서울시립대학교 출석인정에 관한 지침 (학사내규 제40조): 학부생은 이루넷 → 대학행정으로 종강일 전까지 신청, 기한이 지나면 인정 안 됨.
 //   사유별 증빙을 붙인다 (예비군훈련 관련 서류, 가족관계증명서, 진단서는 '격리 필요' 문구가 있어야 함, 행사 참석 확인서 등).
 //   기말고사 기간에 생긴 사유는 이루넷으로 못 내고 담당 교원에게 직접. 온라인 강좌는 원칙적으로 빠진다.
-// 게임: 증빙 = s.proofs [{ day, kind, name }] — 예비군 훈련(story_army.js)·독감 진단서(체력 바닥으로 보건소, lifeAction 'clinic')는 인정, 보건소 진료확인서는 '격리 필요' 문구가 없어 반려
+// 게임: 증빙 = s.proofs [{ day, kind, name }] — 예비군 훈련(story_army.js)·독감 진단서(보건소 문진표에서 열이 펄펄 나요, lifeAction 'clinic')는 인정, 보건소 진료확인서는 '격리 필요' 문구가 없어 반려
 const mdOf = (day) => { const d = dateOfDay(day); return `${d.month}월 ${d.date}일`; };
 function openExcuse(g) {
   const s = g.s, m = Math.floor(g.minuteOfDay), t0 = Math.floor(g.day / TERM) * TERM;
@@ -118,7 +118,7 @@ export function openAudit(g) {
     <p class="small"><b>학과 조교</b> ${esc(tip)}</p>
     <p class="muted small">졸업 = 8학기 등록 · 교양·전공 최저학점 · 평점 2.00 · 졸업자격인증(외국어 + 사회봉사 30시간). 전공 최저학점은 학과마다 달라 요람을 봐야 해요.</p>`, [
     { label: '📝 TOEIC 보기 (응시료 52,500원)', sub: eng ? `지금 ${eng}점 · 다시 보기` : '외국어 인증용', disabled: s.money < 52500, keep: true, onClick: () => { s.money -= 52500; s.cert = { ...(s.cert || {}), eng: Math.max(eng || 0, 600 + Math.round(Math.random() * 8) * 25 + Math.min(100, (s.xp || 0) / 50)) }; g.toast(`📝 TOEIC ${s.cert.eng}점`, 'good'); openAudit(g); } },
-    { label: '🤝 사회봉사 하루 (5시간)', sub: `지금 ${vol}시간 · 체력 25`, disabled: s.energy < 25 || g.cineOpen, keep: true, onClick: () => { s.energy -= 25; g.advance(5 * 60); s.cert = { ...(s.cert || {}), vol: vol + 5 }; s.uostory = (s.uostory || 0) + 5; g.toast('🤝 사회봉사 5시간 · UOStory +5', 'good'); openAudit(g); } },
+    { label: '🤝 사회봉사 하루 (5시간)', sub: `지금 ${vol}시간`, disabled: g.cineOpen, keep: true, onClick: () => { g.advance(5 * 60); s.cert = { ...(s.cert || {}), vol: vol + 5 }; s.uostory = (s.uostory || 0) + 5; g.toast('🤝 사회봉사 5시간 · UOStory +5', 'good'); openAudit(g); } },
     { label: '닫기', cls: 'primary next' },
   ], { wide: true });
 }
@@ -335,16 +335,16 @@ export function lifeAction(g, P, a) {
   switch (a.type) {
     case 'clinic': { // 보건소: 학생회관 2층, 평일 9~18 (점심 12~13), 진료 무료 (14-1)
       const open = g.mainTurn('clinic') || (weekday && h >= 9 && h < 18 && !(h >= 12 && h < 13)); // 주 퀘스트 차례면 언제든
-      return { label: a.label, sub: !open ? '평일 09~18시 (점심 12~13시 쉼)' : F.clinic === g.day ? '오늘은 이미 진료받았어요' : '학생증만 있으면 무료 · 체력 +25 · 30분', disabled: !open || F.clinic === g.day,
+      return { label: a.label, sub: !open ? '평일 09~18시 (점심 12~13시 쉼)' : F.clinic === g.day ? '오늘은 이미 진료받았어요' : '학생증만 있으면 무료 · 30분', disabled: !open || F.clinic === g.day,
         onClick: async () => {
-          const flu = s.energy < 25; // 체력이 바닥난 채 오면 독감 → 동네 병원 진단서('격리 필요')는 출석인정이 된다 (openExcuse)
-          const r = await runClinic(g, P, flu); // 보건소 안 (facility.js): 학생증 → 문진표 → 약 → 침대
+          const r = await runClinic(g, P); // 보건소 안 (facility.js): 학생증 → 문진표 → 약 → 침대
           if (!r) return;
-          F.clinic = g.day; s.energy = Math.min(s.maxEnergy, s.energy + 25); g.advance(30);
+          const flu = r.flu; // 문진표에서 '열이 펄펄 나요' → 독감 → 동네 병원 진단서('격리 필요')는 출석인정이 된다 (openExcuse)
+          F.clinic = g.day; g.advance(30);
           g.emit('action', { type: 'clinic', place: P.id }); // 주 퀘스트 '새내기 행정 투어'
           if (!F.healthCert) F.healthCert = true;
           (s.proofs ||= []).push(flu ? { day: g.day, kind: 'flu', name: '병원 진단서 (독감 · 격리 필요)' } : { day: g.day, kind: 'clinic', name: '보건소 진료확인서' });
-          g.modal('🏥 보건소', `<p>진료를 받고 ${r.med}${eul(r.med)} 받았어요 (무료). 체력 +25</p>${flu ? '<p><b>독감 같대요.</b> 근처 병원에서 "격리 필요" 진단서를 뗐어요. 📱학교생활 → 출석인정 신청에 붙이면 빠진 수업이 공결이 돼요.</p>' : ''}<p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
+          g.modal('🏥 보건소', `<p>진료를 받고 ${r.med}${eul(r.med)} 받았어요 (무료).</p>${flu ? '<p><b>독감 같대요.</b> 근처 병원에서 "격리 필요" 진단서를 뗐어요. 📱학교생활 → 출석인정 신청에 붙이면 빠진 수업이 공결이 돼요.</p>' : ''}<p class="muted small">건강진단서도 같이 뗐어요 (생활관 입사 서류).<br>매주 목요일 14~16시엔 서울시동부병원 가정의학과 의사 선생님이 와요. 금연클리닉·재학생 건강검진도 해요.<br>마음이 힘들면 학생심리상담팀(법학관 322호)도 있어요.</p>`, [{ label: '확인', cls: 'primary next' }]);
         } };
     }
     case 'career': { // 대학일자리플러스센터: 학생회관 2층 205호 (15-1), 교환학생 (15-4)
@@ -364,11 +364,11 @@ export function lifeAction(g, P, a) {
           g.toast(`${r.icon} ${r.name}${eul(r.name)} 빌렸어요 · 반납일 ${mdOf(F.itLoan.due)} · 가방(Tab)에 있어요`, 'good'); g.refreshHUD(); g.save();
         } };
     }
-    case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기. 주 퀘스트 차례면 체력이 가득이어도 (mainTurn)
-      return { label: a.label, sub: '30분 · 체력 +10 · 무료', disabled: s.energy >= s.maxEnergy && !g.mainTurn('lounge'), onClick: async () => {
+    case 'lounge': // 학생라운지 (21세기관 101호, 16-8): 쉬기
+      return { label: a.label, sub: '30분 · 무료', onClick: async () => {
         const r = await runLounge(g, P); // 라운지 안 (facility.js): 자리 고르기 → 30분
         if (!r) return;
-        s.energy = Math.min(s.maxEnergy, s.energy + 10); g.advance(30); g.emit('action', { type: 'lounge', place: P.id }); g.toast(`🛋️ ${r.line}. 체력 +10`, 'good'); g.refreshHUD(); g.save();
+        g.advance(30); g.emit('action', { type: 'lounge', place: P.id }); g.toast(`🛋️ ${r.line}`, 'good'); g.refreshHUD(); g.save();
       } };
     case 'dormlife': return { label: a.label, sub: s.dorm?.in ? `벌점 ${s.dorm.pen || 0} / 10점` : s.dorm?.out ? '퇴거됐어요 (다음 학기에 다시 신청)' : '입사 신청 (건강진단서 필요)', onClick: () => dormMenu(g) };
     case 'snackline': { // 시험기간 학생회 야식사업: 중간·기말 주 저녁 8~10시. 줄 서기 → 학생증 확인 → 간식 (해마다 학생회 공지라 시간은 게임 값, 20장 10번)
@@ -490,7 +490,7 @@ function dormMenu(g) {
     <p class="muted small">2일 이상 외박은 하루 전에 외박신청서. 세탁실·체력단련실 06~01시. 이성 숙소 무단출입·부탄가스 반입은 바로 퇴실.</p>`, [
     { label: '📦 택배실에서 택배 찾기', sub: F.parcel === g.day ? '오늘은 찾았어요' : '1층 택배실', disabled: F.parcel === g.day, onClick: () => { F.parcel = g.day; g.advance(10); const id = ['banana', 'kimbap'][Math.floor(Math.random() * 2)]; s.inv[id] = (s.inv[id] || 0) + 1; g.toast(`📦 집에서 온 택배! ${ITEMS[id].icon} ${ITEMS[id].name}`, 'good'); dormMenu(g); } },
     { label: '📝 외박 신청서 내기', sub: F.overnight === g.day ? '냈어요' : '집에 자고 올 땐 미리', disabled: F.overnight === g.day, onClick: () => { F.overnight = g.day; g.toast('📝 외박 신청 완료'); dormMenu(g); } },
-    { label: '🏠 본가에서 자고 오기', sub: F.overnight === g.day ? '외박 신청했어요 · 체력 가득' : '외박 신청 안 하면 벌점!', disabled: g.hour < 17, onClick: () => goHome(g) },
+    { label: '🏠 본가에서 자고 오기', sub: F.overnight === g.day ? '외박 신청했어요' : '외박 신청 안 하면 벌점!', disabled: g.hour < 17, onClick: () => goHome(g) },
     { label: '🌙 저녁 자유시간', sub: F.dormEve === g.day ? '오늘은 끝' : '방에서 무엇을 할까?', disabled: F.dormEve === g.day || g.hour < 18, onClick: () => dormEvening(g) },
     { label: '닫기' },
   ]);
@@ -498,19 +498,19 @@ function dormMenu(g) {
 // 외박: 신청서를 냈으면 그냥 다녀오고, 안 냈으면 무단 외박 벌점 (게임 값 5점)
 function goHome(g) {
   const s = g.s, D = s.dorm, ok = s.flags.overnight === g.day;
-  g.advance((g.day + 1) * 1440 + 8 * 60 - s.t); s.energy = s.maxEnergy;
+  g.advance((g.day + 1) * 1440 + 8 * 60 - s.t);
   if (!ok) D.pen = (D.pen || 0) + 5;
   const out = D.pen >= 10;
   if (out) s.dorm = { in: false, out: g.term, pen: D.pen };
-  g.modal(ok ? '🏠 집밥 먹고 왔다' : '⚠️ 무단 외박', ok ? '<p>엄마 밥 먹고 푹 잤다. 체력 가득!</p>' : `<p>외박 신청서를 안 내서 무단 외박 벌점 5점. 누적 ${D.pen}점</p>${out ? '<p class="pt-warn">벌점 10점이라 생활관에서 나가야 해요.</p>' : ''}`, [{ label: '확인', cls: 'primary next' }]);
+  g.modal(ok ? '🏠 집밥 먹고 왔다' : '⚠️ 무단 외박', ok ? '<p>엄마 밥 먹고 푹 잤다.</p>' : `<p>외박 신청서를 안 내서 무단 외박 벌점 5점. 누적 ${D.pen}점</p>${out ? '<p class="pt-warn">벌점 10점이라 생활관에서 나가야 해요.</p>' : ''}`, [{ label: '확인', cls: 'primary next' }]);
   g.refreshHUD(); g.save();
 }
 function dormEvening(g) {
   const s = g.s, D = s.dorm;
   s.flags.dormEve = g.day;
-  const opts = [['🍜 방에서 몰래 라면 끓이기', 8, '사감 선생님께 들켰다! 방 안 취사 벌점 8점'], ['🛵 배달 음식 방으로 시키기', 5, '배달은 1층에서 받아야 해요. 벌점 5점'], ['🎮 친구들 불러 밤새 게임', 5, '옆방 민원… 소음 벌점 5점'], ['📚 조용히 과제하고 자기', 0, '평화로운 밤. 체력 +10']];
+  const opts = [['🍜 방에서 몰래 라면 끓이기', 8, '사감 선생님께 들켰다! 방 안 취사 벌점 8점'], ['🛵 배달 음식 방으로 시키기', 5, '배달은 1층에서 받아야 해요. 벌점 5점'], ['🎮 친구들 불러 밤새 게임', 5, '옆방 민원… 소음 벌점 5점'], ['📚 조용히 과제하고 자기', 0, '평화로운 밤.']];
   g.modal('🌙 생활관 저녁', '<p>룸메이트: "배고프다… 뭐 할래?"</p>', opts.map(([t, p, msg]) => ({ label: t, onClick: () => {
-    if (p) { D.pen = (D.pen || 0) + p; } else s.energy = Math.min(s.maxEnergy, s.energy + 10);
+    if (p) D.pen = (D.pen || 0) + p;
     const out = D.pen >= 10;
     if (out) { s.dorm = { in: false, out: g.term, pen: D.pen }; }
     g.modal(out ? '🚪 퇴거 통보' : p ? '⚠️ 벌점' : '🌙 굿나잇', `<p>${msg}</p>${out ? '<p class="pt-warn">누적 벌점 10점 이상이라 생활관에서 나가야 해요.</p>' : p ? `<p>누적 벌점 ${D.pen}점 (10점이면 퇴거)</p>` : ''}`, [{ label: '확인', cls: 'primary next' }]);

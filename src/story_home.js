@@ -152,7 +152,6 @@ export async function runHome(g) {
   await D.caption('며칠 뒤', { sub: '다시 서울로. 다음 학기도 힘내자', ms: 1800 });
   D.end();
   await D.fade(false, { ms: 700 });
-  s.energy = s.maxEnergy;
   g.gainXP(g.boost ? g.boost(40) : 40);
-  g.toast('🏠 평택 다녀왔어요! 체력이 가득 찼어요', 'gold');
+  g.toast('🏠 평택 다녀왔어요!', 'gold');
 }

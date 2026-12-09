@@ -72,7 +72,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bar-row em { font-style: normal; text-align: right; color: var(--muted); font-size: 11px; }
 .bar { height: 6px; background: rgba(255,255,255,.2); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 50%; transition: width .3s; }
-.bar.energy i { background: #f2a65a; }
 .bar.xp i { background: #6cc4ff; }
 .stats { display: flex; justify-content: space-between; margin-top: 9px; font-size: 12px; }
 

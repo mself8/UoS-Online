@@ -530,10 +530,9 @@ export async function runMT(g) {
   g.advance(Math.max(60, (g.day + 1) * 1440 + 12 * 60 - s.t));
   g.player.place(home[0], home[1], g.player.heading);
   s.money -= Math.min(s.money, MT.fee);
-  s.energy = Math.min(s.energy, s.maxEnergy * 0.3);
   D.end();
   await D.fade(false, { ms: 900 });
   st.bond(Object.fromEntries(GO.map((id) => [id, 1])));
   g.gainXP(g.boost ? g.boost(60) : 60);
-  g.toast(`🚆 총MT 끝! 회비 ₩${MT.fee.toLocaleString('ko-KR')} · 밤을 새워 체력이 바닥이에요`, 'gold');
+  g.toast(`🚆 총MT 끝! 회비 ₩${MT.fee.toLocaleString('ko-KR')} · 밤을 새웠어요`, 'gold');
 }

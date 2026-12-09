@@ -2,7 +2,7 @@
 // 단톡방(chat.js)에서 '콜!' 한 번개 시간에 그 가게 앞에서 E → 가게 안 작은 세트(cine.js setPiece)에서 동기들과 둘러앉는다.
 // 흐름: 가게 이름 자막 → 테이블을 천천히 도는 카메라, 말하는 사람 비추기 → (19) 고기 뒤집기 → 잔 받기(술·음료 고르기) → 건배 타이밍
 //   → 대화 고르기 → 한 잔 더?(주량 막대) → 단체 사진 → 계산(N빵) → 가게 앞으로, 두 시간 뒤.
-//   주량 막대가 차면 화면이 흔들리고 흐려지다 눈이 감기듯 암전 → 다음 날 아침 기숙사 (체력 깎임, 단톡방에 "어제 기억나?"와 흐릿한 사진)
+//   주량 막대가 차면 화면이 흔들리고 흐려지다 눈이 감기듯 암전 → 다음 날 아침 기숙사 (단톡방에 "어제 기억나?"와 흐릿한 사진)
 // 가게 자리·메뉴는 food_spots.js (네이버 플레이스). 1인 계산(cost)은 메뉴 값으로 어림잡은 게임 값이다.
 import * as THREE from 'three';
 import { makeCharacter } from './player.js';
@@ -573,7 +573,6 @@ export async function runMeetup(g, inv) {
     const home = g.placeById.dorm?.spot || P.spot;
     g.advance((g.day + 1) * 1440 + 9 * 60 - s.t);
     g.player.place(home[0], home[1], g.player.heading);
-    s.energy = Math.min(s.energy, s.maxEnergy * 0.3);
     // 눈을 뜨면 기숙사 천장: 흐릿하다 또렷해진다
     const W = wakeRoom(), O2 = V(home[0], g.world.groundAt(home[0], home[1]) + 400, home[1]);
     W.position.copy(O2);
@@ -591,13 +590,12 @@ export async function runMeetup(g, inv) {
   } else {
     g.advance(Math.max(90, inv.at + 120 - t0));
     g.player.place(px, pz, g.player.heading);
-    s.energy = Math.min(s.maxEnergy, s.energy + 15);
   }
   D.end();
   await D.fade(false, { ms: 900 });
   st.bond(bonds);
   g.gainXP(25);
-  g.toast(out ? `🥴 어떻게 기숙사에 왔는지 기억이 안 난다… 체력이 바닥이에요${cost ? ` · ${won(cost)}` : ''}`
+  g.toast(out ? `🥴 어떻게 기숙사에 왔는지 기억이 안 난다…${cost ? ` · ${won(cost)}` : ''}`
     : `${m.icon} ${m.name} 번개 끝! ${cost ? `${won(cost)} · ` : ''}경험치 +25`, out ? '' : 'gold');
   return { blackout: out, photo: !out };
 }

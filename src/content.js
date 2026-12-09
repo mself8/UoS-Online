@@ -212,7 +212,7 @@ export const PLACES = [
   { id: 'sc', name: '학생회관', icon: '🍚', b: '학생회관', stamp: true, actions: [
     { type: 'eat', rest: 'sc1' }, { type: 'eat', rest: 'sc2' },
     { type: 'shop', label: '서점 들르기', shop: 'books' },
-    { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2, cost: 22 },
+    { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2 },
     { type: 'cert', label: '🖨️ 무인 증명서 발급기 (2층 학생서비스센터 앞)', where: '학생회관 2층' },
     { type: 'notices', label: '📌 학교 공지 게시판' }, // 실제 학교 누리집 공지 (notices.js)
     { type: 'scholar', label: '🎓 학생서비스센터 장학 창구 (2층)' },
@@ -260,8 +260,8 @@ export const PLACES = [
     { type: 'sleep', label: '내 방에서 자기' },
     { type: 'dormlife', label: '🏠 생활관 생활 (입사 · 택배 · 외박 · 저녁)' },
   ] },
-  { id: 'wellness', name: '웰니스센터', icon: '🏋️', b: '웰니스센터', actions: [{ type: 'exercise', label: '운동하기', gain: 2 }, { type: 'lecture', subject: 'sport' }] },
-  { id: 'field', name: '운동장', icon: '⚽', area: '운동장', campus: true, stamp: true, actions: [{ type: 'exercise', label: '트랙 달리기', gain: 1 }, { type: 'jeonnong', label: '⚽ 전농체전 학과 대항 축구' }] },
+  { id: 'wellness', name: '웰니스센터', icon: '🏋️', b: '웰니스센터', actions: [{ type: 'exercise', label: '운동하기' }, { type: 'lecture', subject: 'sport' }] },
+  { id: 'field', name: '운동장', icon: '⚽', area: '운동장', campus: true, stamp: true, actions: [{ type: 'exercise', label: '트랙 달리기' }, { type: 'jeonnong', label: '⚽ 전농체전 학과 대항 축구' }] },
   { id: 'pond', name: '하늘못', icon: '🌊', area: '하늘못', stamp: true, actions: [{ type: 'wish', label: '동전 던지고 소원 빌기' }] },
   { id: 'jajuteo', name: '자주터', icon: '🌳', area: '자주터', stamp: true, actions: [{ type: 'rest', label: '벤치에 앉아 쉬기' }] },
   { id: 'peak', name: '배봉산 정상', icon: '⛰️', poi: { cat: 'peak' }, r: 18, stamp: true, actions: [{ type: 'view', label: '서울 내려다보기' }] },
@@ -271,14 +271,14 @@ export const PLACES = [
   //   전농관 1층 'Cafe 이룸 & 이루매#'(카페와 이루매 굿즈샵), 학생회관 1층 카페, 학생회관 지하 1층 CU 편의점, 지하 1층 B120 복사실(글뱅크).
   //   값은 찾지 못해 게임용 어림값이다
   { id: 'irum', name: '카페 이룸·이루매샵', icon: '☕', b: '전농관', actions: [
-    { type: 'cafe', label: '☕ 카페 이룸 아메리카노', drink: '아메리카노', price: 2500, energy: 15 },
+    { type: 'cafe', label: '☕ 카페 이룸 아메리카노', drink: '아메리카노', price: 2500 },
     { type: 'shop', label: '🧸 이루매 굿즈샵 둘러보기', shop: 'goods' },
   ] },
-  { id: 'sccafe', name: '학생회관 카페', icon: '☕', b: '학생회관', actions: [{ type: 'cafe', label: '☕ 1층 카페 라테', drink: '카페라테', price: 3000, energy: 17 }] },
+  { id: 'sccafe', name: '학생회관 카페', icon: '☕', b: '학생회관', actions: [{ type: 'cafe', label: '☕ 1층 카페 라테', drink: '카페라테', price: 3000 }] },
   { id: 'sccu', name: '학생회관 CU', icon: '🏪', b: '학생회관', actions: [{ type: 'shop', label: '🏪 지하 1층 CU 편의점', shop: 'cvs' }] },
   { id: 'print', name: '복사실 (학생회관 B120)', icon: '🖨️', b: '학생회관', actions: [{ type: 'print', label: '🖨️ 과제 출력하기 (흑백 10장)', price: 500 }] },
-  { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', drink: '아메리카노', price: 2500, energy: 15 }] },
-  { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', drink: '카페라테', price: 3500, energy: 18 }] },
+  { id: 'cafe1', name: '프리존', icon: '☕', poi: { cat: 'cafe', name: '프리존' }, r: 9, actions: [{ type: 'cafe', label: '아메리카노 한 잔', drink: '아메리카노', price: 2500 }] },
+  { id: 'cafe2', name: '카페베네', icon: '☕', poi: { cat: 'cafe', name: '카페베네' }, r: 9, actions: [{ type: 'cafe', label: '라테 한 잔', drink: '카페라테', price: 3500 }] },
   // 수강신청 풀코스 (sugang.js): 정문 앞 레드포스 PC방 시립대점 (전농로 222 3층, 네이버 플레이스 37.58394, 127.05362 → 게임 좌표)
   { id: 'pcbang', name: '레드포스 PC방', icon: '🖥️', point: [-518.7, -92.9], r: 8, sign: { cat: 'internet_cafe', name: '레드포스 PC방' }, actions: [{ type: 'sugang', label: '🖥️ 수강신청 하기 (장바구니 → 정각 광클)' }, { type: 'ttedit' }] },
   // 아크(ARK) PC방: 망우로 74 지하 1층, 회기역 동쪽 (조사 places_offcampus.md 4번, 네이버 플레이스 37.5896075, 127.0613778 → 게임 좌표). 수강신청 두 번째 자리
@@ -309,11 +309,11 @@ export const PLACES = [
 export const SHOPS = {
   cvs: [
     { id: 'churu', name: '고양이 간식', price: 1500, desc: '캠퍼스 고양이와 친해지는 지름길' },
-    { id: 'kimbap', name: '삼각김밥', price: 1300, desc: '체력 +18' },
-    { id: 'banana', name: '바나나우유', price: 1700, desc: '체력 +12' },
-    { id: 'ramen', name: '컵라면', price: 1500, desc: '체력 +22 (10분)' },
-    { id: 'choco', name: '초코바', price: 1200, desc: '체력 +10' },
-    { id: 'energy', name: '에너지 음료', price: 2000, desc: '체력 +28' },
+    { id: 'kimbap', name: '삼각김밥', price: 1300, desc: '편의점 대표 한 끼' },
+    { id: 'banana', name: '바나나우유', price: 1700, desc: '달달한 단지 우유' },
+    { id: 'ramen', name: '컵라면', price: 1500, desc: '뜨끈한 국물 (10분)' },
+    { id: 'choco', name: '초코바', price: 1200, desc: '당 충전' },
+    { id: 'energy', name: '에너지 음료', price: 2000, desc: '밤샘 공부의 친구' },
     { id: 'candy', name: '집중 사탕', price: 1000, desc: '먹고 나서 처음 하는 공부, 수업 경험치 1.5배' },
   ],
   books: [
@@ -334,13 +334,13 @@ export const SHOPS = {
 
 export const ITEMS = {
   churu: { name: '고양이 간식', icon: '🐟' },
-  kimbap: { name: '삼각김밥', icon: '🍙', use: { energy: 18 } },
-  banana: { name: '바나나우유', icon: '🍌', use: { energy: 12 } },
-  ramen: { name: '컵라면', icon: '🍜', use: { energy: 22, min: 10 } },
-  choco: { name: '초코바', icon: '🍫', use: { energy: 10 } },
-  energy: { name: '에너지 음료', icon: '🥤', use: { energy: 28 } },
+  kimbap: { name: '삼각김밥', icon: '🍙', use: {} },
+  banana: { name: '바나나우유', icon: '🍌', use: {} },
+  ramen: { name: '컵라면', icon: '🍜', use: { min: 10 } },
+  choco: { name: '초코바', icon: '🍫', use: {} },
+  energy: { name: '에너지 음료', icon: '🥤', use: {} },
   candy: { name: '집중 사탕', icon: '🍬', use: { focus: 1 } },
-  tteok: { name: '개교기념 떡', icon: '🍡', use: { energy: 20 } },
+  tteok: { name: '개교기념 떡', icon: '🍡', use: {} },
   note: { name: '요약 노트', icon: '📝' },
   pen: { name: '형광펜 세트', icon: '🖍️' },
   postcard: { name: '캠퍼스 엽서', icon: '💌' },
@@ -351,7 +351,7 @@ export const ITEMS = {
   printout: { name: '과제 출력물', icon: '📄' },
   cert: { name: '재학증명서', icon: '📃' },
   certGrade: { name: '성적증명서', icon: '📃' },
-  plush: { name: '이루매 인형', icon: '🧸', use: { energy: 30, daily: true, text: '이루매 인형을 꼭 껴안았다. 힘이 난다!' } },
+  plush: { name: '이루매 인형', icon: '🧸', use: { daily: true, text: '이루매 인형을 꼭 껴안았다. 힘이 난다!' } },
   badge: { name: '개교기념 배지', icon: '🎖️' },
   fest: { name: '대동제 손목밴드', icon: '🎟️' },
   blossom_photo: { name: '벚꽃 사진', icon: '🖼️' },
@@ -386,7 +386,7 @@ export const IRUMAE_STICKERS = [
 export const IRUMAE_GIFTS = [
   { n: 3, item: 'keyring', text: '스티커 3장! 이루매가 키링을 선물했어요' },
   { n: 6, item: 'tumbler', text: '스티커 6장! 이루매가 시립대 텀블러를 선물했어요' },
-  { n: 12, item: 'plush', text: '스티커 12장 모두 모았어요! 이루매 인형과 함께 최대 체력 +10', maxEnergy: 10 },
+  { n: 12, item: 'plush', text: '스티커 12장 모두 모았어요! 이루매 인형을 받았어요' },
 ];
 export const IRUMAE_HELLO = [
   '이루매가 날개를 파닥이며 반겨요.',
@@ -400,11 +400,11 @@ export const CAMPUS_EVENTS = {
   foodtruck: { name: '푸드트럭', icon: '🚚', place: 'changgong', at: [119, -125.5], hours: [11, 19], prop: 'cart', color: '#e0533d',
     news: '창공관과 인문학관 사이 중앙로에 푸드트럭 세 대가 왔어요',
     trucks: [
-      { name: '닭꼬치', color: '#e0533d', menu: [{ name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }] },
-      { name: '와플', color: '#d9862b', menu: [{ name: '와플', icon: '🧇', price: 3000, energy: 18 }] },
-      { name: '회오리 감자', color: '#3f7fc0', menu: [{ name: '회오리 감자', icon: '🥔', price: 4000, energy: 30 }] },
+      { name: '닭꼬치', color: '#e0533d', menu: [{ name: '닭꼬치', icon: '🍢', price: 3500 }] },
+      { name: '와플', color: '#d9862b', menu: [{ name: '와플', icon: '🧇', price: 3000 }] },
+      { name: '회오리 감자', color: '#3f7fc0', menu: [{ name: '회오리 감자', icon: '🥔', price: 4000 }] },
     ],
-    menu: [{ name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '와플', icon: '🧇', price: 3000, energy: 18 }, { name: '회오리 감자', icon: '🥔', price: 4000, energy: 30 }] },
+    menu: [{ name: '닭꼬치', icon: '🍢', price: 3500 }, { name: '와플', icon: '🧇', price: 3000 }, { name: '회오리 감자', icon: '🥔', price: 4000 }] },
   // 버스킹은 날마다 하늘못, 자주터, 대강당 앞 중 한 곳 (places). news·BUSKING_LINES 의 {at} 은 그 장소 이름
   busking: { name: '버스킹 공연', icon: '🎸', place: 'pond', places: ['pond', 'jajuteo', 'hall'], hours: [16, 21], prop: 'stage', color: '#2f6fb3',
     news: '{at} 앞에서 버스킹 공연이 열려요' },
@@ -423,17 +423,17 @@ export const CAMPUS_EVENTS = {
     news: '새 학기 동아리 박람회! 자주터에 분과별 동아리 천막이 줄지어 섰어요', stalls: 'branches' },
   blossom: { name: '벚꽃 주말', icon: '🌸', place: 'pond', hours: [10, 20], prop: 'tent', color: '#e58fb0',
     news: '벚꽃 주말! 하늘못 앞에서 벚꽃 음료와 사진 부스가 열려요',
-    menu: [{ name: '벚꽃 라테', icon: '🌸', price: 3500, energy: 18 }, { name: '딸기 찹쌀떡', icon: '🍓', price: 2500, energy: 14 }] },
+    menu: [{ name: '벚꽃 라테', icon: '🌸', price: 3500 }, { name: '딸기 찹쌀떡', icon: '🍓', price: 2500 }] },
   festival: { name: '대동제', icon: '🎆', place: 'field', hours: [12, 23], prop: 'stage', color: '#b23a8a',
     news: '대동제 기간! 운동장에서 공연과 먹거리 부스가 열려요',
-    menu: [{ name: '떡볶이', icon: '🌶️', price: 3000, energy: 22 }, { name: '닭꼬치', icon: '🍢', price: 3500, energy: 25 }, { name: '슬러시', icon: '🧊', price: 2000, energy: 10 }] },
+    menu: [{ name: '떡볶이', icon: '🌶️', price: 3000 }, { name: '닭꼬치', icon: '🍢', price: 3500 }, { name: '슬러시', icon: '🧊', price: 2000 }] },
 };
 // 동아리 박람회 (학기 둘째 주 평일, 자주터): 천막마다 동아리 하나. 한 곳에 들면 혜택이 있고, 다음 박람회 때 바꿀 수 있다
 // 동아리 혜택: 가입한 동아리의 buff 로 정해진다 (기본은 분과마다, 봉사 동아리는 volunteer)
 export const CLUB_PERKS = {
   band: '버스킹·대동제 공연 보기 경험치 2배',
   photo: '이루매를 찾으면 경험치 +20',
-  hiking: '배봉산 정상에서 서울을 내려다보면 체력 +30',
+  hiking: '배봉산 정상에서 서울을 내려다보면 경험치 +30',
   volunteer: '분실물을 돌려주면 경험치 2배',
   coding: '이루매 깜짝 퀴즈 상금 2배',
 };
@@ -561,7 +561,6 @@ export const PEOPLE = [
     talk: [
       '시험 기간엔 중앙도서관 자리 잡기가 전쟁이야. 미리미리 와.',
       '공부하면 경험치가 꽤 올라. 수업 퀴즈는 요약 노트가 있으면 훨씬 쉬워져. 학생회관 서점에서 팔아.',
-      '체력이 바닥나면 걸음이 느려져. 학식 먹고, 밤엔 기숙사에서 푹 자.',
     ],
   },
   // 이스터에그 (사용자 2026-12-07 "고상기 교수님(창공관 근처)이랑 대화하면 오백만 원 입금"): 창공관 남쪽 광장. 연구 분야·연구실은 professors_data.js
@@ -587,7 +586,6 @@ export const PEOPLE = [
 // 동네 맛집 (맛집 수첩): 음식점·카페·술집 자료와 출처는 food_spots.js
 export { FOOD_SPOTS };
 export const FOOD_TYPES = { food: '음식점', cafe: '카페', bar: '술집' };
-export const foodEnergy = (m) => Math.min(60, Math.round(m.price / 250));
 PLACES.push(...FOOD_SPOTS.map((f) => ({ id: `food_${f.id}`, name: f.name, icon: f.icon, poi: { cat: f.cat || 'restaurant', name: f.poi, campus: false }, r: 7, food: f.id, actions: f.menu.map((m) => ({ type: 'food', spot: f.id, dish: m.name })) })));
 // 지도 자료(OSM) 점이 옛 자리에 있는 교내 시설: 이름·종류가 같은 점을 옮긴다 (addFoodPois 에서)
 //   서울시립대학교우체국(우편취급국): OSM 점은 학생회관 안 (45.7, -60.8)인데 지금은 자연과학관 1층 (사용자 2026-12-09 "최근 정보로는 학생회관이 아니라
@@ -623,13 +621,13 @@ export const MAIN_QUESTS = [
   // 교내 심부름 (구현계획 E '새내기 행정 투어'): 학교 시설을 직접 써 본다. 옛 저장의 진행은 s.tour (앞 셋)
   { id: 'admin', title: '새내기 행정 투어', desc: '학교 시설을 직접 써 봐요',
     goal: { tour: [['libseat'], ['print'], ['cafe', 'irum'], ['clinic'], ['lounge']], names: ['중앙도서관 좌석 발권기', '학생회관 지하 복사실 출력', '전농관 카페 이룸', '학생회관 2층 보건소', '21세기관 학생라운지'], at: ['lib', 'print', 'irum', 'sc', 'c21'] },
-    target: 'tour', reward: { xp: 60, money: 3000 } },
+    target: 'tour', reward: { xp: 60 } },
   { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회 천막(언제든)에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
   { id: 'bobyak', title: '선배와 밥약', desc: '정송윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },
   // 교내 심부름 2 (errands.js) + 학사 (uoslife.js 국가장학금·등록금 고지서). 옛 저장의 진행은 s.tours.scholar (앞 셋)
   { id: 'money', title: '장학금·등록금 챙기기', desc: '장학금 서류를 내고, 국가장학금과 등록금 고지서를 알아봐요',
     goal: { tour: [['cert'], ['post'], ['scholar'], ['nscholar'], ['bill']], names: ['무인 발급기에서 재학증명서 떼기', '자연과학관 우편취급국에서 등기 부치기', '학생회관 2층 장학 창구에 신청서 내기', '국가장학금 신청 (가방 → 📱 학교생활)', '등록금 고지서 보기 (가방 → 📱 학교생활)'],
-      at: ['sc', 'natb', 'sc', null, null], key: 'scholar', label: '장학금·등록금' }, target: 'tour', reward: { xp: 60, money: 5000 } },
+      at: ['sc', 'natb', 'sc', null, null], key: 'scholar', label: '장학금·등록금' }, target: 'tour', reward: { xp: 60 } },
   // 총MT (story_mt.js)
   { id: 'mt', title: '새내기 총MT', desc: '회기역에 가면 출발! 경의중앙선으로 상봉역에 가서 경춘선을 타고 대성리로 1박 2일',
     say: '📢 총MT 간다!! 회기역으로 오면 바로 출발 🚆 상봉역에서 경춘선 타고 대성리 1박 2일, 회비 4만원!', goal: { action: 'mt' }, target: 'place:hoegi', reward: { xp: 40 } },
@@ -666,8 +664,8 @@ const inv = (g, kind) => { const v = g.chat?.invite?.(); return !!v && v.kind ==
 export const SIDE_QUESTS = [
   // 혼자 언제든
   { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 동전을 던지고 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
-  { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 서울을 내려다봐요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60, money: 5000 } },
-  { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100, money: 20000 } },
+  { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 서울을 내려다봐요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60 } },
+  { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100 } },
   { id: 'food', title: '맛집 수첩 10곳', desc: '동네 맛집 10곳에서 먹어 맛집 수첩을 채워요', goal: { test: (g) => Object.keys(g.s.food || {}).length >= 10 }, reward: { xp: 60 } },
   // 회기역에서 후문 찾아가기가 어려워서 나온 퀘스트 (사용자 2026-12-07): 수락하면 회기역으로 안내하고, 도착하면 바로 시작
   { id: 'dungeon', title: '후문던전', desc: '수락하고 회기역에 가면 시작 · 미니맵 없이 4분 안에 후문을 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:hoegi', reward: { xp: 40 } },
