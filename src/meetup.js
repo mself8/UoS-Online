@@ -40,6 +40,18 @@ MEETS.bday = { place: 'sc', name: '학생회관 앞 (명석이가 부름)', shor
 // 종강총회 (story_end.js): 마지막 기말고사를 본 날 방장이 단톡방에 올린다. 자리는 19고깃집 고기 불판
 MEETS.jong = { ...MEETS.ilgu, name: '종강총회 (일구19고깃집)', short: '종강총회', icon: '🎉', hour: 19, special: true, sub: '종강총회',
   ask: ['🎉 종강!!! 저녁 7시 19고깃집에서 종강총회 하자! 다들 와~'] };
+// 일일호프 (사용자 2026-12-09 "일일호프 넣자"): 과 학생회가 하루 동안 정문 공사판을 빌려 연다. 티켓값이 한 사람 계산, 끝에 경품 추첨 (raffle).
+//   학기마다 한 번 중간고사 다음 주에 방장이 단톡방에 (chat.js), 서브 퀘스트로도. 술게임은 그날 고른 하나 (drinkGame).
+//   에브리타임 자유게시판의 공사판 일일호프 글(큰 화면 야구 중계·경품·사전 예약)을 읽고 정함 (원문은 옮기지 않음)
+MEETS.hof = { ...MEETS.gongsa, name: '학생회 일일호프 (공사판)', short: '일일호프', icon: '🎟️', hour: 19, cost: 10000, drink: '생맥주', special: true, sub: '과 학생회 일일호프', raffle: true,
+  ask: ['🎟️ 오늘 우리 과 학생회 일일호프 한대! 정문 공사판, 티켓 만 원에 안주 포함이래. 같이 갈 사람!'],
+  hello: (A, B) => [{ who: A, text: '왔다! 입구에서 학생회 선배가 티켓 확인하더라. 여기 앉아!' }, { who: B, text: '서빙도 학생회 선배들이 한대 ㅋㅋ 이따 경품 추첨도 있어!' }] };
+// 축제 학과 주점 (사용자 2026-12-09 "축제 때 학과 부스 주점"): 대동제 때 운동장 쪽에 천막을 치고 과 학생회가 연다. 바깥 천막 세트 (table 'booth').
+//   대동제 날짜나 주 퀘스트 '대동제 마지막 밤' 차례에 방장이 단톡방에 (chat.js). 무대 공연(밤 9시, story_fest.js) 앞 저녁 6시 반.
+//   메뉴는 게임에서 정한 것. 에타의 축제 주점 글(합석 강요 없음, 테이블비)을 읽고 정함 (원문은 옮기지 않음)
+MEETS.jujeom = { place: 'field', name: '우리 과 주점 (운동장 천막)', short: '과 주점', icon: '🏮', hour: 18.5, cost: 8000, table: 'booth', drink: '막걸리', special: true, sub: '대동제 학과 주점',
+  ask: ['🏮 대동제 우리 과 주점 열었어!! 운동장 쪽 천막이야. 학생회 선배들이 파전 부친대 ㅋㅋ 다들 와!'],
+  hello: (A, B) => [{ who: A, text: '왔어? 여기가 우리 과 천막! 파전 방금 나왔어.' }, { who: B, text: '축제 주점은 역시 밖에서 먹어야 제맛이지. 무대 소리 들려?' }] };
 export const placeOf = (m) => m.place || `food_${m.spot}`;
 
 // 둘러앉는 자리 (테이블 가운데가 원점, 앞쪽 +z). 0 = 나
@@ -97,19 +109,55 @@ function pajeonTex() {
   });
 }
 
-function buildRoom(m, people) {
+// 축제 주점 앞 띠: 과 이름과 차림표 (게임에서 정한 메뉴)
+function boothTex(dept) {
+  return canvasTex(1024, 512, (x, w, h) => {
+    x.fillStyle = '#7a1f2b'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = '#ffd27a'; x.lineWidth = 10; x.strokeRect(18, 18, w - 36, h - 36);
+    x.fillStyle = '#fff3d6'; x.textAlign = 'center'; x.font = `800 80px ${FONT}`; x.fillText(`${dept} 주점`, w / 2, 125);
+    x.font = `600 50px ${FONT}`;
+    ['해물파전', '어묵탕', '소떡소떡', '수박화채'].forEach((t, i) => x.fillText(t, w / 2 + (i % 2 ? 210 : -210), 255 + Math.floor(i / 2) * 85));
+    x.font = `500 34px ${FONT}`; x.fillStyle = '#ffd27a'; x.fillText('2026 대동제 · 합석 강요 없어요!', w / 2, 450);
+  });
+}
+// 천막 둘레 밤 축제: 짙은 하늘, 멀리 다른 천막들, 알록달록 불빛 (둘러싼 원통 안쪽에 감는다)
+function festTex() {
+  const t = canvasTex(1024, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#070b1c'); g.addColorStop(0.7, '#1a1830'); g.addColorStop(1, '#2b2233');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.globalAlpha = 0.35;
+    for (let i = 0; i < 9; i++) { const cx = 60 + i * 115; x.fillStyle = i % 2 ? '#e9e4da' : '#d9e2ea'; x.beginPath(); x.moveTo(cx - 50, 190); x.lineTo(cx, 156); x.lineTo(cx + 50, 190); x.fill(); x.fillRect(cx - 46, 190, 92, 40); }
+    const cols = ['#ffcf6a', '#ff7a5a', '#7ad0ff', '#ffffff', '#ff9ad6', '#b5ff8a'];
+    x.globalAlpha = 0.7;
+    for (let i = 0; i < 60; i++) {
+      const cx = (i * 71) % w, cy = 110 + ((i * 37) % 80), r = 5 + (i % 4) * 4, gg = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      gg.addColorStop(0, cols[i % cols.length]); gg.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gg; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    x.globalAlpha = 1;
+  });
+  t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1);
+  return t;
+}
+
+function buildRoom(m, people, dept) {
   const grp = new THREE.Group();
   grp.name = `${m.name} (번개 세트)`;
   const B = Boxes(), lam = (o) => new THREE.MeshLambertMaterial(o);
   const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); grp.add(o); return o; };
-  const RX = 3.4, RZ = 2.6, H = 2.75;
-  const floor = m.table === 'grill' ? '#8a8580' : '#7a5c42', wall = '#efe4d2';
+  const RX = 3.4, RZ = 2.6, H = 2.75, booth = m.table === 'booth';
+  const floor = booth ? '#5d5a54' : m.table === 'grill' ? '#8a8580' : '#7a5c42', wall = '#efe4d2';
   // 방: 바닥, 벽 넷, 어두운 천장, 벽 아래 나무 판
   B.box(RX * 2, 0.1, RZ * 2, 0, -0.05, 0, floor);
-  B.box(RX * 2, H, 0.1, 0, H / 2, -RZ, wall); B.box(RX * 2, H, 0.1, 0, H / 2, RZ, wall);
-  B.box(0.1, H, RZ * 2, -RX, H / 2, 0, wall); B.box(0.1, H, RZ * 2, RX, H / 2, 0, wall);
-  B.box(RX * 2, 0.1, RZ * 2, 0, H + 0.05, 0, '#3a3330');
-  for (const [w, d, x, z] of [[RX * 2, 0.04, 0, -RZ + 0.07], [RX * 2, 0.04, 0, RZ - 0.07], [0.04, RZ * 2, -RX + 0.07, 0], [0.04, RZ * 2, RX - 0.07, 0]]) B.box(w, 0.9, d, x, 0.45, z, '#9a6b45');
+  if (booth) { // 축제 천막: 쇠기둥 넷과 흰 지붕, 둘레는 운동장 흙바닥
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(0.07, H, 0.07, sx * (RX - 0.1), H / 2, sz * (RZ - 0.1), '#9aa0a6');
+    B.box(RX * 2 + 0.3, 0.06, RZ * 2 + 0.3, 0, H + 0.03, 0, '#f4f4f0');
+    B.add(new THREE.CylinderGeometry(14, 14, 0.08, 32).translate(0, -0.12, 0), '#4a3f35');
+  } else {
+    B.box(RX * 2, H, 0.1, 0, H / 2, -RZ, wall); B.box(RX * 2, H, 0.1, 0, H / 2, RZ, wall);
+    B.box(0.1, H, RZ * 2, -RX, H / 2, 0, wall); B.box(0.1, H, RZ * 2, RX, H / 2, 0, wall);
+    B.box(RX * 2, 0.1, RZ * 2, 0, H + 0.05, 0, '#3a3330');
+    for (const [w, d, x, z] of [[RX * 2, 0.04, 0, -RZ + 0.07], [RX * 2, 0.04, 0, RZ - 0.07], [0.04, RZ * 2, -RX + 0.07, 0], [0.04, RZ * 2, RX - 0.07, 0]]) B.box(w, 0.9, d, x, 0.45, z, '#9a6b45');
+  }
   // 테이블 (나와 동기들) + 뒤쪽 다른 손님 테이블
   const table = (cx, cz, top) => {
     B.box(1.3, 0.05, 0.8, cx, TOP - 0.025, cz, top);
@@ -119,16 +167,25 @@ function buildRoom(m, people) {
       B.add(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 6).translate(cx + x, 0.225, cz + z * 1.05), '#3a3a3a');
     }
   };
-  const tableTop = m.table === 'grill' ? '#9aa0a6' : m.table === 'pajeon' ? '#a87a4c' : '#6b4a33';
+  const tableTop = m.table === 'grill' ? '#9aa0a6' : m.table === 'pajeon' ? '#a87a4c' : booth ? '#dfe3e6' : '#6b4a33';
   table(0, 0, tableTop);
   table(2.15, -1.35, tableTop);
   const room = B.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
   grp.add(room);
-  // 뒷벽 메뉴판, 옆벽 창(밤거리)
-  const board = add(new THREE.PlaneGeometry(1.9, 0.95), lam({ map: menuTex(m) }), -0.6, 1.85, -RZ + 0.06);
+  // 뒷벽 메뉴판, 옆벽 창(밤거리). 천막은 뒤쪽 기둥 사이에 차림표 현수막, 둘레에 밤 축제 불빛과 줄 전구
+  const board = add(new THREE.PlaneGeometry(1.9, 0.95), lam({ map: booth ? boothTex(dept) : menuTex(m) }), -0.6, booth ? 2.1 : 1.85, -RZ + 0.06);
   board.name = 'menu';
-  const win = add(new THREE.PlaneGeometry(2.6, 1.1), new THREE.MeshBasicMaterial({ map: streetTex(), toneMapped: false }), -RX + 0.06, 1.55, 0.2);
-  win.rotation.y = Math.PI / 2;
+  if (booth) {
+    const sky = add(new THREE.CylinderGeometry(14, 14, 9, 32, 1, true), new THREE.MeshBasicMaterial({ map: festTex(), side: THREE.BackSide, toneMapped: false }), 0, 3.5, 0);
+    sky.name = 'fest-sky';
+    const top = add(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: '#070b1c' }), 0, 7.95, 0);
+    top.rotation.x = Math.PI / 2;
+    const bulb = ['#ffcf6a', '#ff7a5a', '#7ad0ff', '#ff9ad6'].map((c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
+    for (let i = 0; i <= 13; i++) for (const z of [-RZ, RZ]) add(new THREE.SphereGeometry(0.035, 8, 6), bulb[i % 4], -RX + i * (RX * 2 / 13), H - 0.12 - Math.sin((i / 13) * Math.PI) * 0.12, z);
+  } else {
+    const win = add(new THREE.PlaneGeometry(2.6, 1.1), new THREE.MeshBasicMaterial({ map: streetTex(), toneMapped: false }), -RX + 0.06, 1.55, 0.2);
+    win.rotation.y = Math.PI / 2;
+  }
   // 천장 등: 따뜻한 전구와 빛 번짐
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe2a8', toneMapped: false }), glow = glowTex();
   for (const [x, z] of [[0, 0], [2.15, -1.35], [-2.2, 1.4]]) {
@@ -158,8 +215,8 @@ function buildRoom(m, people) {
     P.box(0.22, 0.06, 0.14, 0.3, TOP + 0.03, 0.27, '#5f9a3a'); // 상추 바구니
     bottles(P, [[0.27, -0.26, '#2f8f4e'], [0.36, -0.22, '#2f8f4e'], [-0.3, -0.28, '#5a3412']]);
     glasses(P, '#eef3f5', 0.03, 0.06);
-  } else if (m.table === 'pajeon') {
-    // 큰 접시에 파전, 노란 양은 주전자와 사발, 간장 종지
+  } else if (m.table === 'pajeon' || booth) {
+    // 큰 접시에 파전, 노란 양은 주전자와 사발, 간장 종지 (축제 주점도 파전에 막걸리)
     P.add(new THREE.CylinderGeometry(0.24, 0.22, 0.02, 28).translate(0, TOP + 0.01, 0), '#f4f2ee');
     add(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 28), [lam({ color: '#c99436' }), lam({ map: pajeonTex() }), lam({ color: '#c99436' })], 0, TOP + 0.03, 0);
     const gold = lam({ color: '#d8b25a' });
@@ -370,12 +427,11 @@ const AMJD = {
 async function amjd(G, v) {
   const { g, D, say, choose, who, drinking } = G, [A, B, C] = who, cats = Object.keys(AMJD), used = { 어: [], 목: [], 조: [], 동: [] };
   const fresh = (cat) => pick(AMJD[cat].ok.filter((w) => !used[cat].includes(w)));
-  await say([{ who: B, text: '술게임 하자! 어목조동 알지?' },
-    { who: C, text: '어는 물고기, 목은 나무, 조는 새, 동은 동물! 이름이랑 같이 불리면 바로 대야 돼.' },
+  await say([{ who: C, text: '어는 물고기, 목은 나무, 조는 새, 동은 동물! 이름이랑 같이 불리면 바로 대야 돼.' },
     { who: A, text: '겹치거나 틀리거나 늦으면 벌주! 동물에 물고기나 새 넣으면 바로 걸린다 ㅋㅋ' }]);
   const drink = async (id) => {
     if (id !== 'me') { g.toast(`🍶 ${nameOf(G, id)} 벌주!`); return; }
-    if (drinking) { v += 24; meter(D, v); g.toast('🍶 벌주! 요구르트 소주 한 잔', ''); } else g.toast('🥤 벌칙: 사이다 원샷!', '');
+    if (drinking) { v += 24; meter(D, v); g.toast(`🍶 벌주! ${G.drinkName} 한 잔`, ''); } else g.toast('🥤 벌칙: 사이다 원샷!', '');
   };
   let caller = B, to = 'me', miss = 0;
   for (let turn = 0; turn < 8 && v < 100; turn++) {
@@ -431,6 +487,121 @@ async function ppm(G, v) {
   return { v, out: v >= 100 };
 }
 
+// ------------------------------------------------------------ 술게임 더 (사용자 2026-12-09 "술게임이 어목조동밖에 없는데 다른 게임도 추가해줘")
+// 술자리마다 넷 가운데 하나를 고른다 (지난번과 다른 것). 안 하고 구경해도 되고, 음료수를 골랐으면 벌칙은 사이다 (억지로 마시게 하지 않는다)
+const penaltyOf = (G, R) => async (id) => {
+  const { g, D, drinking } = G;
+  if (id !== 'me') { g.toast(`🍶 ${nameOf(G, id)} 벌주!`); return; }
+  if (drinking) { R.v += 24; meter(D, R.v); g.toast(`🍶 벌주! ${G.drinkName} 한 잔`, ''); } else g.toast('🥤 벌칙: 사이다 원샷!', '');
+};
+const seq = (n, k) => Array.from({ length: k }, (_, j) => n + j + 1).join(', ');
+
+// 베스킨라빈스 31: 돌아가며 숫자를 한 번에 1~3개 이어 부르고, 31을 부르는 사람이 진다. 내 차례 사이 동기들이 부른 것은 고르기 창 제목에
+async function br31(G, v) {
+  const { say, who } = G, [A, B, C] = who, R = { v }, drink = penaltyOf(G, R), order = ['me', ...who];
+  await say([{ who: A, text: '베스킨라빈스 31! 돌아가면서 숫자를 하나에서 세 개까지 이어서 불러.' },
+    { who: C, text: '31을 부르는 사람이 벌칙! 30을 부르면 다음 사람이 무조건 걸려 ㅋㅋ' }]);
+  let n = 0, i = 1 + Math.floor(Math.random() * 3), log = [], loser = null, k = 1;
+  while (!loser) {
+    const id = order[i];
+    if (id === 'me') {
+      const opts = [1, 2, 3].filter((c) => n + c <= 31).map((c) => ({ label: seq(n, c), k: c }));
+      const o = await quick({ title: `${log.length ? `${log.join(' → ')} · ` : ''}내 차례! (지금 ${n})`, opts, ms: 6500 });
+      log = [];
+      if (!o) { loser = 'me'; await say([{ who: B, text: '시간 끝! 늦은 것도 벌칙이야 ㅋㅋ' }]); break; }
+      k = o.k;
+    } else {
+      k = n === 30 ? 1 : n >= 27 ? 30 - n : 1 + Math.floor(Math.random() * 3); // 30을 부를 수 있으면 부른다
+      log.push(`${nameOf(G, id)} ${seq(n, k)}`);
+    }
+    n += k;
+    if (n >= 31) { loser = id; await say(id === 'me' ? [{ who: 'me', text: `${seq(n - k, k)}… 어?` }, { who: pick(who), text: '31 걸렸다~ ㅋㅋㅋ 벌칙!' }]
+      : [{ who: id, text: `${seq(n - k, k)}…! 아 31이네 ㅋㅋㅋ` }, { who: pick(who.filter((o) => o !== id)), text: '마셔 마셔~' }]); }
+    i = (i + 1) % 4;
+  }
+  await drink(loser);
+  return { v: R.v, out: R.v >= 100 };
+}
+
+// 손병호 게임: 손가락 다섯 개를 펴고, 차례마다 "~한 사람 접어!" 하면 해당하는 사람이 하나씩 접는다. 다 접으면 벌칙.
+//   나에 대한 것은 게임 기록으로 정하고 (기숙사·동아리 …), 동기는 판마다 반반. 내 차례엔 나는 빠지는 걸 부르는 게 요령
+const SBH = [
+  ['기숙사 사는 사람', (g) => !!g.s.dorm?.in], ['자취하는 사람', (g) => !g.s.dorm?.in && !!g.s.home], ['통학하는 사람', (g) => !g.s.dorm?.in && !g.s.home],
+  ['동아리 든 사람', (g) => !!g.s.fun?.club], ['연애 중인 사람', (g) => g.s.cc?.end === 'couple'], ['배봉산 정상 가 본 사람', (g) => g.s.flags.viewDay != null],
+  ['하늘못에 동전 던져 본 사람', (g) => g.s.flags.wishDay != null], ['시험 전날 밤새 본 사람', (g) => g.s.allnight != null], ['따릉이 타 본 사람', (g) => (g.s.stats?.bike || 0) > 0],
+  ['생일이 여름인 사람', (g) => [6, 7, 8].includes(g.s.birthday?.m)], ['학식 열 번 넘게 먹은 사람', (g) => (g.s.stats?.meals || 0) > 10], ['학교 고양이 쓰다듬어 본 사람', (g) => Object.keys(g.s.cats || {}).length > 0],
+];
+async function sbh(G, v) {
+  const { g, say, who } = G, [A, B] = who, R = { v }, drink = penaltyOf(G, R), order = ['me', ...who];
+  await say([{ who: B, text: '손병호 게임! 손가락 다섯 개 펴고, 돌아가면서 "~한 사람 접어!"' },
+    { who: A, text: '해당하는 사람은 하나씩 접고, 다 접으면 벌칙. 나만 빠지는 걸 부르는 게 요령이야 ㅋㅋ' }]);
+  const left = Object.fromEntries(order.map((id) => [id, 5])), mine = {};
+  const is = (id, t) => (id === 'me' ? !!t[1](g) : (mine[`${id}|${t[0]}`] ??= Math.random() < 0.5));
+  const hands = () => order.map((id) => `${id === 'me' ? '나' : nameOf(G, id)} ${left[id]}`).join(' · ');
+  const pool = SBH.slice().sort(() => Math.random() - 0.5);
+  let i = 1 + Math.floor(Math.random() * 3), loser = null;
+  while (!loser && pool.length) {
+    const id = order[i];
+    let t = pool[0];
+    if (id === 'me') {
+      const opts = pool.slice(0, 3).map((o) => ({ label: `${o[0]} 접어!${is('me', o) ? ' (나도 접음)' : ''}`, t: o }));
+      t = (await quick({ title: `내 차례! 손가락 ${hands()}`, opts, ms: 7000 }))?.t || t; // 늦으면 첫째 것
+    }
+    pool.splice(pool.indexOf(t), 1);
+    const fold = order.filter((o) => is(o, t));
+    fold.forEach((o) => left[o]--);
+    await say([{ who: id, text: `${t[0]} 접어!` }]);
+    g.toast(fold.length ? `✊ ${fold.map((o) => (o === 'me' ? '나' : nameOf(G, o))).join('·')} 접음 · ${hands()}` : `🖐️ 아무도 안 접음 · ${hands()}`);
+    loser = fold.find((o) => left[o] <= 0) || null;
+    i = (i + 1) % 4;
+  }
+  if (!loser) await say([{ who: A, text: '다들 손가락이 남았네? 무승부 ㅋㅋ' }]);
+  else { await say(loser === 'me' ? [{ who: pick(who), text: '다 접었다! 걸렸네 ㅋㅋㅋ' }] : [{ who: loser, text: '아 다 접었어 ㅋㅋㅋ 나 너무 털렸다' }]); await drink(loser); }
+  return { v: R.v, out: R.v >= 100 };
+}
+
+// 369: 돌아가며 수를 세다가 3·6·9가 든 수에선 수 대신 그 개수만큼 박수 (33 = 짝짝). 틀리거나 늦으면 벌칙. 갈수록 빨라진다
+async function g369(G, v) {
+  const { say, who } = G, [A, B, C] = who, R = { v }, drink = penaltyOf(G, R), order = ['me', ...who];
+  await say([{ who: C, text: '369 하자! 수를 세다가 3, 6, 9가 들어가면 숫자 대신 박수!' }, { who: A, text: '33은 짝짝, 두 번! 틀리거나 늦으면 벌칙~' }]);
+  const claps = (n) => [...String(n)].filter((c) => '369'.includes(c)).length;
+  let i = 1 + Math.floor(Math.random() * 3), loser = null, log = [];
+  for (let n = 1; n <= 40 && !loser; n++, i = (i + 1) % 4) {
+    const id = order[i], c = claps(n);
+    if (id === 'me') {
+      const opts = [{ label: String(n), c: 0 }, { label: '👏 짝!', c: 1 }, { label: '👏👏 짝짝!', c: 2 }].sort(() => Math.random() - 0.5);
+      const o = await quick({ title: `${log.join(' → ')}${log.length ? ' → ' : ''}내 차례!`, opts, ms: Math.max(2200, 4300 - n * 55) });
+      log = [];
+      if (!o || o.c !== c) { loser = 'me'; await say([{ who: 'me', text: o ? o.label : '어… 어…?' }, { who: pick(who), text: `땡! ${n}${c ? `${'013678'.includes(String(n).slice(-1)) ? '은' : '는'} ${'짝'.repeat(c)}이지!` : '에서 박수 치면 어떡해!'} 벌칙 ㅋㅋㅋ` }]); }
+    } else if (n > 8 && Math.random() < 0.12) { // 동기가 틀린다
+      loser = id; await say([{ who: id, text: c ? `${n}!` : '짝!' }, { who: id === A ? B : A, text: `ㅋㅋㅋ 땡! ${c ? '박수 쳤어야지!' : '거기서 왜 박수야'} 마셔~` }]);
+    } else log.push(`${nameOf(G, id)} ${c ? '짝'.repeat(c) : n}`);
+  }
+  if (!loser) await say([{ who: B, text: '40까지 아무도 안 틀렸어! 다들 정신 멀쩡하네 ㅋㅋ' }]);
+  else await drink(loser);
+  return { v: R.v, out: R.v >= 100 };
+}
+
+const GAMES = [['어목조동', amjd], ['베스킨라빈스 31', br31], ['손병호 게임', sbh], ['369', g369]];
+async function drinkGame(G, v) {
+  const f = G.g.s.flags, [name, run] = pick(GAMES.filter(([n]) => n !== f.drinkGame));
+  f.drinkGame = name;
+  const [A, B] = G.who;
+  await G.say([{ who: B, text: `술게임 하자! 오늘은 ${name} 어때?` }]);
+  const o = await G.choose([{ label: '좋아, 하자!', go: true }, { label: '난 구경할게 ㅎㅎ', lines: [{ who: A, text: '오케이! 구경도 재밌지. 하고 싶으면 언제든 껴~' }] }]);
+  return o.go ? run(G, v) : { v, out: false };
+}
+// 일일호프 경품 추첨 (경품은 게임에서 정한 것, 가방에 들어가지는 않는다)
+async function raffle(G) {
+  const { g, say, who } = G, [A, B] = who, no = 10 + Math.floor(Math.random() * 80), win = Math.random() < 0.4;
+  await say([{ who: '학생회장', text: '자, 경품 추첨 시작합니다! 다들 티켓 번호 확인해 주세요~' },
+    { who: '학생회장', text: win ? `${no}번! ${no}번 누구세요?` : `${no + 7}번! …${no + 7}번 안 계세요?` }]);
+  if (!win) { await say([{ who: B, text: '아깝다~ 내 번호 바로 옆이었는데 ㅋㅋ' }]); return; }
+  const prize = pick(['학생식당 식권 다섯 장', '이루매 인형', '편의점 상품권', '보조배터리']);
+  await say([{ who: 'me', text: `어?! 저 ${no}번이요!` }, { who: A, text: `대박!! ${prize} 당첨 ㅋㅋㅋ` }]);
+  g.gainXP(10); g.toast(`🎁 경품 당첨: ${prize}! 경험치 +10`, 'gold');
+}
+
 export async function runMeetup(g, inv) {
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
   const m = MEETS[inv.kind], D = g.cine, st = g.story, s = g.s, cam = g.cam.camera;
@@ -455,7 +626,7 @@ export async function runMeetup(g, inv) {
   const t0 = s.t;
   D.begin({ hour: 12.5 });
   await D.fade(true);
-  const R = buildRoom(m, people);
+  const R = buildRoom(m, people, g.deptName());
   const O = V(px, g.world.groundAt(px, pz) + 400, pz);
   R.group.position.copy(O);
   D.setPiece(R.group, { hideWorld: true });
@@ -480,7 +651,7 @@ export async function runMeetup(g, inv) {
   await D.fade(false, { ms: 1200 });
   await D.caption(m.name, { sub: `${g.timeText()} · ${m.sub || '동기 번개'}`, ms: 2200 });
 
-  const hello = {
+  const hello = m.hello ? m.hello(A, B) : {
     grill: [{ who: A, text: '왔다! 여기 앉아. 고기 방금 올렸어.' }, { who: B, text: '여기 통삼겹 진짜 두껍다. 잘 구워야 돼.' }],
     pajeon: [{ who: A, text: '왔어? 파전 방금 나왔어!' }, { who: B, text: '회기 파전골목은 막걸리랑 같이 먹어야 제맛이래.' },
       { who: C, text: '여기 골목은 1960년대부터 대학생들한테 크고 싼 파전을 팔던 데래. 그래서 이렇게 크대!' }], // 나무위키 '회기역' 주변 (2026-12-09)
@@ -524,10 +695,10 @@ export async function runMeetup(g, inv) {
   await say(T.ask(A, B));
   await choose(T.opts(A, B));
 
-  // 한 잔 더? (주량 막대). 공사판은 어목조동, 봉구비어는 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서")
+  // 한 잔 더? (주량 막대). 공사판·일일호프·과 주점은 술게임 넷 가운데 하나 (drinkGame), 봉구비어는 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서")
   let out = false;
-  const G = { g, D, say, choose, who: inv.who, me: s.name, drinking };
-  if (m.table === 'pot') ({ v, out } = await amjd(G, v));
+  const G = { g, D, say, choose, who: inv.who, me: s.name, drinking, drinkName: m.drink };
+  if (m.table === 'pot' || m.table === 'booth') ({ v, out } = await drinkGame(G, v));
   else if (m.table === 'beer') { if (drinking) ({ v, out } = await ppm(G, v)); else await say([{ who: B, text: '다음엔 같이 뿅맥 게임 하자! 오늘은 감자튀김 담당 ㅋㅋ' }]); }
   else if (drinking) {
     for (const who of [B, C, A]) {
@@ -539,6 +710,7 @@ export async function runMeetup(g, inv) {
     }
   }
 
+  if (m.raffle && !out) await raffle(G);
   const names = inv.who.map((id) => CAST[id].name.slice(-2)).join('·');
   if (out) {
     // 필름 끊김: 흔들리고 흐려지다 눈이 감긴다 → 흐릿한 사진 한 장(다음 날 단톡방) → 다음 날 아침 기숙사

@@ -721,7 +721,7 @@ export const SIDE_QUESTS = [
   { id: 'ilgu', title: '19에서 삼겹살', desc: '수락하고 일구19고깃집에 가면 동기들과 삼겹살 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_ilgu' }, target: 'place:food_n1603223353', now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },
   { id: 'pajeon', title: '파전골목 막걸리', desc: '수락하고 회기 파전골목 버드나무파전에 가면 동기들과 파전에 막걸리 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_pajeon' }, target: 'place:food_n19873214', now: (g) => inv(g, 'pajeon'), reward: { xp: 20 } },
   { id: 'bonggu', title: '봉구비어 뿅맥', desc: '수락하고 봉구비어에 가면 동기들과 뿅맥 1~5단계 게임 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_bonggu' }, target: 'place:food_n1189862594', now: (g) => inv(g, 'bonggu'), reward: { xp: 20 } },
-  { id: 'gongsa', title: '공사판에서 한잔', desc: '수락하고 정문 술집 공사판에 가면 동기들과 요구르트 소주에 어목조동 게임 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_gongsa' }, target: 'place:food_n37021094', now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
+  { id: 'gongsa', title: '공사판에서 한잔', desc: '수락하고 정문 술집 공사판에 가면 동기들과 요구르트 소주에 술게임 한 판 (어목조동·베스킨라빈스 31·손병호 게임·369 중 하나, 단톡방 번개로 가도 돼요)', goal: { did: 'meet_gongsa' }, target: 'place:food_n37021094', now: (g) => inv(g, 'gongsa'), reward: { xp: 20 } },
   { id: 'jjajang', title: '잔디 계단에서 짜장면', desc: '수락하고 음악관 앞 잔디 계단(배봉탕 옆)에 가면 동기들과 짜장면 시켜 먹기', goal: { test: (g) => (g.s.flags.jjajang || 0) >= 1 }, target: 'place:lawn', reward: { xp: 20 } },
   { id: 'pool', title: '당구 내기', desc: '정문 앞 프라자당구장에서 동기와 4구 한 판', goal: { action: 'pool' }, target: 'place:billiards', reward: { xp: 20 } },
   { id: 'tennis', title: '테니스 랠리', desc: '도서관 옆 실외 테니스장에서 동기와 랠리 · ← → 로 움직이고 Space 로 타이밍 맞춰 치기', goal: { action: 'tennis' }, target: 'place:tennis', reward: { xp: 30 } },
@@ -730,6 +730,8 @@ export const SIDE_QUESTS = [
   // 정해진 날의 놀거리
   { id: 'hangang', title: '수업 째고 한강', desc: '수락하고 회기역에 가면 동기들과 수업 째고 뚝섬한강공원으로', goal: { did: 'meet_hangang' }, target: 'place:hoegi', now: (g) => inv(g, 'hangang'), reward: { xp: 30 } },
   { id: 'bday', title: '내 생일', desc: '수락하면 명석이가 학생회관 앞으로 불러요. 가 보면 동기들의 깜짝 생일 파티 (진짜 생일엔 단톡방으로도 와요)', goal: { did: 'meet_bday' }, target: 'place:sc', now: (g) => inv(g, 'bday'), reward: { xp: 30 } },
+  // 일일호프 (사용자 2026-12-09 "일일호프 넣자", meetup.js MEETS.hof): 과 학생회가 공사판을 하루 빌려 연다. 학기마다 단톡방으로도 온다 (chat.js)
+  { id: 'hof', title: '일일호프', desc: '수락하고 정문 공사판에 가면 과 학생회 일일호프 · 동기들과 술게임 한 판, 끝에 경품 추첨 (학기마다 중간고사 다음 주에 단톡방으로도 와요)', goal: { did: 'meet_hof' }, target: 'place:food_n37021094', now: (g) => inv(g, 'hof'), reward: { xp: 20 } },
   { id: 'starlight', title: '별빛 영화제', desc: '수락하고 하늘못 나무 데크에 가면 잔디 계단에서 야외 영화 보기 (상영 시각까지 시간이 흘러요)', goal: { test: (g) => g.hour >= 19.5 && g.hour < 22.5 && Math.hypot(g.player.pos.x - 192.5, g.player.pos.z + 64) < 45 },
     target: 'place:deck', reward: { xp: 20 } },
   // 골라서

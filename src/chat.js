@@ -11,6 +11,8 @@ import { placeCard } from './placeinfo.js';
 import { hangangDay, runHangang } from './story_hangang.js';
 import { runBirthday } from './story_bday.js';
 import { drillNotices, syncDrillAction } from './story_army.js';
+import { eventOf } from './events.js';
+import { MAIN_QUESTS } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -241,6 +243,16 @@ export class Chat {
       const A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
       this.queue(base + 12 * 60 + 40, A, MEETS.hangang.ask[0], { inv: { kind: 'hangang', who: [A, B, C], at: base + MEETS.hangang.hour * 60 } });
       c.hangang = term; c.last = d;
+    } else if (c.inv == null && termDay >= 59 && termDay <= 61 && c.hof !== term) {
+      // 일일호프 (meetup.js MEETS.hof, 사용자 2026-12-09 "일일호프 넣자"): 학기마다 한 번, 중간고사 다음 주(9주차) 방장이 단톡방에. 번개가 잡혀 있던 날이면 다음 날
+      const B = this.friend(['dakyung']), C = this.friend(['dakyung', B]);
+      this.queue(base + 12 * 60 + 30, 'dakyung', MEETS.hof.ask[0], { inv: { kind: 'hof', who: ['dakyung', B, C], at: base + MEETS.hof.hour * 60 } });
+      c.hof = term; c.last = d;
+    } else if (c.inv == null && c.jujeom !== Math.floor(d / 224) && (eventOf(d) === 'festival' || MAIN_QUESTS[g.s.quest]?.id === 'fest')) {
+      // 축제 학과 주점 (MEETS.jujeom, 사용자 2026-12-09 "축제 때 학과 부스 주점"): 대동제 날짜나 주 퀘스트 '대동제 마지막 밤' 차례에 한 해 한 번. 무대 공연(밤 9시) 앞
+      const B = this.friend(['dakyung']), C = this.friend(['dakyung', B]);
+      this.queue(base + 16 * 60 + 30, 'dakyung', MEETS.jujeom.ask[0], { inv: { kind: 'jujeom', who: ['dakyung', B, C], at: base + MEETS.jujeom.hour * 60 } });
+      c.jujeom = Math.floor(d / 224); c.last = d;
     } else if (c.inv == null && termDay >= 1 && termDay < 98 && (termDay === 1 || (d - c.last >= 2 && Math.random() < 0.6))) {
       const kinds = Object.keys(MEETS).filter((k) => !MEETS[k].special), kind = kinds[c.n % kinds.length];
       const m = MEETS[kind], A = this.friend(), B = this.friend([A]), C = this.friend([A, B]);
