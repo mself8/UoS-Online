@@ -23,7 +23,7 @@ import { prepLevels, gradeLevels, buildLevels } from './levels.js';
 import { planFountain, buildFountain, gradeBaebong, gradeBaebongEast } from './fountain.js';
 import { planRest, buildRest } from './rest.js';
 import { STU_KEEP, buildStuHall } from './stuhall.js';
-import { buildBanners } from './banners.js';
+import { buildBanners, BANNER_KEEP } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planWells, wellHeights, wellHoles, wellHoleAt, courtAt, buildWells } from './lightwell.js';
 import { planLots, gradeLots, raiseLots, LOOSE_CARS, LOT_TREES } from './lots.js';
@@ -2281,7 +2281,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   scene.add(terrainSkirt(terrain));
   const inCampus = (pts) => { const m = pts[Math.floor(pts.length / 2)]; return pointInPoly(m[0], m[1], data.campus); };
   const lawnKeep = [...LVP.keep, ...(MLP ? [MLP.keep] : []), ...(MLP?.pond ? [MLP.pond.keep] : []), ...(SKP ? SKP.keep : []), ...(TRP ? TRP.map((t) => t.keep) : []), ...HQP.keep, ...GAR.keep, ...WLP.keep, ...(FTP ? FTP.keep : []), ...RSP.keep]; // 잔디 단, 선큰, 광장 계단, 지하 주차장 경사로 (틈 메우기가 건드리지 않는다)
-  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES, ...STU_KEEP, ...MAP_BOARD_KEEP, ...BSP.keep, ...PLP.keep]; // 나무, 관목을 두지 않는 자리
+  const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES, ...STU_KEEP, ...MAP_BOARD_KEEP, ...BANNER_KEEP, ...BSP.keep, ...PLP.keep]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }

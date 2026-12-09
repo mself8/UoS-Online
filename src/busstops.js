@@ -27,6 +27,9 @@ const ISL_W = 2.6, ISL_T = 22, ISL_TOP = 0.205; // 섬 폭, 차도가 벌어지�
 const WALK_B = 13; // 차도와 같이 옮길 보도·옆길: 섬 축에서 이 거리 안 (차도 가장자리 약 11m 에 붙은 보도 선과 인도 면, 옆길 입구)
 const XC = 3; // 섬 끝이 횡단보도 가운데 선에서 더 나가는 길이 (큰길 횡단보도 폭 4m 의 반 + 1m)
 const CURB_ON_BUS = new Set(['휘경동입구']);
+// 소화전: 2025-06 카카오 로드뷰 서울시립대앞교차로 (-543.2, -85.9) — 시립대입구 정류장(맘스터치 앞) 근처 보도 가에 빨간 지상식 소화전 하나
+// (사용자 2026-12-09 "웅 다 반영해줘": 지도 디테일 제안 #24). 자리는 사진 자리에서 가장 가까운 보도 가, 차도 가에서 0.55m (어림). 쉘터 자리면 쉘터 끝 너머
+const HYDRANTS = [{ stop: '시립대입구', at: [-543.2, -85.9] }];
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
@@ -173,6 +176,11 @@ export function planBusStops(data) {
     if ((ox - nr.x) * n[0] + (oz - nr.z) * n[1] < 0) n = [-n[0], -n[1]]; // 차도 → 보도 쪽
     const edge = (o, a = 0) => [nr.x + n[0] * (w / 2 + o) + nr.t[0] * a, nr.z + n[1] * (w / 2 + o) + nr.t[1] * a];
     const s = { name, routes, t: nr.t, n, pole: edge(0.55, 0) };
+    const HY = HYDRANTS.find((h) => h.stop === name);
+    if (HY) { // 쉘터 쪽이면 쉘터 끝 너머로 (쉘터·벤치 안에 서지 않게), 반대쪽이면 기둥에서 0.8m 넘게
+      const a = (HY.at[0] - nr.x) * nr.t[0] + (HY.at[1] - nr.z) * nr.t[1];
+      s.hydrant = edge(0.55, a >= 0 ? Math.max(a, shelter ? SH.len + 1.8 : bench ? 3.2 : 0.8) : Math.min(a, -0.8));
+    }
     if (shelter) s.shelter = edge(0.45 + SH.dep / 2, SH.len / 2 + 1.0);
     else if (bench) s.bench = edge(1.3, 1.6);
     list.push(s);
@@ -180,6 +188,7 @@ export function planBusStops(data) {
     keep.push(box(s.pole, 0.8, 0.8));
     if (s.shelter) keep.push(box(s.shelter, SH.len / 2 + 0.5, SH.dep / 2 + 0.4));
     if (s.bench) keep.push(box(s.bench, 1.3, 0.7));
+    if (s.hydrant) keep.push(box(s.hydrant, 0.6, 0.6));
   }
   // 섬 위 정류장 기둥: 횡단보도 쪽 끝 (기둥 그리기는 길가 정류장과 같게, 섬 윗면 높이만큼 올린다)
   for (const I of islands) list.push({ name: I.name, routes: I.routes, t: I.u, n: I.v, pole: [I.C[0] + I.u[0] * I.end * (I.len / 2 - 0.8), I.C[1] + I.u[1] * I.end * (I.len / 2 - 0.8)], lift: ISL_TOP });
@@ -232,7 +241,7 @@ export function buildBusStops(plan, terrain, opts = {}) {
   const names = [], seen = new Set();
   for (const s of plan.list) { const key = s.name + '|' + s.routes; if (!seen.has(key)) { seen.add(key); names.push({ key, name: s.name, routes: s.routes }); } }
   const atlas = panelAtlas(names);
-  const poleG = [], panelG = [], signG = [], wood = [], legs = [], roof = [], glass = [], adG = [], lit = [];
+  const poleG = [], panelG = [], signG = [], wood = [], legs = [], roof = [], glass = [], adG = [], lit = [], hyd = [], hydCap = [];
   // 지역 좌표 → 세계: u 길 방향(t), v 보도 쪽(n), y 위
   const put = (geo, c, t, n, y0) => {
     const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(t[0], 0, t[1]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n[0], 0, n[1]));
@@ -262,6 +271,13 @@ export function buildBusStops(plan, terrain, opts = {}) {
       const yb = H(s.bench[0], s.bench[1]);
       bench(s.bench, t, n, yb); // 벤치는 차도를 본다 (앞 = -n)
       for (const u of [-0.55, 0.55]) props.push({ x: s.bench[0] + t[0] * u, z: s.bench[1] + t[1] * u, r: 0.3, h: 0.45 });
+    }
+    if (s.hydrant) { // 빨간 몸통, 위 둥근 머리, 양옆 은색 마개 둘
+      const c = s.hydrant, yh = H(c[0], c[1]);
+      hyd.push(put(new THREE.CylinderGeometry(0.12, 0.14, 0.7, 14).translate(0, 0.35, 0), c, t, n, yh), put(new THREE.SphereGeometry(0.13, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.7, 0), c, t, n, yh),
+        put(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 14).translate(0, 0.62, 0), c, t, n, yh));
+      for (const sd of [1, -1]) hydCap.push(put(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 10).rotateZ(Math.PI / 2).translate(sd * 0.17, 0.5, 0), c, t, n, yh));
+      props.push({ x: c[0], z: c[1], r: 0.2, h: 0.75 });
     }
     if (s.shelter) {
       const c = s.shelter, ys = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => H(c[0] + t[0] * a * SH.len / 2 + n[0] * b * SH.dep / 2, c[1] + t[1] * a * SH.len / 2 + n[1] * b * SH.dep / 2)));
@@ -336,5 +352,7 @@ export function buildBusStops(plan, terrain, opts = {}) {
   add(roof, new THREE.MeshStandardMaterial({ color: '#3a3f45', roughness: 0.5, metalness: 0.4 }), '정류장 쉘터');
   add(lit, new THREE.MeshStandardMaterial({ color: '#f1f1ec', roughness: 0.3, emissive: '#d9d9d2', emissiveIntensity: 0.45 }), '정류장 쉘터 광고판', false);
   add(glass, new THREE.MeshStandardMaterial({ color: '#cfe0e6', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false }), '정류장 쉘터 유리', false);
+  add(hyd, new THREE.MeshStandardMaterial({ color: '#c42a26', roughness: 0.45, metalness: 0.2 }), '소화전');
+  add(hydCap, new THREE.MeshStandardMaterial({ color: '#b9bdc1', roughness: 0.35, metalness: 0.6 }), '소화전 마개');
   return { group, props };
 }

@@ -11,9 +11,14 @@ const FRAMES = [
   { at: [-29.6, -26.0], dir: [0, 1], tiers: 4 }, // 21세기관 앞 (광장 서쪽 가, 북쪽)
   { at: [-29.6, 3.0], dir: [0, 1], tiers: 4 },   // 21세기관 앞 (광장 서쪽 가, 남쪽)
   { at: [-7.8, -6.0], dir: [0, 1], tiers: 3 },   // 대강당 앞 (서쪽 현관 앞 벽돌 띠 북쪽 끝, 광장 쪽을 본다)
+  // 정문 앞 (기사의 '정문 앞'): 2026-07 카카오 로드뷰 (-353.0, -16.9) 에서 본 정문 남쪽 동쪽 일방 길 서쪽의 큰 게시대, 파란 틀
+  // (사용자 2026-12-09 "웅 다 반영해줘": 지도 디테일 제안 #24). 자리와 단 수는 사진 어림 (±3m). 길을 따라 서서 길(동쪽)을 본다
+  { at: [-355.6, -13.0], dir: [0.6, 0.8], tiers: 4, color: '#2f5fa8', keep: true },
 ];
+// 나무·가로등이 게시대 위에 서지 않게 (world.js keepOut): 길가에 선 것만 (광장 셋은 포장 위라 필요 없다)
+export const BANNER_KEEP = FRAMES.filter((F) => F.keep).map(({ at: [x, z], dir: [dx, dz] }) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + dx * 3.1 * a - dz * 0.6 * b, z + dz * 3.1 * a + dx * 0.6 * b]));
 
-// 현수막 글 (2026-12 요청: "거기에 동아리나 기타 정보"). 칸이 11개(3+4+4)라 11장, 아래 banner() 의 (k * 7) % 11 로 한 번씩 걸린다.
+// 현수막 글 (2026-12 요청: "거기에 동아리나 기타 정보"). 광장 칸이 11개(3+4+4)라 11장, 아래 banner() 의 (k * 7) % 11 로 한 번씩 걸린다 (정문 앞 넷은 되풀이).
 // 동아리 모집: 학교 누리집 동아리 현황(이름, 소개, 동아리방). 색은 분과 색 (content.js CLUB_BRANCHES)
 // 안내: 인향제 = 학교 누리집 축제 안내(매년 9월 경, 60여 개 동아리), 천원의 아침밥 = 동대문신문(2023 시작), 박람회·맛집 수첩 = 게임 안내
 const TEXTS = [
@@ -50,7 +55,7 @@ function atlas() {
 export function buildBanners(data, terrain, opts = {}) {
   const group = new THREE.Group(), props = [];
   const H = (x, z) => terrain.heightAt(x, z);
-  const steel = [], cloth = [];
+  const steel = new Map(), cloth = []; // 틀 색마다 쇠 도형
   let k = 0;
   const N = TEXTS.length;
   // 현수막 한 장: 가운데 (cx, y, cz), 가로 방향 (dx, dz), 폭 w, 높이 h, 양면 (뒷면은 글이 바로 읽히게 u 를 뒤집는다)
@@ -66,12 +71,16 @@ export function buildBanners(data, terrain, opts = {}) {
       cloth.push(g);
     }
   };
-  const post = (x, z, h, r = 0.06) => { const y = H(x, z); steel.push(new THREE.BoxGeometry(r * 2, h, r * 2).translate(x, y + h / 2 - 0.05, z)); props.push({ x, z, r: r + 0.06, h: 1.2 }); return y; };
+  let S = null;
+  const post = (x, z, h, r = 0.06) => { const y = H(x, z); S.push(new THREE.BoxGeometry(r * 2, h, r * 2).translate(x, y + h / 2 - 0.05, z)); props.push({ x, z, r: r + 0.06, h: 1.2 }); return y; };
   const rail = (ax, az, bx, bz, y) => {
     const L = Math.hypot(bx - ax, bz - az);
-    steel.push(new THREE.BoxGeometry(L, 0.06, 0.06).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-(bz - az), bx - ax)).setPosition((ax + bx) / 2, y, (az + bz) / 2)));
+    S.push(new THREE.BoxGeometry(L, 0.06, 0.06).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-(bz - az), bx - ax)).setPosition((ax + bx) / 2, y, (az + bz) / 2)));
   };
   for (const F of FRAMES) {
+    const col = F.color || '#56606b';
+    if (!steel.has(col)) steel.set(col, []);
+    S = steel.get(col);
     const [x, z] = F.at, [dx, dz] = F.dir, w = 5.4, hw = w / 2 + 0.1, top = F.tiers + 1.3;
     const ya = post(x - dx * hw, z - dz * hw, top, 0.07), yb = post(x + dx * hw, z + dz * hw, top, 0.07), y0 = Math.min(ya, yb);
     for (let s = 0; s < F.tiers; s++) {
@@ -80,10 +89,10 @@ export function buildBanners(data, terrain, opts = {}) {
       banner(x, yc, z, dx, dz, w, 0.88);
     }
     rail(x - dx * hw, z - dz * hw, x + dx * hw, z + dz * hw, y0 + 1.35 - 0.5);
-    steel.push(new THREE.BoxGeometry(w + 0.5, 0.12, 0.2).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx)).setPosition(x, y0 + top, z))); // 갓
+    S.push(new THREE.BoxGeometry(w + 0.5, 0.12, 0.2).applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx)).setPosition(x, y0 + top, z))); // 갓
   }
-  if (steel.length) {
-    const m = new THREE.Mesh(mergeGeometries(steel.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshStandardMaterial({ color: '#56606b', roughness: 0.5, metalness: 0.4 }));
+  for (const [col, list] of steel) {
+    const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, metalness: 0.4 }));
     m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows; m.name = '게시대'; group.add(m);
   }
   if (cloth.length) {

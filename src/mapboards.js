@@ -17,12 +17,15 @@ const BOARDS = [
   { at: [128.2, -226.2], face: [0, -1], kind: 'wall' },
 ];
 const SIZE = { stand: { w: 2.5, h: 2.1, d: 0.3 }, wall: { w: 2.9, h: 2.0, d: 0.45 } };
+// 정문 안내도 바로 옆 CCTV 기둥: 같은 로드뷰 (2026-07)에서 돔 카메라 둘을 단 회색 기둥 (사용자 2026-12-09 "웅 다 반영해줘": 지도 디테일 제안 #24).
+// 자리는 판 오른쪽(앞에서 볼 때) 2.45m 로 어림, 높이 5m 도 어림
+const CCTV_AT = [-368.7, -24.5];
 
-// 나무·벤치·가로등이 판 위에 서지 않게 (world.js keepOut)
-export const MAP_BOARD_KEEP = BOARDS.map(({ at: [x, z], kind }) => {
+// 나무·벤치·가로등이 판과 CCTV 기둥 위에 서지 않게 (world.js keepOut)
+export const MAP_BOARD_KEEP = [...BOARDS.map(({ at: [x, z], kind }) => {
   const r = SIZE[kind].w / 2 + 0.6;
   return [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
-});
+}), [[CCTV_AT[0] - 0.6, CCTV_AT[1] - 0.6], [CCTV_AT[0] + 0.6, CCTV_AT[1] - 0.6], [CCTV_AT[0] + 0.6, CCTV_AT[1] + 0.6], [CCTV_AT[0] - 0.6, CCTV_AT[1] + 0.6]]];
 
 // 지도 그림: 남색 바탕, 위가 둥근 흰 판, 제목, 지도(북쪽 위), 번호 범례
 function mapTexture(data) {
@@ -99,5 +102,14 @@ export function buildMapBoards(data, terrain, opts = {}) {
   add(body.wall, new THREE.MeshStandardMaterial({ color: '#e7e5de', roughness: 0.85 }), '종합안내도 돌벽');
   add(frame, new THREE.MeshStandardMaterial({ color: '#3a3d42', roughness: 0.5, metalness: 0.3 }), '종합안내도 판 테두리');
   add(faces, new THREE.MeshStandardMaterial({ map: mapTexture(data), roughness: 0.55 }), '종합안내도 지도');
+  // CCTV 기둥: 회색 기둥 5m, 꼭대기 가로대 양 끝에 흰 집과 검은 반구 돔 카메라 둘 (한 도형, 꼭짓점 색)
+  {
+    const [x, z] = CCTV_AT, y = H(x, z), col = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; };
+    const parts = [col(new THREE.CylinderGeometry(0.06, 0.08, 5.0, 10).translate(0, 2.5, 0), '#80868c'), col(new THREE.BoxGeometry(0.9, 0.07, 0.07).translate(0, 4.85, 0), '#80868c')];
+    for (const a of [-0.42, 0.42]) parts.push(col(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 14).translate(a, 4.77, 0), '#eceae4'), col(new THREE.SphereGeometry(0.12, 14, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(a, 4.72, 0), '#1b1d20'));
+    const m = new THREE.Mesh(mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; })).translate(x, y, z), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.3 }));
+    m.castShadow = m.receiveShadow = !!opts.shadows; m.name = 'CCTV'; group.add(m);
+    props.push({ x, z, r: 0.15 });
+  }
   return { group, props };
 }
