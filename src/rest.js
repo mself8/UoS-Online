@@ -319,14 +319,15 @@ const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y,
 // 놓기: 가운데 (x, y, z), 앞(+z 쪽 지역 축)이 바라보는 방향 rot
 const place = (g, x, y, z, rot) => g.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(rot).setPosition(x, y, z));
 
-// 벤치 (landscape.js 와 같은 모양: 나무 판, 콘크리트 다리). 앉는 쪽이 지역 -z, 등받이가 +z
-function benchGeo() {
-  return mergeGeometries([
-    colored(box(1.8, 0.06, 0.12, 0, 0.45, -0.18), '#8a5b3a'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0), '#94633f'), colored(box(1.8, 0.06, 0.12, 0, 0.45, 0.18), '#8a5b3a'),
-    colored(box(1.8, 0.12, 0.05, 0, 0.72, 0.3), '#94633f'), colored(box(1.8, 0.12, 0.05, 0, 0.88, 0.32), '#8a5b3a'),
-    colored(box(0.12, 0.42, 0.5, -0.75, 0.21, 0.05), '#a9a7a1'), colored(box(0.12, 0.42, 0.5, 0.75, 0.21, 0.05), '#a9a7a1'),
-    colored(box(0.08, 0.5, 0.06, -0.75, 0.62, 0.31), '#a9a7a1'), colored(box(0.08, 0.5, 0.06, 0.75, 0.62, 0.31), '#a9a7a1'),
-  ]);
+// 퍼걸러 밑 벤치 (2024-07 사진 benches-lounge/03.jpg): 등받이 없는 나무 판, 양 끝 짙은 쇠 격자 다리 (틀과 X 살). 길이 1.8m, 앉는 쪽이 지역 -z
+function latticeBenchGeo() {
+  const wood = '#7a5236', iron = '#2f3337', out = [];
+  for (const z of [-0.14, 0, 0.14]) out.push(colored(box(1.8, 0.05, 0.12, 0, 0.45, z), z ? wood : '#84593a'));
+  for (const x of [-0.72, 0.72]) {
+    out.push(colored(box(0.04, 0.42, 0.04, x, 0.21, -0.18), iron), colored(box(0.04, 0.42, 0.04, x, 0.21, 0.18), iron), colored(box(0.04, 0.04, 0.4, x, 0.41, 0), iron), colored(box(0.04, 0.04, 0.4, x, 0.02, 0), iron));
+    for (const s of [-1, 1]) out.push(colored(new THREE.BoxGeometry(0.03, 0.03, 0.52).rotateX(s * 0.81).translate(x, 0.215, 0), iron));
+  }
+  return mergeGeometries(out);
 }
 // 선베드: 나무 살 (폭 0.62m, 길이 1.95m). 지역 +z 가 발 쪽, 머리 쪽(-z) 등판이 35° 들린다. 다리는 짧은 나무 받침
 const SUNBEDS = { x: -75.2, z: [-92.6, -90.9, -89.2, -87.5], rot: Math.PI / 2, path: [-95.5, -84.5] }; // rot: 발 쪽이 동쪽(+x)
@@ -397,7 +398,7 @@ export function buildRest(data, terrain, opts = {}) {
   const group = new THREE.Group(), props = [], colliders = [];
   const H = (x, z) => terrain.heightAt(x, z);
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-  const parts = [], bench = benchGeo(), table = tableGeo(), seats = [];
+  const parts = [], bench = latticeBenchGeo(), table = tableGeo(), seats = [];
   const putBench = (x, y, z, rot) => { parts.push(place(bench, x, y, z, rot)); seats.push({ x, y, z, rot, kind: 'bench' }); };
   let update = () => {};
   const mesh = (geo, mat, name, cast = true) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = !!opts.shadows && cast; m.receiveShadow = !!opts.shadows; m.userData.noGroundCheck = true; group.add(m); return m; };
@@ -413,14 +414,16 @@ export function buildRest(data, terrain, opts = {}) {
     const lerp2 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
     const at = (s, w) => lerp2(lerp2(E1.a, E1.b, s), lerp2(E2.a, E2.b, s), w); // s: 길이 방향 0..1, w: E1(0) → E2(1)
     const L = (E1.L + E2r.L) / 2, n = Math.max(2, Math.round(L / 3.3)) + 1, top = 2.7;
-    const wood = '#6f4b32', beam = '#7a5338';
+    // 색: 2024-07 사진 (benches-lounge/03.jpg, 04.jpg, 08.jpg) 크림색 네모 기둥에 짙은 밑동과 머리, 보와 살대는 짙은 갈색, 가운데 줄에 짙은 화분 상자
+    // (사용자 2026-12-09 "웅 다 반영해줘": 지도 디테일 제안 #5. 2026년 모습은 사진이 없다)
+    const post = '#d8d0ba', cap = '#34373b', beam = '#4b3b31';
     const g0 = (x, z) => H(x, z);
     const gy = Math.min(...P.map((p) => g0(...p)));
     const along = [E1.b[0] - E1.a[0], E1.b[1] - E1.a[1]], aL = Math.hypot(...along), ax = along[0] / aL, az = along[1] / aL;
     const rotAlong = Math.atan2(ax, az); // 지역 +z 를 길이 방향으로
     for (const w of [0.04, 0.96]) for (let k = 0; k < n; k++) {
       const s = 0.03 + 0.94 * k / (n - 1), [x, z] = at(s, w), y = g0(x, z);
-      parts.push(colored(box(0.18, top + 0.1, 0.18, x, y + (top + 0.1) / 2 - 0.1, z), wood));
+      parts.push(colored(box(0.18, top + 0.1, 0.18, x, y + (top + 0.1) / 2 - 0.1, z), post), colored(box(0.22, 0.32, 0.22, x, y + 0.06, z), cap), colored(box(0.21, 0.16, 0.21, x, y + top - 0.08, z), cap));
       props.push({ x, z, r: 0.14, h: 2.2 });
     }
     // 긴 보 (기둥 위), 가로 살대 (55cm 마다, 양옆 30cm 내밀어)
@@ -436,9 +439,15 @@ export function buildRest(data, terrain, opts = {}) {
     // 밑 벤치: 양쪽 기둥 사이마다 안쪽을 본다
     for (const [w, face] of [[0.13, 1], [0.87, -1]]) for (let k = 0; k < n - 1; k++) {
       const s = 0.03 + 0.94 * (k + 0.5) / (n - 1), [x, z] = at(s, w);
-      // 등받이(+z)가 바깥 변 쪽: 바깥 = w 가 작은 쪽이면 E1 쪽
+      // 지역 +z 가 바깥 변 쪽 (앉으면 안쪽을 본다): 바깥 = w 가 작은 쪽이면 E1 쪽
       const [ox, oz] = at(s, w < 0.5 ? 0 : 1), rot = Math.atan2(ox - x, oz - z);
       putBench(x, g0(x, z), z, rot);
+    }
+    // 가운데 줄 화분 상자 (짙은 회색 상자에 낮은 풀): 한 칸 걸러
+    for (let k = 0; k < n - 1; k += 2) {
+      const s = 0.03 + 0.94 * (k + 0.5) / (n - 1), [x, z] = at(s, 0.5), y = g0(x, z);
+      parts.push(place(colored(box(0.95, 0.42, 1.9, 0, 0.21, 0), '#3b3e42'), x, y, z, rotAlong), place(colored(box(0.85, 0.08, 1.8, 0, 0.44, 0), '#4f6a36'), x, y, z, rotAlong));
+      for (const d of [-0.5, 0.5]) props.push({ x: x + ax * d, z: z + az * d, r: 0.55, h: 0.45 });
     }
     // 덮개: 살대 위 잎 판 (가장자리는 조금 넘친다), 위아래 두 겹
     const leaf = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
