@@ -95,6 +95,9 @@ function heartTexture() {
   return heartTex;
 }
 
+// 따릉이 거치대 칸 수 (사용자 2026-12-09 "웅 다 반영해줘": 지도 디테일 제안 #4). OSM amenity=bicycle_rental capacity.
+// 후문만 칸 수대로 길게 둔다 (28칸, 약 20m). 다른 대여소는 예전처럼 3.2m 거치대에 자전거 셋
+const DOCKS = { '서울시립대 후문': 28 };
 // 지도 위 길·목표 색: 주 퀘스트 노랑, 서브 파랑
 const MAP_MAIN = '#f2b51c', MAP_SUB = '#2f86ff';
 // 퀘스트 행동 이름 → 그 장소 단추 이름 (다른 것만, game.ringDo)
@@ -270,6 +273,7 @@ export class Game {
       // 포장 면 위 높이 (바퀴가 묻히지 않게): 바퀴 닿는 앞뒤 자리마다 재서 비탈을 따라 기울인다
       const G = (px, pz) => this.world.terrain.heightAt(px, pz) + (this.world.paveLift ? this.world.paveLift(px, pz) : 0);
       const y = G(x, z);
+      if (DOCKS[p.name]) { const [cx, cz] = this.longRack(g, rackMat, x, z, DOCKS[p.name], G); this.stations.push({ name: p.name, x: cx, z: cz, y: G(cx, cz) }); continue; }
       const rack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.08), rackMat);
       rack.position.set(x, y + 0.7, z);
       g.add(rack);
@@ -287,6 +291,42 @@ export class Game {
       this.stations.push({ name: p.name, x, z, y });
     }
     this.scene.add(g);
+  }
+  // 칸 수가 정해진 긴 거치대 (DOCKS): 가까운 차도를 따라 한 줄, 칸마다 기둥 (0.72m 간격), 세 칸에 한 대꼴로 자전거 (앞이 차도 반대쪽).
+  // 차도 가장자리에서 1.6m 넘게 띄운다. 기둥과 자전거는 한 번에 그린다 (InstancedMesh)
+  longRack(g, rackMat, x, z, n, G) {
+    let best = null;
+    for (const r of this.data.roads) {
+      if (r.area || r.pts.length < 2 || /^(footway|steps|path|cycleway|pedestrian)$/.test(r.t)) continue;
+      for (let i = 1; i < r.pts.length; i++) {
+        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+        if (L2 < 1e-6) continue;
+        const s = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), qx = ax + dx * s, qz = az + dz * s, d = Math.hypot(x - qx, z - qz);
+        if (!best || d < best.d) { const L = Math.sqrt(L2); best = { d, qx, qz, t: [dx / L, dz / L], hw: (r.w || 5) / 2 }; }
+      }
+    }
+    const t = best ? best.t : [1, 0];
+    let nx = -t[1], nz = t[0];
+    if (best && (x - best.qx) * nx + (z - best.qz) * nz < 0) { nx = -nx; nz = -nz; }
+    const off = best ? Math.max(best.d, best.hw + 1.6) : 0, cx = best ? best.qx + nx * off : x, cz = best ? best.qz + nz * off : z;
+    const L = n * 0.72, yaw = Math.atan2(-t[1], t[0]);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(L, 0.08, 0.08), rackMat);
+    bar.position.set(cx, G(cx, cz) + 0.7, cz); bar.rotation.y = yaw; g.add(bar);
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.7, 0.07), rackMat, n), m = new THREE.Matrix4();
+    for (let k = 0; k < n; k++) { const s = -L / 2 + 0.36 + k * 0.72, px = cx + t[0] * s, pz = cz + t[1] * s; m.makeTranslation(px, G(px, pz) + 0.35, pz); posts.setMatrixAt(k, m); }
+    g.add(posts);
+    const proto = makeBike(), S = 0.95, F = 0.68 * S, Bk = 0.38 * S, ks = [...Array(n).keys()].filter((k) => k % 3 === 1);
+    const bikes = new THREE.InstancedMesh(proto.geometry, proto.material, ks.length); bikes.castShadow = true;
+    const up = new THREE.Vector3(0, 1, 0), f = new THREE.Vector3(), xa = new THREE.Vector3(), ya = new THREE.Vector3(), sc = new THREE.Vector3(S, S, S), q = new THREE.Quaternion(), pos = new THREE.Vector3();
+    ks.forEach((k, i) => {
+      const s = -L / 2 + 0.36 + k * 0.72, bx = cx + t[0] * s - nx * 0.1, bz = cz + t[1] * s - nz * 0.1;
+      const yf = G(bx + nx * F, bz + nz * F), yb = G(bx - nx * Bk, bz - nz * Bk); // 앞바퀴 (차도 반대쪽), 뒷바퀴
+      f.set(nx * (F + Bk), yf - yb, nz * (F + Bk)).normalize(); xa.crossVectors(up, f).normalize(); ya.crossVectors(f, xa);
+      q.setFromRotationMatrix(m.makeBasis(xa, ya, f)); pos.set(bx, yb + (yf - yb) * Bk / (F + Bk), bz);
+      bikes.setMatrixAt(i, m.compose(pos, q, sc));
+    });
+    g.add(bikes);
+    return [cx, cz];
   }
 
   // ---------------------------------------------------------- 길 안내
