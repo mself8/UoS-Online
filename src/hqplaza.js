@@ -122,6 +122,12 @@ export function gradeHqPlaza(data, terrain) {
   for (const b of data.buildings) if (b.campus && b.name === P.building) b.base = P.level + P.floorUp;
   for (const s of P.eastSteps) data.roads.push({ t: 'steps', pts: s.pts, w: s.w, name: '대학본부 동쪽 계단' });
   const W = P.westBed, [wsA, wsM, wsB] = P.westStair.pts;
+  // 걷는 길 그물에만 (그림은 buildHqPlaza): 옹벽 위 보도 가운데 선과 그 북쪽 끝에서 내려가는 서쪽 계단. 빠져 있어 북쪽 순환로(과학기술관 쪽)에서
+  // 대학본부로 가는 길찾기가 서쪽 길을 따라 큰길까지 내려갔다 큰 계단으로 되올라왔다. 보도에서 주차장 통로(z -160)로는 route.js LINKS 로 들어선다.
+  // noMask: 이 자리 나무는 이미 keep(아래)이 비켜 두어, 나무 심기 격자는 그대로 둔다
+  const wx = (W.x0 + W.x1) / 2;
+  data.roads.push({ t: 'footway', pts: [[wx, -154.3], [wx, -160.0], [wx + 0.35, W.z0], wsA.slice()], w: 2.6, name: '대학본부 서쪽 보도', hidden: true, noMask: true });
+  data.roads.push({ t: 'steps', pts: P.westStair.pts.map((p) => p.slice()), w: P.westStair.w, name: '대학본부 서쪽 계단', hidden: true, noMask: true });
   const stairKeep = [[wsA[0] - 2, wsA[1] + 0.5], [wsA[0] + 1.6, wsA[1] + 0.5], [wsM[0] + 1.6, wsM[1]], [wsB[0] + 1.6, wsB[1] - 0.5], [wsB[0] - 1.6, wsB[1] - 0.5], [wsM[0] - 1.6, wsM[1]]];
   return { P, e: frame(P), keep: [keepPoly(P), [[W.x0 - 1, W.z0], [W.x1 + 0.3, W.z0], [W.x1 + 0.3, W.z1], [W.x0 - 1, W.z1]], stairKeep] };
 }
