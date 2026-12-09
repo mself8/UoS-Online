@@ -462,7 +462,7 @@ export function buildLevels(G, terrain, opts = {}) {
       // 내려가는 계단의 맨 끝 단은 u1 너머가 같은 높이 땅이라 모서리가 아니다
       if (s.S.color !== '#9c7766' && (rise >= 0 || k < steps - 1)) for (const [o0, o1] of [[0.03, 0.045], [0.065, 0.08]]) {
         const [f0, f1] = rise >= 0 ? [u0 + o0, u0 + o1] : [u1 - o1, u1 - o0];
-        const q = [P(f0, -w / 2 + 0.05), P(f1, -w / 2 + 0.05), P(f1, w / 2 - 0.05), P(f0, w / 2 - 0.05)], yy = ya + 0.003;
+        const q = [P(f0, -w / 2 + 0.05), P(f1, -w / 2 + 0.05), P(f1, w / 2 - 0.05), P(f0, w / 2 - 0.05)], yy = ya + 0.006; // 디딤판 위 6mm (3mm 는 깜빡였다)
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => [q[i][0], yy, q[i][1]]), 3));
         g.computeVertexNormals();

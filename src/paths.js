@@ -576,7 +576,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       // 근거: 학생회관 바깥 계단 블로그 사진 (uos_everything 2024-11) — 화강석 디딤판 앞 모서리 뒤 짙은 줄
       const upNext = q[k + 1] > y, hi = upNext ? k + 1 : k;
       if (q[k + 1] !== y && hi < S.length - 1 && !skip(hi)) {
-        const sgn = upNext ? 1 : -1, yy = Math.max(y, q[k + 1]) + 0.003;
+        const sgn = upNext ? 1 : -1, yy = Math.max(y, q[k + 1]) + 0.006; // 디딤판 위 6mm (3mm 는 깜빡였다)
         for (const [o0, o1] of [[0.03, 0.045], [0.065, 0.08]]) {
           const p0 = { x: b.x + b.dx * sgn * o0, z: b.z + b.dz * sgn * o0, nx: b.nx, nz: b.nz }, p1 = { x: b.x + b.dx * sgn * o1, z: b.z + b.dz * sgn * o1, nx: b.nx, nz: b.nz };
           ground.quad([side(p0, -w / 2 + 0.05), side(p1, -w / 2 + 0.05), side(p1, w / 2 - 0.05), side(p0, w / 2 - 0.05)].map(([x, z]) => [x, yy, z]), noseC, NONE, UP);
