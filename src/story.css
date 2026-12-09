@@ -23,6 +23,10 @@
 #st-bars .bot { bottom: 0; }
 #st-bars.off .top { transform: translateY(-101%); }
 #st-bars.off .bot { transform: translateY(101%); }
+/* 띠 대신 장면·대화 동안 화면 가장자리만 살짝 어둡게 (몰입감, 사용자 2026-12-09). 화면을 자르지 않고 가운데 절반은 그대로라 감정표현·채팅이 가리지 않는다 */
+#st-bars::before { content: ''; position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: 0; transition: opacity .6s ease;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.38) 100%); }
+#st-bars:not(.off)::before { opacity: 1; }
 /* 대화 중엔 HUD 를 숨긴다 */
 body:has(#st-bars:not(.off)) #hud > :not(#toasts) { opacity: 0; pointer-events: none; transition: opacity .25s; }
 body:has(#st-bars:not(.off)) #hud > :not(#toasts) * { pointer-events: none; } /* 숨은 HUD 안 단추(퀘스트 접기·시간표 막대 등)가 대화 중에 눌리지 않게 */
