@@ -51,7 +51,6 @@ function office(n) {
   const B = Boxes(), RX = 2.3, RZ = 2.1, H = 2.7;
   B.box(RX * 2, 0.1, RZ * 2, 0, -0.05, 0, '#a89b8a');
   for (const [w, d, x, z] of [[RX * 2, 0.1, 0, -RZ], [RX * 2, 0.1, 0, RZ], [0.1, RZ * 2, -RX, 0], [0.1, RZ * 2, RX, 0]]) B.box(w, H, d, x, H / 2, z, '#ece8df');
-  B.box(RX * 2, 0.08, RZ * 2, 0, H + 0.04, 0, '#f6f4ee');
   // 책장: 칸마다 색 다른 책
   let seed = n.name.length * 7 + 3;
   const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -71,6 +70,8 @@ function office(n) {
   // 창 (왼쪽 벽, 낮 하늘), 천장 등, 책상 위 이름패
   const win = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.05), new THREE.MeshBasicMaterial({ color: '#cfe8ff' }));
   win.position.set(-RX + 0.06, 1.6, -0.4); win.rotation.y = Math.PI / 2; grp.add(win);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RX * 2, RZ * 2), new THREE.MeshBasicMaterial({ color: '#dcd8cf' })); // 천장: 위에서 오는 햇빛만 받으면 시커멓다
+  ceil.position.y = H; ceil.rotation.x = Math.PI / 2; grp.add(ceil);
   const lamp = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.3), new THREE.MeshBasicMaterial({ color: '#fbfcff', toneMapped: false }));
   lamp.position.set(0, H - 0.01, -0.4); lamp.rotation.x = Math.PI / 2; grp.add(lamp);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.08), new THREE.MeshLambertMaterial({ map: canvasTex(340, 80, (x, w, h) => {

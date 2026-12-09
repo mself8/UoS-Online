@@ -29,7 +29,7 @@ export function roomsAction(g, P, a) {
 }
 function roomsMenu(g) {
   const s = g.s, h = g.hour, wake = h < 6 ? g.day : g.day + 1, exam = examWeek(wake), night = h >= 20 || h < 3, did = s.flags.gwabang === wake, club = g.fun.club();
-  g.modal('🚪 과방·동아리방', '<p class="muted small">학생회관에는 과방과 동아리방이 모여 있어요. 동아리방은 지하 1층과 3층에 있어요.</p>', [
+  g.modal('🚪 과방·동아리방', '<p class="muted small">학생회관에는 과방과 동아리방이 모여 있어요. 동아리방은 주로 지하층과 3층에 있고, 몇 곳은 미래관·건설공학관 지하에 있어요.</p>', [
     { label: '🎲 동아리방 가 보기', sub: club ? `${club.name} · ${club.room}` : '동아리가 없으면 보드게임 동아리가 구경시켜 줘요', type: 'clubroom', onClick: () => runClubRoom(g) },
     { label: '🗳️ 학생회 면접 (과방)', sub: s.flags.council ? `집행부 ${s.flags.council.team} 합격!` : '우리 과 학생회 집행부 면접', type: 'council', disabled: !!s.flags.council, onClick: () => runCouncil(g) },
     { label: '🌙 과방에서 밤샘 (시험 기간)', sub: !exam ? '시험 기간 밤에만 해요' : did ? '오늘 밤은 이미 새웠어요' : night ? '동기들과 아침까지 · 다음 날 시험 준비 +25%' : '밤 8시부터 할 수 있어요',
