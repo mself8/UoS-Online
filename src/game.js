@@ -50,6 +50,7 @@ import { WallGiant } from './wallgiant.js';
 import { quizTopic, QUIZ_TOPIC } from './quiz_topics.js';
 import { Bgm } from './bgm.js';
 import { sfx } from './sfx.js';
+import { Ambience } from './ambience.js';
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
@@ -138,6 +139,7 @@ export class Game {
     this.photo = new PhotoMode(this); // 사진기 (C): 1인칭으로 찍어 앨범에
     this.giant = new WallGiant(this); // 창공관 벽 속 거인 (손으로 두드리기)
     this.bgm = new Bgm(); // 배경 음악 (첫 누름에 시작, ⚙️ 메뉴에서 끄기)
+    this.amb = new Ambience(this); // 주변 소리: 새·매미·귀뚜라미·웅성거림 (효과음 켜고 끄기를 따른다)
     this.input.lockOK = () => this.running && !this.modalOpen && !this.mapOpen && !this.overlayOpen && !this.cineOpen && !this.photo.on && !this.chat.on; // 마우스 잡기 (player.js Input)
     this.chat = new Chat(this); // 우리 과 단톡방 (P): 공지, 수다, 번개 초대 → 모임 자리 (meetup.js)
     this.sugang = new Sugang(this); // PC방 수강신청 풀코스
