@@ -31,9 +31,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 50; }
 #loading { background: #07090d; }
 .loading-box { width: min(360px, 80vw); text-align: center; }
-.logo { font-weight: 800; font-size: 34px; letter-spacing: -1px; }
-.logo span { color: var(--accent); margin-left: 4px; font-weight: 600; }
-.logo.big { font-size: 52px; }
+/* 로고: 이미 받아 쓰는 장식 글꼴(Black Han Sans, 이야기 화면 인물 이름과 같은 글꼴)로 게임 제목처럼. 한 굵기뿐이라 400 */
+.logo { font-family: "Black Han Sans", "Pretendard Variable", Pretendard, sans-serif; font-weight: 400; font-synthesis: none; font-size: 34px; letter-spacing: 0; white-space: nowrap; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.logo span { color: var(--accent); margin-left: 6px; font-weight: 400; }
+.logo.big { font-size: min(48px, 12vw); line-height: 1.15; } /* 이 글꼴은 영문이 넓어 한 줄에 들어가게 (카드 안 폭 287px 휴대폰까지) */
 .loading-bar { height: 6px; background: rgba(255,255,255,.12); overflow: hidden; margin: 22px 0 10px; }
 .loading-bar i { display: block; height: 100%; width: 0; background: #f2c75c; transition: width .2s; }
 #loadtext { color: var(--muted); font-size: 13px; }
@@ -117,8 +118,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #q-dist { margin-top: 3px; padding-left: 15px; font-size: 12.5px; color: rgba(255,255,255,.72); font-variant-numeric: tabular-nums; }
 /* 시간표 막대 (사용자 2026-12-07: 오늘의 할 일 자리에 내 시간표 막대): 칸 = 수업(색은 시간표 창과 같다), 흰 세로 줄 = 지금 */
 #tt-bar { cursor: pointer; pointer-events: auto; margin-bottom: 4px; }
-/* 서브 칸 = 지금 하는 것 + '서브 퀘스트 보기' 단추, 서브는 파랑 (사용자 2026-12-07: 주 퀘스트 노랑, 서브 파랑) */
-#side .side-more { cursor: pointer; pointer-events: auto; color: #8fc4ff; font-weight: 700; }
 /* 화면 가운데 기준점 (손, game.js hand): 누르면 퍼지는 고리, 무언가에 닿으면 노랗게 */
 #aim { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; z-index: 5; }
 #aim.off { display: none; }
@@ -126,11 +125,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #aim.miss::after { animation: aimp .35s ease-out; }
 #aim.hit::after { border-color: #ffd34d; animation: aimp .5s ease-out; }
 @keyframes aimp { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
-/* 서브 퀘스트 줄을 누르면 길 안내·그만두기 창 (사용자 2026-12-07), 하고 있는 줄은 파랗게 */
-#side li[data-side] { cursor: pointer; pointer-events: auto; }
-#side li[data-side]:hover { text-decoration: underline; }
-#side li.on { color: #9cc9ff; font-weight: 700; }
-#side li.on small { display: block; font-weight: 400; font-size: 12px; color: rgba(255,255,255,.72); line-height: 1.4; }
+/* 서브 퀘스트 줄을 누르면 길 안내·그만두기 창 (사용자 2026-12-07), 고지서 줄은 길 안내 */
+#side li[data-side], #side li[data-bill] { cursor: pointer; pointer-events: auto; }
+#side li[data-side]:hover .sq-title, #side li[data-bill]:hover .sq-title { text-decoration: underline; }
 #m-body .side-row { cursor: pointer; }
 #m-body .side-row:hover { background: rgba(255,255,255,.06); }
 #tt-bar p { margin: 0; }
@@ -143,11 +140,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ttb-t em { position: absolute; top: 1px; transform: translateX(-50%); font-style: normal; }
 .ttb-t em:first-child { transform: none; }
 .ttb-t em:last-child { transform: translateX(-100%); }
-/* 서브 퀘스트 (사용자 2026-12-06: 놀거리 퀘스트는 서브로): 다 끝내면 제목째 숨긴다 */
-#side { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
-#side li { position: relative; padding: 2px 0 2px 20px; color: rgba(255,255,255,.88); line-height: 1.4; }
-#side li::before { content: ''; position: absolute; left: 2px; top: 8px; width: 6px; height: 6px; background: #8fd0ff; transform: rotate(45deg); }
-.q-head.side:has(+ #side:empty) { display: none; }
+/* 서브 칸 = 하고 있는 서브 퀘스트·번개·고지서·고른 곳만. 주 퀘스트(#q-title·#q-desc·#q-dist)와 같은 모양에 파랑
+   (사용자 2026-12-07 주 노랑·서브 파랑, 12-09 "주퀘스트랑 디자인 같게 … 퀘스트 이름 크게, 그 밑에 다이아몬드 표시랑 설명, 그 밑에 m랑 파란 화살표") */
+#side { list-style: none; padding: 0; margin: 0; }
+#side li.sq { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.14); }
+.sq-title { font-size: 17px; font-weight: 800; line-height: 1.35; color: #8fc4ff; margin-bottom: 4px; }
+.sq-desc { position: relative; padding-left: 15px; font-size: 14.5px; line-height: 1.45; color: #fff; }
+.sq-desc::before { content: ''; position: absolute; left: 1px; top: .5em; width: 6px; height: 6px; background: #8fc4ff; transform: rotate(45deg); }
+.sq-dist { margin-top: 3px; padding-left: 15px; font-size: 12.5px; color: rgba(255,255,255,.72); font-variant-numeric: tabular-nums; }
+.sq-dist:empty { display: none; }
 
 .pill { position: absolute; left: 50%; transform: translateX(-50%); padding: 8px 16px; background: rgba(0,0,0,.72); white-space: nowrap; font-size: 14px; }
 /* 장소 이름: 글자 뒤 옅은 그늘 + 양옆 짧은 장식선 (밝은 하늘 위에서도 읽히게) */
@@ -182,6 +183,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   color: rgba(243,246,251,.88); font-size: 12.5px; line-height: 20px; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.9);
   background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.44) 8%, rgba(0,0,0,.44) 92%, rgba(0,0,0,0)); }
 #hotkeys span { white-space: nowrap; }
+#hotkeys:not(.open) .hk-x { display: none; }
+#hk-toggle { pointer-events: auto; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 #hotkeys kbd { min-width: 18px; height: 17px; padding: 0 5px; margin: 0 5px 0 0; font-size: 11px; box-shadow: 0 1.5px 0 #7d8694; vertical-align: 1px; }
 #hotkeys kbd + kbd { margin-left: 2px; }
 #hotkeys span kbd:not(:first-child) { margin-left: 3px; }
@@ -394,7 +397,10 @@ small.ok { color: var(--ok) !important; font-weight: 700; }
   #q-desc { display: none; }
   #q-dist { font-size: 11.5px; }
   .q-head.daily { margin-top: 8px; }
-  #side { font-size: 12px; }
+  .sq-title { font-size: 14.5px; }
+  .sq-desc { display: none; }
+  .sq-dist { font-size: 11.5px; }
+  #side li.sq { margin-top: 8px; }
   #menu-btns { top: 178px; bottom: auto; right: 12px; flex-direction: column; gap: 4px; padding: 3px; }
   #menu-btns button { width: 38px; height: 38px; padding: 0; font-size: 17px; }
   #menu-btns button::after { content: none; }

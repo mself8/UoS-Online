@@ -424,7 +424,9 @@ export class Sugang {
         <button class="sg-b big" data-login="1">로그인</button></div></div>`;
       if (st.page === 'end') {
         const miss = rows.filter((r) => st.cart.has(r.i) && st.done.get(r.i) !== 'ok');
+        const min = g.catalog.rule.min; // 최소신청가능학점 (학칙 제57조, 사용자 2026-12-09 "최소 학점은 채우도록 하자")
         return `<div class="sg-title">수강신청 결과</div><div class="sg-end"><b>${s.tt.list.length}과목 ${used()}학점 신청</b>
+          ${used() < min ? `<p style="color:#c62828"><b>⚠️ 최소신청가능학점 ${min}학점보다 적어요. '시간표 고치기'로 ${min}학점 이상 채워야 수강신청이 끝나요.</b></p>` : ''}
           ${miss.length ? `<p>놓친 과목: ${miss.map((r) => esc(r.c.name)).join(', ')}</p><p class="muted">빈자리는 이 PC방 '시간표 고치기'에서 다른 과목으로 채울 수 있어요.${this.changing() ? '<br>정원이 찬 과목은 개강 첫 주(수강신청 변경 기간)에 그 건물 교수님 연구실을 찾아가 증원을 부탁해 볼 수 있어요 (빌넣).' : ''}</p>` : '<p>🎉 올클! 담은 과목을 모두 신청했어요.</p>'}
           ${ttHTML()}<button class="sg-b big" data-out="1">로그아웃하고 일어나기</button></div>`;
       }

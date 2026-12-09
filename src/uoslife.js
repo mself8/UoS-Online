@@ -29,7 +29,7 @@ export function openLife(g) {
   g.modal('📱 학교생활', `<p class="muted small">${esc(g.termText())} ${w}주차 · UOStory 마일리지 ${s.uostory || 0}점${s.dorm?.in ? ` · 생활관 벌점 ${s.dorm.pen || 0}점` : ''}</p>`, [
     { label: '🎓 졸업사정', sub: '졸업 요건을 지금 얼마나 채웠나', type: 'audit', onClick: () => openAudit(g) }, // type: 퀘스트 단추 안내 테 (game.js guideClass)
     { label: '🧾 등록금 고지서', sub: '이번 학기 등록금과 장학금', type: 'bill', onClick: () => openBill(g) },
-    { label: '💰 국가장학금 신청 (한국장학재단)', type: 'nscholar', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.emit('action', { type: 'nscholar' }); g.save(); openLife(g); } },
+    { label: '💰 국가장학금 신청 (한국장학재단)', type: 'nscholar', sub: kos ? `신청 기간! ${s.kosaf === g.term + 1 ? '신청했어요' : '다음 학기 등록금에서 빠져요'}` : '신청 기간: 매 학기 11~13주차', disabled: !kos || s.kosaf === g.term + 1, onClick: () => { s.kosaf = g.term + 1; g.toast('💰 국가장학금 신청 완료! 다음 학기 고지서에서 빠져요', 'good'); g.emit('action', { type: 'nscholar' }); g.save(); } }, // 행동하면 창을 닫는다 (사용자 2026-12-09 "오케이": 학교생활 창이 행동 뒤에도 열려 있었다)
     { label: '🎓 복수전공 · 부전공 · 전과', type: 'major', sub: s.major2 ? `${s.major2.type}: ${s.major2.dept}` : '조건과 신청 기간 보기', onClick: () => openMajor(g) },
     ...(g.mainQuest()?.id === 'vacation' && !(s.vac?.done?.length > 0) && g.term > 0 ? [{ label: '🏖️ 지난 방학 돌아보기', type: 'vacation', sub: '주 퀘스트 · 방학에 할 일 하나 (계절학기·여행·알바 등)', disabled: g.cineOpen, onClick: () => openVacation(g, { late: true }) }] : []),
     { label: '🏠 자취방 구하기', sub: s.home ? `지금: ${s.home.area} 원룸` : '망우로8길 15 원룸 · 하자 찾기 · 계약 상식', disabled: g.cineOpen, onClick: () => openRooms(g) },
@@ -117,8 +117,8 @@ export function openAudit(g) {
     ${gaps.length ? `<p>🌌 우주공강: ${gaps.map(esc).join(', ')}</p>` : ''}
     <p class="small"><b>학과 조교</b> ${esc(tip)}</p>
     <p class="muted small">졸업 = 8학기 등록 · 교양·전공 최저학점 · 평점 2.00 · 졸업자격인증(외국어 + 사회봉사 30시간). 전공 최저학점은 학과마다 달라 요람을 봐야 해요.</p>`, [
-    { label: '📝 TOEIC 보기 (응시료 52,500원)', sub: eng ? `지금 ${eng}점 · 다시 보기` : '외국어 인증용', disabled: s.money < 52500, keep: true, onClick: () => { s.money -= 52500; s.cert = { ...(s.cert || {}), eng: Math.max(eng || 0, 600 + Math.round(Math.random() * 8) * 25 + Math.min(100, (s.xp || 0) / 50)) }; g.toast(`📝 TOEIC ${s.cert.eng}점`, 'good'); openAudit(g); } },
-    { label: '🤝 사회봉사 하루 (5시간)', sub: `지금 ${vol}시간`, disabled: g.cineOpen, keep: true, onClick: () => { g.advance(5 * 60); s.cert = { ...(s.cert || {}), vol: vol + 5 }; s.uostory = (s.uostory || 0) + 5; g.toast('🤝 사회봉사 5시간 · UOStory +5', 'good'); openAudit(g); } },
+    { label: '📝 TOEIC 보기 (응시료 52,500원)', sub: eng ? `지금 ${eng}점 · 다시 보기` : '외국어 인증용', disabled: s.money < 52500, onClick: () => { s.money -= 52500; s.cert = { ...(s.cert || {}), eng: Math.max(eng || 0, 600 + Math.round(Math.random() * 8) * 25 + Math.min(100, (s.xp || 0) / 50)) }; g.toast(`📝 TOEIC ${s.cert.eng}점`, 'good'); g.save(); } },
+    { label: '🤝 사회봉사 하루 (5시간)', sub: `지금 ${vol}시간`, disabled: g.cineOpen, onClick: () => { g.advance(5 * 60); s.cert = { ...(s.cert || {}), vol: vol + 5 }; s.uostory = (s.uostory || 0) + 5; g.toast('🤝 사회봉사 5시간 · UOStory +5', 'good'); g.save(); } },
     { label: '닫기', cls: 'primary next' },
   ], { wide: true });
 }

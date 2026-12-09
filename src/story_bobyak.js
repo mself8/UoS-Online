@@ -2,7 +2,7 @@
 // 단계 항목은 story_freshman.js 머리말과 같다. 인물(CAST)도 거기 것을 쓴다. done 은 단계를 마칠 때 한 번 부르는 함수
 //
 // 출처: 맛집 이름·메뉴·값·한 줄은 content.js FOOD_SPOTS (에브리타임 '서울시립대학교 맛집' 게시판, 2025-04~2026-12).
-//   포핸즈 '줄 서서 먹던 단골 돈카츠집'·메뉴(치킨카츠 텐동, 포핸즈쌀국수), 스시마루 혼밥 추천, '제육 원탑' 다툼 = 같은 게시판 글.
+//   포핸즈 '줄 서서 먹던 단골 돈카츠집'·메뉴(치킨카츠 텐동, 포핸즈쌀국수), '제육 원탑' 다툼 = 같은 게시판 글.
 //   '밥약' = 선배가 새내기에게 밥을 사 주는 약속 (대학가에서 흔히 쓰는 말)
 
 const FIRST = 'fourhands'; // 선배와 만나는 집
@@ -28,7 +28,7 @@ export const CHAPTER = {
           { label: '포핸즈쌀국수 먹을래요', set: { dish: '포핸즈쌀국수' }, lines: [{ who: 'senior', text: '쌀국수도 괜찮지. 국물이 든든해.' }] },
         ] },
         { who: 'senior', text: '학교 앞 맛집은 에타 맛집 게시판에 거의 다 올라와. 제육은 어디가 1등인지로 맨날 싸우고.' },
-        { who: 'senior', text: '혼밥할 땐 후문 스시마루도 많이들 가.' },
+        { who: 'senior', text: '혼밥하기 좋은 집도 수첩에 적어 뒀어.' },
         { who: 'senior', text: '자, 이거 받아. 내가 다니던 맛집을 적어 둔 수첩이야. 하나씩 채워 봐!' },
       ] },
       done: ({ g, flags }) => g.eatFood(FIRST, flags.dish, { treat: true }),
@@ -36,8 +36,10 @@ export const CHAPTER = {
     },
     {
       id: 'book', title: '맛집 수첩 채우기',
-      goal: '수첩에 적힌 다른 맛집에서 밥을 먹어 보세요 (선배 추천: 후문 [스시마루])',
-      target: 'place:food_sushimaru', on: { action: 'food' }, reward: { xp: 20 },
+      // 가게를 하나로 정하지 않고 지도의 맛집 어디든 (사용자 2026-12-09 "굳이 스시마루 언급하지말고 걍 지도에 잇는 맛집으로 해줘").
+      //   길 안내는 아직 안 먹어 본 가장 가까운 맛집 (game.targetPos 'food')
+      goal: '수첩에 적힌 다른 [맛집]에서 밥을 먹어 보세요 (지도 M 의 음식 아이콘 아무 곳)',
+      target: 'food', on: { action: 'food' }, reward: { xp: 20 },
       already: ({ s }) => Object.keys(s.food || {}).length >= 2,
       learn: { text: '맛집 수첩은 도장판(B)에서 볼 수 있어요. 지도(M)에는 음식 아이콘으로 나오고, 다 채우면 칭호를 받아요.' },
     },

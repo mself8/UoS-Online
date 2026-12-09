@@ -22,6 +22,7 @@
 //   중앙도서관 3층 노트북열람실·스터디룸: 서울시립대 소식지 vol.85 / '중도'는 학생들이 흔히 쓰는 줄임말
 //   하늘못 별명 '배봉탕': 한국경제 생글생글 2012-02 / 하늘못 수양벚나무: 서울시 미디어허브 archives/2017720 (2026-04)
 
+import { ttCredits } from './content.js';
 const SC = 'sc'; // 학생회관
 
 // 학생식당이 지금 열었는지, 아니면 언제 여는지 (식단표 자료)
@@ -114,9 +115,10 @@ export const CHAPTER = {
     },
     {
       id: 'enroll', title: '첫 수강신청',
-      goal: '정문 앞 [레드포스 PC방]에서 수강신청을 해 보세요',
-      target: 'place:pcbang', on: { action: 'enroll' }, reward: { xp: 10 },
-      already: ({ s }) => s.tt.list.length > 0,
+      goal: '정문 앞 [레드포스 PC방]에서 수강신청을 해 보세요 (9학점 이상)',
+      // 최소신청가능학점 9 (학칙 제57조, 사용자 2026-12-09 "최소 학점은 채우도록 하자"): 9학점이 안 되면 '시간표 고치기'로 채워야 끝난다
+      target: 'place:pcbang', on: { action: 'enroll', ok: (g) => ttCredits(g.s) >= g.catalog.rule.min }, reward: { xp: 10 },
+      already: ({ g, s }) => ttCredits(s) >= g.catalog.rule.min,
       phone: { from: 'senior', text: '수강신청 했어? 정문 앞 레드포스 PC방에서 해. 한 학기 17학점이 기본이고 9~20학점까지 담을 수 있어. 1학년은 글쓰기 과목이 필수니까 꼭 넣고! 장바구니에 담아 두고 정각에 광클, 모르겠으면 "추천 시간표" 눌러. 시간표는 T 누르면 볼 수 있어', ms: 15000 },
       learn: { text: '한 학기 17학점이 기본이고 9~20학점까지 신청할 수 있어요. 직전 학기 평점이 3.50 이상이면 3학점을 더 담을 수 있고, 1학년은 글쓰기 과목이 필수예요.' },
     },

@@ -53,13 +53,37 @@ export function runIdCard(g, P, done) {
   [{ label: '📱 QR 받기', cls: 'primary next', keep: true, onClick: step4 }]);
   const step4 = () => {
     done();
-    g.modal('🪪 학생증 발급 (4/4) 받았어요!', `${cardHTML(g)}<p>이제 정식 시립대생이에요. 학번은 잊지 마세요! <span class="muted small">가방(Tab)에서 다시 볼 수 있어요</span></p>`,
+    g.modal('🪪 학생증 발급 (4/4) 받았어요!', `${cardHTML(g)}<p>이제 정식 시립대생이에요. 학번은 잊지 마세요! <span class="muted small">가방(Tab)에서 다시 볼 수 있어요</span></p>
+      <p class="muted small">실물 카드로 학식·건물 출입을 하려면 따로 등록해야 해요 (서브 퀘스트 '학생증 강화')</p>`,
       [{ label: '확인', cls: 'primary next' }]);
   };
   step1();
 }
 
+// 학생증 강화 (사용자 2026-12-09 "그 학생증 발급이랑 강화는 좀 달라 강화를 어디서 하는지 모르는 사람들이 있더라고"):
+//   발급과 따로, 실물 학생증에 전자식권과 건물 출입을 등록해야 쓴다. 근거: 학생과 '2026학년도 하반기 학생증 발급 안내'(2026-08, 전자식권 사용등록
+//   학생회관 1층 키오스크 관리사무실 · 교내 건물 출입 등록 대학본부 지하1층 경비종합상황실 · 모바일 학생증은 건물출입 기능 제외),
+//   uos.ac.kr 영문 학생증 안내 (식권 등록 평일 12:00~14:00)
+export const ID_PLUS = {
+  idfood: { flag: 'idFood', title: '전자식권 등록', where: '학생회관 1층 키오스크 관리사무실 (학생식당 옆)',
+    lines: ['실물 학생증을 내면 전자식권을 쓸 수 있게 등록해 줘요.', '실제로는 평일 12:00~14:00 에만 해요.', '등록하면 학생식당 식권 발매기에서 학생증으로 결제해요.'] },
+  iddoor: { flag: 'idDoor', title: '건물 출입 등록', where: '대학본부 지하 1층 경비종합상황실',
+    lines: ['실물 학생증을 내면 밤·주말에 건물 문을 여는 출입 권한을 넣어 줘요.', '모바일ID 앱 QR 로는 건물 문이 안 열려요.', '학생증을 다시 발급받으면 다시 등록해야 해요.'] },
+};
+export const idPlusText = (s) => `전자식권 ${s.flags.idFood != null ? '✔' : '✖'} · 건물 출입 ${s.flags.idDoor != null ? '✔' : '✖'}`;
+export function runIdPlus(g, type) {
+  const s = g.s, R = ID_PLUS[type];
+  g.modal(`🪪 ${R.title}`, `<p class="muted small">📍 ${esc(R.where)}</p>${R.lines.map((t) => `<p>${esc(t)}</p>`).join('')}`, [{ label: '🪪 학생증 내고 등록하기', cls: 'primary', onClick: () => {
+    s.flags[R.flag] = g.day; g.advance(10);
+    const both = s.flags.idFood != null && s.flags.idDoor != null;
+    if (both && s.flags.idPlus == null) s.flags.idPlus = g.day;
+    g.toast(`🪪 ${R.title} 끝! ${idPlusText(s)}`, both ? 'gold' : '');
+    if (!both && s.sideOn === 'idplus') { const d = g.sideDest({ id: 'idplus' }); if (d) g.setDest(d); } // 남은 한 곳으로 길 안내
+    g.emit('action', { type, place: type === 'idfood' ? 'sc' : 'hq' }); g.refreshHUD(); g.save();
+  } }]);
+}
 // 가방에서 학생증 보기
 export function showIdCard(g) {
-  g.modal('🪪 내 학생증', `${cardHTML(g)}<p class="muted small">모바일ID 앱 QR 로 도서관 출입·좌석 발권, 학생식당 전자식권을 써요.</p>`, [{ label: '닫기' }]);
+  g.modal('🪪 내 학생증', `${cardHTML(g)}<p class="muted small">모바일ID 앱 QR 로 도서관 출입·좌석 발권, 학생식당 전자식권을 써요. 건물 출입은 실물 학생증에 등록해야 해요.</p>
+    <p class="small">🔧 강화: ${idPlusText(g.s)}</p>`, [{ label: '닫기' }]);
 }

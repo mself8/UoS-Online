@@ -174,6 +174,25 @@ export class PeakView {
     const P = g.placeById.peak, p = g.player.pos;
     if (P?.point && Math.hypot(p.x - P.point[0], p.z - P.point[1]) < TRIGGER_R) this.play();
   }
+  // 정상 둘레 나무가 서울 쪽을 가린다 (사용자 2026-12-09 "서울이 다 내려다 보인다는데 앞에 나무때문에 안 보여"):
+  //   연출 동안만 보는 쪽(남남동~서, 양옆 50° 더) R m 안 나무와 내 둘레 8m 안 나무를 치우고, 끝나면 그대로 되돌린다.
+  //   화면이 검을 때 치우고 검을 때 되돌려서 사라지는 게 보이지 않는다. 돌려주는 함수 = 되돌리기
+  clearView(x, z, a0, a1, R = 60) {
+    const T = this.g.scene.getObjectByName('나무'), m = new THREE.Matrix4(), v = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0), undo = [];
+    const mid = (a0 + a1) / 2, half = (a1 - a0) / 2 + 50 * Math.PI / 180;
+    T?.traverse((o) => {
+      if (!o.isInstancedMesh) return;
+      const was = [];
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m); v.setFromMatrixPosition(m);
+        const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz), da = Math.atan2(dz, dx) - mid;
+        if (d > R || (d > 8 && Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) > half)) continue;
+        was.push([i, m.clone()]); o.setMatrixAt(i, zero);
+      }
+      if (was.length) { o.instanceMatrix.needsUpdate = true; undo.push([o, was]); }
+    });
+    return () => { for (const [o, was] of undo) { for (const [i, mm] of was) o.setMatrixAt(i, mm); o.instanceMatrix.needsUpdate = true; } };
+  }
   // 연출 틀(페이드, 검은 띠, 시간·안개 되돌리기)은 cine.js 의 Director
   async play() {
     const g = this.g, st = g.story, D = g.cine, P = g.placeById.peak;
@@ -186,6 +205,7 @@ export class PeakView {
     const [x, z] = P.point, y = g.world.groundAt(x, z);
     const a0 = 105 * Math.PI / 180, a1 = 168 * Math.PI / 180; // atan2(z, x): 남남동 → 서
     const dirAt = (a) => new THREE.Vector2(Math.cos(a), Math.sin(a));
+    const undoTrees = this.clearView(x, z, a0, a1);
     g.player.place(x, z, Math.atan2(Math.cos(a0), Math.sin(a0)));
     g.viewHour = 21.5;
     const fog = g.scene?.fog;
@@ -207,7 +227,7 @@ export class PeakView {
     $('st-sub').classList.add('hidden');
     await wait(1800);
     await D.fade(true);
-    D.end();
+    D.end(); undoTrees();
     await D.fade(false);
     this.playing = false;
     // 원래 '서울 내려다보기'와 같은 기록·보상 (퀘스트 완료)

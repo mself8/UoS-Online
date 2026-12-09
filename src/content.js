@@ -199,6 +199,7 @@ export const PLACES = [
   { id: 'gate', name: '정문', icon: '🚪', point: [-392, -30], r: 22, stamp: true, actions: [] },
   { id: 'hq', name: '대학본부', icon: '🏛️', b: '대학본부', stamp: true, actions: [
     { type: 'idcard', label: '학생증 발급받기' },
+    { type: 'iddoor', label: '🪪 건물 출입 등록 (지하 1층 경비종합상황실)' }, // 학생증 강화 (idcard.js ID_PLUS)
     { type: 'scholarship', label: '장학금 신청하기' },
     { type: 'lostfound', label: '분실물 센터에 맡기기' },
   ] },
@@ -211,6 +212,7 @@ export const PLACES = [
   ] },
   { id: 'sc', name: '학생회관', icon: '🍚', b: '학생회관', stamp: true, actions: [
     { type: 'eat', rest: 'sc1' }, { type: 'eat', rest: 'sc2' },
+    { type: 'idfood', label: '🪪 전자식권 등록 (1층 키오스크 관리사무실)' }, // 학생증 강화 (idcard.js ID_PLUS)
     { type: 'shop', label: '서점 들르기', shop: 'books' },
     { type: 'job', label: '서점 아르바이트 (2시간)', pay: 22000, hours: 2 },
     { type: 'cert', label: '🖨️ 무인 증명서 발급기 (2층 학생서비스센터 앞)', where: '학생회관 2층' },
@@ -236,7 +238,11 @@ export const PLACES = [
     { type: 'lecture', subject: 'sci' }, { type: 'lecture', subject: 'math' },
     { type: 'eat', rest: 'nat' },
     { type: 'post', label: '📮 우편취급국 (1층)' },
-    { type: 'fest', label: '🎤 자연과학관 앞 특설무대 (대동제 마지막 밤)' }, // 대동제 무대는 대강당이 아니라 대강당과 21세기관 사이, 자연과학관 앞에 세운다 (사용자 2026-12-09)
+  ] },
+  // 대동제 무대 앞: 무대는 자연과학관을 등지고 서고, 관객은 그 앞 학생회관 쪽에서 본다 (사용자 2026-12-09 "우리가 무대를 보는 곳은 학관쪽이야 즉 무대는 자과관을 등지고 잇어").
+  //   무대 가운데 (events.js FEST_STAGE -23, 26) 에서 학생회관 쪽으로 13m. 전에는 공연 보기가 자연과학관 문(무대 뒤)에 있었다
+  { id: 'feststage', name: '대동제 무대 앞', icon: '🎤', point: [-23, 13], r: 6, actions: [
+    { type: 'fest', label: '🎤 자연과학관 앞 특설무대 (대동제 마지막 밤)' },
   ] },
   { id: 'civil', name: '건설공학관', icon: '🏗️', b: '건설공학관', actions: [{ type: 'lecture', subject: 'urban' }] },
   { id: 'eng2', name: '창의혁신관', icon: '⚙️', b: '창의혁신관', actions: [{ type: 'lecture', subject: 'eng' }] },
@@ -586,6 +592,10 @@ export const PEOPLE = [
 // 동네 맛집 (맛집 수첩): 음식점·카페·술집 자료와 출처는 food_spots.js
 export { FOOD_SPOTS };
 export const FOOD_TYPES = { food: '음식점', cafe: '카페', bar: '술집' };
+// 동네 가게 영업시간 (사용자 2026-12-09 "열때까지 기다리기 넣을 까": 새벽 3시에도 초밥집이 열려 있었다).
+//   가게마다 실제 시간을 모아 두지 않아 종류별 기본값 [여는 시각, 닫는 시각]. 26 = 다음 날 새벽 2시
+export const FOOD_HOURS = { food: [10, 22], cafe: [9, 22], bar: [17, 26] };
+export const shopOpen = ([o, c], h) => (h >= o && h < c) || h + 24 < c;
 PLACES.push(...FOOD_SPOTS.map((f) => ({ id: `food_${f.id}`, name: f.name, icon: f.icon, poi: { cat: f.cat || 'restaurant', name: f.poi, campus: false }, r: 7, food: f.id, actions: f.menu.map((m) => ({ type: 'food', spot: f.id, dish: m.name })) })));
 // 지도 자료(OSM) 점이 옛 자리에 있는 교내 시설: 이름·종류가 같은 점을 옮긴다 (addFoodPois 에서)
 //   서울시립대학교우체국(우편취급국): OSM 점은 학생회관 안 (45.7, -60.8)인데 지금은 자연과학관 1층 (사용자 2026-12-09 "최근 정보로는 학생회관이 아니라
@@ -604,6 +614,8 @@ export const signPoi = (data, P) => data.pois.find((o) => o.cat === P.sign.cat &
 
 // 주 퀘스트 판정에 쓰는 작은 함수 (g = game)
 const termWeek = (g) => Math.floor((g.day % 112) / 7) + 1;
+// 이번 학기에 담은 학점 (끝난 과목 빼고). 최소 9학점(courses.json rule.min, 학칙 제57조)을 채웠는지 볼 때 쓴다 (사용자 2026-12-09 "최소 학점은 채우도록 하자")
+export const ttCredits = (s) => s.tt.list.filter((e) => !e.done).reduce((a, e) => a + e.cr, 0);
 const ttDone = (g, k) => g.s.tt.list.length > 0 && g.s.tt.list.every((e) => e.done || (k && e[k] != null));
 const did = (type) => (g) => g.s.did?.[type] != null;
 
@@ -641,7 +653,7 @@ export const MAIN_QUESTS = [
   { id: 'jeonnong', title: '전농체전 축구', desc: '학과 대항 체육대회! 대운동장에 가면 우리 과 축구팀으로 뛰어요',
     say: '⚽ 전농체전 한대! 우리 과 축구팀 대운동장으로 모여~ 응원도 환영 📣', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
   { id: 'fest', title: '대동제 마지막 밤', desc: '대강당과 21세기관 사이, 자연과학관 앞 특설무대에서 초대 가수 공연을 봐요',
-    say: '🎤 대동제 마지막 밤! 자연과학관 앞 특설무대에 비와이 온대!! 같이 가자', goal: { action: 'fest' }, target: 'place:natb', reward: { xp: 30 } },
+    say: '🎤 대동제 마지막 밤! 자연과학관 앞 특설무대에 비와이 온대!! 같이 가자', goal: { action: 'fest' }, target: 'place:feststage', reward: { xp: 30 } },
   { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 행사! 회기역에 가면 시작해요',
     say: '🎉 트로이카다! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 회기역으로~', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
   // 종강 (story_end.js): 마지막 기말고사 → 포털 성적 → 종강총회 (놓치면 다음 날 다시 부른다)
@@ -651,7 +663,7 @@ export const MAIN_QUESTS = [
   { id: 'vacation', title: '방학 보내기', desc: '방학에 할 일을 하나 이상 하고, 2학기에 살 자취방을 구해요',
     goal: { parts: [['방학 활동 하나 (시간표 T → 🏖️ 방학 보내기: 을왕리·본가·계절학기·알바 중 하나)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (망우로8길 15)', (g) => !!g.s.home, 'myroom']] }, target: 'parts', reward: { xp: 50 } },
   { id: 'sem2', title: '2학기 준비', desc: '자취방에서 첫 밤을 보내고, 2학기 수강신청과 졸업·진로를 알아봐요',
-    goal: { parts: [['자취방에서 첫 밤 (망우로8길 15)', (g) => g.s.flags.living != null, 'myroom'], ['2학기 수강신청 (정문 앞 PC방)', (g) => g.s.tt.term >= 1 && g.s.tt.list.length > 0, 'pcbang'],
+    goal: { parts: [['자취방에서 첫 밤 (망우로8길 15)', (g) => g.s.flags.living != null, 'myroom'], ['2학기 수강신청 (정문 앞 PC방, 9학점 이상)', (g) => g.s.tt.term >= 1 && ttCredits(g.s) >= g.catalog.rule.min, 'pcbang'],
       ['졸업사정 보기 (시간표 T)', did('audit')], ['복수전공·부전공·전과 알아보기 (가방 → 📱 학교생활)', did('major')], ['학생회관 대학일자리플러스센터', did('career'), 'sc']] }, target: 'parts', reward: { xp: 60 } },
   // 학년 수료: 졸업최저이수학점의 4분의 1마다 (학칙 제70조), 졸업 130학점 (건축학전공 158, 학칙 별표6)
   { id: 'q9', title: '1학년 수료', desc: '졸업 학점의 4분의 1을 채워 2학년이 되어 보세요', goal: { year: 2 }, target: 'college', reward: { xp: 150 } },
@@ -671,6 +683,8 @@ export const SIDE_QUESTS = [
   { id: 'dungeon', title: '후문던전', desc: '수락하고 회기역에 가면 시작 · 미니맵 없이 4분 안에 후문을 찾아가요', goal: { test: (g) => (g.s.flags.backgate || 0) >= 1 }, target: 'place:hoegi', reward: { xp: 40 } },
   // 조사 파일 16-1 '게임 위치: 노트북 고장 서브퀘스트' (사용자 2026-12-09 "학관에 it 센터 있을걸")
   { id: 'laptop', title: '노트북이 고장 났어요', desc: '과제는 해야 하는데 노트북이 고장! 학생회관 2층 IT Help Center에서 노트북을 빌려요 (포털 신청 → 학생증)', goal: { action: 'ithelp' }, target: 'place:sc', reward: { xp: 20 } },
+  // 학생증 강화 (사용자 2026-12-09 "강화를 어디서 하는지 모르는 사람들이 있더라고"): 학생증을 받은 뒤 두 곳에 등록. 길 안내는 안 한 곳부터 (game.sideDest)
+  { id: 'idplus', title: '학생증 강화', desc: '실물 학생증에 전자식권(학생회관 1층 키오스크 관리사무실)과 건물 출입(대학본부 지하 1층 경비종합상황실)을 등록해요', goal: { test: (g) => g.s.flags.idPlus != null }, target: 'idplus', reward: { xp: 30 } },
   { id: 'gym', title: '땀 흘리기', desc: '법학관 웰니스센터나 운동장에서 운동해요', goal: { test: (g) => g.s.flags.exDay != null }, target: 'place:wellness', reward: { xp: 20 } },
   // 동기들과 (단톡방 번개에 콜!)
   { id: 'ilgu', title: '19에서 삼겹살', desc: '수락하고 일구19고깃집에 가면 동기들과 삼겹살 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_ilgu' }, target: 'place:food_n1603223353', now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },

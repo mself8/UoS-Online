@@ -27,6 +27,9 @@
 body:has(#st-bars:not(.off)) #hud > :not(#toasts) { opacity: 0; pointer-events: none; transition: opacity .25s; }
 body:has(#st-bars:not(.off)) #hud > :not(#toasts) * { pointer-events: none; } /* 숨은 HUD 안 단추(퀘스트 접기·시간표 막대 등)가 대화 중에 눌리지 않게 */
 body:has(#st-bars:not(.off)) #labels { opacity: 0; }
+/* 휴대폰: 대화 중엔 조이스틱·F·점프·달리기 단추도 숨긴다 (자막 글자 뒤에 겹쳐 읽기 어렵다, 걷기·F 는 대화 중 어차피 안 먹는다). 넘기기는 자막을 누르면 된다 */
+body:has(#st-bars:not(.off)) #touch { opacity: 0; transition: opacity .25s; }
+body:has(#st-bars:not(.off)) #touch, body:has(#st-bars:not(.off)) #touch * { pointer-events: none; }
 
 /* 자막: 아래 검은 띠 안, 가운데. 길면 위로 늘어난다 */
 #st-sub { position: fixed; left: 0; right: 0; bottom: 0; min-height: var(--bar); z-index: 32; cursor: pointer;
@@ -135,11 +138,35 @@ body:has(#modal:not(.hidden)) #st-goal { display: none; }
 @keyframes st-phone { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: none; } }
 @keyframes st-blink { 50% { opacity: 0; } }
 
+/* 새 칭호 알림 (사용자 2026-12-09 "칭호 받을 때 좀 칭호 받앗다는 알람? 좀 멋지게 화면을 구성해줘"): 가운데 빛살과 금빛 이름, 3.4초 뒤 사라진다. 조작은 막지 않는다 */
+#title-up { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; overflow: hidden; }
+#title-up .tu-dim { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.6), rgba(0,0,0,0) 65%); animation: tu-fade .4s both; }
+#title-up .tu-rays { position: absolute; left: 50%; top: 50%; width: 130vmin; height: 130vmin; margin: -65vmin 0 0 -65vmin; border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255,214,102,.24) 0 5deg, rgba(255,214,102,0) 5deg 15deg);
+  -webkit-mask: radial-gradient(circle, #000 0 12%, transparent 60%); mask: radial-gradient(circle, #000 0 12%, transparent 60%);
+  animation: tu-fade .5s both, tu-spin 12s linear infinite; }
+#title-up .tu-wrap { position: relative; padding: 0 5vw; text-align: center; animation: tu-in .65s cubic-bezier(.2, 1.5, .4, 1) both; }
+#title-up.out .tu-wrap, #title-up.out .tu-rays, #title-up.out .tu-dim { animation: tu-out .5s ease-in both; }
+#title-up .tu-kicker { display: inline-block; padding: 5px 16px 5px 20px; border-radius: 999px; background: linear-gradient(90deg, #a8771f, #f7d774 50%, #a8771f); color: #2b1a00;
+  font-weight: 800; font-size: clamp(13px, 1.6vw, 16px); letter-spacing: .35em; box-shadow: 0 2px 12px rgba(0,0,0,.45); }
+#title-up .tu-name { margin-top: 12px; font-family: var(--display); font-weight: 400; font-synthesis: none; font-size: clamp(36px, 7.5vw, 84px); line-height: 1.12; word-break: keep-all;
+  background: linear-gradient(100deg, #fff1bf 0%, #ffd24d 35%, #fffdf2 50%, #ffd24d 65%, #c38f26 100%); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 4px 0 rgba(0,0,0,.5)) drop-shadow(0 0 22px rgba(255,196,60,.55)); animation: tu-shine 2.2s .35s ease-in-out both; }
+#title-up .tu-sub { margin-top: 10px; color: #fff; font-weight: 700; font-size: clamp(15px, 2vw, 20px); text-shadow: var(--shadow); }
+#title-up .tu-spark { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: #ffe58a; box-shadow: 0 0 12px #ffcf40;
+  animation: tu-spark 1.5s ease-out both; }
+@keyframes tu-in { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: none; } }
+@keyframes tu-out { to { opacity: 0; transform: translateY(-16px) scale(.97); } }
+@keyframes tu-fade { from { opacity: 0; } }
+@keyframes tu-spin { to { transform: rotate(360deg); } }
+@keyframes tu-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes tu-spark { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.3); } }
+
 @media (max-width: 640px) {
   #st-sub { padding: 10px 5vw 14px; }
   #st-hint { display: none; }
-  #st-goal { bottom: 150px; }
-  #st-phone { bottom: 215px; right: 12px; }
+  #st-goal { bottom: 236px; } /* F 단추(바닥에서 152~224px) 위. 전엔 150px 이라 F 단추와 겹쳤다 (사용자 2026-12-09 "웅 위로 올려줘") */
+  #st-phone { bottom: 316px; right: 12px; } /* 목표 줄(두 줄까지) 위, 10px 띄움 */
   #st-done b { font-size: 36px; }
   #st-done p { font-size: 17.5px; }
   #st-intro { left: 5vw; }

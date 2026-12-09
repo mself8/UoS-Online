@@ -9,8 +9,10 @@ export const FOOD_SPOTS = [
     menu: [{ name: '매운돼지갈비찜', price: 10000 }, { name: '제육볶음', price: 7000 }] },
   { id: 'fourhands', type: 'food', name: '포핸즈', kind: '돈카츠', area: '정문', icon: '🍱', why: '줄 서서 먹던 단골 돈카츠집', poi: '포핸즈',
     menu: [{ name: '치킨카츠 텐동', price: 7900 }, { name: '포핸즈쌀국수', price: 9900 }] },
-  { id: 'jokbo', type: 'food', name: '위대한 족보', kind: '족발·보쌈', area: '정문', icon: '🐷', why: '족발·보쌈 무한리필', poi: '더위대한족보',
-    menu: [{ name: '족발·보쌈 무한리필', icon: '🍖', price: 17900 }] },
+  // 위대한 족보 자리에 2026-07 낙소당(한우곱창 무한리필)이 새로 열었다 (가게 블로그 공지 2026-07-24, 사용자 2026-12-09 "바꿔줘").
+  //   id 는 저장 파일이 깨지지 않게 그대로 둔다. 값은 같은 상호 다른 지점(운정 가람마을점) 소곱창 모둠 무한리필 값이라 어림값
+  { id: 'jokbo', type: 'food', name: '낙소당', kind: '곱창', area: '정문', icon: '🐄', why: '한우곱창 무한리필', poi: '낙소당',
+    menu: [{ name: '소곱창 모둠 무한리필', icon: '🍖', price: 29800, est: true }] },
   { id: 'jeyuk', type: 'food', name: '제육볶음나라', kind: '제육', area: '정문', icon: '🔥', why: '\'제육 원탑\'을 다툴 때 꼭 나오는 집', poi: '제육볶음나라',
     menu: [{ name: '철판제육볶음', price: 10000 }, { name: '제육덮밥', price: 10000 }] },
   { id: 'daebok', type: 'food', name: '대복칼국수', kind: '칼국수·만두', area: '학교 근처', icon: '🍜', why: '양이 아주 많은 칼국수집', poi: '대복칼국수',

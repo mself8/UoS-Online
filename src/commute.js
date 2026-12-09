@@ -57,9 +57,12 @@ export async function goHome(g) {
       g.player.place(p[0], p[1], g.player.heading);
       g.snapCamera();
       s.flags.commute = r.id;
+      // 등교 중엔 시계를 천천히 (사용자 2026-12-09 "1이 나을 듯"): 위 여유 시간은 분당 75m 로 어림하는데 게임 1분(현실 1초)엔 몇 m 밖에 못 가서
+      //   여유가 있다던 길도 늦었다. 첫 수업 건물에 들어서거나 수업이 시작하면 원래대로 (game.update)
+      s.commuteRun = goal ? { until: next + today.x.s, place: goal.id } : null;
       g.refreshHUD(); g.save();
       await g.cine.fade(false, { ms: 650 });
-      g.toast(`${r.icon} ${r.off || r.name}에 내렸어요. ${today ? `${esc(today.e.b)}까지 가요!` : '오늘도 힘내요!'}`, 'good');
+      g.toast(`${r.icon} ${r.off || r.name}에 내렸어요. ${today ? `${esc(today.e.b)}까지 가요! 가는 동안 시계가 천천히 가요` : '오늘도 힘내요!'}`, 'good');
     },
   })));
 }

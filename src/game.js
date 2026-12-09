@@ -14,6 +14,7 @@ import { meetState, runTeamMeet, runTeamPT, reschedulePT } from './story_team.js
 import { openCC, ccZone, runCC, wa, CC_STEPS } from './story_cc.js';
 import { VOLLEY, runVolley } from './story_volley.js';
 import { runJeonnong } from './story_sports.js';
+import { chooseWish, runWish } from './story_wish.js';
 import { FEST, runFest } from './story_fest.js';
 import { runTroika } from './story_troika.js';
 import { termDone, openPortal, runTermEnd, openVacation, jongInvite, jongAgain, RETAKE, dropOld } from './story_end.js';
@@ -34,7 +35,7 @@ import { Sugang } from './sugang.js';
 import { goHome } from './commute.js';
 import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, placeMenuCard } from './placeinfo.js';
 import { portrait } from './portrait.js';
-import { runIdCard, showIdCard } from './idcard.js';
+import { runIdCard, showIdCard, runIdPlus } from './idcard.js';
 import { runTennis, runFreeThrow } from './court_games.js';
 import { runCafeteria, runPrint, runShop, runCafe, runScholar, runDiner, runWorkout, runStudy, runBookJob } from './facility.js';
 import { ROOMS, runRoom } from './story_room.js';
@@ -53,7 +54,7 @@ import { checkAchievements, currentTitle, achievementsHTML, LEVEL_TITLES } from 
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, SIDE_QUESTS,
-  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, signPoi,
+  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, FOOD_HOURS, shopOpen, signPoi, ttCredits,
 } from './content.js';
 
 const SAVE_KEY = 'uos-online-save-v1';
@@ -91,9 +92,11 @@ function heartTexture() {
 // 지도 위 길·목표 색: 주 퀘스트 노랑, 서브 파랑
 const MAP_MAIN = '#f2b51c', MAP_SUB = '#2f86ff';
 // 퀘스트 행동 이름 → 그 장소 단추 이름 (다른 것만, game.ringDo)
+// 등교 중 시계 빠르기 (commute.js): 걷는 빠르기 약 6m/s(player.js SPEED.walk) 로 게임 1분에 75m(등교 창 여유 시간 어림)를 가게. 1분 = 현실 12.5초
+const COMMUTE_RATE = 6 / 75;
 const RING_BTN = { enroll: 'sugang' };
 // 기록으로 끝나는 서브 퀘스트가 바라는 단추 (game.js guideButtons): 땀 흘리기 = 운동하기, 첫 알바 = 편의점·서점 알바, 생활관 = 생활관 생활, 짜장면 = 시켜 먹기
-const SIDE_BTN = { gym: ['exercise'], jobs: ['convjob', 'job'], dorm: ['dormlife'], jjajang: ['jjajang'], cc: ['ccpick'], army: ['vacation'] };
+const SIDE_BTN = { idplus: ['idfood', 'iddoor'], gym: ['exercise'], jobs: ['convjob', 'job'], dorm: ['dormlife'], jjajang: ['jjajang'], cc: ['ccpick'], army: ['vacation'] };
 
 export class Game {
   constructor(ctx) {
@@ -482,7 +485,7 @@ export class Game {
     this.s = {
       v: 2, name, sid, college: col.id, dept: dept.name,
       look: { shirt: col.color, pants: '#2d3440', hair: '#2e2420', hairStyle: 0, outer: 1, inner: '#f2f2f0', shoe: '#f2f2f0', bag: '#20262e' },
-      lv: 1, xp: 0, money: 50000,
+      lv: 1, xp: 0, money: 1000000, // 시작 돈 100만 원 (사용자 2026-12-09: 보상이 경험치뿐이라 MT·술자리 뒤 돈이 금방 0이 됐다)
       credits: 0, gp: 0, gc: 0, t: 10 * 60, // 입학식(11시) 전 부스를 둘러보는 아침 10시에 시작
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
@@ -581,7 +584,8 @@ export class Game {
     if (this.achT > 2) { this.achT = 0; checkAchievements(this); } // 업적: 2초마다 기록 확인
     this.input.enabled = !win;
     if (!paused) {
-      this.advance(dt * (s.rush ? 0.25 : 1.0)); // 현실 1초 = 게임 1분 (10분 연강 타임어택 중엔 4배 느리게: 쉬는 10분 = 40초)
+      this.advance(dt * (s.rush ? 0.25 : s.commuteRun ? COMMUTE_RATE : 1.0)); // 현실 1초 = 게임 1분 (10분 연강 타임어택 중엔 4배 느리게: 쉬는 10분 = 40초, 등교 중엔 COMMUTE_RATE)
+      if (s.commuteRun && (s.t >= s.commuteRun.until || this.zoneOf.get(s.commuteRun.place))) s.commuteRun = null; // 첫 수업 건물에 왔거나 수업 시작
       if (s.rush) this.rushTick();
       if (p.moved > 0 && p.moved < 5) {
         if (p.riding) { s.stats.bike += p.moved; this.emit('bike', p.moved); }
@@ -613,7 +617,7 @@ export class Game {
       if (k('b', 'ㅠ')) this.browseOpen(() => this.openStamps());
       if (k('tab')) this.browseOpen(() => this.openBag()); // 가방은 Tab (배틀그라운드 인벤토리)
       if (k('t', 'ㅅ')) this.browseOpen(() => this.openTimetable());
-      if (k('q', 'ㅂ')) this.foldQuest();
+      if (k('q', 'ㅂ')) this.browseOpen(() => this.openQuestList()); // 퀘스트 보기 (사용자 2026-12-09: 퀘스트 칸 접기·펼치기는 ▲ 클릭으로만)
       if (k('g', 'ㅎ')) this.toggleAuto(); // 자동 길 따라가기 켜고 끄기 (교수님·송윤 2026-12-08)
       if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
     } else if (k('escape')) { this.closeModal(); this.closeMap(); }
@@ -633,16 +637,17 @@ export class Game {
 
     // 목표 기둥·원: 주 퀘스트 노랑, 서브 파랑 (둘이 함께 뜰 수 있다)
     // 후문던전 중 (uoslife.js startDungeon): 노란 기둥·길과 파란 길은 숨기고 후문 도착 원만 (기둥 빛은 80m 안에서만)
-    const dg = this.dgGoal, tg = dg ? null : this.targetPos();
-    this.showMark(this.beacon, this.ring, tg);
-    if (dg) { this.showMark(this.beacon2, this.ring2, dg, 80); this.routeLine.hide(); }
-    else this.showMark(this.beacon2, this.ring2, this.waypoint);
-    // 파란 길 (서브 퀘스트·번개·지도에서 고른 곳): 1초마다 지금 자리에서 다시 찾는다
-    if (this.waypoint && !dg) {
+    // 연출 중엔 기둥·원·파란 길을 숨긴다 (노란 길은 아래에서 이미 숨긴다). 배봉산 정상 연출에서 파란 기둥이 서울 쪽을 가렸다 (사용자 2026-12-09)
+    const dg = this.dgGoal, tg = dg ? null : this.targetPos(), cine = this.cineOpen;
+    this.showMark(this.beacon, this.ring, cine ? null : tg);
+    if (dg) { this.showMark(this.beacon2, this.ring2, cine ? null : dg, 80); this.routeLine.hide(); }
+    else this.showMark(this.beacon2, this.ring2, cine ? null : this.waypoint);
+    // 파란 길 (서브 퀘스트·번개·지도에서 고른 곳): 1초마다 지금 자리에서 다시 찾는다. 연출이 끝나면 바로 다시 그린다
+    if (this.waypoint && !dg && !cine) {
       this.routeTimer -= dt;
       if (this.routeTimer <= 0) { this.routeTimer = 1; this.updateRoute(); }
       this.routeLine.tick(dt);
-    }
+    } else if (cine) { this.routeLine.hide(); this.routeTimer = 0; }
     if (tg && !this.cineOpen && Math.hypot(tg[0] - p.pos.x, tg[1] - p.pos.z) > 10) {
       // 노란 길 = 주 퀘스트 (사용자 2026-12-07 "주 퀘스트는 길찾기가 자동으로, 바닥에 뜨게"): 서브 길이 켜져 있어도 늘 같이. 1.5초마다 다시 찾는다
       this.questRouteT = (this.questRouteT || 0) - dt;
@@ -920,6 +925,9 @@ export class Game {
       b.type = a.type; b.place = Q.id;
       return b;
     })), ...this.shortcutButtons(list)];
+    // 가게가 닫혀 있으면 열 때까지 기다리기 (사용자 2026-12-09 "열때까지 기다리기 넣을 까")
+    const shut = btns.find((b) => b.shut)?.shut;
+    if (shut) { const w = Math.ceil((shut[0] * 60 - this.minuteOfDay + 1440) % 1440); btns.push({ label: `⏩ ${fmtH(shut[0])}까지 기다리기`, sub: `${hm(w)} 동안 시간이 흘러요`, keep: true, disabled: this.cineOpen, onClick: () => { this.advance(w); this.save(); this.placeMenu(list); } }); }
     this.guideButtons(btns);
     const desc = P.stamp ? (this.s.stamps[P.id] ? '도장을 받은 명소예요.' : '명소예요. 들르면 도장을 받아요.') : '';
     const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
@@ -1269,7 +1277,8 @@ export class Game {
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
         const f = FOOD_SPOTS.find((o) => o.id === a.spot), m = f.menu.find((o) => o.name === a.dish);
-        return { label: `${m.icon || f.icon} ${m.name}`, sub: `${won(m.price)} · 들어가기`, disabled: s.money < m.price, onClick: async () => {
+        const H = FOOD_HOURS[f.type], shut = !shopOpen(H, h) && !this.mainTurn('food', P.id) && this.story?.step?.on?.action !== 'food'; // 영업시간 밖이면 닫힘. 주 퀘스트·이야기 단계 차례면 연다 (mainTurn 규칙)
+        return { label: `${m.icon || f.icon} ${m.name}`, sub: `${won(m.price)} · ${shut ? `문 닫음 (${fmtH(H[0])}~${fmtH(H[1] % 24)})` : '들어가기'}`, disabled: shut || s.money < m.price, shut: shut && H, onClick: async () => {
           const r = await runDiner(this, P, f, a.dish); // 가게 안 (facility.js): 메뉴판 → 주문 → 먹기 → 계산
           if (r) this.eatFood(a.spot, r.dish);
           this.refreshHUD();
@@ -1305,6 +1314,7 @@ export class Game {
           if (vac) this.nextTerm();
           const r = await this.sugang.run(P);
           if (r) this.toast(r.got ? `🎓 수강신청 끝! ${r.got}과목 신청${r.miss ? ` · 놓친 과목 ${r.miss}개는 '시간표 고치기'로 다른 과목을` : ' · 올클!'}` : '수강신청을 하나도 못 했어요… 시간표(T)에서 채워 주세요', r.got && !r.miss ? 'gold' : '');
+          if (r && ttCredits(s) < this.catalog.rule.min) setTimeout(() => this.toast(`⚠️ 지금 ${ttCredits(s)}학점이에요. ${this.catalog.rule.min}학점 이상 채워야 수강신청이 끝나요 ('시간표 고치기')`, ''), 1500);
           if (r?.got && !s.flags.sugangPC) { s.flags.sugangPC = true; this.gainXP(30); }
           if (r?.got) this.emit('action', { type: 'enroll' }); // 연출 중엔 이야기가 사건을 받지 않으니, 끝난 뒤 한 번 더 알린다 (1장 '첫 수강신청')
           this.refreshHUD(); this.save();
@@ -1351,11 +1361,15 @@ export class Game {
           if (P.id === 'wellness') setTimeout(() => this.workoutQuiz(), 400); // 웰니스센터: 운동 상식 퀴즈 한 문제
         } };
       }
-      case 'wish':
-        return { label: a.label, sub: won(100), disabled: s.money < 100, onClick: () => {
+      case 'wish': // 소원을 고르고 동전 던지는 장면 (story_wish.js, 사용자 2026-12-09)
+        return { label: a.label, sub: won(100), disabled: s.money < 100 || this.cineOpen, onClick: async () => {
+          const w = await chooseWish(this);
+          if (!w || s.money < 100 || this.cineOpen) return;
           s.money -= 100;
+          await runWish(this, w);
           if (s.flags.wishDay !== this.day) { s.flags.wishDay = this.day; this.gainXP(10); }
           this.toast(pick(WISHES));
+          this.save();
           this.emit('action', { type: 'wish', place: P.id });
         } };
       case 'museum':
@@ -1371,6 +1385,11 @@ export class Game {
         return { label: a.label, sub: s.inv.idcard ? '이미 받았어요 · 가방(Tab)에서 보기' : '포털 동의 → 은행 앱 신청 → 모바일 QR → 카드', disabled: !!s.inv.idcard, onClick: () => {
           runIdCard(this, P, () => { s.inv.idcard = 1; this.emit('action', { type: 'idcard', place: P.id }); this.save(); });
         }, keep: true };
+      case 'idfood': case 'iddoor': { // 학생증 강화 (idcard.js runIdPlus, 사용자 2026-12-09): 실물 학생증에 전자식권·건물 출입 등록
+        const did = s.flags[a.type === 'idfood' ? 'idFood' : 'idDoor'] != null;
+        return { label: a.label, sub: !s.inv.idcard ? '학생증부터 받아요 (대학본부)' : did ? '등록했어요' : a.type === 'idfood' ? '실물 학생증 · 실제는 평일 12~14시' : '실물 학생증 · 모바일 QR 로는 문이 안 열려요',
+          disabled: !s.inv.idcard || did || this.cineOpen, keep: true, onClick: () => runIdPlus(this, a.type) };
+      }
       case 'scholarship': {
         const week = Math.floor(this.day / 7);
         const gpa = s.gc ? s.gp / s.gc : 0;
@@ -1416,6 +1435,9 @@ export class Game {
     if (r.note) html += `<p class="muted small">${esc(r.note)}</p>`;
     const btns = st.open.length ? [{ label: `🍚 ${r.short} 들어가기`, sub: '코너 고르기 → 식권 발매기 → 배식구', cls: 'primary', onClick: () => this.enterRestaurant(P, r) }] : [];
     if (!btns.length) btns.push({ label: st.weekend ? '주말 휴무' : st.next ? '지금은 영업 시간이 아니에요' : '오늘 영업이 끝났어요', sub: st.next ? `${st.next.meal} ${fmtH(st.next.t[0])}부터` : '', disabled: true });
+    // 아직 안 열었으면 열 때까지 기다리기 (사용자 2026-12-09 "넣어줘")
+    const w = st.open.length || !st.next ? 0 : Math.round(st.next.t[0] * 60 - this.minuteOfDay);
+    if (w > 0) btns.push({ label: `⏩ ${st.next.meal} ${fmtH(st.next.t[0])}까지 기다리기`, sub: `${hm(w)} 동안 시간이 흘러요`, keep: true, disabled: this.cineOpen, onClick: () => { this.advance(w); this.save(); this.restaurantMenu(P, r); } });
     btns.push({ label: '📅 이번 주 식단', keep: true, onClick: () => this.weekMenu(P, r) });
     this.modal(`🍚 ${r.name}`, html, btns, { wide: true });
   }
@@ -1556,10 +1578,23 @@ export class Game {
       s.xp -= need; s.lv++;
       const t = LEVEL_TITLES.find(([lv]) => lv === s.lv); // 5레벨마다 새 칭호 (achievements.js)
       this.toast(`⬆️ 레벨 업! Lv.${s.lv}${t ? ` · 새 칭호 「${t[1]}」` : ''}`, 'gold');
+      if (t) this.titleUp(t[1], s.lv);
       need = this.xpNeed();
     }
   }
   xpNeed() { return 100 + (this.s.lv - 1) * 50; }
+  // 새 칭호 알림 (story.css #title-up, 사용자 2026-12-09 "칭호 받을 때 … 멋지게 화면을 구성해줘"): 가운데 빛살·금빛 이름, 3.4초 뒤 사라진다.
+  //   장면 중이면 끝난 뒤에 띄운다. 조작은 막지 않는다
+  titleUp(name, lv) {
+    if (this.cineOpen) { setTimeout(() => this.titleUp(name, lv), 600); return; }
+    document.getElementById('title-up')?.remove();
+    const el = document.createElement('div'), N = 14;
+    el.id = 'title-up';
+    const sparks = Array.from({ length: N }, (_, i) => { const a = (i / N) * Math.PI * 2, r = 150 + (i % 3) * 55; return `<i class="tu-spark" style="--dx:${Math.round(Math.cos(a) * r)}px;--dy:${Math.round(Math.sin(a) * r * 0.6)}px;animation-delay:${(0.2 + (i % 4) * 0.06).toFixed(2)}s"></i>`; }).join('');
+    el.innerHTML = `<div class="tu-dim"></div><div class="tu-rays"></div><div class="tu-wrap">${sparks}<span class="tu-kicker">새 칭호</span><div class="tu-name">「${esc(name)}」</div><div class="tu-sub">Lv.${lv} 달성 · 이름 옆에 붙어요</div></div>`;
+    document.body.appendChild(el);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 3400);
+  }
   // 집중 사탕: 먹고 나서 처음 하는 공부, 수업 경험치 1.5배
   boost(xp) {
     const F = this.s.fun;
@@ -1658,6 +1693,7 @@ export class Game {
     let P = null;
     if (q.target?.startsWith('place:')) P = this.placeById[q.target.slice(6)];
     else if (q.id === 'cc' && s.cc?.want && !s.cc.end) P = this.placeById[CC_STEPS[s.cc.seen]?.place]; // 씨씨: 약속이 잡혔으면 만날 곳 (QA 2026-12-09: 길 안내가 없어 만날 곳을 개인 메시지로만 알았다)
+    else if (q.id === 'idplus') P = this.placeById[s.flags.idFood == null ? 'sc' : 'hq']; // 학생증 강화: 안 한 곳부터
     else if (q.target === 'stamp') P = this.places.filter((o) => o.stamp && !s.stamps[o.id]).sort((a, b) => Math.hypot(a.spot[0] - p.x, a.spot[1] - p.z) - Math.hypot(b.spot[0] - p.x, b.spot[1] - p.z))[0];
     if (!P) return null;
     return { ...(this.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] }), short: P.name, side: q.id };
@@ -1851,6 +1887,7 @@ export class Game {
       return nearest(this.places.filter((P) => P.actions.some((a) => a.type === 'lecture' && a.subject === sub)));
     }
     if (q.target === 'stamp') return nearest(this.places.filter((P) => P.stamp && !s.stamps[P.id]));
+    if (q.target === 'food') return nearest(this.places.filter((P) => P.food && !s.food?.[P.food])); // 아직 안 먹어 본 가장 가까운 맛집 (2장 '맛집 수첩 채우기')
     return null;
   }
   // 퀘스트 칸의 길 안내 자리 (questParts 의 at)
@@ -1902,9 +1939,8 @@ export class Game {
     if (parts) { const next = parts.find((o) => !o.done && o.at && this.partPos(o.at)) || parts.find((o) => !o.done); return next ? `다음: ${next.name} (${parts.filter((o) => o.done).length}/${parts.length})` : q.desc; }
     return q.desc;
   }
-  // 퀘스트 전체 (왼쪽 칸 '전체 보기'): 주 퀘스트는 순서대로, 서브는 언제든
-  // sideOnly: 왼쪽 서브 칸의 '서브 퀘스트 보기' 단추 → 서브만
-  openQuestList(sideOnly = false) {
+  // 퀘스트 보기 (Q·📋): 주 퀘스트는 순서대로, 서브는 언제든. 글씨 2배 (사용자 2026-12-08 '서브 퀘스트 보기', 12-09 Q 로 합침)
+  openQuestList() {
     const s = this.s;
     const row = (icon, t, sub) => `<div class="tt-item"><div>${icon} <b>${esc(t)}</b>${sub ? `<br><small>${sub}</small>` : ''}</div></div>`;
     const main = MAIN_QUESTS.map((q, i) => {
@@ -1913,7 +1949,7 @@ export class Game {
       return row('▶️', q.title, esc(this.questDesc(q)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : ''));
     }).join('');
     const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
-    this.modal(sideOnly ? '📋 서브 퀘스트' : '📋 퀘스트', `${sideOnly ? '' : `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list">${main}</div>`}<h4 style="margin:${sideOnly ? 4 : 14}px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list${sideOnly ? ' big' : ''}">${side}</div>`, [{ label: '닫기' }], { wide: true }); // big: 서브 퀘스트 보기는 글씨 2배 (사용자 2026-12-08)
+    this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list big">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list big">${side}</div>`, [{ label: '닫기' }], { wide: true });
     $('m-body').onclick = (e) => { const r = e.target.closest('[data-side]'); if (r) this.openSide(r.dataset.side); };
   }
 
@@ -1946,25 +1982,22 @@ export class Game {
     }
     const tg = this.targetPos();
     $('q-dist').textContent = tg ? `목표까지 ${fmtDist(Math.hypot(tg[0] - p.x, tg[1] - p.z))} · 노란 화살표를 따라가요` : '';
-    // 서브 칸: 지금 하고 있는 것만 + '서브 퀘스트 보기' (사용자 2026-12-07). 줄을 누르면 길 안내·그만두기 창
+    // 서브 칸: 하고 있는 것만, 주 퀘스트와 같은 모양 (제목 크게 → ◆ 설명 → 목표까지 거리 · 파란 화살표). 하는 게 없으면 칸째 안 보인다.
+    //   전체 퀘스트 보기·서브 수락은 Q·📋 (사용자 2026-12-09 "기본은 서브 퀘스트는 화면에 안 보이는 거지 … 주퀘스트랑 디자인 같게"). 줄을 누르면 길 안내·그만두기 창
     const d = this.dest, on = SIDE_QUESTS.find((o) => o.id === s.sideOn && s.side?.[o.id] == null);
-    const far = this.waypoint ? ` · 파란 화살표로 ${fmtDist(this.route ? this.route.len : Math.hypot(this.waypoint[0] - p.x, this.waypoint[1] - p.z))}` : '';
-    const meet = this.chat?.sideLine(), bill = this.sugang?.sideLine(), row = (t, sub, attr = '') => `<li class="on"${attr}>${esc(t)}<small>${sub}</small></li>`;
-    const sideHTML = [
-      on && row(on.title, esc(on.desc) + (d?.side === on.id ? far : ''), ` data-side="${on.id}" title="누르면 길 안내·그만두기"`),
-      meet && !on?.goal.did?.startsWith('meet_') && row(meet.title, esc(meet.desc) + (d?.meet ? far : '')), // 번개 서브 퀘스트를 수락해 온 연락이면 위 줄과 같다
-      bill && row(bill.title, esc(bill.desc) + (d?.bill ? far : ''), ' data-bill="1" title="누르면 길 안내"'),
-      d && !d.side && !d.meet && !d.bill && row(`📌 ${d.short || d.name}(으)로 길 안내`, `지도(M)에서 '길 안내 끄기'로 끝내요${far}`),
-    ].filter(Boolean).join('');
-    // '서브 퀘스트 보기' 단추는 한 번만 만들고 위 줄들만 바꾼다: 걷는 동안 거리 글자가 바뀌어 칸을 통째로 다시 그리면,
-    //   누르는 사이 단추가 새것으로 바뀌어 클릭이 씹혔다 (사용자 2026-12-08 "서브 퀘스트 보기가 안 눌려")
-    const ul = $('side');
-    if (!ul.querySelector('.side-more')) { ul.innerHTML = '<li class="side-more" data-qlist="1">📋 서브 퀘스트 보기</li>'; this._sideH = null; }
-    if (sideHTML !== this._sideH) {
-      this._sideH = sideHTML;
-      ul.querySelectorAll('li:not(.side-more)').forEach((li) => li.remove());
-      ul.insertAdjacentHTML('afterbegin', sideHTML);
-    }
+    const far = this.waypoint ? `목표까지 ${fmtDist(this.route ? this.route.len : Math.hypot(this.waypoint[0] - p.x, this.waypoint[1] - p.z))} · 파란 화살표를 따라가요` : '';
+    const meet = this.chat?.sideLine(), bill = this.sugang?.sideLine();
+    const rows = [
+      on && { t: on.title, sub: on.desc, far: d?.side === on.id ? far : '', attr: ` data-side="${on.id}" title="누르면 길 안내·그만두기"` },
+      meet && !on?.goal.did?.startsWith('meet_') && { t: meet.title, sub: meet.desc, far: d?.meet ? far : '' }, // 번개 서브 퀘스트를 수락해 온 연락이면 위 줄과 같다
+      bill && { t: bill.title, sub: bill.desc, far: d?.bill ? far : '', attr: ' data-bill="1" title="누르면 길 안내"' },
+      d && !d.side && !d.meet && !d.bill && { t: `📌 ${d.short || d.name}(으)로 길 안내`, sub: "지도(M)에서 '길 안내 끄기'로 끝내요", far },
+    ].filter(Boolean);
+    // 줄 모양이 바뀔 때만 다시 그리고, 걷는 동안 바뀌는 거리 글자는 제자리에서 바꾼다
+    //   (통째로 다시 그리면 누르는 사이 줄이 새것으로 바뀌어 클릭이 씹혔다, 사용자 2026-12-08 "서브 퀘스트 보기가 안 눌려")
+    const ul = $('side'), shape = rows.map((r) => `<li class="sq"${r.attr || ''}><div class="sq-title">${esc(r.t)}</div><div class="sq-desc">${esc(r.sub)}</div><div class="sq-dist"></div></li>`).join('');
+    if (shape !== this._sideH) { this._sideH = shape; ul.innerHTML = shape; }
+    ul.querySelectorAll('.sq-dist').forEach((el, k) => { if (el.textContent !== rows[k].far) el.textContent = rows[k].far; });
     const tb = this.ttBar();
     if (tb.html !== this._ttb) { this._ttb = tb.html; $('tt-bar').innerHTML = tb.html; } // 바뀔 때만 (0.25초마다 다시 쓰면 마우스 올린 설명이 깜빡인다)
     $('tt-head').textContent = tb.head;
@@ -2355,7 +2388,8 @@ export class Game {
     $('side').addEventListener('click', (e) => {
       if (this.modalOpen || this.cineOpen) return;
       const li = e.target.closest('[data-side]');
-      if (li) this.openSide(li.dataset.side); else if (e.target.closest('[data-qlist]')) this.openQuestList(true);
+      // 자동 따라가기(G) 중에도 멈추지 않고 걸으며 본다 (browseOpen, 사용자 2026-12-09 "g하고 서브 퀘스트 보기 하는데 왜 멈추지?")
+      if (li) this.browseOpen(() => this.openSide(li.dataset.side));
       else if (e.target.closest('[data-bill]')) { const bd = this.billDest(); if (bd) this.setDest(bd); }
     });
     $('q-fold').addEventListener('click', (e) => { e.stopPropagation(); this.foldQuest(); });
@@ -2365,7 +2399,7 @@ export class Game {
       if (this.photo.on || this.cineOpen) return;
       if (this.chat.on && w !== 'chat') this.chat.close();
       if (w === 'auto') { this.toggleAuto(); return; }
-      if (w === 'map') this.openMap(); else if (w === 'camera') { if (!this.modalOpen && !this.mapOpen) this.photo.open(); } else if (w === 'chat') this.chat.on ? this.chat.close() : this.chat.open(); else if (w === 'stamps') this.browseOpen(() => this.openStamps()); else if (w === 'bag') this.browseOpen(() => this.openBag()); else if (w === 'tt') this.browseOpen(() => this.openTimetable()); else this.openSystem();
+      if (w === 'map') this.openMap(); else if (w === 'camera') { if (!this.modalOpen && !this.mapOpen) this.photo.open(); } else if (w === 'chat') this.chat.on ? this.chat.close() : this.chat.open(); else if (w === 'stamps') this.browseOpen(() => this.openStamps()); else if (w === 'bag') this.browseOpen(() => this.openBag()); else if (w === 'tt') this.browseOpen(() => this.openTimetable()); else if (w === 'quest') this.browseOpen(() => this.openQuestList()); else this.openSystem();
     }));
     this.bindMapGestures();
     $('map-zoom').addEventListener('click', (e) => {

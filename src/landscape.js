@@ -596,6 +596,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const P = plan(data, terrain, isBlocked, opts);
   const group = new THREE.Group();
   const T = buildTreeMeshes(P.trees, terrain, opts);
+  T.group.name = '나무'; // 배봉산 정상 연출이 보는 쪽 나무를 잠깐 치울 때 찾는다 (seoulview.js clearView)
   group.add(T.group);
   const colliders = [];
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });

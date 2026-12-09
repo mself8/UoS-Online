@@ -174,7 +174,7 @@ export class Story {
     if (ev === 'action' && info?.place) this.st.flags.lastPlace = info.place;
     if (ev === 'action' && info?.type === 'class') this.st.flags.classPlace = info.place;
     const on = this.step?.on;
-    if (on?.action && ev === 'action' && info?.type === on.action && (!on.place || info.place === on.place)) this.finishStep();
+    if (on?.action && ev === 'action' && info?.type === on.action && (!on.place || info.place === on.place) && (!on.ok || on.ok(this.g))) this.finishStep(); // ok: 더 따질 조건 (첫 수강신청 9학점)
   }
   // 이야기 인물에게 말을 걸면 true (game.talkTo 가 기본 대사를 건너뛴다)
   talk(pp) {
