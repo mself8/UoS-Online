@@ -25,12 +25,13 @@ function startOf(g, r) {
 }
 
 // 역에서 '집에 가기': 내일 아침 등교 길을 고른다
-export function goHome(g) {
+export async function goHome(g) {
   const s = g.s;
   if (s.home && s.flags.living == null) { runLiving(g).then(() => goHome(g)); return; } // 자취방 계약 뒤 처음 집에 가는 밤 (story_room.js)
+  if (g.cine.playing) return;
   g.player.setRiding(false);
   const next = (g.minuteOfDay < 4 * 60 ? g.day : g.day + 1) * 1440; // 새벽(0~4시)에 가면 같은 날 아침
-  g.advance(next + 7 * 60 - s.t);
+  await g.cine.overnight(() => g.advance(next + 7 * 60 - s.t)); // 자고 일어나는 화면 넘김 (밤 화면이 바로 아침 창으로 바뀌지 않게)
   const nc = g.nextClass(), today = nc && nc.off === 0 ? nc : null;
   const goal = today && g.placeOfBuilding(today.e.b);
   const G = (p) => g.world.groundAt(p[0], p[1]);
@@ -50,13 +51,15 @@ export function goHome(g) {
   const tips = opts.map(({ r }) => `${r.icon} <b>${esc(r.name)}</b> ${esc(r.via)} · ${esc(r.tip)}`).join('<br>');
   g.modal('🌅 좋은 아침! 어디로 등교할까요?', `${head}<p class="muted small">길마다 도착 시각과 언덕이 달라요.${goal ? ' 거리·오르막·여유 시간은 첫 수업 건물까지 걸어갈 때예요.' : ''}</p><p class="small">${tips}</p>`, opts.map(({ r, p, info }) => ({
     label: `${r.icon} ${r.name}`, sub: `${hm(r.at)} 도착${info ? ` · ${info}` : ''}`, cls: 'primary',
-    onClick: () => {
+    onClick: async () => {
+      await g.cine.fade(true, { ms: 450 }); // 고른 역·정류장으로 옮기는 사이를 덮는다
       g.advance(next + r.at - s.t);
       g.player.place(p[0], p[1], g.player.heading);
       g.snapCamera();
       s.flags.commute = r.id;
-      g.toast(`${r.icon} ${r.off || r.name}에 내렸어요. ${today ? `${esc(today.e.b)}까지 가요!` : '오늘도 힘내요!'}`, 'good');
       g.refreshHUD(); g.save();
+      await g.cine.fade(false, { ms: 650 });
+      g.toast(`${r.icon} ${r.off || r.name}에 내렸어요. ${today ? `${esc(today.e.b)}까지 가요!` : '오늘도 힘내요!'}`, 'good');
     },
   })));
 }

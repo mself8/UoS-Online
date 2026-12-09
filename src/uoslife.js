@@ -503,9 +503,10 @@ function dormMenu(g) {
   ]);
 }
 // 외박: 신청서를 냈으면 그냥 다녀오고, 안 냈으면 무단 외박 벌점 (게임 값 5점)
-function goHome(g) {
-  const s = g.s, D = s.dorm, ok = s.flags.overnight === g.day;
-  g.advance((g.day + 1) * 1440 + 8 * 60 - s.t);
+async function goHome(g) {
+  const s = g.s, D = s.dorm, ok = s.flags.overnight === g.day, at = (g.day + 1) * 1440 + 8 * 60;
+  if (g.cine.playing) return;
+  await g.cine.overnight(() => g.advance(at - s.t)); // 자고 오는 화면 넘김 (cine.js)
   if (!ok) D.pen = (D.pen || 0) + 5;
   const out = D.pen >= 10;
   if (out) s.dorm = { in: false, out: g.term, pen: D.pen };

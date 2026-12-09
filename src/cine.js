@@ -137,6 +137,16 @@ export class Director {
     await this.hideCaption();
   }
   async hideCaption() { const el = $('cn-cap'); el.classList.add('out'); await wait(700); el.classList.add('hidden'); }
+  // 하룻밤 넘기기 (집·본가에서 자고 아침, commute.js·uoslife.js): 화면을 덮고, 덮인 동안 fn(시간 넘기기)을 한 뒤 가운데 큰 글로 날짜를 보이고 걷는다
+  async overnight(fn) {
+    const g = this.g, d0 = g.day;
+    this.begin({ bars: false });
+    await this.fade(true, { ms: 900 });
+    fn();
+    await this.caption(g.day > d0 ? '다음 날 아침' : '아침', { sub: g.dateText(), ms: 1800 });
+    this.end();
+    await this.fade(false, { ms: 900 });
+  }
 
   // ---------------------------------------------------------- 줌·시간
   zoom(fov, ms = 900) {
