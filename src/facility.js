@@ -9,6 +9,7 @@
 import { wait } from './cine.js';
 import { ITEMS } from './content.js';
 import { MEALS, fmtH, isMeal } from './dining.js';
+import { runHaksik } from './haksik.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (n) => `${n.toLocaleString('ko-KR')}원`;
@@ -92,7 +93,7 @@ const letter = (c) => (/^([A-Z])\s*코너/.exec(c) || [])[1] || c.slice(0, 1);
 
 // ------------------------------------------------------------------ 학생식당 (식권 발매기 → 배식구 → 자리)
 const CAF_PHOTO = { sc1: '학생회관', sc2: '학생회관', irum: '100주년 기념관' };
-export function runCafeteria(g, P, r) {
+export async function runCafeteria(g, P, r) {
   const s = g.s, st = g.dining.status(r, g.day, g.hour);
   const corners = [];
   for (const c of st.open) { let k = corners.find((x) => x.c === c.c); if (!k) corners.push(k = { c: c.c, items: [] }); k.items.push(c); }
@@ -100,7 +101,7 @@ export function runCafeteria(g, P, r) {
   const later = (name) => { for (const m of MEALS) for (const c of st.day?.meals[m] || []) if (c.c === name && c.t && c.t[0] > g.hour) return `${m} ${fmtH(c.t[0])}부터`; return '오늘은 끝'; };
   const meal = st.open[0]?.meal;
   const photo = { sc1: 'data/places/studenthall.jpg', sc2: 'data/places/studenthall.jpg', irum: 'data/places/centennial.jpg' }[r.id];
-  return openScene(g, { title: `🍚 ${r.name}`, theme: 'caf', photo, credit: photo ? `바탕 사진: ${CAF_PHOTO[r.id]} · 서울시립대학교` : '' }, (S) => {
+  const res = await openScene(g, { title: `🍚 ${r.name}`, theme: 'caf', photo, credit: photo ? `바탕 사진: ${CAF_PHOTO[r.id]} · 서울시립대학교` : '' }, (S) => {
     let pick = null, sel = 0;
     const N = 5;
     const boards = () => {
@@ -148,7 +149,7 @@ export function runCafeteria(g, P, r) {
       S.dots(3, N);
       const noodle = /라면|우동|국수|면/.test(c.menu[0]) && c.p < 4500, dish = c.menu.filter((m) => !/;|국산|원산지/.test(m)).slice(0, 6);
       S.show(`<div class="caf-serve"><div class="caf-tray ${noodle ? 'black' : 'white'}">${dish.map((m, i) => `<div class="dish d${i}" style="animation-delay:${i * 0.22}s"><span>${esc(m)}</span></div>`).join('')}</div></div>
-        <div class="fc-row"><button class="go" data-act="sit">🪑 자리에 앉기</button></div>`, { sit: () => eat(c, res) });
+        <div class="fc-row"><button class="go" data-act="sit">🪑 자리에 앉기</button></div>`, { sit: () => (r.id === 'sc1' ? S.end({ ...res, sit: true }) : eat(c, res)) });
       S.say('배식 직원', `${esc(c.menu[0])} 나왔어요~ 맛있게 드세요!`);
     };
     const eat = (c, res) => {
@@ -164,6 +165,8 @@ export function runCafeteria(g, P, r) {
     };
     boards();
   });
+  if (res?.sit) await runHaksik(g, P, res.item); // 학생회관 학생식당: 자리에 앉으면 명석이와 마주 앉아 먹는 장면 (haksik.js). ✕·Esc 로 나가면 장면 없이 받는다
+  return res;
 }
 function priceText(items) {
   const ps = items.map((c) => c.p).filter((p) => p >= 1000);
