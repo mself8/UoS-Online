@@ -201,7 +201,7 @@ export const FOOD_SPOTS = [
     menu: [{ name: '버드나무파전', price: 15000 }, { name: '깻촵파전', price: 17000 }, { name: '막걸리', icon: '🍶', price: 5000, est: true }] },
   { id: 'n1188030507', type: 'bar', name: '할매포차', kind: '포장마차', area: '회기역 쪽', icon: '🏮', poi: '할매포차', cat: 'bar', p: [143.6, -665.7],
     menu: [{ name: '칼국수', price: 6000 }, { name: '떡만두국', price: 6000 }] },
-  { id: 'n1050979600', type: 'bar', name: '청량회관', kind: '요리주점', area: '정문 쪽', icon: '🍶', poi: '수정이불(청량회관)', cat: 'restaurant',
+  { id: 'n1050979600', type: 'bar', name: '청량회관', kind: '요리주점', area: '정문 쪽', icon: '🍶', poi: '청량회관', cat: 'restaurant', p: [-412.9, -25.4], // 네이버 주소 서울시립대로 164 도석프라자 지하 1층 (37.58333, 127.05482). 같은 이름이 든 OSM 점 '수정이불(청량회관)' 은 두 곳이고 첫 점이 565m 떨어진 곳이라 새 간판을 세운다 (2026-12-09 사진 조사)
     menu: [{ name: '산토리 生맥주', price: 9000 }, { name: '아마에비', price: 30000 }] },
   { id: 'n1626562405', type: 'bar', name: '광어2마리착한횟집', kind: '생선회', area: '회기역 쪽', icon: '🐟', poi: '광어2마리착한횟집', cat: 'bar', p: [153.1, -763.3],
     menu: [{ name: '광어2마리', price: 23000 }, { name: '해산물 물회', price: 29000 }] },
