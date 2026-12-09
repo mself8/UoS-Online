@@ -94,6 +94,12 @@ const ROAD_SIGNS = [{ at: [93.9, -195.6], face: [-0.65, 0.76], plates: [['warnBu
 // 같은 사진: 표지판 기둥 바로 서쪽(사진 왼쪽)에 회색 가로등 하나, 머리는 위가 넓은 거꾸로 선 깔때기 모양 유리 등(위에 납작한 회색 뚜껑).
 // 높이는 문틀에 견줘 5.6m 쯤 (landscape.js 'lantern')
 const SIDAE_LAMPS = [[93.35, -195.95]];
+// 중앙로(캠퍼스 대로 띠) 양쪽 가로등 19개: OSM highway=street_lamp (© OpenStreetMap contributors, ODbL).
+// 띠는 넓은 포장(area)이라 길마다 세우는 규칙 가로등이 띠 가에 서지 않았다 (landscape.js 1)).
+// 겹침을 피해 다섯 개만 1~2m 옮겼다: (-104.6, -128.8) 띠 안 0.4m → 띠 북쪽 가 밖 0.6m, (-78.4, -128.2)·(-55.3, -128.5) 띠 북쪽 보행로 위 → 보행로 북쪽 가 밖,
+// (106.1, -115.7)·(127.0, -115.6) 국제도시과학대학원 건물 안 → 북쪽 벽 앞 1m. 등 모양은 근거가 없어 캠퍼스 기본 등('globe')
+const BLVD_LAMPS = [[-181.2, -135.6], [-163.4, -135.1], [-143.2, -134.2], [-126.2, -121.3], [-106.8, -119.8], [-104.6, -129.9], [-78.4, -129.8], [-74.5, -118.0],
+  [-56.0, -130.5], [-51.8, -113.9], [-17.4, -115.9], [11.8, -116.6], [27.7, -127.3], [44.2, -127.8], [56.2, -128.4], [63.8, -114.6], [106.1, -118.6], [127.0, -117.6], [158.0, -115.9]];
 // 시대인재관 서쪽 끝 동 (학군단) 서쪽 벽·북서 둥근 모서리 앞 상록 침엽수와 둥글게 다듬은 관목.
 // 근거: 캠퍼스맵 13번 사진 2 (서쪽에서 동쪽으로: 둥근 벽 앞에 뾰족한 침엽수 넷이 2 ~ 3층 높이, 왼쪽 앞에 층층이 다듬은 둥근 관목 무리),
 //   사진 3 (2026, 남서쪽 건널목에서: 서쪽 벽 왼쪽에 3층 높이 침엽수 무리). 게임은 넓은 잎 나무가 저절로 났었다 (world.js NO_TREES 로 막음).
@@ -295,7 +301,7 @@ export function planRest(data) {
       trees.push({ sp: 'boxwood', x: x + (k - 0.5) * 0.12, z: z + (k - 0.5) * 0.1, s: 0.85 + k * 0.2 });
     }
   }
-  return { keep, trees, lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' }))], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
+  return { keep, trees, lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), ...BLVD_LAMPS.map(([x, z]) => ({ x, z, type: 'globe' }))], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {
