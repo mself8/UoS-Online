@@ -2076,15 +2076,22 @@ export class Game {
     }
     return out;
   }
-  shortcut(to, b, lift) {
-    const W = this.world, p = this.player;
+  async shortcut(to, b, lift) {
+    const W = this.world, p = this.player, D = this.cine;
     let spot = null;
     for (const r of [2.2, 3, 4.5]) { const x = to.x + to.nx * r, z = to.z + to.nz * r; if (!W.isBlocked(x, z, 0.6)) { spot = [x, z]; break; } }
     if (!spot) { this.toast('이쪽 출구는 막혀 있어요'); return; }
-    p.place(spot[0], spot[1], Math.atan2(to.nx, to.nz)); // 타던 따릉이는 그대로 (사용자 2026-12-08: 자전거가 없어지지 않게)
+    if (D.playing) return;
+    // 건물 안을 지나는 동안 화면을 덮는다: 바로 옮기면 따라가는 카메라가 먼 데서 건물을 뚫고 날아온다. 덮인 동안은 시간이 멈춘다
+    D.begin({ bars: false });
+    await D.fade(true, { ms: 300 });
+    p.place(spot[0], spot[1], Math.atan2(to.nx, to.nz)); // 타던 따릉이는 그대로 (사용자 2026-12-08: 자전거가 없어지지 않게. D.begin 이 내렸다가 D.end 가 다시 태운다)
     this.advance(1);
+    D.end(); // 카메라를 바로 내 등 뒤로
+    this.checkZones();
+    await D.fade(false, { ms: 450 });
     this.toast(`${lift ? '🛗 엘리베이터 타고' : '🚪'} ${b} 안을 질러 반대편 출구로 나왔어요`);
-    this.checkZones(); this.save();
+    this.save();
   }
   // 다음 수업 (지금 출석할 수 있는 것 포함)
   nextClass() {
