@@ -12,6 +12,7 @@ import { randomLook } from './figure.js';
 import { roadW } from './landscape.js';
 import { pointInPoly } from './world.js';
 import { ss, wait } from './cine.js';
+import { sfx } from './sfx.js';
 import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, CLUB_BRANCHES, CLUB_PERKS, BUSKING_LINES, FESTIVAL_LINES, FESTIVAL_NIGHT_LINES, ITEMS, QUIZ } from './content.js';
 
 const eul = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를'); // 받침 따라 을/를
@@ -181,6 +182,7 @@ class Fireworks {
     p.frustumCulled = false; this.g.add(p); return p;
   }
   burst(o, color) {
+    sfx.playAt('boom', o[0], o[1], o[2]); // 펑 (sfx.js: 멀수록 작고 늦게)
     const n = 220, p = this.points(n, color, 2.2, FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)]), vel = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { // 공 껍질 위 고른 방향, 빠르기는 조금씩 다르게
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), sp = 22 + Math.random() * 5;

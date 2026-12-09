@@ -49,6 +49,7 @@ import { openFeedback } from './feedback.js';
 import { WallGiant } from './wallgiant.js';
 import { quizTopic, QUIZ_TOPIC } from './quiz_topics.js';
 import { Bgm } from './bgm.js';
+import { sfx } from './sfx.js';
 import { CAST } from './story_freshman.js';
 import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
@@ -606,6 +607,7 @@ export class Game {
     this.chat.update(dt);
     looTick(this, dt); // 밤 화장실: 강의 건물 앞에서 동기가 학생증을 빌린다 (campus_fun.js)
     this.kiosk.update(dt);
+    sfx.update(this); // 발소리 (sfx.js)
 
     // 단축키
     const k = (a, b) => this.input.consume(a) || (b && this.input.consume(b));
@@ -915,7 +917,7 @@ export class Game {
     } else {
       this.modal('따릉이 대여', `<p>${esc(st.name)} 정류장이에요. 자전거를 타면 훨씬 빨라요. 다른 정류장에서 반납할 수 있어요.</p>`, [
         { label: '1시간권 빌리기', sub: won(1000), cls: 'primary', disabled: s.money < 1000, onClick: () => {
-          s.money -= 1000; p.setRiding(true); this.toast('🚲 출발! 반납은 아무 정류장에서나');
+          s.money -= 1000; p.setRiding(true); sfx.play('bikebell'); this.toast('🚲 출발! 반납은 아무 정류장에서나');
         } },
       ]);
     }
@@ -1463,6 +1465,7 @@ export class Game {
   }
   // 식당 안 (facility.js): 코너 간판 → 식권 발매기 → 배식구 → 자리. '이번 주 식단'은 겹창으로
   async enterRestaurant(P, r) {
+    sfx.play('door');
     const res = await runCafeteria(this, P, r);
     if (res?.week) return this.weekMenu(P, r);
     if (res?.item) this.eatMeal(P, r, res.item);
@@ -1491,7 +1494,7 @@ export class Game {
     const t = quizTopic(course), pool = shuffle(QUIZ_TOPIC[t] || QUIZ[t] || QUIZ[subject] || QUIZ.liberal).slice(0, 3); // 과목 이름에 맞는 세부 주제 (quiz_topics.js)
     if (Math.random() < 0.25) pool[2] = pick(QUIZ.uos);
     const late = cls && this.minuteOfDay > cls.x.s;
-    if (cls) cls.e.last = `${this.day}:${cls.x.s}`;
+    if (cls) { cls.e.last = `${this.day}:${cls.x.s}`; sfx.play('classbell'); }
     let n = 0, right = 0;
     const speak = /^대학영어/.test(course); // 대학영어(R·S·W): 퀴즈 대신 영어 문장 소리 내어 읽기 (speaking.js). 요약 노트는 쓰지 않는다
     const useNote = !speak && (s.inv.note || 0) > 0;
@@ -1585,6 +1588,7 @@ export class Game {
     let need = this.xpNeed();
     while (s.xp >= need) {
       s.xp -= need; s.lv++;
+      sfx.play('levelup'); // 같은 순간 금색 알림 종소리는 sfx.js 가 거른다
       const t = LEVEL_TITLES.find(([lv]) => lv === s.lv); // 5레벨마다 새 칭호 (achievements.js)
       this.toast(`⬆️ 레벨 업! Lv.${s.lv}${t ? ` · 새 칭호 「${t[1]}」` : ''}`, 'gold');
       if (t) this.titleUp(t[1], s.lv);
@@ -1616,6 +1620,7 @@ export class Game {
   // ---------------------------------------------------------- 퀘스트, 할 일
   emit(ev, info) {
     const s = this.s;
+    if (ev === 'eat') sfx.play('eat');
     this.story.onEvent(ev, info);
     if (ev === 'action' && info?.type) {
       // 한 번이라도 한 행동은 s.did 에 첫날을 적는다 (퀘스트의 did·parts 판정, 앞으로 올 주 퀘스트)
@@ -2025,6 +2030,7 @@ export class Game {
     const el = document.createElement('div');
     el.className = `toast ${cls}`;
     el.textContent = text;
+    if (cls.includes('gold')) sfx.play('chime'); // 도장·업적·퀘스트 같은 금색 알림
     $('toasts').appendChild(el);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
     setTimeout(() => el.remove(), cls.includes('quest') ? 6700 : cls.includes('bond') ? 5300 : 3300); // 퀘스트 알림은 2초 더 (사용자 2026-12-08), 친해졌다는 알림도 2초 더 (사용자 2026-12-09)
@@ -2149,6 +2155,7 @@ export class Game {
     if (D.playing) return;
     // 건물 안을 지나는 동안 화면을 덮는다: 바로 옮기면 따라가는 카메라가 먼 데서 건물을 뚫고 날아온다. 덮인 동안은 시간이 멈춘다
     D.begin({ bars: false });
+    sfx.play(lift ? 'ding' : 'door');
     await D.fade(true, { ms: 300 });
     p.place(spot[0], spot[1], Math.atan2(to.nx, to.nz)); // 타던 따릉이는 그대로 (사용자 2026-12-08: 자전거가 없어지지 않게. D.begin 이 내렸다가 D.end 가 다시 태운다)
     this.advance(1);
@@ -2369,6 +2376,7 @@ export class Game {
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
       { label: '📝 업데이트 내역', sub: '캠퍼스가 바뀐 기록', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
       { label: `🎵 배경 음악: ${this.bgm.on ? '켜짐' : '꺼짐'}`, sub: '바꾸기', keep: true, onClick: () => { this.bgm.toggle(); this.openSystem(); } },
+      { label: `🔊 효과음: ${sfx.on ? '켜짐' : '꺼짐'}`, sub: '바꾸기', keep: true, onClick: () => { sfx.toggle(); this.openSystem(); } },
       { label: '💬 피드백 남기기', sub: '버그·아이디어를 만든 사람에게', keep: true, onClick: () => openFeedback(this) },
       { label: `계절: ${SETTING_LABEL(seasonSetting())}`, sub: '바꾸기', keep: true, onClick: () => this.openSeason() },
       { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },

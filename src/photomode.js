@@ -3,6 +3,7 @@
 // 찍기는 스페이스·엔터·셔터 단추, 나가기는 C·Esc·✕. 사진 문구는 지금 있는 곳 이름 (photo.js 가 폴라로이드로 앨범에 넣는다)
 import * as THREE from 'three';
 import { takePhoto } from './photo.js';
+import { sfx } from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 const FOV = [22, 75];
@@ -60,6 +61,7 @@ export class PhotoMode {
     this.busy = true;
     const g = this.g, where = $('where')?.textContent.trim().replace(/ 근처$/, '');
     $('cam-ui').classList.add('snap');
+    sfx.play('shutter');
     await takePhoto(g, where || '서울시립대학교');
     $('cam-ui').classList.remove('snap');
     this.busy = false;

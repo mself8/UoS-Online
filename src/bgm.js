@@ -2,6 +2,9 @@
 // 느린 박자(68)에 따뜻한 화음 판(패드), 부드러운 전자 피아노 분산화음, 낮은 베이스, 가끔 맑은 종소리 선율, 넉넉한 잔향.
 // 화음 여덟 마디 Fmaj7 → Em7 → Dm7 → Cmaj7 → Fmaj7 → G6 → Em7 → Am7 를 되풀이하고, 피아노·선율은 마디마다 조금씩 다르게 고른다.
 // 브라우저는 사용자가 한 번 누르기 전엔 소리를 못 내니 첫 누름에 시작한다. ⚙️ 메뉴에서 끄고 켠다 (localStorage uos.bgm).
+// AudioContext 는 효과음(sfx.js)과 하나를 같이 쓴다: 둘 다 꺼져야 쉬고, 화면을 떠나면 sfx.js 가 재운다
+import { audioCtx, wantAudio, idleAudio } from './sfx.js';
+
 const KEY = 'uos.bgm';
 const BPM = 68, BEAT = 60 / BPM, BAR = BEAT * 4;
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -80,15 +83,14 @@ export class Bgm {
   constructor() {
     this.on = localStorage.getItem(KEY) !== '0';
     this.ctx = null;
+    wantAudio(() => this.on);
     const kick = () => { if (this.on) this.start(); };
     for (const ev of ['pointerup', 'touchend', 'keydown']) addEventListener(ev, kick, { passive: true });
-    document.addEventListener('visibilitychange', () => { if (!this.ctx) return; if (document.hidden) this.ctx.suspend(); else if (this.on) this.ctx.resume(); });
   }
   start() {
     if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
+      this.ctx = audioCtx();
+      if (!this.ctx) return;
       this.vol = this.ctx.createGain(); this.vol.connect(this.ctx.destination);
       this.band = makeBand(this.ctx, this.vol);
       this.i = 0; this.next = 0;
@@ -113,6 +115,6 @@ export class Bgm {
     this.playing = false;
     const t = this.ctx.currentTime;
     this.vol.gain.cancelScheduledValues(t); this.vol.gain.setValueAtTime(this.vol.gain.value, t); this.vol.gain.linearRampToValueAtTime(0, t + 0.8);
-    setTimeout(() => { if (!this.playing) this.ctx.suspend(); }, 900);
+    setTimeout(() => { if (!this.playing) idleAudio(); }, 900);
   }
 }
