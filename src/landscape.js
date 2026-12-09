@@ -24,6 +24,7 @@ const JOHYEONG_SHRUBS = [
 ];
 import { POND, planPond, buildPond } from './pond.js';
 import { nearEmblem } from './emblem.js';
+import { OSM_LAMPS, OSM_SAME, FILL_R } from './streetlamps.js';
 import { brickTexture } from './levels.js';
 
 function rng(seed) {
@@ -153,6 +154,7 @@ function lengthOf(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Ma
 function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 // ---------------------------------------------------------------- 계획 세우기
+export const LAMP_STATS = {}; // 시험용: OSM 등 세운 수·못 세운 수, 규칙으로 채운 캠퍼스 등 수
 const LAWN_TRIES = 2.8; // 잔디 칸마다 뽑아 보는 횟수 (칸 가득 캠퍼스일 때 목표 그루 수의 배)
 function plan(data, terrain, isBlocked, opts) {
   // 나무·관목·벤치 자리 뽑기: 길·건물·면·잔디 칸마다 제 자리(첫·끝 점, 칸 번호)로 씨앗을 따로 둔다 (2026-12-06).
@@ -190,6 +192,22 @@ function plan(data, terrain, isBlocked, opts) {
   const onFillet = (x, z) => !!opts.fillets && [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([dx, dz]) => opts.fillets.on(x + dx, z + dz));
   // 1-0) 자리를 잰 가로등 (opts.fixedLamps, rest.js: 전농관 앞 광장 높은 등). 큰 등으로 쳐서 다른 등이 바로 옆에 서지 않게
   for (const l of opts.fixedLamps || []) { lamps.push({ ...l }); sp.add(l.x, l.z, 1); lampAdd(l.x, l.z, true); }
+  // 1-0') OSM 가로등 자리 (streetlamps.js, 사용자 2026-12-09 "웅 다 반영해줘"). 자리가 길 면, 건물, 모서리 호 위면 3.5m 안 빈 곳으로 옮기고
+  //   못 찾으면 세우지 않는다. 규칙 등(1))은 OSM 자리(손으로 둔 등과 같은 OSM_SAME 포함)에서 FILL_R 안에 서지 않는다 (OSM 이 비운 길만 채운다)
+  const known = [...OSM_SAME, ...OSM_LAMPS.map(([x, z]) => [x, z])];
+  const nearKnown = (x, z) => known.some(([kx, kz]) => (kx - x) ** 2 + (kz - z) ** 2 < FILL_R * FILL_R);
+  const lampNear = (x, z, r) => lamps.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < r * r);
+  Object.assign(LAMP_STATS, { osm: 0, osmSkip: 0, fill: 0 });
+  for (const [ox, oz] of OSM_LAMPS) {
+    let spot = null;
+    for (let r = 0; r <= 3.5 && !spot; r += 0.5) for (let k = 0; k < (r ? 16 : 1) && !spot; k++) {
+      const x = ox + Math.cos(k * Math.PI / 8) * r, z = oz + Math.sin(k * Math.PI / 8) * r;
+      if (!mask.on(x, z, 0, false) && !onFillet(x, z) && !isBlocked(x, z, 0.4) && !nearEmblem(x, z, 0.5) && !lampNear(x, z, 3)) spot = [x, z];
+    }
+    if (!spot) { LAMP_STATS.osmSkip++; continue; }
+    LAMP_STATS.osm++;
+    lamps.push({ x: spot[0], z: spot[1], type: 'globe' }); sp.add(spot[0], spot[1], 1); lampAdd(spot[0], spot[1], false);
+  }
   // 1) 가로등
   for (const rd of data.roads) {
     if (rd.area) continue;
@@ -203,8 +221,8 @@ function plan(data, terrain, isBlocked, opts) {
         const side = rd.t === 'footway' ? 1 : (k++ % 2 ? 1 : -1);
         let off = w / 2 + 0.6, x = s.x + s.nx * off * side, z = s.z + s.nz * off * side;
         for (let e = 0; e < 6 && onFillet(x, z); e++) { off += 1; x = s.x + s.nx * off * side; z = s.z + s.nz * off * side; } // 모서리 호 바깥 인도로
-        if (!inCampus(x, z) || mask.on(x, z, 0, false) || onFillet(x, z) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1) || !lampFree(x, z, false)) continue;
-        lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1); lampAdd(x, z, false);
+        if (!inCampus(x, z) || nearKnown(x, z) || mask.on(x, z, 0, false) || onFillet(x, z) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1) || !lampFree(x, z, false)) continue;
+        lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1); lampAdd(x, z, false); LAMP_STATS.fill++;
       }
     } else if (['secondary', 'secondary_link', 'tertiary', 'residential'].includes(rd.t)) {
       const big = rd.t !== 'residential';
