@@ -100,6 +100,10 @@ const SIDAE_LAMPS = [[93.35, -195.95]];
 // (106.1, -115.7)·(127.0, -115.6) 국제도시과학대학원 건물 안 → 북쪽 벽 앞 1m. 등 모양은 근거가 없어 캠퍼스 기본 등('globe')
 const BLVD_LAMPS = [[-181.2, -135.6], [-163.4, -135.1], [-143.2, -134.2], [-126.2, -121.3], [-106.8, -119.8], [-104.6, -129.9], [-78.4, -129.8], [-74.5, -118.0],
   [-56.0, -130.5], [-51.8, -113.9], [-17.4, -115.9], [11.8, -116.6], [27.7, -127.3], [44.2, -127.8], [56.2, -128.4], [63.8, -114.6], [106.1, -118.6], [127.0, -117.6], [158.0, -115.9]];
+// 중앙로 가 피크닉 테이블 7개: OSM leisure=picnic_table, covered=no (12466874582, 12466899358, 12466882411, 12466901328, 12466908351, 12466871453, 12466694222).
+// 자주터 북쪽 셋, 학생회관 앞 잔디 북쪽 셋, 국제도시과학대학원 앞 하나. 모양은 퍼걸러 탁자(tableGeo)와 같게, 긴 쪽은 띠를 따라 (동서).
+// 국제도시과학대학원 앞 탁자는 OSM 자리(144.4, -136.6)가 보행로 위라 보행로 북쪽 가 밖으로 1.5m 옮겼다
+const BLVD_TABLES = [[-69.3, -116.3], [-62.1, -116.1], [-55.8, -116.2], [-1.6, -113.9], [3.7, -114.0], [8.9, -113.9], [144.4, -138.1]];
 // 시대인재관 서쪽 끝 동 (학군단) 서쪽 벽·북서 둥근 모서리 앞 상록 침엽수와 둥글게 다듬은 관목.
 // 근거: 캠퍼스맵 13번 사진 2 (서쪽에서 동쪽으로: 둥근 벽 앞에 뾰족한 침엽수 넷이 2 ~ 3층 높이, 왼쪽 앞에 층층이 다듬은 둥근 관목 무리),
 //   사진 3 (2026, 남서쪽 건널목에서: 서쪽 벽 왼쪽에 3층 높이 침엽수 무리). 게임은 넓은 잎 나무가 저절로 났었다 (world.js NO_TREES 로 막음).
@@ -236,6 +240,7 @@ const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Mat
 // 지형 다지기 전에: 퍼걸러가 될 OSM 지붕에 표시 (world.js 가 판 지붕을 그리지 않게), 나무를 두지 않을 자리
 export function planRest(data) {
   const keep = [circle(XMAS.x, XMAS.z, XMAS.clear)];
+  for (const [x, z] of BLVD_TABLES) keep.push([[x - 1.3, z - 1.3], [x + 1.3, z - 1.3], [x + 1.3, z + 1.3], [x - 1.3, z + 1.3]]); // 중앙로 피크닉 테이블
   // 인문학관 서쪽 정원: 포장 띠와 마당 (나무를 두지 않는다), 돌 테두리 원 자리
   for (const P of [INMUN.walk, INMUN.plaza]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:dirt', pts: JAJU_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_YARD.map((q) => q.slice())); // walkOpen: 안을 지나는 보행로 띠도 안 깐다 (paths.js)
@@ -453,6 +458,9 @@ export function buildRest(data, terrain, opts = {}) {
       parts.push(place(table, x, g0(x, z), z, rotAlong + Math.PI / 2));
     }
   }
+
+  // 1-1) 중앙로 가 피크닉 테이블 (OSM)
+  for (const [x, z] of BLVD_TABLES) { parts.push(place(table, x, H(x, z), z, 0)); props.push({ x, z, r: 0.8, h: 0.78 }); }
 
   // 2) 학생회관 앞 잔디밭 크리스마스 트리
   {
