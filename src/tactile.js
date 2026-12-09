@@ -8,6 +8,11 @@ import * as THREE from 'three';
 import { meshHeight } from './paths.js';
 
 const BLOCK = 0.3, ROWS = 2, CURB_W = 0.18, GAP = 0.05;
+// OSM 이 점자블록 없음(tactile_paving=no)으로 적은 횡단보도 점 (highway=crossing, 2025-01 입력. © OpenStreetMap contributors, ODbL):
+// 이 점이 걸친 횡단보도에는 양 끝 모두 두지 않는다 (사용자 2026-12-09 "웅 다 반영해줘": 지도 디테일 제안 #12).
+// 정문 관리소 앞 4876336554 (kerb=flush), 서울시립대로 정문 앞 12390427153, (-309.9, -138.0) 8720148713.
+// 3274321860 (-275.5, -85.3) 은 tactile_paving=incorrect (블록은 있으나 잘못 깔림)라 그대로 둔다
+const NO_TACTILE = [[-359.3, -24.8], [-411.8, -46.0], [-309.9, -138.0]];
 const LIFT = 0.066; // 보도 판석(0.06)보다 위, 차도(0.075)보다 아래 (paths.js LIFT)
 
 // 점형블록 한 장 (30cm): 노란 바탕에 6 x 6 둥근 돌기, 돌기 위는 밝게 아래는 그늘
@@ -38,6 +43,7 @@ export function buildTactile(zebra, terrain, { walkOn, carOn, snowU }, opts = {}
     if (!c.curb) continue;
     curbed++;
     const nx = -c.dz, nz = c.dx; // 차도를 가로지르는 방향
+    if (NO_TACTILE.some(([px, pz]) => Math.abs((px - c.x) * c.dx + (pz - c.z) * c.dz) < c.half + 2 && Math.abs((px - c.x) * nx + (pz - c.z) * nz) < c.w / 2 + 2)) continue;
     for (const side of [-1, 1]) {
       // 횡단보도 가운데에서 양쪽으로, 두 줄 모두 보도인 데까지만 반듯하게 (보행로가 횡단보도보다 좁으면 그 폭만큼).
       // 4장(1.2m)이 안 되면 두지 않는다 (잔디 가, 주차장)
