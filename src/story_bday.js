@@ -17,8 +17,9 @@ const lam = (o) => new THREE.MeshLambertMaterial(o);
 
 // ------------------------------------------------------------ 세트: 학생회관 과방 (문은 +z, 안쪽 벽 -z)
 const RX = 3.2, RZ = 3.4, H = 2.6;
-function buildRoom(name) {
-  const grp = new THREE.Group(); grp.name = '학생회관 과방 (생일 세트)';
+// name 이 있으면 생일 가랜드를 단다. 과방 장면(story_club.js 학생회 면접·시험 기간 밤샘)은 이름 없이, notes 로 게시판 쪽지를 바꾼다
+export function buildRoom(name, notes) {
+  const grp = new THREE.Group(); grp.name = name ? '학생회관 과방 (생일 세트)' : '학생회관 과방 (세트)';
   const B = Boxes();
   B.box(RX * 2, 0.1, RZ * 2, 0, -0.05, 0, '#b9b2a4');
   for (const [w, d, x, z] of [[RX * 2, 0.1, 0, -RZ], [0.1, RZ * 2, -RX, 0], [0.1, RZ * 2, RX, 0]]) B.box(w, H, d, x, H / 2, z, '#ece8de');
@@ -34,17 +35,18 @@ function buildRoom(name) {
   grp.add(B.mesh(lam({ vertexColors: true })));
   const board = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), lam({ map: canvasTex(512, 288, (x, w, h) => {
     x.fillStyle = '#b88a5a'; x.fillRect(0, 0, w, h);
-    const notes = [['#fff3a8', '과방 청소 당번'], ['#c9e8ff', 'MT 회비 걷어요'], ['#ffd1dc', '시험 기간 과방 24시간'], ['#d8f5c8', '팀플 스터디룸 예약']];
-    notes.forEach(([c, t], i) => { x.fillStyle = c; x.fillRect(18 + (i % 2) * 250, 18 + Math.floor(i / 2) * 135, 220, 110); x.fillStyle = '#333'; x.font = `600 22px ${FONT}`; x.fillText(t, 30 + (i % 2) * 250, 80 + Math.floor(i / 2) * 135); });
+    (notes || [['#fff3a8', '과방 청소 당번'], ['#c9e8ff', 'MT 회비 걷어요'], ['#ffd1dc', '시험 기간 과방 24시간'], ['#d8f5c8', '팀플 스터디룸 예약']]).forEach(([c, t], i) => { x.fillStyle = c; x.fillRect(18 + (i % 2) * 250, 18 + Math.floor(i / 2) * 135, 220, 110); x.fillStyle = '#333'; x.font = `600 22px ${FONT}`; x.fillText(t, 30 + (i % 2) * 250, 80 + Math.floor(i / 2) * 135); });
   }) }));
   board.position.set(RX - 0.06, 1.55, 0.4); board.rotation.y = -Math.PI / 2; grp.add(board);
   // 가랜드 (생일 축하 글자 깃발)
-  const flagT = canvasTex(1024, 128, (x, w, h) => {
-    const t = `HAPPY BIRTHDAY ${name}`.split('');
-    t.forEach((c, i) => { const px = 20 + i * (w - 40) / t.length; x.fillStyle = ['#ff8fab', '#ffd166', '#8ecae6', '#b5e48c'][i % 4]; x.beginPath(); x.moveTo(px, 10); x.lineTo(px + 50, 10); x.lineTo(px + 25, 110); x.fill(); x.fillStyle = '#333'; x.font = `800 36px ${FONT}`; x.textAlign = 'center'; x.fillText(c, px + 25, 52); });
-  });
-  const flags = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.55), new THREE.MeshLambertMaterial({ map: flagT, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }));
-  flags.position.set(0, 2.15, -RZ + 0.08); grp.add(flags);
+  if (name) {
+    const flagT = canvasTex(1024, 128, (x, w, h) => {
+      const t = `HAPPY BIRTHDAY ${name}`.split('');
+      t.forEach((c, i) => { const px = 20 + i * (w - 40) / t.length; x.fillStyle = ['#ff8fab', '#ffd166', '#8ecae6', '#b5e48c'][i % 4]; x.beginPath(); x.moveTo(px, 10); x.lineTo(px + 50, 10); x.lineTo(px + 25, 110); x.fill(); x.fillStyle = '#333'; x.font = `800 36px ${FONT}`; x.textAlign = 'center'; x.fillText(c, px + 25, 52); });
+    });
+    const flags = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.55), new THREE.MeshLambertMaterial({ map: flagT, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }));
+    flags.position.set(0, 2.15, -RZ + 0.08); grp.add(flags);
+  }
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.4), new THREE.MeshBasicMaterial({ color: '#fbfcff', toneMapped: false }));
   lamp.position.set(0, H - 0.01, 0); grp.add(lamp);
   return { group: grp, lamp };

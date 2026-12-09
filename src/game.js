@@ -24,6 +24,7 @@ import { openLife, openAudit, lifeAction, startDungeon } from './uoslife.js';
 import { drillAction } from './story_army.js';
 import { JJAJANG, runJjajang } from './story_jjajang.js';
 import { dozes, doze } from './story_advise.js';
+import { roomsAction } from './story_club.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
@@ -75,7 +76,7 @@ export function hasSave() {
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
 const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp' };
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms' };
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -1195,6 +1196,7 @@ export class Game {
       }
       case 'clinic': case 'career': case 'lounge': case 'dormlife': case 'snackline': case 'ithelp': return lifeAction(this, P, a); // uoslife.js
       case 'drillbus': return drillAction(this, P, a); // 학생예비군 버스 (story_army.js)
+      case 'rooms': return roomsAction(this, P, a); // 학생회관 과방·동아리방 (story_club.js)
       case 'jjajang': { // 짜장면 배달 (story_jjajang.js): 동기가 있어야. 시간 조건은 뺐다 (사용자 2026-12-07 "시간 조건 있는 것들 걍 없애줘")
         const open = true;
         return { label: a.label, sub: !s.chat ? '동기들과 친해지면 열려요' : !open ? '배달 11:00~21:30' : `${JJAJANG.price.toLocaleString('ko-KR')}원 (1/n) · 1시간`,

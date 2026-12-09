@@ -11,7 +11,7 @@ import { placeCard } from './placeinfo.js';
 import { hangangDay, runHangang } from './story_hangang.js';
 import { runBirthday } from './story_bday.js';
 import { drillNotices, syncDrillAction } from './story_army.js';
-import { eventOf } from './events.js';
+import { eventOf, examWeek } from './events.js';
 import { MAIN_QUESTS } from './content.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +38,7 @@ const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.rou
 const NOTICES = {
   '3-3': ['📢 공지: 오늘부터 3/9까지 수강신청 확인·변경 기간! 시간표 한 번 더 확인하기'],
   '3-5': ['📢 아프면 학생회관 2층 보건소! 학생증 있으면 진료랑 상담이 무료래'],
+  '3-6': ['📢 우리 과 학생회 집행부 모집 중! 관심 있으면 학생회관 과방으로 면접 보러 오래 (서브 퀘스트 · 학생회 면접)'], // story_club.js (사용자 2026-12-09)
   '3-18': ['📢 공지: 수강신청 취소는 3/18~3/20! 취소 안 하고 그냥 안 나가면 F래 😱'],
   '4-13': ['📢 다음 주(4/20~)는 중간고사 주간! 시험은 시간표 수업 시간에 그 강의실에서 봐. 전날 도서관 밤샘 각 📚'],
   '4-27': ['📢 오늘이 수업일수 2/4! 중간고사 다들 고생했어 🎉'],
@@ -221,6 +222,8 @@ export class Chat {
     //   개강 다음 날 전공책은 에타 책방에서 중고로 먼저, 첫 학기 3주차 수업이 어려우면 튜터링. 에타 자유게시판의 전공책 값·대출 예약 글을 읽고 쓴 말 (원문은 옮기지 않음)
     if (tday === 1) this.queue(base + 10 * 60 + 30, 'senior', d < TERM ? '전공책은 새로 사면 꽤 비싸! 에타 책방에 선배들이 쓰던 1학년 전공책을 싸게 올리니까 먼저 찾아봐 📚 도서관에서 빌려도 되는데 인기 있는 책은 예약이 밀려 ㅠ'
       : '이번 학기 전공책도 에타 책방부터 찾아봐! 지난 학기에 다 본 책은 책방에 올려서 팔아도 되고 ㅎㅎ', { dm: true, keep: true });
+    // 시험 기간 과방 밤샘 (story_club.js, 사용자 2026-12-09 '시험 기간 과방 밤샘'): 시험 주간 첫날 저녁 동기가 같이 밤샐 사람을 찾는다
+    if (examWeek(d) && !examWeek(d - 1)) this.queue(base + 19 * 60 + 40, this.friend(), '오늘 과방에서 밤샐 사람~ 시험 기간이라 과방 24시간 열려 있대 ☕ (학생회관 🚪 과방·동아리방)', { keep: true });
     if (d === 15) this.queue(base + 20 * 60 + 30, 'senior', '수업 따라가기 힘든 과목 있으면 튜터링도 알아봐! 그 과목 잘하는 선배가 몇 명 모아서 같이 봐 주는 거야. 모집 공고는 학교 공지에 올라와 (학생회관 📌 공지 게시판)', { dm: true, keep: true });
     if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 강의실 가서 우리 조 발표하자! 떨지 말고 하던 대로 💪`, { keep: true });
     const bk = bdayIs(g.s.birthday, d); // 내 생일 (새 게임에서 고름): 아침에 동기들 축하. 방학 중 생일은 개강 날에 늦게

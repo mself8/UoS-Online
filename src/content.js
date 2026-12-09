@@ -239,6 +239,7 @@ export const PLACES = [
     { type: 'career', label: '💼 대학일자리플러스센터 (205호)' },
     { type: 'ithelp', label: '💻 IT Help Center (2층) · 노트북·태블릿 대여' }, // 조사 파일 16-1 (uoslife.js, facility.js runITHelp)
     { type: 'snackline', label: '🍙 학생회 시험기간 야식사업' },
+    { type: 'rooms', label: '🚪 과방·동아리방 들르기' }, // 동아리방·학생회 면접·시험 기간 과방 밤샘 (story_club.js, 사용자 2026-12-09)
   ] },
   { id: 'it', name: '정보기술관', icon: '💻', b: '정보기술관', stamp: true, actions: [
     { type: 'lecture', subject: 'cs' }, { type: 'lecture', subject: 'eng' },
@@ -736,6 +737,9 @@ export const SIDE_QUESTS = [
     target: 'place:deck', reward: { xp: 20 } },
   // 골라서
   { id: 'cc', title: '씨씨', desc: '가방(Tab)에서 마음에 드는 동기를 고르고, 친해지면 오는 연락에 세 번 나가 봐요', goal: { test: (g) => (g.s.cc?.seen || 0) >= 3 }, reward: { xp: 60 } },
+  // 학생회관 과방·동아리방 (사용자 2026-12-09 피드백 아이디어 '동아리·학생회', story_club.js). 학생회관에 가면 그 장면을 바로
+  { id: 'clubroom', title: '동방 가 보기', desc: '학생회관에 있는 우리 동아리방에 가 봐요 · 동아리가 없으면 보드게임 동아리가 구경시켜 줘요', goal: { action: 'clubroom' }, target: 'place:sc', reward: { xp: 20 } },
+  { id: 'council', title: '학생회 면접', desc: '학생회관 과방에서 우리 과 학생회 집행부 면접을 봐요', goal: { action: 'council' }, target: 'place:sc', reward: { xp: 20 } },
   { id: 'volley', title: '동아리 배구', desc: '배구 동아리 JUMP에 들고 100주년기념관 체육관에 가면 정기 운동', goal: { action: 'volley' }, target: 'place:centennial', reward: { xp: 20 } },
   { id: 'jobs', title: '첫 알바', desc: 'GS25 휘경럭키점이나 학생회관 서점에서 아르바이트', goal: { test: (g) => !!g.s.flags.conv || g.s.did?.job != null }, target: 'place:gs25', reward: { xp: 20 } },
   { id: 'dorm', title: '생활관 생활', desc: '생활관(기숙사)에 들어가 살아 보기 · 외박 신청을 잊으면 벌점', goal: { test: (g) => !!g.s.dorm }, target: 'place:dorm', reward: { xp: 20 } },
