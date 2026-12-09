@@ -135,7 +135,7 @@ export function openVacation(g, { late = false } = {}) {
     { label: '🏪 GS25 방학 알바', sub: done('conv') ? '방학 내내 일했어요' : '휘경럭키점 · 주 2일 × 6주', disabled: done('conv'), onClick: run('conv', () => runConvJob(g, { vacation: true })) },
     ...internButtons(g, run('intern', () => runIntern(g)), done('intern')),
     ...armyButtons(g, () => openVacation(g, { late })),
-    late ? { label: '닫기' } : { label: `🏫 개강하기`, sub: `${g.termText(term + 1)} 첫날 아침`, cls: 'primary', onClick: () => g.nextTerm() },
+    late ? { label: '닫기' } : { label: `🏫 개강하기`, sub: `${g.termText(term + 1)} 첫날 아침`, cls: 'primary nokey', onClick: () => g.nextTerm() }, // Enter 로 눌리지 않게 (QA 2026-12-09: 창이 뜨자마자 Enter 면 방학을 건너뛰었다)
   ]);
 }
 

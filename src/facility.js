@@ -8,7 +8,7 @@
 // 나가기(✕·Esc): 결제 전이면 아무 일도 없고, 결제 뒤면 남은 단계를 건너뛰고 산 것을 받는다 (S.paid).
 import { wait } from './cine.js';
 import { ITEMS } from './content.js';
-import { MEALS, fmtH } from './dining.js';
+import { MEALS, fmtH, isMeal } from './dining.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (n) => `${n.toLocaleString('ko-KR')}원`;
@@ -113,7 +113,7 @@ export function runCafeteria(g, P, r) {
       }).join('') || '<div class="caf-closed">오늘은 쉬어요</div>'}</div>
         <div class="caf-counter"><i></i><i></i><i></i></div><div class="caf-poles"><i></i><i></i><i></i><i></i></div></div>
         <div class="fc-row">${corners.length ? '' : `<button data-act="out">나가기</button>`}<button data-act="week">📅 이번 주 식단</button></div>`, {
-        corner: (name) => { pick = corners.find((x) => x.c === name); sel = Math.max(0, pick.items.findIndex((c) => c.p >= 2000 && c.p <= s.money)); kiosk(); },
+        corner: (name) => { pick = corners.find((x) => x.c === name); sel = Math.max(0, pick.items.findIndex((c) => isMeal(c) && c.p <= s.money)); kiosk(); },
         week: () => S.end({ week: true }), out: () => S.end(null),
       });
       S.say('', corners.length ? `${esc(meal)} 시간이에요. 코너 간판을 보고 골라요. 먼저 <b>식권 발매기</b>에서 식권을 사요` : st.weekend ? '주말에는 문을 닫아요' : `지금은 영업 시간이 아니에요${st.next ? ` · ${esc(st.next.meal)} ${fmtH(st.next.t[0])}부터` : ''}`);

@@ -567,10 +567,11 @@ export async function runMeetup(g, inv) {
   s.money -= cost;
   if (!out) await say([cost ? { who: A, text: `계산은 N빵! 한 사람에 ${won(m.cost)}.` } : { who: A, text: '오늘은 내가 낼게. 다음에 맛있는 거 사 줘!' }]);
   if (!out) await D.fade(true);
-  // 끝: 가게 앞 (두 시간 뒤) 또는 다음 날 아침 기숙사
+  // 끝: 가게 앞 (두 시간 뒤) 또는 다음 날 아침 내 방 (기숙사생이 아니고 자취방이 있으면 자취방, 그 밖엔 기숙사)
   const bonds = Object.fromEntries(inv.who.map((id) => [id, 1]));
+  const ownRoom = !s.dorm?.in && s.home;
   if (out) {
-    const home = g.placeById.dorm?.spot || P.spot;
+    const home = (ownRoom && g.placeById.myroom?.spot) || g.placeById.dorm?.spot || P.spot;
     g.advance((g.day + 1) * 1440 + 9 * 60 - s.t);
     g.player.place(home[0], home[1], g.player.heading);
     // 눈을 뜨면 기숙사 천장: 흐릿하다 또렷해진다
@@ -595,7 +596,7 @@ export async function runMeetup(g, inv) {
   await D.fade(false, { ms: 900 });
   st.bond(bonds);
   g.gainXP(25);
-  g.toast(out ? `🥴 어떻게 기숙사에 왔는지 기억이 안 난다…${cost ? ` · ${won(cost)}` : ''}`
+  g.toast(out ? `🥴 어떻게 ${ownRoom ? '자취방' : '기숙사'}에 왔는지 기억이 안 난다…${cost ? ` · ${won(cost)}` : ''}`
     : `${m.icon} ${m.name} 번개 끝! ${cost ? `${won(cost)} · ` : ''}경험치 +25`, out ? '' : 'gold');
   return { blackout: out, photo: !out };
 }

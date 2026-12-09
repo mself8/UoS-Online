@@ -47,6 +47,7 @@ export function ccCheck(g) {
   const text = step.dm.replace('{when}', late ? '내일' : '오늘');
   g.chat.dm(c.id, text);
   g.story.phone?.({ from: c.id, text, head: '개인 메시지', ms: 6000 });
+  if (s.sideOn === 'cc') { const d = g.sideDest({ id: 'cc' }); if (d) g.setDest(d); } // 서브 퀘스트를 수락했으면 만날 곳으로 파란 길
 }
 // 만날 장소 앞 (game.checkZones). 놓쳤으면 다음 날 같은 시각으로 미룬다
 export function ccZone(g) {

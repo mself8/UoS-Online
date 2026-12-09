@@ -3,6 +3,8 @@
 export const MEALS = ['조식', '중식', '석식'];
 const WD = ['월', '화', '수', '목', '금', '토', '일'];
 
+// 한 끼 식사인가: 2천 원 이상, 또는 반찬이 딸린 정식 (천원의 아침밥 B코너 ₩1,000 정식은 반찬 5~6개). 삶은 계란·탄산음료 같은 낱개는 간식
+export const isMeal = (c) => c.p >= 2000 || c.menu.length > 1;
 export const fmtH = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 export class Dining {
@@ -34,7 +36,7 @@ export class Dining {
     return { day: d, open, next: later[0] || null, weekend: false };
   }
   priceRange(cs) {
-    const ps = cs.map((c) => c.p).filter((p) => p >= 2000);
+    const ps = cs.filter(isMeal).map((c) => c.p);
     if (!ps.length) return '';
     const lo = Math.min(...ps), hi = Math.max(...ps);
     const w = (n) => `₩${n.toLocaleString('ko-KR')}`;

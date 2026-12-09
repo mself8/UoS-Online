@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { pointInPoly, closestOnPoly, polyBounds } from './world.js';
 import { SEASONS, SEASON_LABEL, SETTING_LABEL, seasonSetting, setSeasonSetting, seasonState, dateOfDay } from './season.js';
 import { makeBike } from './player.js';
-import { Dining, MEALS, fmtH } from './dining.js';
+import { Dining, MEALS, fmtH, isMeal } from './dining.js';
 import { Catalog, clash, gridHTML, hm, WEEKDAYS, EARLY, LATE, COLORS } from './timetable.js';
 import { EXAM, examOf, heldOf, gradeOfCourse, runExam, runAllNight } from './exam.js';
 import { openCert, openPost, postOpen, CERT_FEE } from './errands.js';
@@ -11,7 +11,7 @@ import { openNotices } from './notices.js';
 import { MT, runMT } from './story_mt.js';
 import { runSpeaking } from './speaking.js';
 import { meetState, runTeamMeet, runTeamPT, reschedulePT } from './story_team.js';
-import { openCC, ccZone, runCC, wa } from './story_cc.js';
+import { openCC, ccZone, runCC, wa, CC_STEPS } from './story_cc.js';
 import { VOLLEY, runVolley } from './story_volley.js';
 import { runJeonnong } from './story_sports.js';
 import { FEST, runFest } from './story_fest.js';
@@ -72,7 +72,7 @@ export function hasSave() {
 
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
-const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검)
+const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
 const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp' };
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
@@ -139,13 +139,14 @@ export class Game {
   }
   mainQuest() { return this.s ? MAIN_QUESTS[this.s.quest] : null; }
   // 지금 주 퀘스트가 기다리는 행동인가. 차례면 영업시간·시각 조건 없이 한다 (사용자 2026-12-07 "1 예": 주 퀘스트는 놓침 없이)
-  mainTurn(type) {
+  //   place: 그 단추가 있는 장소 id (있으면 투어 칸의 장소도 맞아야: 행정 투어 '전농관 카페 이룸' 칸에 학생회관 카페가 깜빡였다, QA 2026-12-09)
+  mainTurn(type, place) {
     const q = this.mainQuest(), G = q?.goal;
     if (!G) return false;
     if (G.action === type) return true;
-    if (G.tour) return this.questParts(q).some((o, i) => !o.done && G.tour[i].includes(type));
+    if (G.tour) return this.questParts(q).some((o, i) => !o.done && G.tour[i][0] === type && (!place || !G.tour[i][1] || G.tour[i][1] === place));
     const k = MAIN_PART_ACT[type];
-    return !!k && k[0] === q.id && !this.questParts(q)[k[1]]?.done;
+    return !!k && (Array.isArray(k[0]) ? k : [k]).some(([id, i]) => id === q.id && !this.questParts(q)[i]?.done);
   }
   deptName() { return deptOf(this.s).name; }
 
@@ -698,11 +699,15 @@ export class Game {
     // 가장 가까운 것을 고른다. 장소는 거리 2m로 친다.
     let cur = null, best = Infinity;
     const offer = (d, max, c) => { if (d < max && d < best) { best = d; cur = c; } };
-    for (const pp of this.people.list) offer(Math.hypot(pp.x - x, pp.z - z), 2.6, { kind: 'npc', ref: pp, text: `${pp.name}에게 말 걸기` });
+    // 주 퀘스트 노란 원 안(3m): 원이 기다리는 사람은 맨 먼저, 원이 장소면 지나가는 사람은 잡지 않는다
+    //   (계단 아래 안준호보다 21세기관 메뉴가, 학생회관 고리 한가운데서 지나가는 사람이 먼저 잡혀 퀘스트가 막혔다. 번개·씨씨·빌넣 약속은 그대로 장소보다 먼저)
+    const tg = this.targetPos(), ring = tg && Math.hypot(tg[0] - x, tg[1] - z) <= 3 ? this.ringGoal(tg) : null;
+    const ringPlace = !!ring?.P && !ring.npc && this.nearPlaces.includes(ring.P);
+    for (const pp of this.people.list) { const d = Math.hypot(pp.x - x, pp.z - z); offer(ring?.npc === pp.id ? 0.01 : d, 2.6, { kind: 'npc', ref: pp, text: `${pp.name}에게 말 걸기` }); }
     const ps = this.crowd?.nearest(x, z, 2.2);
     const pf = this.profs?.nearest(x, z, 2.4); // 학과 교수님 (professors.js)
     if (pf) offer(pf.d, 2.4, { kind: 'prof', ref: pf.n, text: `${pf.n.name} 교수님께 인사하기` });
-    if (ps) offer(ps.d, 2.2, { kind: 'passer', ref: ps.n, text: `${personTitle(ps.n.P)} (${ps.n.P.kind === 'prof' ? ps.n.P.pos : KIND_LABEL[ps.n.P.kind]})에게 말 걸기` });
+    if (ps && !ringPlace) offer(ps.d, 2.2, { kind: 'passer', ref: ps.n, text: `${personTitle(ps.n.P)} (${ps.n.P.kind === 'prof' ? ps.n.P.pos : KIND_LABEL[ps.n.P.kind]})에게 말 걸기` });
     for (const c of this.cats.list) offer(Math.hypot(c.x - x, c.z - z), 1.8, { kind: 'cat', ref: c, text: `고양이 ${c.name}` });
     this.fun.offers(x, z, offer);
     for (const st of this.stations) offer(Math.hypot(st.x - x, st.z - z), 4.5, { kind: 'bike', ref: st, text: this.player.riding ? '따릉이 반납하기' : '따릉이 빌리기' });
@@ -911,7 +916,7 @@ export class Game {
     const P = list[0], multi = list.length > 1;
     const btns = [...this.classButtons(list).map((b) => ({ ...b, type: 'class' })), ...list.flatMap((Q) => Q.actions.map((a) => {
       const b = this.actionButton(Q, a);
-      if (multi) b.label = `${Q.icon} ${b.label}`;
+      if (multi && !b.label.startsWith(Q.icon)) b.label = `${Q.icon} ${b.label}`; // 이미 같은 아이콘으로 시작하면 두 번 붙이지 않는다 (QA 2026-12-09: 🍚 🍚 학생식당)
       b.type = a.type; b.place = Q.id;
       return b;
     })), ...this.shortcutButtons(list)];
@@ -942,8 +947,8 @@ export class Game {
     // 강의실에서 하는 주 퀘스트: 중간고사·기말고사 칸은 시험 단추, 1학년 수료·졸업은 수업 단추
     const col = q?.target === 'college' ? (q.id === 'midterm' ? 'exam' : 'class') : q?.goal.parts && this.questParts(q).find((o) => !o.done)?.at === 'college' ? 'exam' : null;
     const keys = b.guide || [];
-    const main = (b.type === 'class' ? !!b.cls?.includes('primary') && (col === 'class' || (col === 'exam' && b.exam) || this.mainTurn('class') || this.mainTurn('teampt') || storyT === 'class')
-      : !!b.type && (this.mainTurn(b.type) || storyT === b.type)) || keys.some((t) => this.mainTurn(t) || storyT === t);
+    const main = (b.type === 'class' ? (!!b.cls?.includes('primary') || !!b.wait) && (col === 'class' || (col === 'exam' && b.exam) || this.mainTurn('class') || this.mainTurn('teampt') || storyT === 'class')
+      : !!b.type && (this.mainTurn(b.type, b.place) || storyT === b.type)) || keys.some((t) => this.mainTurn(t) || storyT === t);
     const side = !main && (sideT.includes(b.type) || keys.some((t) => sideT.includes(t))); // 장소는 따지지 않는다 (첫 알바는 편의점도 서점도, 땀 흘리기는 웰니스도 운동장도)
     return main ? 'guide-main' : side ? 'guide-sub' : '';
   }
@@ -1003,7 +1008,7 @@ export class Game {
           } else if (Q && x.s > m && x.s - m <= 120 && !(wait && nc.x === x)) out.push({ label: `🕘 ${hm(x.s)} ${e.name} ${K}`, sub: `${EARLY}분 전부터 들어갈 수 있어요 · ${e.room}`, disabled: true });
           continue;
         }
-        const Q = placeOf(e.b), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · 출석 ${e.att}/${heldOf(e, this.day, m)}`;
+        const Q = placeOf(e.b), held = heldOf(e, this.day, m), info = `${hm(x.s)}~${hm(x.s + x.dur)} · ${e.room} · ${held ? `출석 ${e.att}/${held}` : '첫 수업'}`; // 아직 연 수업이 없으면 '출석 0/0' 대신
         const went = e.last === `${this.day}:${x.s}`, T = s.flags?.team;
         if (PQ && e === pe) continue; // 위에서 발표 단추를 이미 넣었다
         // 팀플 발표 날 (story_team.js): 출석 대신 발표 (발표하면 출석으로 친다)
@@ -1030,7 +1035,7 @@ export class Game {
     if (at <= s.t || (ex && e[ex] != null)) return null;
     const when = off === 0 ? '' : off === 1 ? '내일 ' : `${WEEKDAYS[x.d]}요일 `;
     return { label: `⏩ ${when}${hm(x.s)} ${e.name}${ex ? ` ${EXAM[ex].name}` : ''}까지 기다리기`, sub: `${when}${hm(x.s - EARLY)}까지 시간이 흘러요`,
-      keep: true, disabled: this.cineOpen, onClick: () => {
+      wait: true, exam: !!ex, keep: true, disabled: this.cineOpen, onClick: () => { // 주 퀘스트 수업·시험이면 노란 테 (guideClass. QA 2026-12-09: 기다린 뒤에야 노랬다). primary 가 아니라 노란 원이 저절로 누르지는 않는다
         this.advance(at - s.t);
         this.save();
         this.placeMenu(list);
@@ -1107,7 +1112,7 @@ export class Game {
   }
 
   // 이 건물에서 지금 열리는 실제 교과목 하나 (청강용, 모든 학과의 가상 시간표에서)
-  auditCourse(P) {
+  auditCourse(P, k = 0) { // k: 그 건물 청강 단추 순번
     const term = this.term;
     if (this._aud?.term !== term) {
       const by = {};
@@ -1120,15 +1125,15 @@ export class Game {
     }
     const wd = this.weekday, m = this.minuteOfDay;
     const now = [].concat(P.b || []).flatMap((b) => this._aud.by[b] || []).filter((x) => x.days.some((d) => d.d === wd && m >= d.s && m < d.s + d.dur));
-    return now.length ? now[(this.day + Math.floor(m / 75)) % now.length] : null;
+    return now.length > k ? now[(this.day + Math.floor(m / 75) + k) % now.length] : null;
   }
 
   actionButton(P, a) {
     const s = this.s, h = this.hour;
     const majors = deptOf(s).subjects;
     switch (a.type) {
-      case 'lecture': { // 청강: 학점 없이 경험치만
-        const real = wdOK(this.weekday) && this.auditCourse(P);
+      case 'lecture': { // 청강: 학점 없이 경험치만. 청강 단추가 둘이면 서로 다른 강의 (QA 2026-12-09: 21세기관에 같은 이름이 두 번)
+        const real = wdOK(this.weekday) && this.auditCourse(P, P.actions.filter((o) => o.type === 'lecture').indexOf(a));
         const sub = SUBJECTS[a.subject];
         const course = real ? real.name : sub.courses[(this.day + P.id.length) % sub.courses.length];
         const subj = real ? real.subj : a.subject;
@@ -1419,7 +1424,7 @@ export class Game {
     const rows = [0, 1, 2, 3, 4].map((i) => {
       const d = this.dining.dayOf(r, w0 + i);
       if (!d) return '';
-      const cells = MEALS.map((m) => `<td>${(d.meals[m] || []).filter((c) => c.p >= 2000).map((c) => esc(c.menu[0])).filter((v, k, a) => a.indexOf(v) === k).slice(0, 3).join('<br>') || '<span class="muted">-</span>'}</td>`).join('');
+      const cells = MEALS.map((m) => `<td>${(d.meals[m] || []).filter(isMeal).map((c) => esc(c.menu[0])).filter((v, k, a) => a.indexOf(v) === k).slice(0, 3).join('<br>') || '<span class="muted">-</span>'}</td>`).join('');
       return `<tr class="${i === this.weekday ? 'today' : ''}"><th>${WEEKDAYS[i]}<br><small class="muted">${esc(d.date)}</small></th>${cells}</tr>`;
     }).join('');
     this.modal(`📅 ${r.short} 이번 주 식단`, `<table class="menu-week"><tr><th></th>${MEALS.map((m) => `<th>${m}</th>`).join('')}</tr>${rows}</table>
@@ -1436,7 +1441,7 @@ export class Game {
   eatMeal(P, r, c) {
     const s = this.s;
     s.money -= c.p;
-    const meal = c.p >= 2000;
+    const meal = isMeal(c);
     this.advance(meal ? 30 : 10);
     this.toast(`${c.menu[0]} ${pick(meal ? ['한 그릇 뚝딱!', '오늘 메뉴 성공적!', '든든하게 먹었다.'] : ['냠냠.', '입가심 완료.'])}`);
     if (meal) { s.stats.meals++; this.emit('eat', 1); this.emit('action', { type: 'eat', place: P.id }); }
@@ -1652,6 +1657,7 @@ export class Game {
     const s = this.s, p = this.player.pos;
     let P = null;
     if (q.target?.startsWith('place:')) P = this.placeById[q.target.slice(6)];
+    else if (q.id === 'cc' && s.cc?.want && !s.cc.end) P = this.placeById[CC_STEPS[s.cc.seen]?.place]; // 씨씨: 약속이 잡혔으면 만날 곳 (QA 2026-12-09: 길 안내가 없어 만날 곳을 개인 메시지로만 알았다)
     else if (q.target === 'stamp') P = this.places.filter((o) => o.stamp && !s.stamps[o.id]).sort((a, b) => Math.hypot(a.spot[0] - p.x, a.spot[1] - p.z) - Math.hypot(b.spot[0] - p.x, b.spot[1] - p.z))[0];
     if (!P) return null;
     return { ...(this.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] }), short: P.name, side: q.id };
