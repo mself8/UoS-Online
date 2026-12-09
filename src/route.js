@@ -8,6 +8,9 @@ export const COST = {
   service: 1.15, residential: 1.15, unclassified: 1.15, tertiary: 1.2, secondary: 1.25, secondary_link: 1.25,
 };
 export const WALK_SPEED = 1.25; // m/s (걸어서 몇 분)
+// 길찾기에만 쓰는 이음: 창의혁신관 서쪽 주차장. 북쪽 순환로 위 주차장 입구(횡단보도 자리, 길 점 (-56.0, -224.1))에서 통로(차 칸 줄 사이, x -53) 를
+// 따라 남쪽 끝 시대융합관 동쪽 보도 (-59.5, -201.5, world.js ROAD_FIX) 까지 (OSM 에 주차장 안 길이 없어 과학기술관 → 창의혁신관이 대학본부를 한 바퀴 돌았다)
+const LINKS = [[[-56.0, -224.1], [-53.0, -219.0], [-53.0, -203.5], [-59.5, -201.5]]];
 
 export class Router {
   // cost: 길 종류마다 걷기 비용 배율 (없거나 0 이면 그 길은 안 걷는다. 예: 계단 없는 길 = { ...COST, steps: 0 })
@@ -52,6 +55,8 @@ export class Router {
       for (let s = 1; s < n; s++) if (solid(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
       return true;
     };
+    // 길찾기에만 쓰는 이음 (땅에 길을 그리면 주차 칸 따위가 비켜 사라지는 곳)
+    for (const L of LINKS) for (let i = 1; i < L.length; i++) link(node(...L[i - 1]), node(...L[i]), 1.1);
     // 광장·인도 면 안은 가로질러 걷는다: 면 안(둘레 포함) 길 점끼리 20m 안이면, 곧은 선이 면 밖으로 나가지 않고 막힌 데가 없을 때 잇는다
     // (길게 가로지를 땐 점 여럿을 거친다. 40m 로 잇던 첫 판은 길망 만들기가 0.3초 → 2초).
     // 예전엔 면을 둘레로만 걸어, 대강당 남쪽 광장 안을 지나는 길에서 건너편 둘레로 못 건너가 광장을 앞뒤로 지그재그로 돌았다 (회기역 → 대강당)
@@ -141,7 +146,7 @@ export class Router {
       if (best) link(best[1], best[2], 1.1);
     }
     ({ comp, main } = comps());
-    Object.assign(this, { X, Z, adj, near, clear, solid, comp, main });
+    Object.assign(this, { X, Z, adj, near, clear, solid, comp, main, world });
   }
 
   // 본 길망 위에서 (x, z) 에 곧게 닿는 가까운 점들 (최대 8개): [[거리, 점], …]
@@ -218,12 +223,14 @@ export class Router {
     ids.reverse();
     const end = goals[tgoal.get(prev[t])], [ex, ez] = end;
     const pts = [[x0, z0], ...ids.map((i) => [X[i], Z[i]]), [ex, ez]];
-    // 이음매의 짧은 되돌기 (한쪽 다리가 2.5m 안이고 120도 넘게 되꺾임): 그 점을 뺀다
+    // 이음매의 짧은 되돌기 (한쪽 다리가 8m 안이고 120도 넘게 되꺾임, 예: Y 자로 만나는 두 길의 이음점까지 갔다 되돌아 나오기): 그 점을 뺀다.
+    // 높이가 1m 넘게 다르면 계단·경사로 지그재그라 두고, 막힌 데가 있어도 둔다
+    const gy = (x, z) => this.world.groundAt(x, z);
     for (let i = 1; i < pts.length - 1;) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
       const l1 = Math.hypot(bx - ax, bz - az), l2 = Math.hypot(cx - bx, cz - bz);
-      const back = l1 < 0.05 || l2 < 0.05 || ((l1 < 2.5 || l2 < 2.5) && ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) < -0.5 * l1 * l2);
-      if (back && this.clear(ax, az, cx, cz)) { pts.splice(i, 1); if (i > 1) i--; } else i++;
+      const back = l1 < 0.05 || l2 < 0.05 || (Math.min(l1, l2) < 8 && ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) < -0.5 * l1 * l2);
+      if (back && Math.abs(gy(ax, az) - gy(cx, cz)) < 1 && this.clear(ax, az, cx, cz)) { pts.splice(i, 1); if (i > 1) i--; } else i++;
     }
     // 처음과 끝에서 되돌아가는 꺾임 줄이기: 출발점에서 둘째 점이 곧게 보이면 첫 길 점을 건너뛴다
     if (pts.length > 3 && this.clear(x0, z0, pts[2][0], pts[2][1]) && Math.hypot(pts[2][0] - x0, pts[2][1] - z0) < Math.hypot(pts[1][0] - x0, pts[1][1] - z0) + Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]) - 0.5) pts.splice(1, 1);
