@@ -24,7 +24,7 @@ const JOHYEONG_SHRUBS = [
 ];
 import { POND, planPond, buildPond } from './pond.js';
 import { nearEmblem } from './emblem.js';
-import { OSM_LAMPS, OSM_SAME, FILL_R } from './streetlamps.js';
+import { OSM_LAMPS, OSM_SAME, FILL_R, PHOTO_LAMPS, LED_ROAD } from './streetlamps.js';
 import { brickTexture } from './levels.js';
 
 function rng(seed) {
@@ -194,19 +194,39 @@ function plan(data, terrain, isBlocked, opts) {
   for (const l of opts.fixedLamps || []) { lamps.push({ ...l }); sp.add(l.x, l.z, 1); lampAdd(l.x, l.z, true); }
   // 1-0') OSM 가로등 자리 (streetlamps.js, 사용자 2026-12-09 "웅 다 반영해줘"). 자리가 길 면, 건물, 모서리 호 위면 3.5m 안 빈 곳으로 옮기고
   //   못 찾으면 세우지 않는다. 규칙 등(1))은 OSM 자리(손으로 둔 등과 같은 OSM_SAME 포함)에서 FILL_R 안에 서지 않는다 (OSM 이 비운 길만 채운다)
-  const known = [...OSM_SAME, ...OSM_LAMPS.map(([x, z]) => [x, z])];
+  const known = [...OSM_SAME, ...OSM_LAMPS.map(([x, z]) => [x, z]), ...PHOTO_LAMPS.map((l) => [l.x, l.z])];
   const nearKnown = (x, z) => known.some(([kx, kz]) => (kx - x) ** 2 + (kz - z) ** 2 < FILL_R * FILL_R);
   const lampNear = (x, z, r) => lamps.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < r * r);
   Object.assign(LAMP_STATS, { osm: 0, osmSkip: 0, fill: 0 });
-  for (const [ox, oz] of OSM_LAMPS) {
-    let spot = null;
-    for (let r = 0; r <= 3.5 && !spot; r += 0.5) for (let k = 0; k < (r ? 16 : 1) && !spot; k++) {
-      const x = ox + Math.cos(k * Math.PI / 8) * r, z = oz + Math.sin(k * Math.PI / 8) * r;
-      if (!mask.on(x, z, 0, false) && !onFillet(x, z) && !isBlocked(x, z, 0.4) && !nearEmblem(x, z, 0.5) && !lampNear(x, z, 3)) spot = [x, z];
+  // 모양 (streetlamps.js): 캠퍼스 차도 가장자리 LED_ROAD 안은 LED 등 (머리는 차도 쪽), 그 밖은 흰 공 등 (사진에서 본 등은 PHOTO_LAMPS 의 모양)
+  const carRoads = data.roads.filter((r) => r.t === 'service' && !r.area && !r.hidden && r.pts.length > 1 && r.pts.some(([x, z]) => inCampus(x, z)));
+  const styleAt = (x, z) => {
+    let best = null;
+    for (const r of carRoads) {
+      const hw = (roadW(r) || 3) / 2;
+      for (let i = 1; i < r.pts.length; i++) {
+        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez;
+        if (LL < 1e-6) continue;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)), qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(qx - x, qz - z);
+        if (!best || d - hw < best.e) best = { e: d - hw, ax: (qx - x) / (d || 1), az: (qz - z) / (d || 1) };
+      }
     }
+    return best && best.e < LED_ROAD ? { type: 'led', ax: best.ax, az: best.az } : { type: 'globe' };
+  };
+  const nudge = (ox, oz) => {
+    for (let r = 0; r <= 3.5; r += 0.5) for (let k = 0; k < (r ? 16 : 1); k++) {
+      const x = ox + Math.cos(k * Math.PI / 8) * r, z = oz + Math.sin(k * Math.PI / 8) * r;
+      if (!mask.on(x, z, 0, false) && !onFillet(x, z) && !isBlocked(x, z, 0.4) && !nearEmblem(x, z, 0.5) && !lampNear(x, z, 3)) return [x, z];
+    }
+    return null;
+  };
+  // 사진에서 본 등 (PHOTO_LAMPS): OSM 등처럼 옮기되, 빈 곳이 없으면 그 자리에 둔다
+  for (const l of PHOTO_LAMPS) { const [x, z] = nudge(l.x, l.z) || [l.x, l.z]; lamps.push({ ...l, x, z }); sp.add(x, z, 1); lampAdd(x, z, false); }
+  for (const [ox, oz] of OSM_LAMPS) {
+    const spot = nudge(ox, oz);
     if (!spot) { LAMP_STATS.osmSkip++; continue; }
     LAMP_STATS.osm++;
-    lamps.push({ x: spot[0], z: spot[1], type: 'globe' }); sp.add(spot[0], spot[1], 1); lampAdd(spot[0], spot[1], false);
+    lamps.push({ x: spot[0], z: spot[1], ...styleAt(spot[0], spot[1]) }); sp.add(spot[0], spot[1], 1); lampAdd(spot[0], spot[1], false);
   }
   // 1) 가로등
   for (const rd of data.roads) {
@@ -222,7 +242,7 @@ function plan(data, terrain, isBlocked, opts) {
         let off = w / 2 + 0.6, x = s.x + s.nx * off * side, z = s.z + s.nz * off * side;
         for (let e = 0; e < 6 && onFillet(x, z); e++) { off += 1; x = s.x + s.nx * off * side; z = s.z + s.nz * off * side; } // 모서리 호 바깥 인도로
         if (!inCampus(x, z) || nearKnown(x, z) || mask.on(x, z, 0, false) || onFillet(x, z) || isBlocked(x, z, 0.6) || nearEmblem(x, z, 0.5) || !sp.ok(x, z, 1) || !lampFree(x, z, false)) continue;
-        lamps.push({ x, z, type: 'globe' }); sp.add(x, z, 1); lampAdd(x, z, false); LAMP_STATS.fill++;
+        lamps.push({ x, z, ...styleAt(x, z) }); sp.add(x, z, 1); lampAdd(x, z, false); LAMP_STATS.fill++;
       }
     } else if (['secondary', 'secondary_link', 'tertiary', 'residential'].includes(rd.t)) {
       const big = rd.t !== 'residential';
@@ -638,6 +658,42 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     group.add(instanced(lanPole, solid, lanterns, terrain, opts));
     const lh = instanced(lanHead, lampMat, lanterns, terrain, opts); lh.castShadow = false; group.add(lh);
   }
+  // 캠퍼스 가로등 모양 셋 (streetlamps.js, 사용자 2026-12-09 "웅 다 반영해줘"). 빛나는 곳은 모두 lampMat (밤에 다른 등과 같이 켜진다)
+  // LED 등 ('led', 6.9m): 회색 가는 기둥 끝에서 앞(+z: 차도·잔디 쪽)으로 뻗은 납작한 LED 머리, 밑면이 빛난다
+  const ledLamps = P.lamps.filter((l) => l.type === 'led');
+  if (ledLamps.length) {
+    const ledPole = mergeGeometries([colored(cyl(0.13, 0.11, 0.45, 8), '#5f646a'), colored(cyl(0.075, 0.05, 6.4, 8, 0.45), '#8f949a'), colored(box(0.08, 0.07, 0.45, 0, 6.8, 0.2), '#8f949a'), colored(box(0.32, 0.08, 0.8, 0, 6.86, 0.78), '#6b7076')]);
+    const ledHead = new THREE.BoxGeometry(0.26, 0.015, 0.7); ledHead.translate(0, 6.813, 0.78);
+    group.add(instanced(ledPole, solid, ledLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
+    const lh = instanced(ledHead, lampMat, ledLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })); lh.castShadow = false; group.add(lh);
+  }
+  // 구리색 쌍등 ('copper', 4.6m): 구리색 기둥, 가로대 양 끝에 검은 갓과 받침 사이 유리 등 두 개 (검은 살 넷), 가운데 꼭지
+  const copperLamps = P.lamps.filter((l) => l.type === 'copper');
+  if (copperLamps.length) {
+    const dark = '#1c1d1f', cu = '#9b5b33', cuD = '#5a3520', parts = [colored(cyl(0.15, 0.12, 0.45, 10), cuD), colored(cyl(0.075, 0.06, 3.45, 10, 0.45), cu), colored(cyl(0.1, 0.1, 0.1, 10, 3.88), cuD), colored(box(1.15, 0.06, 0.06, 0, 3.98, 0), cuD), colored(cyl(0.05, 0.015, 0.3, 6, 3.98), cuD)];
+    const glass = [];
+    for (const x of [-0.55, 0.55]) {
+      parts.push(colored(cyl(0.1, 0.1, 0.05, 8, 4.0, x, 0), dark), colored(cyl(0.17, 0.04, 0.16, 8, 4.39, x, 0), dark), colored(cyl(0.02, 0.01, 0.1, 6, 4.55, x, 0), dark));
+      for (const [dx, dz] of [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]]) parts.push(colored(box(0.02, 0.34, 0.02, x + dx, 4.22, dz), dark));
+      glass.push(cyl(0.1, 0.13, 0.34, 8, 4.05, x, 0));
+    }
+    group.add(instanced(mergeGeometries(parts), solid, copperLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
+    const cg = instanced(mergeGeometries(glass), lampMat, copperLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })); cg.castShadow = false; group.add(cg);
+  }
+  // 대강당 앞 쌍구 등 ('twin', 4.8m): 어두운 기둥, 가로대 양 끝 흰 공 등 둘(검은 관), 가운데 꼭지. 기둥 양옆 팔 사이에 현수막 두 장 (흰 것, 파란 것)
+  const twinLamps = P.lamps.filter((l) => l.type === 'twin');
+  if (twinLamps.length) {
+    const dark = '#2b2e32', parts = [colored(cyl(0.18, 0.14, 0.55, 10), dark), colored(cyl(0.08, 0.065, 3.6, 10, 0.55), '#34373b'), colored(box(1.1, 0.06, 0.06, 0, 4.15, 0), dark), colored(cyl(0.04, 0.015, 0.4, 6, 4.15), dark),
+      colored(box(1.36, 0.035, 0.035, 0, 3.55, 0), dark), colored(box(1.36, 0.035, 0.035, 0, 1.45, 0), dark),
+      colored(box(0.6, 2.05, 0.012, -0.38, 2.5, 0), '#f3f5f8'), colored(box(0.6, 2.05, 0.012, 0.38, 2.5, 0), '#1f4f9a')];
+    const globes2 = [];
+    for (const x of [-0.52, 0.52]) {
+      parts.push(colored(cyl(0.07, 0.09, 0.08, 8, 4.18, x, 0), dark), colored(cyl(0.12, 0.05, 0.1, 8, 4.66, x, 0), dark));
+      const g = new THREE.SphereGeometry(0.22, 14, 10); g.translate(x, 4.47, 0); globes2.push(g);
+    }
+    group.add(instanced(mergeGeometries(parts), solid, twinLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
+    const tg = instanced(mergeGeometries(globes2), lampMat, twinLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })); tg.castShadow = false; group.add(tg);
+  }
   // 광장 높은 등 (mast, 12.5m): 회색 기둥, 위에 둥근 삿갓 등 머리 (밑면이 밤에 빛남)
   if (mastLamps.length) {
     const mastPole = mergeGeometries([colored(cyl(0.3, 0.3, 0.5, 10), '#6f7378'), colored(cyl(0.2, 0.12, 12.0, 10, 0.5), '#8a8f94'), colored(cyl(0.6, 0.3, 0.28, 16, 12.42), '#5a5e63')]);
@@ -653,7 +709,8 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
   const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: l.type === 'globe' || l.type === 'bollard' ? l.x : l.x + (l.ax || 0) * 1.5, z: l.type === 'globe' || l.type === 'bollard' ? l.z : l.z + (l.az || 0) * 1.5, s: l.type === 'bollard' ? 3 : l.type === 'globe' || l.type === 'lantern' ? 9 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
+  const mid = (t) => t === 'globe' || t === 'bollard' || t === 'copper' || t === 'twin', reach = (t) => (t === 'led' ? 0.8 : 1.5); // 빛 웅덩이 가운데: 머리가 기둥 위면 기둥 밑, 아니면 머리 쪽
+  const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: mid(l.type) ? l.x : l.x + (l.ax || 0) * reach(l.type), z: mid(l.type) ? l.z : l.z + (l.az || 0) * reach(l.type), s: l.type === 'bollard' ? 3 : l.type === 'copper' ? 8 : l.type === 'globe' || l.type === 'lantern' || l.type === 'twin' ? 9 : l.type === 'led' ? 12 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
   for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' || l.type === 'lantern' ? 0.15 : l.type === 'mast' ? 0.3 : 0.25 });
 
