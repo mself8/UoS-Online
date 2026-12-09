@@ -23,6 +23,7 @@ import { POOL, runPool } from './story_pool.js';
 import { openLife, openAudit, lifeAction, startDungeon } from './uoslife.js';
 import { drillAction } from './story_army.js';
 import { JJAJANG, runJjajang } from './story_jjajang.js';
+import { dozes, doze } from './story_advise.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
@@ -1538,6 +1539,7 @@ export class Game {
       this.save();
     };
     if (speak) runSpeaking(this, { course, tag: cls ? ' · 교양' : ' · 청강', title: `${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}` }).then((r) => { right = r; finish(); });
+    else if (dozes(this)) doze(this, `${P.icon} ${cls ? `${cls.e.b} ${cls.e.room}` : `${P.name} 강의실`}`, ask); // 졸다가 교수님 박수 (story_advise.js, 사용자 2026-12-09)
     else ask();
   }
 
@@ -1695,6 +1697,7 @@ export class Game {
     if (q.target?.startsWith('place:')) P = this.placeById[q.target.slice(6)];
     else if (q.id === 'cc' && s.cc?.want && !s.cc.end) P = this.placeById[CC_STEPS[s.cc.seen]?.place]; // 씨씨: 약속이 잡혔으면 만날 곳 (QA 2026-12-09: 길 안내가 없어 만날 곳을 개인 메시지로만 알았다)
     else if (q.id === 'idplus') P = this.placeById[s.flags.idFood == null ? 'sc' : 'hq']; // 학생증 강화: 안 한 곳부터
+    else if (q.target === 'dept') P = this.profs?.depts.find((D) => D.dept === this.deptName())?.P; // 학업설계상담: 우리 학과 건물 (교수님이 평일 낮에 그 둘레를 걷는다)
     else if (q.target === 'stamp') P = this.places.filter((o) => o.stamp && !s.stamps[o.id]).sort((a, b) => Math.hypot(a.spot[0] - p.x, a.spot[1] - p.z) - Math.hypot(b.spot[0] - p.x, b.spot[1] - p.z))[0];
     if (!P) return null;
     return { ...(this.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] }), short: P.name, side: q.id };

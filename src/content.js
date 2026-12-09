@@ -715,6 +715,8 @@ export const SIDE_QUESTS = [
   // 학생증 강화 (사용자 2026-12-09 "강화를 어디서 하는지 모르는 사람들이 있더라고"): 학생증을 받은 뒤 두 곳에 등록. 길 안내는 안 한 곳부터 (game.sideDest)
   { id: 'idplus', title: '학생증 강화', desc: '실물 학생증에 전자식권(학생회관 1층 키오스크 관리사무실)과 건물 출입(대학본부 지하 1층 경비종합상황실)을 등록해요', goal: { test: (g) => g.s.flags.idPlus != null }, target: 'idplus', reward: { xp: 30 } },
   { id: 'gym', title: '땀 흘리기', desc: '법학관 웰니스센터나 운동장에서 운동해요', goal: { test: (g) => g.s.flags.exDay != null }, target: 'place:wellness', reward: { xp: 20 } },
+  // 학업설계상담 (사용자 2026-12-09 피드백 아이디어 '수업'): 길 안내는 우리 학과 건물 (target 'dept', game.sideDest). 그 둘레를 걷는 교수님께 말을 건다 (story_advise.js)
+  { id: 'advise', title: '학업설계상담', desc: '평일 낮(9~18시) 우리 학과 건물 둘레의 교수님께 말을 걸어 졸업 계획을 상담해요 · 1학년 1·2학기에 한 번씩', goal: { action: 'advise' }, target: 'dept', reward: { xp: 30 } },
   // 동기들과 (단톡방 번개에 콜!)
   { id: 'ilgu', title: '19에서 삼겹살', desc: '수락하고 일구19고깃집에 가면 동기들과 삼겹살 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_ilgu' }, target: 'place:food_n1603223353', now: (g) => inv(g, 'ilgu'), reward: { xp: 20 } },
   { id: 'pajeon', title: '파전골목 막걸리', desc: '수락하고 회기 파전골목 버드나무파전에 가면 동기들과 파전에 막걸리 (단톡방 번개로 가도 돼요)', goal: { did: 'meet_pajeon' }, target: 'place:food_n19873214', now: (g) => inv(g, 'pajeon'), reward: { xp: 20 } },

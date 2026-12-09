@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { makeCharacter, animateWalk } from './player.js';
 import { PROF_DEPTS } from './professors_data.js';
 import { pointInPoly } from './world.js';
+import { adviseOpen, runAdvise } from './story_advise.js';
 
 const SHOW_R = 140;   // 건물이 이 거리 안이면 그 학과 교수님을 그린다
 const WALK = 1.05;    // 걷는 속도 (m/s)
@@ -16,8 +17,8 @@ function rng(seed) {
   return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 const pick = (r, a) => a[Math.floor(r() * a.length)];
-// 교수님 차림: 셔츠·니트에 재킷이나 코트, 짙은 바지
-function lookOf(name) {
+// 교수님 차림: 셔츠·니트에 재킷이나 코트, 짙은 바지 (학업설계상담 연구실 장면 story_advise.js 도 쓴다)
+export function lookOf(name) {
   const r = rng(hash(name));
   return {
     skin: pick(r, ['#f1cfb4', '#e8c3a2', '#dcb08e', '#f3d6bf']),
@@ -175,6 +176,8 @@ export class Professors {
         if (!known && mine) g.toast(`🎓 우리 학과 교수님 ${count()} / ${D.list.length}분을 알게 됐어요`, 'good');
         g.emit('prof', { dept: n.dept, name: n.name, mine });
       } },
+      // 학업설계상담 (사용자 2026-12-09 피드백 아이디어): 1학년 학기마다 한 번, 우리 학과 교수님 연구실에서 (story_advise.js)
+      ...(adviseOpen(g, n, this) ? [{ label: '📋 학업설계상담 받기', sub: `1학년 ${g.term + 1}학기 · 졸업 계획 상담`, type: 'advise', onClick: () => runAdvise(g, n) }] : []),
     ]);
   }
 }
