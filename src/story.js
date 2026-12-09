@@ -178,7 +178,8 @@ export class Story {
   }
   // 이야기 인물에게 말을 걸면 true (game.talkTo 가 기본 대사를 건너뛴다)
   talk(pp) {
-    if (!this.active() || this.busy) return pp.story; // 이야기가 끝난 뒤 이야기 인물은 숨어 있다
+    if (!this.active()) return pp.story; // 이야기가 끝난 뒤 이야기 인물은 숨어 있다
+    if (this.busy) return true; // 대사·장면 중엔 F 로 다른 대화 창을 열지 않는다 (노란 원 자동 말 걸기와 같은 프레임에 F 가 들어오면 자막과 대화 창이 같이 떴다)
     const step = this.step, lines = step.talk?.[pp.id];
     if (lines) {
       this.play(lines, pp.id).then(() => { if (step.on?.talk === pp.id) this.finishStep(); });
