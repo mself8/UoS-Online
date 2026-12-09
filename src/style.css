@@ -816,3 +816,23 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
   #fc .bk-shelves button { min-height: 80px; }
   #fc .bk-book { height: 100px; min-width: 48px; }
 }
+
+/* 처음 조작 익히기 (tutorial.js): 화면 위 가운데 카드, 지금 할 조작 하나와 진행 막대 */
+#tut { position: absolute; left: 50%; top: max(48px, calc(env(safe-area-inset-top) + 36px)); transform: translateX(-50%); width: min(460px, calc(100vw - 24px)); padding: 10px 14px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 16, 34, .9); }
+#tut .tut-top { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+#tut .tut-top b { color: var(--warm); }
+#tut .tut-skip { margin-left: auto; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+#tut .tut-row { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600; line-height: 1.4; }
+#tut kbd { flex: none; min-width: 46px; padding: 7px 10px; border-radius: 8px; background: #fff; color: var(--navy); font-family: inherit; font-size: 15px; font-weight: 800; line-height: 1; text-align: center; box-shadow: 0 3px 0 #9aa8bd; }
+#tut .tut-bar { height: 4px; margin-top: 10px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
+#tut .tut-bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .2s; }
+#tut.done .tut-row { color: var(--ok); }
+/* 휴대폰: 위 가운데는 프로필·시계·미니맵이 차지해서, 카드는 왼쪽 위 프로필 자리를 덮는다 (미니맵은 그대로 보이게) */
+@media (max-width: 760px), (pointer: coarse) {
+  #tut { left: 8px; transform: none; top: max(8px, env(safe-area-inset-top)); width: min(360px, calc(100vw - 154px)); padding: 8px 10px 10px; background: rgba(8, 16, 34, .97); }
+  #tut .tut-top { margin-bottom: 6px; gap: 6px; font-size: 12px; }
+  #tut .tut-skip { padding: 2px 8px; }
+  #tut .tut-row { gap: 9px; font-size: 14px; }
+  #tut kbd { min-width: 36px; padding: 6px 7px; font-size: 14px; }
+  #tut .tut-bar { margin-top: 8px; }
+}

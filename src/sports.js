@@ -412,14 +412,13 @@ export class Sports {
     this.statics.add(g);
   }
   // 행사 무대가 선 경기장은 쉰다 (events.js 대동제 무대)
-  pauseNear(x, z, r, on) { for (const G of this.games) if (Math.hypot(G.f.cx - x, G.f.cz - z) < Math.max(G.f.hu, G.f.hv) + r) G.off = on; }
   update(dt, cam, hour) {
     const day = hour === undefined || (hour >= 7 && hour < 21);
     if (this.group.visible !== day) this.group.visible = day;
     if (!day) return;
     dt = Math.min(dt, 0.1);
     for (const G of this.games) {
-      const near = !G.off && (!cam || Math.hypot(cam.x - G.f.cx, cam.z - G.f.cz) < NEAR + G.f.hu);
+      const near = (!cam || Math.hypot(cam.x - G.f.cx, cam.z - G.f.cz) < NEAR + G.f.hu);
       if (G.g.visible !== near) G.g.visible = near;
       if (near) G.update(dt, this.world);
     }

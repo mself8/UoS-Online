@@ -32,6 +32,9 @@ const bbox = (pts, o) => {
 };
 // 행사 소품 크기 (가운데에서 가장 먼 모서리까지, m): 무대·트럭이 길에 걸치지 않게 이 원 둘레를 본다
 const PROP_R = { cart: 3.4, stage: 3.0, festival: 5.4, tent: 2.2 };
+// 대동제 무대: 대강당과 21세기관 사이, 자연과학관 앞마당 가운데 길에 자연과학관을 등지고 선다. 관객은 그 앞(대강당·21세기관 쪽) 길에 선다
+//   (사용자 2026-12-09 "대강당이랑 21세기관 사이? 자연과학관 앞? 에서 무대 설치해서 해"; 자리는 무대 원 5.4m·앞 관객 11m 가 비고 평평한 곳을 재서 골랐다)
+const FEST_STAGE = { at: [-23, 26], face: [-23, 0] };
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -315,7 +318,7 @@ export class Fun {
   }
 
   // 놓을 자리: 장소 둘레에서 발자국 네 귀와 가운데가 막히지 않고 평평한 곳
-  spotNear(P, minR, maxR, ang, half = 0, pitchOk = false) {
+  spotNear(P, minR, maxR, ang, half = 0) {
     const w = this.g.world, t = w.terrain;
     const [sx, sz] = P.spot;
     for (let r = minR; r <= maxR; r += 1.5) {
@@ -323,7 +326,7 @@ export class Fun {
         const a = ang + (k / 20) * Math.PI * 2;
         const x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
         if (!t.inBounds(x, z, 10) || w.isBlocked(x, z, half ? half + 0.5 : 1.0) || this.nearCar(x, z, half) || w.nearTree?.(x, z, half ? half + 0.3 : 0.4)) continue;
-        if (!pitchOk && this.onPitch(x, z, 2 + half)) continue;
+        if (this.onPitch(x, z, 2 + half)) continue;
         if (P.b && this.g.placeDist(P, x, z) > 8) continue;
         if (half) {
           const hs = [[0, 0], [half, half], [-half, half], [half, -half], [-half, -half]].map(([dx, dz]) => (w.isBlocked(x + dx, z + dz, 0.6) ? NaN : w.groundAt(x + dx, z + dz)));
@@ -420,13 +423,14 @@ export class Fun {
     else if (EP) {
       const half = def.prop === 'stage' ? (key === 'festival' ? 5 : 3) : 2.2;
       // 건물 행사는 정문 앞마당에서, 마당 행사는 마당 둘레에서 찾는다. 앞(+z, 판매 창, 무대 앞)은 옆 걷는 길 쪽 (사람이 오는 쪽).
-      // 그런 자리가 없으면 예전처럼 정문 쪽, 마당 가운데 쪽을 본다. 대동제 무대는 운동장 위에서 운동장 가운데를 본다 (그동안 축구는 쉰다)
+      // 그런 자리가 없으면 예전처럼 정문 쪽, 마당 가운데 쪽을 본다. 대동제 무대는 정한 자리 (FEST_STAGE)
       const ent = EP.b && this.g.world.entrances?.find((o) => o.main && [].concat(EP.b).includes(o.name));
       const Q = ent ? { ...EP, spot: [ent.x + ent.nx * 10, ent.z + ent.nz * 10] } : EP, a0 = r() * Math.PI * 2, R = PROP_R[key === 'festival' ? 'festival' : def.prop];
       let face = ent ? [ent.x, ent.z] : EP.spot;
       let sp = key === 'festival' ? null : this.propSpot(Q, ent ? 0 : 6, 30, a0, R, { paved: def.prop === 'cart', avoid: [...(ent ? [[ent.x, ent.z, 4]] : []), ...fairAvoid] });
       if (sp) { face = sp.face || face; sp = [sp.x, sp.z]; }
-      else sp = ent ? this.spotNear(Q, 0, 30, a0, half) : this.spotNear(EP, 8, 30, a0, half, key === 'festival');
+      else if (key === 'festival') { sp = FEST_STAGE.at; face = FEST_STAGE.face; }
+      else sp = ent ? this.spotNear(Q, 0, 30, a0, half) : this.spotNear(EP, 8, 30, a0, half);
       if (sp) {
         const obj = def.prop === 'cart' ? foodTruck(def.color) : def.prop === 'stage' ? stage(def.color, key === 'festival') : tent(def.color);
         obj.position.set(sp[0], this.g.world.groundAt(sp[0], sp[1]), sp[1]);
@@ -537,7 +541,7 @@ export class Fun {
     for (const [lx, lz, fx, fz, act, up = 0] of this.watcherSpots(e, r, A)) {
       const [x, z] = W(lx, lz), [tx, tz] = W(fx, fz);
       if (!up) { // 땅에 선 사람: 막힌 곳, 물, 차도, 경기장, 소품 바닥과 높이가 크게 다른 곳은 건너뛴다
-        if (w.isBlocked(x, z, 0.3) || w.nearTree?.(x, z, 0.3) || this.nearCar(x, z, 0.3) || (e.key !== 'festival' && this.onPitch(x, z, 0)) || Math.abs(w.groundAt(x, z) - y0) > 1.2) continue;
+        if (w.isBlocked(x, z, 0.3) || w.nearTree?.(x, z, 0.3) || this.nearCar(x, z, 0.3) || this.onPitch(x, z, 0) || Math.abs(w.groundAt(x, z) - y0) > 1.2) continue;
         if (act === 'cheer' && Math.hypot(lx, lz) < PROP_R[e.key === 'festival' ? 'festival' : 'stage'] + 0.4) continue;
       }
       const look = { ...randomLook(r), season, bag: act === 'play' || act === 'sing' || act === 'sell' ? null : undefined };
@@ -605,18 +609,10 @@ export class Fun {
       const e = this.ev;
       this.fw.update(dt, fire ? { x: e.x, y: this.g.world.groundAt(e.x, e.z), z: e.z, rot: e.obj.rotation.y } : null);
     }
-    // 대동제 무대가 선 동안 운동장 축구는 쉰다
-    const off = open && this.ev.key === 'festival' ? this.ev : null;
-    if (off !== this.sportsOff) {
-      if (this.sportsOff) this.g.sports?.pauseNear(this.sportsOff.x, this.sportsOff.z, 10, false);
-      if (off) this.g.sports?.pauseNear(off.x, off.z, 10, true);
-      this.sportsOff = off;
-    }
   }
   hideAll() {
     this.group.visible = false; this.day = -1;
     this.clearWatchers(this.ev); this.clearWatchers(this.fair);
-    if (this.sportsOff) { this.g.sports?.pauseNear(this.sportsOff.x, this.sportsOff.z, 10, false); this.sportsOff = null; }
   }
 
   // 행사 소품까지 거리 (천막 여러 동이면 가장 가까운 것)

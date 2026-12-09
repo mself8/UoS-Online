@@ -424,8 +424,8 @@ export const CAMPUS_EVENTS = {
   blossom: { name: '벚꽃 주말', icon: '🌸', place: 'pond', hours: [10, 20], prop: 'tent', color: '#e58fb0',
     news: '벚꽃 주말! 하늘못 앞에서 벚꽃 음료와 사진 부스가 열려요',
     menu: [{ name: '벚꽃 라테', icon: '🌸', price: 3500 }, { name: '딸기 찹쌀떡', icon: '🍓', price: 2500 }] },
-  festival: { name: '대동제', icon: '🎆', place: 'field', hours: [12, 23], prop: 'stage', color: '#b23a8a',
-    news: '대동제 기간! 운동장에서 공연과 먹거리 부스가 열려요',
+  festival: { name: '대동제', icon: '🎆', place: 'natb', hours: [12, 23], prop: 'stage', color: '#b23a8a', // 무대는 대강당과 21세기관 사이 자연과학관 앞 (events.js FEST_STAGE, 사용자 2026-12-09)
+    news: '대동제 기간! 자연과학관 앞 특설무대에서 공연과 먹거리 부스가 열려요',
     menu: [{ name: '떡볶이', icon: '🌶️', price: 3000 }, { name: '닭꼬치', icon: '🍢', price: 3500 }, { name: '슬러시', icon: '🧊', price: 2000 }] },
 };
 // 동아리 박람회 (학기 둘째 주 평일, 자주터): 천막마다 동아리 하나. 한 곳에 들면 혜택이 있고, 다음 박람회 때 바꿀 수 있다
@@ -505,12 +505,12 @@ export const BUSKING_LINES = [
 ];
 // 대동제 밤 (어두워진 뒤) 공연 보기
 export const FESTIVAL_NIGHT_LINES = [
-  '펑! 무대 뒤 하늘에 불꽃이 터지자 운동장이 함성으로 가득 찼다.',
+  '펑! 무대 뒤 하늘에 불꽃이 터지자 자연과학관 앞이 함성으로 가득 찼다.',
   '마지막 곡과 함께 불꽃이 연달아 터졌다. 올해 대동제도 저물어 간다.',
-  '친구와 운동장 가에 앉아 불꽃을 올려다봤다. 사진보다 눈으로 보는 게 낫다.',
+  '친구와 나란히 서서 불꽃을 올려다봤다. 사진보다 눈으로 보는 게 낫다.',
 ];
 export const FESTIVAL_LINES = [
-  '운동장 무대 위 초대 가수의 노래에 모두가 떼창!',
+  '특설무대 위 초대 가수의 노래에 모두가 떼창!',
   '동아리 연합 무대가 끝나자 하늘에 불꽃이 터졌다.',
   '주점 거리에서 친구들과 떡볶이를 나눠 먹었다. 축제는 역시 이 맛.',
 ];

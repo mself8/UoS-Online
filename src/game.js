@@ -26,6 +26,7 @@ import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun } from './events.js';
 import { Story } from './story.js';
+import { Tutorial } from './tutorial.js';
 import { Director } from './cine.js';
 import { PhotoMode } from './photomode.js';
 import { Chat } from './chat.js';
@@ -125,6 +126,7 @@ export class Game {
     this.bindUI();
     this.cineOpen = false; // 이야기 대화, 장 시작·완료 화면 (story.js)
     this.story = new Story(this);
+    this.tut = new Tutorial(this); // 처음 조작 익히기 (프롤로그 첫 단계)
     this.cine = new Director(this); // 장면 연출 (cine.js): 페이드, 1인칭, 줌, 세트 …
     this.photo = new PhotoMode(this); // 사진기 (C): 1인칭으로 찍어 앨범에
     this.giant = new WallGiant(this); // 창공관 벽 속 거인 (손으로 두드리기)
@@ -664,6 +666,7 @@ export class Game {
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) { this.saveTimer = 20; this.save(); }
     this.story.update(dt);
+    this.tut.tick(dt);
     this.cine.update(dt);
     this.peakView.update();
   }
