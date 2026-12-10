@@ -26,7 +26,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   sill      창 아래 띠 색      lintel  창 위 띠 색     band  층 사이 띠 색
   apron     낱개 창 바로 밑 판 색 (apronH 창 높이 대비)
   spandrel  창 사이 벽 색 (ribbon, grid)             fin   세로 루버 색, fins 칸당 개수, finW 루버 굵기(px, 칸 128)
-  ground    same | glass | pilotis | shop | solid | arcade | blank(창 없음)      groundWall  1층 벽 색
+  ground    same | glass | pilotis | shop | solid | arcade | blank(창 없음)      groundWall  1층 벽 색   groundWinH  same 1층 창 높이(층 대비)
   top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
   floor     층 높이(m)        bay  칸 너비(m)        roof  지붕 색      rough  거칠기
   ac        창 아래 실외기 확률   tint  건물마다 밝기 차이 (0.04 = ±4%)
@@ -79,9 +79,10 @@ export const FACADES = {
   // 주황빛 붉은 벽돌, 짙은 청회색 알루미늄 틀의 깊은 낱개 창 격자(창 밑 판 없음), 맨 위층은 하늘이 비치는 유리 상자
   redbrickHQ: {
     wall: '#ab573d', mat: 'brick', joint: '#c9a896', win: 'punched', winW: 0.62, winH: 0.54, split: 2,
-    glass: ['#35597a', '#a9c3d8'], frame: '#4d5a66', surround: '#93492f', sill: null, ground: 'arcade', groundFrame: '#55585a',
+    glass: ['#35597a', '#a9c3d8'], frame: '#4d5a66', surround: '#93492f', sill: null, ground: 'same', groundWinH: 0.8, groundFrame: '#55585a',
     top: 'glass', topFloors: 2, topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#93abbb', parapetMat: 'plain', coping: '#7d8a94', roof: '#8e7a5c', ac: 0, tint: 0.02,
     // 난간: 계단 앞·동문탑 갈림목 360도 사진(2023)과 뉴스레터 87호 사진에서 유리 상자가 지붕 끝까지 올라가 위에 가는 회색 테만 있다 (벽돌 띠 없음)
+    // ground same + groundWinH: 뉴스레터 87호 사진에서 1층도 벽돌 벽에 낱개 창 (위층 창과 같은 너비, 키만 커서 층 높이 8할 남짓, 짙은 틀) — 물러난 유리 회랑이 아니다
     // topFloors 2: 같은 사진들에서 1층 위 벽돌 창 줄은 다섯, 그 위 유리 상자는 유리 두 줄(벽돌 층 두 개 높이 남짓) = 8층 가운데 7 ~ 8층이 유리
   },
 
@@ -581,7 +582,7 @@ function paintGround(g, ge, r, o, y0) {
 }
 function paintGroundBody(g, ge, r, o, y0) {
   const W = FW, F = FLOOR, kind = o.ground || 'same';
-  if (kind === 'same') return paintFloor(g, ge, r, o, y0, 'ground');
+  if (kind === 'same') return paintFloor(g, ge, r, o.groundWinH ? { ...o, winH: o.groundWinH, ac: 0 } : o, y0, 'ground'); // groundWinH: 1층만 키 큰 창
   if (kind === 'blank') return paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F); // 창 없는 1층 (유리 로비 같은 것은 building_overrides windows 로)
   if (kind === 'solid') {
     paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F);
