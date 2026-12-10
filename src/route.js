@@ -7,7 +7,12 @@ import { crossesFence } from './fences.js';
 export const COST = {
   footway: 1, pedestrian: 1, path: 1.05, cycleway: 1.05, steps: 1.15, living_street: 1.05, track: 1.1,
   service: 1.15, residential: 1.15, unclassified: 1.15, tertiary: 1.2, secondary: 1.25, secondary_link: 1.25,
+  // big: 큰길 차도(secondary·tertiary) 선 위를 걷는 비용. 0 이면 차도 선은 길망에 넣지 않는다 → 그 옆 인도로 걷고 횡단보도(OSM 건널목 길)로 건넌다.
+  //   (회기역 → 학교 길이 망우로 왕복 6차로를 횡단보도 없는 x -110 에서 비스듬히 건넜다. 항공사진 횡단보도는 x -52. 빼도 갈 수 있는 곳은 그대로:
+  //   출입구·바깥 점 72곳 사이 666 길 중 못 가는 길 0, 전체 길이 +0.5%, 따릉이 대여소 사이 156 길 그대로). 위 tertiary·secondary 값은 길 이름 찾기(twin.js)에 쓴다
+  big: 0,
 };
+const BIG_ROAD = new Set(['secondary', 'secondary_link', 'tertiary', 'tertiary_link']);
 export const WALK_SPEED = 1.25; // m/s (걸어서 몇 분)
 // 길찾기에만 쓰는 이음: 창의혁신관 서쪽 주차장. 북쪽 순환로 위 주차장 입구(횡단보도 자리, 길 점 (-56.0, -224.1))에서 통로(차 칸 줄 사이, x -53) 를
 // 따라 남쪽 끝 시대융합관 동쪽 보도 (-59.5, -201.5, world.js ROAD_FIX) 까지 (OSM 에 주차장 안 길이 없어 과학기술관 → 창의혁신관이 대학본부를 한 바퀴 돌았다)
@@ -40,7 +45,7 @@ export class Router {
       return false;
     };
     for (const r of data.roads) {
-      const f = cost[r.t];
+      const f = BIG_ROAD.has(r.t) && cost.big !== undefined ? cost.big : cost[r.t];
       if (!f || r.pts.length < 2) continue;
       const pts = r.area ? [...r.pts, r.pts[0]] : r.pts; // 광장은 둘레를 걷는다
       // 긴 구간은 8m 마다 점을 넣는다 (길 한가운데서도 가까운 점이 잡히게)
