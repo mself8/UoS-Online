@@ -336,6 +336,8 @@ export const PLACES = [
   // 통학 역 (OSM 역 노드 옆 출입구 앞): 청량리역은 역사 북쪽 왕산로 쪽, 회기역은 캠퍼스 쪽 남쪽 출입구
   { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
   { id: 'hoegi', name: '회기역', icon: '🚉', point: [-85.5, -735], r: 12, /* 2번 출구 아래 (OSM 출구 -94,-735 · 빵샘제빵소 앞 횡단보도 건너 골목 끝, 사용자 2026-12-08) */ actions: [{ type: 'mt', label: '🎒 총MT 출발 (상봉역에서 경춘선 · 대성리 1박 2일)' }, { type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  // 따릉이 경주 출발 (사용자 2026-12-10 아이디어.md "자전거 경주" 넣어줘, bike_race.js): 정보기술관 따릉이 대여소 (campus.json pois '서울시립대 정보기술관'). 정류장 2m 안 F 는 그대로 따릉이 빌리기
+  { id: 'bikerace', name: '정보기술관 따릉이 정류장', icon: '🚲', point: [64.35, 29.37], r: 6, actions: [{ type: 'bikerace', label: '🚲 동기와 따릉이 경주 (박물관 앞 정류장까지)' }] },
 ];
 
 export const SHOPS = {
@@ -780,6 +782,8 @@ export const SIDE_QUESTS = [
   { id: 'kagong', title: '카페에서 카공', desc: '전농관 카페 이룸에서 아메리카노 한 잔 시키고, 콘센트 자리를 잡아 네 시간 카공해요', goal: { action: 'kagong' }, target: 'place:irum', reward: { xp: 30 } },
   // C.C.C 붕어빵 (사용자 2026-12-10 아이디어.md "ccc 붕어빵" 넣어줘): 추운 철에 학생회관 앞 C.C.C 천막에서 무료 붕어빵 (ccc_bungeo.js, facility.js runBungeo)
   { id: 'bungeo', title: 'C.C.C 붕어빵', desc: '늦가을·겨울·초봄이면 학생회관 앞에 C.C.C 붕어빵 천막이 서요. 따끈한 붕어빵 하나 받아 먹어요 (무료)', goal: { action: 'bungeo' }, target: 'place:sc', now: (g) => bungeoSeason(g), reward: { xp: 20 } },
+  // 따릉이 경주 (사용자 2026-12-10 아이디어.md "자전거 경주" 넣어줘): 정보기술관 따릉이 정류장에서 동기와 박물관 앞 정류장까지, 길 위 고리를 차례로 (bike_race.js)
+  { id: 'bikerace', title: '따릉이 경주', desc: '정보기술관 따릉이 정류장에서 동기와 박물관 앞 정류장까지 경주해요. 길 위 고리를 차례로 지나가요', goal: { action: 'bikerace' }, target: 'place:bikerace', reward: { xp: 30 } },
 ];
 
 export const WISHES = [

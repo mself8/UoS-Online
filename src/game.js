@@ -30,6 +30,7 @@ import { runJjak } from './story_jjak.js';
 import { runNight } from './story_night.js';
 import { hiddenTick } from './baebong_hidden.js';
 import { bungeoTick } from './ccc_bungeo.js';
+import { runRace, raceTick, raceOn, RACE } from './bike_race.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun, festDate } from './events.js';
@@ -87,7 +88,7 @@ export function hasSave() {
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
 const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong', bungeo: 'bungeo' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong', bungeo: 'bungeo', bikerace: 'bikerace' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -670,6 +671,7 @@ export class Game {
     looTick(this, dt); // 밤 화장실: 강의 건물 앞에서 동기가 학생증을 빌린다 (campus_fun.js)
     hiddenTick(this, dt); // 배봉산 숨은 퀘스트 세 곳: 가까이 가면 발견 (baebong_hidden.js, 사용자 2026-12-10)
     bungeoTick(this, dt); // 추운 철 학생회관 앞 C.C.C 붕어빵 천막 (ccc_bungeo.js, 사용자 2026-12-10)
+    raceTick(this, dt); // 따릉이 경주: 동기 따릉이·고리 (bike_race.js, 사용자 2026-12-10)
     this.kiosk.update(dt);
     sfx.update(this); // 발소리 (sfx.js)
     this.chatter.update(dt); // 지나가는 학생 한마디 (chatter.js)
@@ -1386,6 +1388,11 @@ export class Game {
           this.emit('action', { type: 'bungeo', place: P.id }); this.refreshHUD(); this.save();
         } };
       }
+      case 'bikerace': { // 따릉이 경주 (bike_race.js, 사용자 2026-12-10 아이디어.md "자전거 경주" 넣어줘): 동기와 박물관 앞 정류장까지. 안 타고 왔으면 1시간권을 빌린다. 경험치·완료는 bike_race.js
+        const rent = !this.player.riding, short = rent && s.money < RACE.fare;
+        return { label: a.label, sub: raceOn() ? '지금 경주 중이에요' : short ? `따릉이 1시간권 ${won(RACE.fare)}이 모자라요` : `${rent ? `따릉이 1시간권 ${won(RACE.fare)} · ` : ''}고리 따라 박물관 앞 정류장까지 약 300m`,
+          disabled: raceOn() || short || this.cineOpen, onClick: () => runRace(this, P) };
+      }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
         const f = FOOD_SPOTS.find((o) => o.id === a.spot), m = f.menu.find((o) => o.name === a.dish);
         const H = f.hours || FOOD_HOURS[f.type], shut = !shopOpen(H, h) && !this.mainTurn('food', P.id) && this.story?.step?.on?.action !== 'food'; // 영업시간 밖이면 닫힘. 주 퀘스트·이야기 단계 차례면 연다 (mainTurn 규칙)
@@ -1923,7 +1930,7 @@ export class Game {
     if (!g || dist > 3 || this.ringLatch === g.key || this.ringBusy()) return;
     if (this.ringDo(g)) this.ringLatch = g.key;
   }
-  ringBusy() { return this.cineOpen || this.modalOpen || this.mapOpen || this.story.busy || this.chat.busy || this.chat.on || this.photo.on; }
+  ringBusy() { return this.cineOpen || this.modalOpen || this.mapOpen || this.story.busy || this.chat.busy || this.chat.on || this.photo.on || raceOn(); } // 따릉이 경주 중엔 길 위 원이 수업·메뉴를 열지 않게 (bike_race.js)
   // 주 퀘스트 원이 기다리는 일: { key, P: 원 자리의 장소, types: 할 행동들, npc: 말 걸 사람 }
   ringGoal(tg) {
     const s = this.s, q = MAIN_QUESTS[s.quest];
