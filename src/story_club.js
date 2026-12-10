@@ -46,8 +46,8 @@ function kit(g) {
   const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z);
   return { say, choose, base, W: (v) => v.clone().add(base) };
 }
-// 이름이 없는 사람 (동아리 선배, 학생회장): 이름으로 정한 무작위 생김새
-function stranger(seed, at) {
+// 이름이 없는 사람 (동아리 선배, 학생회장): 이름으로 정한 무작위 생김새. 박물관 학예사·대동제 준비도 쓴다 (story_trace.js, story_festprep.js)
+export function stranger(seed, at) {
   let k = seed;
   const r = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
   return person({ ...randomLook(r), bag: null }, at);

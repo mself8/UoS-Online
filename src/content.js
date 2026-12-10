@@ -754,6 +754,13 @@ export const SIDE_QUESTS = [
   { id: 'jjakhoo', title: '짝후배 맞이하기', desc: '2학년이 되면 · 우리 학과 건물 앞에서 새내기 짝후배를 만나 간식과 꿀팁을 건네요', goal: { action: 'jjakhoo' }, target: 'deptb', reward: { xp: 20 } },
   // ○○인의 밤 (아이디어.md "**인의 밤 컨텐츠", 사용자 2026-12-10, story_night.js): 과 이름을 딴 밤 행사. 자작마루 소강당에 가면 바로, 2학기에만 (11월 중순 방장이 단톡방에)
   { id: 'deptnight', title: '우리 과의 밤', desc: '2학기에 자작마루 소강당에 가면 우리 과 이름을 딴 밤 행사 (공간정보공학과면 공간인의 밤) · 공연, 새내기상, 단체 사진', goal: { action: 'deptnight' }, target: 'place:jajak', reward: { xp: 30 } },
+  // 1918년의 흔적 (사용자 2026-12-06 아이디어 "1,2,3 다 좋아", 2026-12-10 "넣어줘", story_trace.js): 박물관 학예사가 다음 장소를 찍은 사진을 단서로 준다.
+  //   사진 속 장소(그 장소 원 안)에 서면 다음 사진. 박물관 → 경농관 → 자작마루 → 박물관. 찾은 칸은 건물 이름으로 바뀐다
+  { id: 'trace1918', title: '1918년의 흔적', desc: '박물관 학예사가 단서로 장소 사진을 줘요. 사진 속 장소를 찾아가 서면 다음 단서가 열려요. 1937년에 지은 경농관, 자작마루를 따라가다 박물관에서 끝나요',
+    goal: { parts: [['박물관 학예사 만나기', (g) => (g.s.flags.trace1918 || 0) >= 1, 'museum'],
+      [(g) => ((g.s.flags.trace1918 || 0) >= 2 ? '경농관 (1937)' : '단서 사진 1 속 장소 찾기'), (g) => (g.s.flags.trace1918 || 0) >= 2, 'gyeongnong'],
+      [(g) => ((g.s.flags.trace1918 || 0) >= 3 ? '자작마루 (1937)' : '단서 사진 2 속 장소 찾기'), (g) => (g.s.flags.trace1918 || 0) >= 3, 'jajak'],
+      ['단서 사진 3 속 장소 찾기', (g) => (g.s.flags.trace1918 || 0) >= 4, 'museum']] }, target: 'parts', reward: { xp: 50 } },
 ];
 
 export const WISHES = [

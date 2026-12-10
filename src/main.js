@@ -376,7 +376,7 @@ async function boot() {
       sports.update(dt, camera.position, game.hour);
       game.update(dt);
       profs.update(dt);
-      lighting(game.viewHour ?? game.hour, player.pos); // viewHour: 배봉산 야경 연출 중 밤 (seoulview.js)
+      lighting(game.viewHour ?? game.hour, game.lightFocus || player.pos); // viewHour: 배봉산 야경 연출 중 밤 (seoulview.js). lightFocus: 멀리 있는 곳을 찍는 동안 그림자 중심 (story_trace.js 단서 사진)
       input.endFrame();
     }
     const hourNow = mode === 'title' ? TITLE_HOUR : mode === 'map' ? mapMode.hour : (game.viewHour ?? game.hour);

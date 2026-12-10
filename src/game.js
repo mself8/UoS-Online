@@ -60,6 +60,7 @@ import { SPAWN } from './story_ceremony.js';
 import { PeakView } from './seoulview.js';
 import { checkAchievements, currentTitle, achievementsHTML, LEVEL_TITLES } from './achievements.js';
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
+import { runTrace, traceOpen } from './story_trace.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, SIDE_QUESTS,
   WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, FOOD_HOURS, shopOpen, signPoi, ttCredits,
@@ -1781,10 +1782,19 @@ export class Game {
     if (!P?.spot) return null;
     return { ...(this.dests?.find((o) => o.name === P.name) || { name: P.name, x: P.spot[0], z: P.spot[1] }), short: `${P.name} (빌넣: ${e.name})`, bill: e.key };
   }
+  // 서브 퀘스트가 지금 기다리는 장소 (도착 장면 sideTick·길 안내 sideDest 가 같이 쓴다)
+  //   여러 곳을 차례로 가는 퀘스트(goal.parts)는 안 끝난 첫 칸의 장소 (사용자 2026-12-10 '1918년의 흔적'·'대동제 준비' "넣어줘"),
+  //   'place:<id>' 는 그 장소, 'deptb' 는 우리 학과 건물 (짝선짝후). 자유전공학부는 학과 건물이 없어 자유융합대학 행정실이 있는 창공관 (data/floors.json)
+  sidePlace(q) {
+    if (q?.goal?.parts) return this.placeById[this.questParts(q).find((o) => !o.done)?.at] || null;
+    if (q?.target?.startsWith('place:')) return this.placeById[q.target.slice(6)] || null;
+    if (q?.target === 'deptb') return this.profs?.depts.find((D) => D.dept === this.deptName())?.P || this.placeById.changgong;
+    return null;
+  }
   sideDest(q) {
     const s = this.s, p = this.player.pos;
     let P = null;
-    if (q.target?.startsWith('place:') || q.target === 'deptb') P = this.sidePlace(q);
+    if (q.goal?.parts || q.target?.startsWith('place:') || q.target === 'deptb') P = this.sidePlace(q);
     else if (q.id === 'cc' && s.cc?.want && !s.cc.end) P = this.placeById[CC_STEPS[s.cc.seen]?.place]; // 씨씨: 약속이 잡혔으면 만날 곳 (QA 2026-12-09: 길 안내가 없어 만날 곳을 개인 메시지로만 알았다)
     else if (q.id === 'idplus') P = this.placeById[s.flags.idFood == null ? 'sc' : 'hq']; // 학생증 강화: 안 한 곳부터
     else if (q.target === 'dept') P = this.profs?.depts.find((D) => D.dept === this.deptName())?.P; // 학업설계상담: 우리 학과 건물 (교수님이 평일 낮에 그 둘레를 걷는다)
@@ -1796,6 +1806,7 @@ export class Game {
     const s = this.s, q = SIDE_QUESTS.find((o) => o.id === id);
     if (!q) return;
     const on = s.sideOn === id, done = s.side?.[id] != null, d = !done && this.sideDest(q), r = q.reward || {};
+    if (on && !done && id === 'trace1918' && traceOpen(this)) return; // 1918년의 흔적: 지금 들고 있는 단서 사진 창 (story_trace.js)
     const rw = r.xp ? `+${r.xp} XP` : '';
     const btns = done ? [] : on
       ? [...(d ? [{ label: '다시 길 안내', cls: 'primary', onClick: () => this.setDest(d) }] : []), { label: '그만두기', onClick: () => { s.sideOn = null; if (this.dest?.side === id) this.clearDest(); const k = q.goal.did?.startsWith('meet_') && q.goal.did.slice(5); if (k) this.chat.questDrop(k); this.refreshHUD(); } }]
@@ -1823,20 +1834,16 @@ export class Game {
     const P = q.target?.startsWith('place:') && this.placeById[q.target.slice(6)];
     this.sideLatch = null;
   }
-  // 서브 퀘스트가 기다리는 장소: 'place:<id>', 또는 'deptb' = 우리 학과 건물 (짝선짝후). 자유전공학부는 학과 건물이 없어 자유융합대학 행정실이 있는 창공관 (data/floors.json)
-  sidePlace(q) {
-    if (q?.target?.startsWith('place:')) return this.placeById[q.target.slice(6)];
-    if (q?.target === 'deptb') return this.profs?.depts.find((D) => D.dept === this.deptName())?.P || this.placeById.changgong;
-    return null;
-  }
   // 수락한 서브 퀘스트 장소에 들어서면 그 장면을 바로 시작한다. 시각·요일 조건 없이
   // (사용자 2026-12-07 "퀘스트 수락하면 가게 앞으로 가면 다 카메라 시점 변하면서 그에 맞는 화면 연출", "시간 조건 있는 것들 걍 없애줘").
   // 번개 퀘스트는 그 자리에서 동기들을 부른다 (단톡방에 오는 번개는 따로 그대로)
   //   update 가 0.25초마다 본다: 그 장소 안에 있고 다른 장면·창이 없으면 한 번 시작 (나갔다 다시 오면 또). 시작했으면 true
+  //   여러 곳을 가는 퀘스트는 칸이 넘어가면 같은 장소여도 다시 (대동제 준비: 자주터에서 동아리에 들면 바로 부스 장면)
   sideTick() {
-    const q = SIDE_QUESTS.find((o) => o.id === this.s.sideOn), P = this.sidePlace(q);
+    const q = SIDE_QUESTS.find((o) => o.id === this.s.sideOn), P = q && this.sidePlace(q);
     if (!P || !this.zoneOf.get(P.id)) { this.sideLatch = null; return false; }
-    if (this.sideLatch !== P.id && this.sideArrive(P)) { this.sideLatch = P.id; return true; }
+    const key = q.goal.parts ? `${P.id}#${this.questParts(q).filter((o) => o.done).length}` : P.id;
+    if (this.sideLatch !== key && this.sideArrive(P)) { this.sideLatch = key; return true; }
     return false;
   }
   // 노란 원 (사용자 2026-12-07 "원에 다가가면 알아서 넘어가게 (지금 입학식 대강당처럼) … 모든 노란원에 대해"): 원에 들면 F 없이 바로.
@@ -1910,6 +1917,7 @@ export class Game {
     if (q.id === 'dungeon') { startDungeon(this); return true; }
     if (q.id === 'jjakseon' || q.id === 'jjakhoo') { runJjak(this, P, q.id === 'jjakhoo'); return true; } // 짝선짝후 (story_jjak.js, 사용자 2026-12-10)
     if (q.id === 'deptnight') { runNight(this); return true; } // ○○인의 밤 (story_night.js, 사용자 2026-12-10)
+    if (q.id === 'trace1918') { runTrace(this); return true; } // 1918년의 흔적: 지금 칸의 장소에서 그 장면 (story_trace.js)
     const a = P.actions.find((o) => o.type === SIDE_ACT[q.id]);
     if (!a) return true;
     const b = this.actionButton(P, a);
@@ -2051,7 +2059,9 @@ export class Game {
     const cur = MAIN_QUESTS[s.quest], parts = cur && this.questParts(cur);
     const main = (cur ? row('▶️', cur.title, esc(this.questDesc(cur)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : '')) : '')
       + `<p class="muted small" style="margin:6px 4px 0;line-height:1.7">${MAIN_QUESTS.map((q, i) => `${i < s.quest ? '✅' : i === s.quest ? '▶️' : '⬜'} ${esc(q.title)}`).join(' · ')}</p>`;
-    const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, esc(q.desc)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
+    // 하고 있는 서브 퀘스트에 칸이 있으면 주 퀘스트처럼 '다음:'과 칸 목록 (1918년의 흔적·대동제 준비, 사용자 2026-12-10)
+    const sideSub = (q) => { const sp = s.sideOn === q.id && s.side?.[q.id] == null && this.questParts(q); return sp ? `${esc(this.questDesc(q))}<br>${sp.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : esc(q.desc); };
+    const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, sideSub(q)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
     this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list big">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list big">${side}</div>`, [{ label: '닫기' }], { wide: true });
     $('m-body').onclick = (e) => { const r = e.target.closest('[data-side]'); if (r) this.openSide(r.dataset.side); };
   }
@@ -2091,7 +2101,7 @@ export class Game {
     const far = this.waypoint ? `목표까지 ${fmtDist(this.route ? this.route.len : Math.hypot(this.waypoint[0] - p.x, this.waypoint[1] - p.z))} · 파란 화살표를 따라가요` : '';
     const meet = this.chat?.sideLine(), bill = this.sugang?.sideLine();
     const rows = [
-      on && { t: on.title, sub: on.desc, far: d?.side === on.id ? far : '', attr: ` data-side="${on.id}" title="누르면 길 안내·그만두기"` },
+      on && { t: on.title, sub: on.goal.parts ? this.questDesc(on) : on.desc, far: d?.side === on.id ? far : '', attr: ` data-side="${on.id}" title="누르면 길 안내·그만두기"` }, // 칸이 있으면 '다음: … (k/n)'
       meet && !on?.goal.did?.startsWith('meet_') && { t: meet.title, sub: meet.desc, far: d?.meet ? far : '' }, // 번개 서브 퀘스트를 수락해 온 연락이면 위 줄과 같다
       bill && { t: bill.title, sub: bill.desc, far: d?.bill ? far : '', attr: ' data-bill="1" title="누르면 길 안내"' },
       d && !d.side && !d.meet && !d.bill && { t: `📌 ${d.short || d.name}(으)로 길 안내`, sub: "지도(M)에서 '길 안내 끄기'로 끝내요", far },
