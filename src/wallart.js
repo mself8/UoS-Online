@@ -615,13 +615,16 @@ export function buildFrame3d(list, color, opts = {}) {
   return m;
 }
 
-// 같은 벽(W)에 그린 낱개 창(b.windows 의 x0/x1/y0/y1, 판 panel 은 빼고) 둘레 0.1m 까지: 담쟁이 잎·줄기를 두지 않는 자리
+// 같은 벽(W)에 그린 낱개 창(b.windows 의 x0/x1/y0/y1 과 cols 줄, 판 panel 은 빼고) 둘레 0.1m 까지: 담쟁이 잎·줄기를 두지 않는 자리
 function artHoles(b, pts, W, base, s0, y0) {
   const R = [];
   for (const w of b.windows || []) {
-    if (w.panel || w.y0 === undefined || w.cols) continue;
+    if (w.panel || w.y0 === undefined) continue;
     const A = wallOf(pts, w.face, w.near);
-    if (A && A.i === W.i) R.push([W.len * w.x0 - 0.1, W.len * w.x1 + 0.1, base + w.y0 - 0.1, base + w.y1 + 0.1]);
+    if (!A || A.i !== W.i) continue;
+    if (!w.cols) { R.push([W.len * w.x0 - 0.1, W.len * w.x1 + 0.1, base + w.y0 - 0.1, base + w.y1 + 0.1]); continue; }
+    const cell = W.len * (w.to - w.from) / w.cols, ww = w.w ?? cell - 0.12; // 칸마다 낱개 창 (buildWallArt 의 cols 와 같게)
+    for (let k = 0; k < w.cols; k++) { const s = W.len * w.from + cell * (k + 0.5); R.push([s - ww / 2 - 0.1, s + ww / 2 + 0.1, base + w.y0 - 0.1, base + w.y1 + 0.1]); }
   }
   return (s, y) => R.some(([a, c, d, e]) => s0 + s > a && s0 + s < c && y0 + y > d && y0 + y < e);
 }
