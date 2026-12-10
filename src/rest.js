@@ -58,6 +58,10 @@ const ROW = {
 //    x -91 ~ -77, z -110.5 ~ -102 가 나무 없는 맨흙(밝은 황갈색)이고, 서쪽은 옹벽 …776 (x -91.5, 1m), 둘레는 수치지형도 도로경계
 //    …7266(서쪽 가와 남서쪽 둥근 모서리), …7606(동쪽 가 x -77.3), …7274(자주터 잔디 북서 모서리). 게임은 잔디에 나무, 벽돌길 두 줄이 지나갔다
 const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.4, -146.1], [-233.5, -151.0], [-234.6, -166.6], [-250.0, -165.7], [-250.3, -158.2]];
+// 대학본부 남쪽 큰 계단 발치 포장 마당: 동대문구청 VR 투어 서울시립대학교 360도 사진 2 (계단 남쪽 마당에서, 2023 리모델링 뒤 가을): 계단 발치부터
+// 동서 보행로까지 한 판 회색 화강석 판석(밝은 줄무늬)이고, 양옆 화단 돌벽이 바깥쪽으로 휘며 벌어진다. 잔디·붉은 벽돌 띠 없음.
+// 범위는 V-World 항공사진 밝은 면 (계단 발치 x -157.3 ~ -149.4, 보행로 쪽 x -161.8 ~ -143.6 로 벌어지는 깔때기)
+const HQ_FOOT = [[-157.3, -139.6], [-149.4, -139.9], [-147.6, -137.6], [-144.0, -134.9], [-143.4, -132.4], [-161.8, -132.8], [-161.4, -134.8], [-158.6, -137.0]];
 const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-242.0, -121.7], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const LAB_YARD = [[-163.6, 100.6], [-154.6, 100.6], [-154.5, 98.4], [-139.8, 99.9], [-141.0, 112.0], [-142.5, 121.5], [-163.9, 121.5]];
 const JAJU_WEST = [[-108.5, -126.0], [-94.0, -126.0], [-94.0, -114.0], [-108.5, -114.0]];
@@ -239,6 +243,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:dirt', pts: JAJU_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_YARD.map((q) => q.slice())); // walkOpen: 안을 지나는 보행로 띠도 안 깐다 (paths.js)
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: HQ_FOOT.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(HQ_FOOT.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
   const Y21 = LEVELS.find((L) => L.name === '21세기관 안뜰'); // 나무는 levels.js 마당이 이미 막는다 (keep 에 넣으면 화단 떨기나무도 막힌다)
   if (Y21) data.areas.push({ t: 'area:paved', pts: Y21.pts.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9a6a57', mat: 'brick' });
