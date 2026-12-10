@@ -5,7 +5,9 @@
 //   2) 서버시간 탭: 09:59:40 부터 초 시계. 59분이면 빨간 글씨, 51초부터 배경이 점점 분홍 (네이비즘 화면 연출)
 //   3) 10:00:00 수강신청(학생): [장바구니조회] → 줄마다 [수강신청]. 수강인원이 장바구니 경쟁만큼 빠르게 차오른다. 처리 중 → 신청결과 표 또는 알림
 //   4) 너무 빨리 연타하면 '수강매크로방지' 그림 글자 입력
-//   5) 로그아웃: 신청한 과목은 시간표에 들어간다. 놓친 과목은 PC방 '시간표 고치기'에서 다른 과목으로
+//   5) 로그아웃: 신청한 과목은 시간표에 들어간다. 놓친 과목은 '더 신청하기'(강좌조회)나 PC방 '시간표 고치기'에서 다른 과목으로
+//   6) 본 신청이 열린 뒤엔 왼쪽 메뉴·[조회]·[장바구니 담기]로 장바구니에 더 담거나 강좌조회에서 바로 신청한다. 이미 신청한 과목이 있으면 (다시 들어옴)
+//      기다리기 없이 강좌조회로 바로 연다 (사용자 2026-12-10 "피시방 가면 수강신청은 항상 할 수 있게", "장바구니 조회 강의 조회 버튼이 있는데 진짜 누를 수 있게")
 // 화면 모양·열·색은 학교 사용자 지침서(2024.7 차세대) 캡처 묘사를 보고 닮게 그렸다 (/workspace/uos-online-research/info/sugang_screen.md).
 // 정원 초과·시간 중복·학점 초과 알림 문구는 공개 자료에서 찾지 못해 지어낸 문구다. 정원·장바구니인원은 게임 값이다.
 import * as THREE from 'three';
@@ -346,6 +348,10 @@ export class Sugang {
     const g = this.g, s = g.s, rows = this.rows(), lim = g.catalog.limit(s);
     const dt = dateOfDay(g.day), today = `${dt.year}.${String(dt.month).padStart(2, '0')}.${String(dt.date).padStart(2, '0')}(${DAYS[g.day % 7]})`;
     const st = { tab: 'sugang', page: 'cart', cart: new Set(), t0: 0, clicks: [], busy: false, macro: null, done: new Map(), msg: '', left: 3585 };
+    // 이번 학기에 이미 신청한 과목은 '신청됨'으로 두고, 다시 들어왔으면 정각을 기다리지 않고 강좌조회로 바로 연다 (정각 5분 뒤라 인기 과목은 이미 찼다)
+    const pre = new Set(rows.filter((r) => s.tt.list.some((e) => e.key === r.c.key)).map((r) => r.i));
+    for (const i of pre) st.done.set(i, 'ok');
+    if (s.tt.list.length) Object.assign(st, { page: 'main', t0: performance.now() - 300 * 1000, tLogin: performance.now(), loaded: true, all: true, free: true, msg: '강좌가 조회되었습니다. 더 신청할 과목의 [수강신청]을 눌러요.' });
     let root = $('sg');
     if (!root) { $('story').insertAdjacentHTML('beforeend', '<div id="sg" class="hidden"></div>'); root = $('sg'); }
     root.classList.remove('hidden');
@@ -371,11 +377,11 @@ export class Sugang {
         <div class="sg-note">장바구니는 확정이 아니에요. 본 신청 날 다시 [수강신청]을 눌러야 해요 · 최대 ${CART_MAX}과목 · <b>장바구니인원</b>이 <b>수강정원</b>보다 많으면 정각에 빨리 차요</div>
         <div class="sg-head">개설강좌 총 ${rows.length} 건 <span class="sg-num">담은 과목 <i>${st.cart.size}</i> / ${CART_MAX}</span><span class="sg-num">최대신청가능학점 <i>${lim.max}</i></span></div>
         ${table(['NO', '신청', '이수구분', '교과번호', '분반', '교과목명', '개설학부(과)', '주야', '이수학년', '학점', '강의시간', '장바구니인원', '수강정원'], body, 'tall')}
-        <div class="sg-foot"><button class="sg-b big" data-go="wait" ${st.cart.size ? '' : 'disabled'}>담기 끝 → 본 수강신청 날로</button></div>`;
+        <div class="sg-foot">${st.t0 ? '<button class="sg-b big" data-nav="main">담은 과목 신청하러 가기 → 수강신청(학생)</button>' : `<button class="sg-b big" data-go="wait" ${st.cart.size ? '' : 'disabled'}>담기 끝 → 본 수강신청 날로</button>`}</div>`;
     };
     const mainPage = () => {
       const open = now() >= 0;
-      const cartRows = rows.filter((r) => st.cart.has(r.i) && st.loaded);
+      const cartRows = rows.filter((r) => st.loaded && (st.all || st.cart.has(r.i))); // st.all: 강좌조회 (열린 과목 전체에서 바로 신청)
       const body = cartRows.map((r) => {
         const c = r.c, d = st.done.get(r.i), n = taken(r), full = n >= r.cap && d !== 'ok';
         return `<tr class="${d === 'ok' ? 'ok' : ''}"><td>${r.i + 1}</td><td>${d === 'ok' ? '<em>신청됨</em>' : `<button class="sg-b" data-reg="${r.i}">수강신청</button>`}</td><td>${c.kind}</td><td>${c.code}</td><td>${String(c.sec).padStart(2, '0')}</td>`
@@ -384,7 +390,7 @@ export class Sugang {
       const mine = s.tt.list.map((e, i) => `<tr><td>${i + 1}</td><td>${e.kind}</td><td>${e.code}</td><td>${String(e.sec).padStart(2, '0')}</td><td class="l">${esc(e.name)}</td><td>${e.cr}</td><td class="l">${slotText(e)}</td><td>${dt.year}-${String(dt.month).padStart(2, '0')}-${String(dt.date).padStart(2, '0')}</td></tr>`).join('');
       return `<div class="sg-title">수강신청(학생)<small>${st.msg || ''}</small></div>
         <div class="sg-info"><span>학년도 <i>${dt.year}</i></span><span>학기 <i>${g.term % 2 + 1}학기</i></span><span>성명/학번 <i>${esc(s.name)} / ${s.sid}</i></span><span>학과 <i>${esc(g.deptName())}</i></span></div>
-        <div class="sg-search"><span>교과번호 <i></i></span><span>분반 <i class="s"></i></span><button class="sg-b">🔍 조회</button><button class="sg-b" data-load="1">🔍 장바구니조회</button></div>
+        <div class="sg-search"><span>교과번호 <i></i></span><span>분반 <i class="s"></i></span><button class="sg-b" data-nav="all">🔍 조회</button><button class="sg-b" data-load="1">🔍 장바구니조회</button><button class="sg-b" data-nav="cart">🛒 장바구니 담기</button></div>
         <div class="sg-head">개설강좌 총 ${cartRows.length} 건 <span class="sg-num">최소신청가능학점 <i>9</i></span><span class="sg-num">최대신청가능학점 <i>${lim.max}</i></span></div>
         ${table(['NO', '수강신청', '이수구분', '교과번호', '분반', '교과목명', '개설학부(과)', '학점', '강의시간', '수강인원', '수강정원'], body)}
         <div class="sg-head">신청결과 총 ${s.tt.list.length} 건 <span class="sg-num">신청과목수 <i>${s.tt.list.length}</i></span><span class="sg-num">신청학점 <i>${used()}</i></span></div>
@@ -426,14 +432,14 @@ export class Sugang {
         const miss = rows.filter((r) => st.cart.has(r.i) && st.done.get(r.i) !== 'ok');
         const min = g.catalog.rule.min; // 최소신청가능학점 (학칙 제57조, 사용자 2026-12-09 "최소 학점은 채우도록 하자")
         return `<div class="sg-title">수강신청 결과</div><div class="sg-end"><b>${s.tt.list.length}과목 ${used()}학점 신청</b>
-          ${used() < min ? `<p style="color:#c62828"><b>⚠️ 최소신청가능학점 ${min}학점보다 적어요. '시간표 고치기'로 ${min}학점 이상 채워야 수강신청이 끝나요.</b></p>` : ''}
-          ${miss.length ? `<p>놓친 과목: ${miss.map((r) => esc(r.c.name)).join(', ')}</p><p class="muted">빈자리는 이 PC방 '시간표 고치기'에서 다른 과목으로 채울 수 있어요.${this.changing() ? '<br>정원이 찬 과목은 개강 첫 주(수강신청 변경 기간)에 그 건물 교수님 연구실을 찾아가 증원을 부탁해 볼 수 있어요 (빌넣).' : ''}</p>` : '<p>🎉 올클! 담은 과목을 모두 신청했어요.</p>'}
-          ${ttHTML()}<button class="sg-b big" data-out="1">로그아웃하고 일어나기</button></div>`;
+          ${used() < min ? `<p style="color:#c62828"><b>⚠️ 최소신청가능학점 ${min}학점보다 적어요. 아래 '더 신청하기'로 ${min}학점 이상 채워야 수강신청이 끝나요.</b></p>` : ''}
+          ${miss.length ? `<p>놓친 과목: ${miss.map((r) => esc(r.c.name)).join(', ')}</p><p class="muted">빈자리는 '더 신청하기'(강좌조회)에서 다른 과목으로 채울 수 있어요.${this.changing() ? '<br>정원이 찬 과목은 개강 첫 주(수강신청 변경 기간)에 그 건물 교수님 연구실을 찾아가 증원을 부탁해 볼 수 있어요 (빌넣).' : ''}</p>` : st.cart.size ? '<p>🎉 올클! 담은 과목을 모두 신청했어요.</p>' : ''}
+          ${ttHTML()}<button class="sg-b big" data-nav="all">↩ 더 신청하기</button><button class="sg-b big" data-out="1">로그아웃하고 일어나기</button></div>`;
       }
       return mainPage();
     };
     const left = () => `<aside><b>수강신청시스템</b><div class="srch">메뉴명을 입력하세요</div>
-      <a class="${st.page === 'cart' ? 'on' : ''}">장바구니수강신청</a><a class="${st.page === 'main' ? 'on' : ''}">수강신청(학생)</a><a>강좌조회</a></aside>`;
+      <a data-nav="cart" class="${st.page === 'cart' ? 'on' : ''}">장바구니수강신청</a><a data-nav="main" class="${st.page === 'main' && !st.all ? 'on' : ''}">수강신청(학생)</a><a data-nav="all" class="${st.page === 'main' && st.all ? 'on' : ''}">강좌조회</a></aside>`;
     const render = () => {
       const c = clock(), logged = st.page !== 'login' && st.page !== 'end';
       const remain = `${Math.floor(st.left / 60)}분 ${String(st.left % 60).padStart(2, '0')}초 남음`;
@@ -487,20 +493,30 @@ export class Sugang {
       const tick = () => {
         if (st.tLogin) st.left = Math.max(0, 3585 - Math.floor((performance.now() - st.tLogin) / 1000));
         refresh();
-        if (st.t0 && st.page === 'main' && !st.macro && !st.alert && !st.spin) {
+        if (st.t0 && st.page === 'main' && !st.free && !st.macro && !st.alert && !st.spin) { // free: 메뉴로 스스로 오가기 시작했으면 결과로 넘기지 않는다
           // 담은 과목이 모두 끝났거나 정각 뒤 90초면 결과로
           const all = rows.filter((r) => st.cart.has(r.i)).every((r) => st.done.get(r.i) === 'ok'); // 올클이면 바로, 아니면 90초 (마감 과목 취소 자리 노리기)
           if (now() > 90 || (now() > 1 && st.loaded && all)) { st.page = 'end'; st.tab = 'sugang'; render(); }
         }
       };
       const click = (e) => {
-        const b = e.target.closest('button, canvas, [data-end]'); if (!b) return;
-        if (b.dataset.end) { if (st.page === 'main') { st.page = 'end'; st.tab = 'sugang'; render(); } return; }
+        const b = e.target.closest('button, canvas, [data-end], [data-nav]'); if (!b) return;
+        const live = st.page === 'main' || (st.page === 'cart' && st.t0); // 본 신청 중 (장바구니에 더 담는 중 포함)
+        if (b.dataset.end) { if (live) { st.page = 'end'; st.tab = 'sugang'; render(); } return; }
         const d = b.dataset;
         // 오른쪽 위 ✕ (사용자 2026-12-07 "수강신청하고 어떻게 나와야 되는지 모르겠대"): 신청 중이면 결과 화면으로, 그 밖엔 바로 나가기
-        if (d.x) { if (st.page === 'main') { st.page = 'end'; st.tab = 'sugang'; return render(); } return finish(); }
+        if (d.x) { if (live) { st.page = 'end'; st.tab = 'sugang'; return render(); } return finish(); }
         if (b.id === 'sg-cap') { st.macro = newCaptcha(); return render(); }
         if (d.tab) { st.tab = d.tab; return render(); }
+        // 왼쪽 메뉴·[조회]·[장바구니 담기]·[더 신청하기]: 본 신청이 열린 뒤엔 장바구니에 더 담거나 강좌조회에서 바로 신청한다
+        if (d.nav) {
+          st.tab = 'sugang';
+          if (!st.t0) { if (d.nav !== 'cart') st.msg = "과목을 다 담았으면 아래 '담기 끝'을 눌러요"; return render(); }
+          st.free = true;
+          if (d.nav === 'cart') { st.page = 'cart'; st.msg = '더 담고 [담은 과목 신청하러 가기]를 눌러요.'; }
+          else { st.page = 'main'; st.all = d.nav === 'all'; st.loaded = true; st.msg = st.all ? '강좌가 조회되었습니다.' : '장바구니 내역이 조회되었습니다.'; }
+          return render();
+        }
         if (d.cart != null) {
           const i = +d.cart;
           if (st.cart.has(i)) st.cart.delete(i); else if (st.cart.size < CART_MAX) st.cart.add(i); else st.msg = `장바구니는 최대 ${CART_MAX}과목까지 담을 수 있습니다.`;
@@ -508,7 +524,7 @@ export class Sugang {
         }
         if (d.go === 'wait') { st.page = 'login'; st.tab = 'time'; st.t0 = performance.now() + OPEN0 * 1000; st.msg = ''; g.toast('⏱️ 본 신청 날 아침 9시 59분 40초. 서버시간을 보다가 정각에 눌러요!', 'gold'); return render(); }
         if (d.login) { st.page = 'main'; st.tLogin = performance.now(); return render(); }
-        if (d.load) { st.loaded = true; st.msg = '장바구니 내역이 조회되었습니다.'; return render(); }
+        if (d.load) { st.loaded = true; st.all = false; st.msg = '장바구니 내역이 조회되었습니다.'; return render(); }
         if (d.reg != null) return register(rows[+d.reg]);
         if (d.ok) { st.alert = null; return render(); }
         if (d.cap) { const v = ($('sg-in')?.value || '').trim().toLowerCase(); if (v === st.macro) st.macro = null; else st.macro = newCaptcha(); return render(); }
@@ -521,7 +537,7 @@ export class Sugang {
       };
       const finish = () => {
         clearInterval(timer); root.removeEventListener('click', click); window.removeEventListener('keydown', key, true);
-        const got = rows.filter((r) => st.done.get(r.i) === 'ok').length, missed = rows.filter((r) => st.cart.has(r.i) && st.done.get(r.i) !== 'ok');
+        const got = rows.filter((r) => st.done.get(r.i) === 'ok' && !pre.has(r.i)).length, missed = rows.filter((r) => st.cart.has(r.i) && st.done.get(r.i) !== 'ok');
         done({ got, miss: missed.length, full: missed.filter((r) => taken(r) >= r.cap).map((r) => r.c) });
       };
       root.addEventListener('click', click);

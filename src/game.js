@@ -1363,12 +1363,13 @@ export class Game {
         return { label: a.label, sub: h >= 17 || h < 4 || this.mainTurn('gohome') ? '집에서 자고 내일 아침 회기역·청량리역·시립대입구 중 골라 등교' : '저녁 5시부터 집에 갈 수 있어요', disabled: !(h >= 17 || h < 4 || this.mainTurn('gohome')), onClick: () => goHome(this) };
       case 'sugang': { // PC방 수강신청 풀코스 (sugang.js)
         // 종강 뒤(방학)엔 끝난 과목이 시간표에 남아 있다: 다음 학기 첫날 아침으로 넘어가(closeTerm 이 시간표를 비운다) 신청 (사용자 2026-12-09 "2학기 수강신청하려고 하는데 이미 4과목 신청됐다면서 안 되네")
+        // 이미 신청했어도 늘 들어갈 수 있다: 다시 들어가면 강좌조회에서 바로 더 신청 (사용자 2026-12-10 "피시방 가면 수강신청은 항상 할 수 있게 해주고")
         const n = s.tt.list.length, vac = n > 0 && s.tt.list.every((e) => e.done);
-        return { label: a.label, sub: vac ? `${this.termText(this.term + 1)} 수강신청 · 개강 첫날 아침으로 넘어가요` : n ? `이번 학기는 이미 ${n}과목 신청했어요` : '장바구니에 담고, 서버시간 10시 정각에 광클', disabled: !!n && !vac, onClick: async () => {
+        return { label: a.label, sub: vac ? `${this.termText(this.term + 1)} 수강신청 · 개강 첫날 아침으로 넘어가요` : n ? `지금 ${n}과목 ${ttCredits(s)}학점 · 들어가서 더 신청할 수 있어요` : '장바구니에 담고, 서버시간 10시 정각에 광클', onClick: async () => {
           if (vac) this.nextTerm();
           const r = await this.sugang.run(P);
-          if (r) this.toast(r.got ? `🎓 수강신청 끝! ${r.got}과목 신청${r.miss ? ` · 놓친 과목 ${r.miss}개는 '시간표 고치기'로 다른 과목을` : ' · 올클!'}` : '수강신청을 하나도 못 했어요… 시간표(T)에서 채워 주세요', r.got && !r.miss ? 'gold' : '');
-          if (r && ttCredits(s) < this.catalog.rule.min) setTimeout(() => this.toast(`⚠️ 지금 ${ttCredits(s)}학점이에요. ${this.catalog.rule.min}학점 이상 채워야 수강신청이 끝나요 ('시간표 고치기')`, ''), 1500);
+          if (r) this.toast(r.got ? `🎓 수강신청 끝! ${r.got}과목 신청${r.miss ? ` · 놓친 과목 ${r.miss}개는 다시 들어가 다른 과목으로` : ' · 올클!'}` : n && !vac ? '이번엔 새로 신청한 과목이 없어요' : '수강신청을 하나도 못 했어요… PC방에서 다시 해 보세요', r.got && !r.miss ? 'gold' : '');
+          if (r && ttCredits(s) < this.catalog.rule.min) setTimeout(() => this.toast(`⚠️ 지금 ${ttCredits(s)}학점이에요. ${this.catalog.rule.min}학점 이상 채워야 수강신청이 끝나요 (PC방 수강신청에서 더 신청)`, ''), 1500);
           if (r?.got && !s.flags.sugangPC) { s.flags.sugangPC = true; this.gainXP(30); }
           if (r?.got) this.emit('action', { type: 'enroll' }); // 연출 중엔 이야기가 사건을 받지 않으니, 끝난 뒤 한 번 더 알린다 (1장 '첫 수강신청')
           this.refreshHUD(); this.save();
