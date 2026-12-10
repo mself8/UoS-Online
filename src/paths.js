@@ -442,6 +442,10 @@ const NO_ZEBRA = [[-177.4, -148.0, 3], [-376.2, -38.3, 2], [-94.1, 30.5, 2], [16
 // 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w): 차도 선 없이 주차장 면만 있는 입구를
 // 길 가 보도가 가로지르는 곳. 창의혁신관 서쪽 주차장 입구: V-World 항공사진 북쪽 길 남쪽 가 줄무늬 x -55.1 ~ -42.7 (14줄), z -222.5 ~ -220.6 (양옆 보도 A003 …440/…441 이 끊긴 자리)
 const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 },
+  // 청량리역 고가 동쪽 끝, 북쪽 벽돌 보도가 전농로37길 들머리를 건너는 횡단보도 (청량리역 → 정문 등교 길): V-World z19 흰 줄 일곱
+  //   (밝기로 잼: 줄 사이 0.9m, 띠 방향 20°, 줄 길이 2.05m). 게임 보도 선이 길과 꼭짓점에서 만나 저절로 안 그려졌다
+  //   lift 0.2: 고가 판 윗면(decks.js, 판 끝 비탈)이 이 들머리 동쪽 반을 땅보다 0.1m 남짓 위로 덮어 줄 둘이 가려졌다 (0.14 도 한 줄 가림)
+  { x: -748.04, z: 229.99, dx: 0.342, dz: -0.94, half: 1.0, w: 6.6, lift: 0.2 },
   // 21세기관 남쪽 길가 주차장 두 입구를 가로지르는 횡단보도 (V-World 항공사진: 세로 흰 줄 다섯, 길 남쪽 가를 따라 걷는 자리. 수치지형도 입구 사이 섬 …7564)
   { x: -94.5, z: 35.8, dx: 0, dz: 1, half: 1.2, w: 5.4 }, { x: -78.2, z: 36.9, dx: -0.066, dz: 0.998, half: 1.4, w: 5.0 },
   // 시대인재관 주출입구 남서쪽, 앞 길에서 남서쪽으로 갈라지는 길(폭 9m) 들머리를 가로지르는 횡단보도: V-World 항공사진 흰 줄 아홉
@@ -960,12 +964,12 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     return false;
   });
   // 횡단보도 줄: 차 방향(dx, dz)으로 길이 2 half, 폭 w 를 0.9m 간격으로 가로지르는 0.45m 흰 줄
-  const stripes = (px, pz, dx, dz, half, w) => {
+  const stripes = (px, pz, dx, dz, half, w, lift = LIFT.line) => {
     const nx = -dz, nz = dx;
     for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
       const cx = px + nx * k, cz = pz + nz * k;
       for (const [s0, s1] of [[-half, 0], [0, half]]) {
-        lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), LIFT.line, C.paint, NONE);
+        lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), lift, C.paint, NONE);
       }
     }
   };
@@ -999,7 +1003,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
     });
   }
-  for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w); }
+  for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w, c.lift); }
   for (const m of ROAD_MARKS) {
     if (m.yline) continue;
     const L = Math.hypot(m.dx, m.dz), dx = m.dx / L, dz = m.dz / L, nx = -dz, nz = dx;
