@@ -949,9 +949,12 @@ export function buildRest(data, terrain, opts = {}) {
       const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.7));
       for (let k = i === 1 ? 0 : 1; k <= n; k++) {
         const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n + (rnd() - 0.5) * 0.15, md = x > WALK_HEDGE.mound;
-        const ht = md ? 1.0 + rnd() * 0.3 : 0.85 + rnd() * 0.25, r0 = md ? 0.74 : 0.62;
-        const g = new THREE.IcosahedronGeometry(r0, 1); g.scale(md ? 1.15 : 1.05, ht / (2 * r0) * 1.25, 1.0); g.translate(x, H(x, z) + ht * 0.42, z);
-        parts.push(colored(g, md ? ['#5b6a2b', '#6a7331', '#55652a', '#707a36'][Math.floor(rnd() * 4)] : ['#3d5c27', '#46662b', '#52702f'][Math.floor(rnd() * 3)]));
+        const ht = md ? 1.0 + rnd() * 0.3 : 0.95 + rnd() * 0.08, r0 = md ? 0.74 : 0.62, col = md ? ['#5b6a2b', '#6a7331', '#55652a', '#707a36'][Math.floor(rnd() * 4)] : ['#44632a', '#46662b', '#42612a'][Math.floor(rnd() * 3)];
+        if (md) { const g = new THREE.IcosahedronGeometry(r0, 1); g.scale(1.15, ht / (2 * r0) * 1.25, 1.0); g.translate(x, H(x, z) + ht * 0.42, z); parts.push(colored(g, col)); }
+        else { // 서쪽은 윗면을 평평하게 다듬은 생울타리 (사진 2 남쪽 면 방위 197 ~ 224°, 사진 1 동쪽 면): 0.7m 토막 상자 + 납작한 덩이로 둥근 윗면
+          const ry = Math.atan2(b[0] - a[0], b[1] - a[1]), y0 = H(x, z) - 0.1, hb = ht - 0.12 + 0.1, g = new THREE.BoxGeometry(1.1, hb, 0.74); g.rotateY(ry); g.translate(x, y0 + hb / 2, z); parts.push(colored(g, col));
+          for (const o of [-0.18, 0.18]) { const c = new THREE.IcosahedronGeometry(0.46, 1); c.scale(1.22, 0.38, 0.8); c.rotateY(ry); c.translate(x + Math.sin(ry) * o, y0 + hb - 0.03, z + Math.cos(ry) * o); parts.push(colored(c, col)); }
+        }
         if (k % 2 === 0) props.push({ x, z, r: 0.6, h: ht });
       }
     }
