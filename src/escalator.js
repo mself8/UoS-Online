@@ -2,8 +2,10 @@
 // 자리: OSM subway_entrance 1번 (-166,-755)·2번 (-94,-735) 가까이, 역 건물(OSM 328800337, 선로 위 역사) 벽을 따라 오른다.
 //   2번 = 남쪽 벽. 빵샘제빵소 앞 횡단보도를 건너 올라온 골목 끝에서 서쪽으로 오른다 (사용자 "횡단보도 건너면 바로 그 골목이 회기역 가는 길").
 //   1번 = 북쪽 벽 (회기로 쪽). 동쪽으로 오른다.
-// 생김새·크기는 게임 값 (사진 근거 없음): 벽 쪽 계단 한 줄 + 바깥쪽 오르는 에스컬레이터 한 줄, 위 층계참과 유리문, 유리 덮개 지붕,
-// 아래 출구 번호 안내판. 에스컬레이터 줄에 서 있으면 위로 실어 나른다 (belt → player.js).
+// 생김새·크기는 게임 값: 벽 쪽 계단 한 줄 + 바깥쪽 오르는 에스컬레이터 한 줄, 위 층계참과 유리문, 아래 출구 번호 안내판.
+// 덮개는 사진대로 (Commons "Korail-Hoegi-station-entrance-1/2-20191023", 2019, CC BY-SA 4.0): 오르는 길을 바깥쪽 유리벽(검은 살대 격자)과
+//   밝은 회베이지 금속 지붕이 통째로 감싼다. 지붕은 벽 쪽이 높고 바깥 가로 둥글게 떨어지며, 그 아래 가에 밝은 띠가 길게 붙는다.
+//   아래 끝에는 덮개보다 크고 높은 아치 지붕(바깥으로 열린 반원 틀, 두 기둥)이 붙어 길에서 그 밑으로 들어간다. 에스컬레이터 줄에 서 있으면 위로 실어 나른다 (belt → player.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
@@ -47,7 +49,9 @@ export function buildEscalators(terrain, opts = {}) {
     lip: new THREE.MeshStandardMaterial({ color: '#f2c200', roughness: 0.6 }),
     rail: new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.4, side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({ color: '#b9d0da', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
-    roof: new THREE.MeshStandardMaterial({ color: '#8fa6b4', roughness: 0.2, metalness: 0.3, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
+    shell: new THREE.MeshStandardMaterial({ color: '#d3cec2', roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }), // 덮개·아치 지붕
+    arch: new THREE.MeshStandardMaterial({ color: '#bdbab2', roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }), // 아치 틀
+    frame: new THREE.MeshStandardMaterial({ color: '#4f555b', roughness: 0.45, metalness: 0.5 }), // 유리벽 살대
   };
   const shadow = (m) => { m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows; return m; };
   for (const X of EXITS) {
@@ -63,7 +67,7 @@ export function buildEscalators(terrain, opts = {}) {
     basis.setPosition(O[0], g, O[1]);
     const local = new THREE.Group(); local.matrixAutoUpdate = false; local.matrix.copy(basis); local.name = `회기역 ${X.no}번 출구`; group.add(local);
     const yl = (v) => h(v) - g; // 모둠 안 높이
-    const parts = { stone: [], steel: [], dark: [], rail: [], glass: [], roof: [] };
+    const parts = { stone: [], steel: [], dark: [], rail: [], glass: [], shell: [], arch: [], frame: [] };
     const box = (k, u0, u1, y0, y1, v0, v1) => { const b = new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0); b.translate((u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2); parts[k].push(b); };
     // 옆으로 선 판 (u 한 자리, v 마디마다 아래 y0(v) ~ 위 y1(v))
     const VS = [0, FLAT0, FLAT0 + RUN, LEN];
@@ -109,16 +113,41 @@ export function buildEscalators(terrain, opts = {}) {
     // 층계참 끝 유리 난간
     const endG = new THREE.PlaneGeometry(OUT, 0.95); endG.translate(OUT / 2, RISE + 0.5, LEN - 0.05); parts.glass.push(endG);
     box('rail', 0, OUT, RISE + 0.96, RISE + 1.04, LEN - 0.09, LEN - 0.01);
-    // 덮개 지붕: 오르는 길을 따라 2.4m 위, 바깥쪽 기둥
-    const roofY = (v) => Math.max(yl(v), yl(v + 0.8)) + 2.4, VR = [-0.6, FLAT0 - 0.8, FLAT0 + RUN - 0.8, LEN];
-    top('roof', -0.05, OUT + 0.15, VR, roofY);
-    for (const u of [-0.05, OUT + 0.15]) side('rail', u, VR, (v) => roofY(v) - 0.12, roofY);
-    for (const v of [-0.4, FLAT0 + RUN * 0.5, LEN - 0.3]) box('rail', OUT - 0.16, OUT - 0.04, -0.1, roofY(v), v - 0.06, v + 0.06);
+    // 격자 면: f(i / nu, j / nv) → [u, y, v]
+    const surf = (k, nu, nv, f) => {
+      const pos = [];
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+        const a = f(i / nu, j / nv), b = f((i + 1) / nu, j / nv), c = f((i + 1) / nu, (j + 1) / nv), d = f(i / nu, (j + 1) / nv);
+        pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      parts[k].push(geo);
+    };
+    // 아래 끝 아치 지붕: 벽에서 바깥으로 UA 까지, 벽을 따라 VA0 ~ VA1, 반타원 (기둥 위 YS 에서 RISE_A 만큼 솟음)
+    const VA0 = -3.0, VA1 = FLAT0 + 0.4, UA = OUT + 0.9, YS = 2.7, RISE_A = 1.0, VC = (VA0 + VA1) / 2, HW = (VA1 - VA0) / 2;
+    const ell = (th, dw, dh) => [VC - (HW + dw) * Math.cos(th), YS + (RISE_A + dh) * Math.sin(th)]; // → [v, y]
+    surf('shell', 1, 16, (a, b) => { const [v, y] = ell(Math.PI * b, 0, 0); return [UA * a, y, v]; });
+    surf('arch', 1, 16, (a, b) => { const [v, y] = ell(Math.PI * b, 0.25, 0.28); return [UA - 0.35 + 0.35 * a, y, v]; }); // 틀 바깥 면
+    for (const u of [UA, UA - 0.35]) surf('arch', 1, 16, (a, b) => { const [v, y] = ell(Math.PI * b, 0.25 * a, 0.28 * a); return [u, y, v]; }); // 틀 앞·뒤 면
+    for (const v of [VA0 + 0.1, VA1 - 0.1]) { const c = new THREE.CylinderGeometry(0.18, 0.18, YS + 0.3, 10, 1, true); c.translate(UA - 0.2, (YS - 0.3) / 2, v); parts.arch.push(c); } // 뚜껑 없이 땅속 0.3m 부터
+    // 덮개: 아치 옆에서부터 오르는 길을 따라. 지붕 가 높이 roofY, 벽 쪽이 RR 만큼 높고 바깥 가로 사분 타원을 그리며 떨어진다
+    const U0 = -0.05, U1 = OUT + 0.15, RR = 0.8, BAND = 0.32;
+    const roofY = (v) => Math.max(yl(v), yl(v + 0.8)) + 2.4, VR = [VA1 - 0.5, FLAT0 + RUN - 0.8, LEN];
+    const vAt = (b) => b < 0.5 ? VR[0] + (VR[1] - VR[0]) * b * 2 : VR[1] + (VR[2] - VR[1]) * (b - 0.5) * 2; // 꺾이는 자리를 마디에 맞춘다
+    surf('shell', 8, 2, (a, b) => { const u = U0 + (U1 - U0) * a, v = vAt(b); return [u, roofY(v) + RR * Math.sqrt(Math.max(0, 1 - a * a)), v]; });
+    side('shell', U1, VR, (v) => roofY(v) - BAND, roofY); // 지붕 아래 밝은 띠
+    // 바깥쪽 유리벽과 살대 (세로 1.3m 마다, 가운데 가로 살 하나), 위 끝 유리 막이
+    const UG = OUT + 0.1, VW = [VA1, FLAT0 + RUN, LEN], gb = (v) => yl(v) + 0.06, gt = (v) => roofY(v) - BAND;
+    side('glass', UG, VW, gb, gt);
+    const nm = Math.ceil((LEN - VA1) / 1.3);
+    for (let k = 0; k <= nm; k++) { const v = VA1 + (LEN - VA1) * k / nm; box('frame', UG - 0.04, UG + 0.04, gb(v) - 0.06, gt(v), v - 0.04, v + 0.04); }
+    side('frame', UG + 0.045, VW, (v) => (gb(v) + gt(v)) / 2 - 0.04, (v) => (gb(v) + gt(v)) / 2 + 0.04);
+    const endTop = roofY(LEN) - BAND, endG2 = new THREE.PlaneGeometry(OUT, endTop - (RISE + 1.04)); endG2.translate(OUT / 2, (endTop + RISE + 1.04) / 2, LEN - 0.05); parts.glass.push(endG2);
     for (const [k, arr] of Object.entries(parts)) {
       if (!arr.length) continue;
       const m = new THREE.Mesh(mergeGeometries(arr.map((a) => { const b = a.index ? a.toNonIndexed() : a; b.deleteAttribute('uv'); if (!b.attributes.normal) b.computeVertexNormals(); return b; })), M[k]);
       m.name = `${X.no}번 출구 ${k}`;
-      if (k !== 'glass' && k !== 'roof') shadow(m);
+      if (k !== 'glass') shadow(m);
       local.add(m);
     }
     // 움직이는 디딤판 (회색 판 + 앞 가 노란 줄)
@@ -150,6 +179,7 @@ export function buildEscalators(terrain, opts = {}) {
     wall([P(ESC[1] + 0.02, 0.2), P(OUT + 0.1, 0.2), P(OUT + 0.1, LEN + 0.1), P(ESC[1] + 0.02, LEN + 0.1)]);
     wall([P(DIV[0] + 0.03, 0.2), P(DIV[1] - 0.03, 0.2), P(DIV[1] - 0.03, MOVE1), P(DIV[0] + 0.03, MOVE1)]);
     wall([P(-0.2, LEN - 0.1), P(OUT, LEN - 0.1), P(OUT, LEN + 0.2), P(-0.2, LEN + 0.2)]);
+    for (const v of [-2.9, FLAT0 + 0.3]) wall([P(OUT + 0.55, v - 0.15), P(OUT + 0.85, v - 0.15), P(OUT + 0.85, v + 0.15), P(OUT + 0.55, v + 0.15)]); // 아치 기둥
     belts.push({ e, h, v: [t[0] * SPEED, t[1] * SPEED] });
   }
 
