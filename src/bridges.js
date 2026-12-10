@@ -99,7 +99,7 @@ function distPoly(x, z, pts) {
 }
 // 물 위 갈대 덩이 (가운데, 크기, 돌림). Esri 항공사진의 밝은 네모 둘을 흰 판석으로 두었으나, V-World 항공사진에는 그 자리가 어두운 물이고
 // 학교 웹진 캠퍼스 투어 하늘못 사진(철쭉 철)은 분수 앞 물에 흰 판 없이 낮은 풀 덩이(갈대)만 떠 있다 → 같은 자리에 갈대 덩이 (마르면 밝게 보임)
-const SLABS = [{ x: 182.6, z: -121.6, w: 2.6, d: 3.6, rot: -0.1 }, { x: 183.2, z: -117.4, w: 2.4, d: 3.0, rot: -0.1 }];
+export const SLABS = [{ x: 182.6, z: -121.6, w: 2.6, d: 3.6, rot: -0.1 }, { x: 183.2, z: -117.4, w: 2.4, d: 3.0, rot: -0.1 }];
 
 export function buildBridges(data, terrain, waters, opts) {
   const group = new THREE.Group(), surfaces = [], walls = [];

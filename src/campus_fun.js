@@ -16,6 +16,7 @@ import { CAST } from './story_freshman.js';
 import { pointInPoly, closestOnPoly } from './world.js';
 import { wait, ss } from './cine.js';
 import { islandPts, FLOATS } from './pond.js';
+import { SLABS } from './bridges.js'; // 물 위 갈대 덩이 (수영 길이 지나가지 않게)
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -236,7 +237,7 @@ const MISS = ['💦 허우적! 박자를 놓쳤다', '💦 물을 한 모금 먹
 function swimPath(g, pond) {
   const W = g.world, p = g.player.pos, L = pond.level, isl = islandPts();
   const ok = (x, z) => pointInPoly(x, z, pond.pts) && closestOnPoly(x, z, pond.pts).d > 0.7 && !pointInPoly(x, z, isl) && closestOnPoly(x, z, isl).d > 1.2
-    && FLOATS.every(([u, v]) => Math.hypot(x - u, z - v) > 1.4) && W.groundAt(x, z, L) < L;
+    && FLOATS.every(([u, v]) => Math.hypot(x - u, z - v) > 1.4) && SLABS.every((S) => Math.hypot(x - S.x, z - S.z) > Math.max(S.w, S.d) / 2 + 0.8) && W.groundAt(x, z, L) < L;
   let best = null;
   for (let k = 0; k < 24; k++) {
     const a = k * Math.PI / 12, ux = Math.sin(a), uz = Math.cos(a);
