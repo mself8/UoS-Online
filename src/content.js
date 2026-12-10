@@ -3,6 +3,7 @@
 // 건물마다 어떤 수업을 여는지는 게임용으로 단순하게 정했다. 실제 배치와 다를 수 있다.
 // 시대인재관: 2026-03 인공지능융합대학 개소식이 열린 곳이라 AI 수업을 배치했다 (상주 건물인지는 확인 못 함).
 import { FOOD_SPOTS } from './food_spots.js';
+import { seasonState } from './season.js';
 
 // 2026학년도 기준 9개 단과대학 (입학처 전공 안내, 2026-12 확인)
 // subjects: 학과의 전공 과목. 첫 번째가 주전공이라 퀘스트 길 안내에 쓴다.
@@ -243,6 +244,7 @@ export const PLACES = [
     { type: 'ithelp', label: '💻 IT Help Center (2층) · 노트북·태블릿 대여' }, // 조사 파일 16-1 (uoslife.js, facility.js runITHelp)
     { type: 'snackline', label: '🍙 학생회 시험기간 야식사업' },
     { type: 'rooms', label: '🚪 과방·동아리방 들르기' }, // 동아리방·학생회 면접·시험 기간 과방 밤샘 (story_club.js, 사용자 2026-12-09)
+    { type: 'bungeo', label: '🐟 C.C.C 붕어빵 (학생회관 앞 천막)' }, // 늦가을·겨울·초봄에만 (ccc_bungeo.js, 사용자 2026-12-10)
   ] },
   { id: 'it', name: '정보기술관', icon: '💻', b: '정보기술관', stamp: true, actions: [
     { type: 'lecture', subject: 'cs' }, { type: 'lecture', subject: 'eng' },
@@ -712,6 +714,8 @@ export const MAIN_QUESTS = [
 // 서브 퀘스트 = 언제든 하는 놀거리 (사용자 2026-12-07). 순서 없이, 끝내면 s.side[id] 에 그날을 적는다.
 // did: 그 행동을 한 적이 있나 (game.js emit 이 s.did 에 적는다, 번개는 meet_<종류>), test: 다 했나, now: 지금 할 수 있나 (왼쪽 칸에 먼저 보인다)
 const inv = (g, kind) => { const v = g.chat?.invite?.(); return !!v && v.kind === kind && (v.st === 'open' || v.st === 'go'); };
+// C.C.C 붕어빵 천막이 서는 철: 늦가을(11월 16일~)·겨울(12월)·초봄(3월) (ccc_bungeo.js, 사용자 2026-12-10 "ccc 붕어빵")
+export const bungeoSeason = (g) => ['late', 'winter', 'early'].includes(seasonState(g.day).season);
 export const SIDE_QUESTS = [
   // 혼자 언제든
   { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 동전을 던지고 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
@@ -774,6 +778,8 @@ export const SIDE_QUESTS = [
       ['공연팀 찾기', (g) => (g.s.flags.festprep || 0) >= 2, 'lawn'], ['부스에 알리기', (g) => (g.s.flags.festprep || 0) >= 3, 'jajuteo']] }, target: 'parts', reward: { xp: 50 } },
   // 카페 카공 (사용자 2026-12-10 아이디어.md "카페 카공" 넣어줘): 아메리카노 한 잔 → 콘센트 자리 잡기(진동벨) → 네 시간 알림 놀이 (facility.js runKagong)
   { id: 'kagong', title: '카페에서 카공', desc: '전농관 카페 이룸에서 아메리카노 한 잔 시키고, 콘센트 자리를 잡아 네 시간 카공해요', goal: { action: 'kagong' }, target: 'place:irum', reward: { xp: 30 } },
+  // C.C.C 붕어빵 (사용자 2026-12-10 아이디어.md "ccc 붕어빵" 넣어줘): 추운 철에 학생회관 앞 C.C.C 천막에서 무료 붕어빵 (ccc_bungeo.js, facility.js runBungeo)
+  { id: 'bungeo', title: 'C.C.C 붕어빵', desc: '늦가을·겨울·초봄이면 학생회관 앞에 C.C.C 붕어빵 천막이 서요. 따끈한 붕어빵 하나 받아 먹어요 (무료)', goal: { action: 'bungeo' }, target: 'place:sc', now: (g) => bungeoSeason(g), reward: { xp: 20 } },
 ];
 
 export const WISHES = [

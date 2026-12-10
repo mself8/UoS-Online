@@ -704,6 +704,45 @@ export function runStudyRoom(g, who) {
   });
 }
 
+// ------------------------------------------------------------------ C.C.C 붕어빵 (사용자 2026-12-10 아이디어.md "ccc 붕어빵" 넣어줘, 천막은 ccc_bungeo.js)
+// 맛 고르기 → 굽는 동안 이야기 (전국 C.C.C 붕어빵 나눔: 무료, 굽는 5분 남짓 동안 이야기, 데일리굿뉴스 2023-03-08) → 머리부터? 꼬리부터? 한 입
+const BG_TASTE = [['팥', '달달한 팥이 꼬리 끝까지 꽉 찼어요'], ['슈크림', '뜨거운 슈크림이 주르륵… 앗 뜨거!']];
+export function runBungeo(g, P) {
+  return openScene(g, { title: '🐟 C.C.C 붕어빵 나눔', theme: 'cafe', photo: 'data/places/studenthall.jpg', credit: '바탕 사진: 학생회관 · 서울시립대학교' }, (S) => {
+    const N = 3;
+    let pick = 0;
+    const board = () => {
+      S.dots(0, N);
+      S.show(`<div class="menu-board"><h4>붕어빵</h4>${BG_TASTE.map(([n]) => `<div class="mb-row"><b>🐟 ${n} 붕어빵</b><span>무료</span></div>`).join('')}
+        <div class="seg big">${BG_TASTE.map(([n], i) => `<button data-act="taste" data-arg="${i}" class="${pick === i ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <button class="go" data-act="get">🐟 하나 받기</button></div>`, { taste: (i) => { pick = +i; board(); }, get: bake });
+    };
+    board();
+    S.say('C.C.C 동아리원', '날 추운데 붕어빵 하나 드시고 가세요! 돈은 안 받아요~');
+    async function bake() {
+      S.dots(1, N);
+      S.show('<div class="st-desk"><div class="st-lamp"></div><span>🐟</span><p>붕어빵 틀에서 노릇노릇 익는 중…</p></div>');
+      S.say('C.C.C 동아리원', '굽는 데 5분쯤 걸려요. 기다리는 동안 얘기 좀 해요!');
+      await wait(2200);
+      if (S.over) return;
+      S.say('C.C.C 동아리원', '저희 C.C.C 동아리방은 학생회관 352호예요. 언제든 놀러 와요!');
+      await wait(2200);
+      if (S.over) return;
+      S.dots(2, N);
+      S.show(`<div class="st-desk"><div class="st-lamp"></div><span>🐟</span><p>따끈한 ${BG_TASTE[pick][0]} 붕어빵을 받았어요. 어디부터 먹을까요?</p></div>
+        <div class="fc-row"><button class="go" data-act="eat" data-arg="1">머리부터</button><button data-act="eat" data-arg="0">꼬리부터</button></div>`, { eat });
+      S.say('', '붕어빵은 머리부터 먹나요, 꼬리부터 먹나요?');
+    }
+    async function eat(h) {
+      const head = h === '1';
+      S.show(`<div class="st-desk"><div class="st-lamp"></div><span>😋</span><p>${head ? '머리부터 덥석!' : '꼬리부터 바삭!'}</p></div>`);
+      S.say('', BG_TASTE[pick][1]);
+      await wait(1800);
+      if (!S.over) S.end({ taste: BG_TASTE[pick][0], head });
+    }
+  });
+}
+
 // ------------------------------------------------------------------ 서점 아르바이트 (카트의 책 여섯 권을 맞는 칸에 꽂기)
 export function runBookJob(g, P) {
   return openScene(g, { title: '📚 학생회관 서점 아르바이트', theme: 'books' }, (S) => {

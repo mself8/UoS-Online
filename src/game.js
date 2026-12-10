@@ -29,6 +29,7 @@ import { runHawk, runFish, looTick } from './campus_fun.js';
 import { runJjak } from './story_jjak.js';
 import { runNight } from './story_night.js';
 import { hiddenTick } from './baebong_hidden.js';
+import { bungeoTick } from './ccc_bungeo.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun, festDate } from './events.js';
@@ -43,7 +44,7 @@ import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, PLACE_KNOW, pla
 import { portrait } from './portrait.js';
 import { runIdCard, showIdCard, runIdPlus } from './idcard.js';
 import { runTennis, runFreeThrow } from './court_games.js';
-import { runCafeteria, runPrint, runShop, runCafe, runScholar, runDiner, runWorkout, runStudy, runBookJob, runKagong } from './facility.js';
+import { runCafeteria, runPrint, runShop, runCafe, runScholar, runDiner, runWorkout, runStudy, runBookJob, runKagong, runBungeo } from './facility.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -66,7 +67,7 @@ import { runTrace, traceOpen } from './story_trace.js';
 import { runFestPrep } from './story_festprep.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, SIDE_QUESTS,
-  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, FOOD_HOURS, shopOpen, signPoi, ttCredits,
+  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, FOOD_HOURS, shopOpen, signPoi, ttCredits, bungeoSeason,
 } from './content.js';
 
 const SAVE_KEY = 'uos-online-save-v1';
@@ -86,7 +87,7 @@ export function hasSave() {
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
 const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong', bungeo: 'bungeo' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -668,6 +669,7 @@ export class Game {
     this.chat.update(dt);
     looTick(this, dt); // 밤 화장실: 강의 건물 앞에서 동기가 학생증을 빌린다 (campus_fun.js)
     hiddenTick(this, dt); // 배봉산 숨은 퀘스트 세 곳: 가까이 가면 발견 (baebong_hidden.js, 사용자 2026-12-10)
+    bungeoTick(this, dt); // 추운 철 학생회관 앞 C.C.C 붕어빵 천막 (ccc_bungeo.js, 사용자 2026-12-10)
     this.kiosk.update(dt);
     sfx.update(this); // 발소리 (sfx.js)
     this.chatter.update(dt); // 지나가는 학생 한마디 (chatter.js)
@@ -1370,6 +1372,18 @@ export class Game {
           this.gainXP(this.boost(30 + (r.plug ? 10 : 0) + (all ? 10 : 0))); // 콘센트 자리 +10, 알림을 다 맞게 처리하면 +10
           this.toast(all ? '💻 아메리카노 한 잔으로 네 시간 집중! 경험치 +10' : '💻 카공 네 시간 끝! 오늘도 해냈어요', all ? 'gold' : '');
           this.emit('study', 1); this.emit('action', { type: 'kagong', place: P.id }); this.refreshHUD(); this.save();
+        } };
+      }
+      case 'bungeo': { // C.C.C 붕어빵 (ccc_bungeo.js 천막, facility.js runBungeo, 사용자 2026-12-10 "ccc 붕어빵" 넣어줘): 추운 철에만, 하루 하나, 무료
+        const on = bungeoSeason(this), got = s.flags.bungeoDay === this.day;
+        return { label: a.label, sub: !on ? '늦가을·겨울·초봄에만 천막이 서요' : got ? '오늘 몫은 받았어요 · 내일 또 와요' : '무료 · 10분 · 경험치 +10', disabled: !on || got, onClick: async () => {
+          const r = await runBungeo(this, P);
+          if (!r) return;
+          s.flags.bungeoDay = this.day;
+          this.advance(10); this.emit('eat', 1);
+          this.gainXP(10);
+          this.toast(`🐟 따끈한 ${r.taste} 붕어빵, ${r.head ? '머리부터' : '꼬리부터'} 냠! · 경험치 +10`, 'good');
+          this.emit('action', { type: 'bungeo', place: P.id }); this.refreshHUD(); this.save();
         } };
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
