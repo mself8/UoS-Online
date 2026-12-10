@@ -91,6 +91,10 @@ const SIDAE_TREES = [[108.2, -197.5, 'zelkova', 0.5], [115.4, -198.05, 'zelkova'
 // 회색 기둥 하나, 위에 노란 세모 주의표지(과속방지턱: 빨간 테, 검은 둔덕), 밑에 파란 오각형 지시표지(횡단보도: 흰 사람과 줄무늬, '횡단보도' 글자).
 // 판은 사진 쪽(남서)을 본다. 자리는 문틀 모서리에 견줘 (±1m), 높이는 문틀(4m)에 견줘 어림 (세모 가운데 2.95m, 오각형 2.1m)
 const ROAD_SIGNS = [{ at: [93.9, -195.6], face: [-0.65, 0.76], plates: [['warnBump', 2.95, 0.9], ['crossBlue', 2.1, 0.85]] }];
+// 길 모퉁이 볼록 반사경: 동대문구청 VR 투어 서울시립대학교 360도 사진 1 (동문탑 갈림목 한가운데서, 가을): 남쪽 모퉁이 포장 마당의 연석 꼭짓점에
+// 빨간 기둥 하나, 위에 둥근 볼록 거울(빨간 테). 거울은 갈림목(북서쪽, 북쪽 길에서 내려오는 쪽)을 본다.
+// 자리는 게임 연석 꼭짓점 (±1m), 높이는 사진의 사람 키에 견줘 어림 (거울 가운데 2.5m, 지름 0.8m)
+const ROAD_MIRRORS = [{ at: [-190.1, -132.9], face: [-0.45, -0.89] }];
 // 같은 사진: 표지판 기둥 바로 서쪽(사진 왼쪽)에 회색 가로등 하나, 머리는 위가 넓은 거꾸로 선 깔때기 모양 유리 등(위에 납작한 회색 뚜껑).
 // 높이는 문틀에 견줘 5.6m 쯤 (landscape.js 'lantern')
 const SIDAE_LAMPS = [[93.35, -195.95]];
@@ -654,6 +658,19 @@ export function buildRest(data, terrain, opts = {}) {
         mesh(g, mat, '길 표지판');
       }
     }
+  }
+  // 볼록 반사경 (ROAD_MIRRORS): 빨간 기둥이 거울 뒤로 올라가고, 빨간 테 안에 밝은 거울 면
+  let mirrorMat = null;
+  for (const M of ROAD_MIRRORS) {
+    const [x, z] = M.at, y = H(x, z), [fx, fz] = M.face, rot = Math.atan2(fx, fz), cy = 2.5, r = 0.4;
+    parts.push(colored(new THREE.CylinderGeometry(0.05, 0.05, cy + 0.3, 10).translate(x - fx * 0.08, y - 0.3 + (cy + 0.3) / 2, z - fz * 0.08), '#d8352a'));
+    const rim = new THREE.CylinderGeometry(r, r, 0.08, 28); rim.rotateX(Math.PI / 2); rim.rotateY(rot); rim.translate(x, y + cy, z);
+    parts.push(colored(rim, '#d8352a'));
+    props.push({ x, z, r: 0.12, h: cy + r });
+    mirrorMat ??= new THREE.MeshStandardMaterial({ color: '#dfe6ec', metalness: 0.05, roughness: 0.28, emissive: '#3a4046' }) // 하늘·길을 비추는 밝은 면 (환경맵 없음);
+    const face = new THREE.SphereGeometry(r * 1.6, 24, 8, 0, Math.PI * 2, 0, Math.asin((r - 0.04) / (r * 1.6))); // 얕은 볼록 면
+    face.rotateX(Math.PI / 2); face.translate(0, 0, 0.045 - r * 1.6 * Math.cos(Math.asin((r - 0.04) / (r * 1.6)))); face.rotateY(rot); face.translate(x, y + cy, z);
+    mesh(face, mirrorMat, '길 반사경');
   }
   if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설'); // 선베드까지 넣은 뒤에 합친다
   return { group, props, colliders, update, seats };
