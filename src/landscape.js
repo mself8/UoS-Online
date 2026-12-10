@@ -630,6 +630,23 @@ function signTexture(names) {
   return { tex: t, cols, rows };
 }
 
+// 가로등 세로 현수막 두 장 (흰 판에 파란 글씨, 파란 판에 흰 글씨): "입학을 축하합니다" (사용자 2026-12-10 "현수막에 입학을 축하합니다를 써줘").
+// 상자 앞뒤 면이 모두 바로 읽히게 붙는다 (BoxGeometry 는 면마다 바깥에서 본 방향으로 글이 놓인다). w·h 판 크기, dx 기둥에서 판 가운데까지, y 판 가운데 높이
+let BANNER_TEX = null;
+function bannerCloths(w, h, dx, y, lamps, terrain, opts, ang) {
+  BANNER_TEX ||= [['#f3f5f8', '#1f4f9a'], ['#1f4f9a', '#ffffff']].map(([bg, fg]) => {
+    const c = document.createElement('canvas'); c.width = 192; c.height = 620;
+    const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = fg; g.font = 'bold 62px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const chars = [...'입학을축하합니다'], step = 66, top = (c.height - step * 7.5) / 2; // 한 글자씩 세로로, '입학을' 과 '축하합니다' 사이는 반 칸 더
+    chars.forEach((ch, k) => g.fillText(ch, c.width / 2, top + k * step + (k >= 3 ? step / 2 : 0)));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, metalness: 0.1 });
+  });
+  return [-dx, dx].map((x, i) => instanced(box(w, h, 0.012, x, y, 0), BANNER_TEX[i], lamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
+}
+
 export function buildLandscape(data, terrain, isBlocked, opts) {
   const P = plan(data, terrain, isBlocked, opts);
   const group = new THREE.Group();
@@ -655,9 +672,9 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   // 현수막 면은 지역 x 축을 따라 펼쳐 지역 z 쪽을 본다 (rot = atan2(ax, az): ax 1 이면 동서로 걷는 사람이 본다, 파란 것이 북쪽)
   const bannerLamps = P.lamps.filter((l) => l.type === 'gbanner');
   if (bannerLamps.length) {
-    const dark = '#2c3034', bn = mergeGeometries([colored(box(1.38, 0.035, 0.035, 0, 3.42, 0), dark), colored(box(1.38, 0.035, 0.035, 0, 1.3, 0), dark),
-      colored(box(0.62, 2.0, 0.012, -0.38, 2.36, 0), '#f3f5f8'), colored(box(0.62, 2.0, 0.012, 0.38, 2.36, 0), '#1f4f9a')]);
+    const dark = '#2c3034', bn = mergeGeometries([colored(box(1.38, 0.035, 0.035, 0, 3.42, 0), dark), colored(box(1.38, 0.035, 0.035, 0, 1.3, 0), dark)]);
     group.add(instanced(bn, solid, bannerLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
+    for (const m of bannerCloths(0.62, 2.0, 0.38, 2.36, bannerLamps, terrain, opts, ang)) group.add(m);
   }
   // 깔때기 등 (lantern, 5.6m, rest.js 시대인재관 앞): 회색 기둥, 위가 넓은 거꾸로 선 깔때기 유리 머리 (밤에 빛남), 납작한 회색 뚜껑
   if (lanterns.length) {
@@ -692,14 +709,14 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const twinLamps = P.lamps.filter((l) => l.type === 'dgtwin');
   if (twinLamps.length) {
     const dark = '#2b2e32', parts = [colored(cyl(0.18, 0.14, 0.55, 10), dark), colored(cyl(0.08, 0.065, 3.6, 10, 0.55), '#34373b'), colored(box(1.1, 0.06, 0.06, 0, 4.15, 0), dark), colored(cyl(0.04, 0.015, 0.4, 6, 4.15), dark),
-      colored(box(1.36, 0.035, 0.035, 0, 3.55, 0), dark), colored(box(1.36, 0.035, 0.035, 0, 1.45, 0), dark),
-      colored(box(0.6, 2.05, 0.012, -0.38, 2.5, 0), '#f3f5f8'), colored(box(0.6, 2.05, 0.012, 0.38, 2.5, 0), '#1f4f9a')];
+      colored(box(1.36, 0.035, 0.035, 0, 3.55, 0), dark), colored(box(1.36, 0.035, 0.035, 0, 1.45, 0), dark)];
     const globes2 = [];
     for (const x of [-0.52, 0.52]) {
       parts.push(colored(cyl(0.07, 0.09, 0.08, 8, 4.18, x, 0), dark), colored(cyl(0.12, 0.05, 0.1, 8, 4.66, x, 0), dark));
       const g = new THREE.SphereGeometry(0.22, 14, 10); g.translate(x, 4.47, 0); globes2.push(g);
     }
     group.add(instanced(mergeGeometries(parts), solid, twinLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
+    for (const m of bannerCloths(0.6, 2.05, 0.38, 2.5, twinLamps, terrain, opts, ang)) group.add(m);
     const tg = instanced(mergeGeometries(globes2), lampMat, twinLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })); tg.castShadow = false; group.add(tg);
   }
   // 쌍 둥근 등 (twin, rest.js 동문탑 갈림목 섬 모퉁이): 회색 기둥, 4m 높이 가로대 양끝 짧은 대 위에 둥근 등 둘 (밤에 빛남), 꼭대기에 투광등 둘.
