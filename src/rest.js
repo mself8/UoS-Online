@@ -79,6 +79,10 @@ const offsetLine = (P, d) => P.map((p, i) => {
   for (const [u, v] of [[q, p], [p, r]]) { const dx = v[0] - u[0], dz = v[1] - u[1], L = Math.hypot(dx, dz); if (L > 1e-6) { nx += -dz / L; nz += dx / L; } }
   const L = Math.hypot(nx, nz) || 1; return [p[0] + nx / L * d, p[1] + nz / L * d];
 });
+// 대학본부 계단 앞 동서 보행로 남쪽 가 관목 화단: 동대문구청 VR 투어 360도 사진 2 (계단 남쪽 마당에서 남쪽): 보행로 남쪽 연석 바로 안쪽을
+// 1m 남짓 높이로 다듬은 관목(회양목·사철 같은 둥근 덩이)이 길게 잇고 (사진기에서 남동 133° ~ 서남서 255°, 곧 건물로 드는 길 서쪽부터 x -175 까지),
+// 뒤로 단풍나무와 키 2m 남짓 둥근 토피어리 하나 (방위 164°). 게임은 잔디가 길 가까지 와 있었다. 길 가 선은 게임 보행로 남쪽 가 (위에서 본 그림) + 0.8m
+const WALK_HEDGE = { pts: [[-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6]], topiary: [-150.0, -122.6] };
 const HQ_FOOT = [[-157.3, -139.6], [-149.4, -139.9], [-147.6, -137.6], [-144.0, -134.9], [-143.4, -132.4], [-161.8, -132.8], [-161.4, -134.8], [-158.6, -137.0]];
 const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-242.0, -121.7], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const LAB_YARD = [[-163.6, 100.6], [-154.6, 100.6], [-154.5, 98.4], [-139.8, 99.9], [-141.0, 112.0], [-142.5, 121.5], [-163.9, 121.5]];
@@ -741,6 +745,22 @@ export function buildRest(data, terrain, opts = {}) {
       g.rotateY(Math.atan2(dx, dz)); g.translate(fx + dx * 0.52, fy + hy, fz + dz * 0.52); parts.push(colored(g, '#8c8c86'));
     }
     props.push({ x: fx, z: fz, r: 0.1, h: 3.2 });
+  }
+  // 보행로 남쪽 가 관목 화단 (WALK_HEDGE): 0.7m 마다 겹친 둥근 덩이, 높이 0.85 ~ 1.1m
+  {
+    let sd = 31; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    const P = WALK_HEDGE.pts;
+    for (let i = 1; i < P.length; i++) {
+      const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.7));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+        const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n + (rnd() - 0.5) * 0.15, ht = 0.85 + rnd() * 0.25;
+        const g = new THREE.IcosahedronGeometry(0.62, 1); g.scale(1.05, ht / 1.24 * 1.25, 1.0); g.translate(x, H(x, z) + ht * 0.42, z);
+        parts.push(colored(g, ['#3d5c27', '#46662b', '#52702f'][Math.floor(rnd() * 3)]));
+        if (k % 2 === 0) props.push({ x, z, r: 0.6, h: ht });
+      }
+    }
+    const [tx, tz] = WALK_HEDGE.topiary, g = new THREE.IcosahedronGeometry(0.85, 2); g.scale(1, 1.35, 1); g.translate(tx, H(tx, tz) + 1.15, tz);
+    parts.push(colored(g, '#355a24')); props.push({ x: tx, z: tz, r: 0.8, h: 2.2 });
   }
   // 시선유도봉 (ROAD_POSTS): 빨간 말뚝에 흰 반사 띠 둘
   for (const R of ROAD_POSTS) for (let k = 0; k < R.n; k++) {
