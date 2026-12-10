@@ -92,6 +92,11 @@ const offsetLine = (P, d) => P.map((p, i) => {
 // 게임은 이 줄에 느티나무·벚나무·은행나무가 아무렇게나 서 있었다 (WALK_SOUTH_NO_TREE: 다른 나무는 안 선다)
 const WALK_SOUTH_CONIFERS = [[-162.0, -122.5, 1.15], [-164.6, -122.3, 1.1], [-168.9, -122.6, 1.25], [-172.1, -122.6, 1.1]];
 const WALK_SOUTH_NO_TREE = [[-174.0, -124.6], [-159.5, -124.6], [-159.5, -120.5], [-174.0, -120.5]];
+// 그 줄 동쪽 끝 (같은 사진 2 고해상도 남쪽 면): 방위 195° 에 잎이 노랗게 든 굵은 은행나무 줄기 (관목 줄 뒤, 밑동 내려본 각으로 10m 남짓),
+// 204 ~ 217° 에 밑동부터 잎이 덮인 달걀꼴 늘푸른 나무 (키 7m 남짓). 게임은 이 자리에 벚나무가 아무렇게나 서 있었다.
+// 140 ~ 195° 에는 단풍나무(HQ_MAPLES)와 토피어리 뒤로 건설공학관 벽만 보이고 큰 나무 갓이 없다 (게임은 소나무 하나가 단풍나무 뒤에 섰다): 둘 다 다른 나무는 안 선다
+const WALK_SOUTH_EAST_TREES = [[-155.4, -120.6, 'ginkgo', 1.1], [-158.7, -120.4, 'conifer', 0.75]];
+const WALK_SOUTH_EAST_NO_TREE = [[-159.5, -124.6], [-147.5, -124.6], [-143.5, -118.0], [-142.5, -113.0], [-153.5, -113.0], [-153.5, -118.5], [-159.5, -118.5]];
 const WALK_HEDGE = { pts: [[-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6]], topiary: [-150.0, -122.6] };
 // 대학본부 계단 앞 캠퍼스 대로 줄무늬 판석: 동대문구청 VR 투어 360도 사진 2 의 큐브 면(밑면·서쪽·동쪽 면 고해상도)을 땅 위로 옮겨 보면 (시선을 게임 땅 높이와
 // 만나게: 대로는 서쪽으로 오르고 동쪽으로 내려간다), 계단 앞만 작은 화강석 판석(0.2m 남짓)이 길 방향으로 밝은 줄·어두운 줄을 고르지 않게 이루고
@@ -369,6 +374,7 @@ export function planRest(data) {
   HQ_MAPLES.forEach(([x, z, sc]) => trees.push({ sp: 'maple', x, z, s: sc }));
   ISLAND_TREES.forEach(([x, z, sp, sc]) => trees.push({ sp, x, z, s: sc }));
   WALK_SOUTH_CONIFERS.forEach(([x, z, sc]) => trees.push({ sp: 'conifer', x, z, s: sc }));
+  WALK_SOUTH_EAST_TREES.forEach(([x, z, sp, sc]) => trees.push({ sp, x, z, s: sc }));
   [...SIDAE_TREES, ...SIDAE_WEST_TREES, ...LIB_GARDEN_SHRUBS].forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
   const walls21 = data.buildings.filter((b) => !b.canopy && b.pts.length >= 3 && b.pts.some(([x, z]) => x > -100 && x < -35 && z > -45 && z < 25));
   for (const P of SEC21_BEDS) { // 21세기관 안뜰 화단 회양목: 가장자리에서 0.45m 안쪽 0.9m 격자
@@ -380,7 +386,7 @@ export function planRest(data) {
       trees.push({ sp: 'boxwood', x: x + (k - 0.5) * 0.12, z: z + (k - 0.5) * 0.1, s: 0.85 + k * 0.2 });
     }
   }
-  return { keep, trees, noTree: [ISLAND_NO_TREE, WALK_SOUTH_NO_TREE].map((P) => P.map((q) => q.slice())), lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), ...BLVD_LAMPS.filter(([x, z]) => Math.hypot(x - ISLAND_TWIN_LAMP.x, z - ISLAND_TWIN_LAMP.z) > 3).map(([x, z]) => (BLVD_BANNERS.some(([bx, bz]) => bx === x && bz === z) ? { x, z, type: 'gbanner', ax: 1, az: 0 } : { x, z, type: 'globe' })), { ...ISLAND_TWIN_LAMP }], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
+  return { keep, trees, noTree: [ISLAND_NO_TREE, WALK_SOUTH_NO_TREE, WALK_SOUTH_EAST_NO_TREE].map((P) => P.map((q) => q.slice())), lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), ...BLVD_LAMPS.filter(([x, z]) => Math.hypot(x - ISLAND_TWIN_LAMP.x, z - ISLAND_TWIN_LAMP.z) > 3).map(([x, z]) => (BLVD_BANNERS.some(([bx, bz]) => bx === x && bz === z) ? { x, z, type: 'gbanner', ax: 1, az: 0 } : { x, z, type: 'globe' })), { ...ISLAND_TWIN_LAMP }], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {
