@@ -1,7 +1,7 @@
 // 캠퍼스 세계 만들기: 지형, 바닥 그림, 건물, 나무, 물, 충돌 정보
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
+import { FACADES, ROWS, FLOOR_V, paintFacade, townRoof } from './facades.js';
 import { buildLandscape, roadW, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern, meshHeight } from './paths.js';
 import { planGates, buildGates } from './gates.js';
@@ -1229,7 +1229,7 @@ function buildBuildings(data, terrain, opts) {
     }
 
     // 지붕
-    rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
+    rc.set(b.roofColor || townRoof(b, S, roofType) || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2); // townRoof: 동네 빌라 평지붕 색 섞기 (facades.js)
     if (roofType === 'dome') domes.push({ pts, top, r });
     if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
     if (gable && b.seams) { // 금속 지붕 세운 줄눈 { gap, color }: 비탈마다 처마에서 용마루로 gap(m) 마다 가는 살 (자작마루 캠퍼스맵 18번 사진 2)

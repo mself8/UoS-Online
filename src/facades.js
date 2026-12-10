@@ -320,6 +320,19 @@ export const FACADES = {
     roof: '#7f8285', floor: 3.2, tint: 0.06,
   },
 };
+// 동네 빌라·단독주택 평지붕 색: V-World 항공사진(회기동 망우로10길 둘레, 전농동 골목)을 눈으로 본 대강의 비율로 고른 다섯 색.
+// 사진에서 색을 뽑지 않았고 건물마다 맞추지도 않는다 (건물 번호로 고르게 섞는다). 밝은 회색 콘크리트가 가장 많고, 다음이 초록 방수 칠,
+// 짙은 회색, 파란 칠, 붉은 갈색 칠 순. 박공 지붕과 캠퍼스 건물은 그대로
+const TOWN_ROOFS = [['#b0b1ac', 35], ['#4e8b6b', 25], ['#868783', 20], ['#4f7da5', 12], ['#93594a', 8]];
+for (const k of ['villa', 'villaB', 'villaC', 'houseA', 'houseB']) FACADES[k].roofMix = true;
+export function townRoof(b, S, roofType) {
+  if (b.campus || !S || !S.roofMix || roofType !== 'flat' || b.facade?.roof) return null;
+  let h = b.id ? b.id % 4294967296 : Math.round((b.c?.[0] || 0) * 10) * 7919 + Math.round((b.c?.[1] || 0) * 10);
+  h = Math.imul((h ^ (h >>> 16)) >>> 0, 0x45d9f3b) >>> 0; h = Math.imul((h ^ (h >>> 16)) >>> 0, 0x45d9f3b) >>> 0; h = (h ^ (h >>> 16)) >>> 0;
+  let u = (h % 1000) / 10;
+  for (const [c, w] of TOWN_ROOFS) if ((u -= w) < 0) return c;
+  return TOWN_ROOFS[0][0];
+}
 // 1층에 가게가 든 동네 건물 (signs.js 가 OSM 가게 점으로 정한다): 같은 외관에 1층만 상가 유리와 간판 띠
 for (const k of ['villa', 'villaB', 'villaC', 'houseA', 'houseB', 'apt']) FACADES[k + 'Shop'] = { ...FACADES[k], ground: 'shop' };
 
