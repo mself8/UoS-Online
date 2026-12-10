@@ -849,7 +849,7 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
   #fc .bk-shelves button { min-height: 80px; }
   #fc .bk-book { height: 100px; min-width: 48px; }
 }
-/* 불판 여러 점 굽기 (eat_games.js, 제안서 A1). 이야기 장면의 #mt-game 을 화면 아래로 내려 쓴다 */
+/* 가게·불판 작은 놀이 (eat_games.js, 제안서 A1·C1~C5). 불판은 이야기 장면(#mt-game, 화면 아래로 내림)과 고깃집 화면에서 같이 쓴다 */
 #mt-game:has(.grill-box) { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: min(500px, 94vw); padding: 10px 14px 12px; }
 .grill-box { --pan: min(250px, 60vw, 42vh); display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; }
 .grill-head { position: relative; align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 44px; }
@@ -881,10 +881,82 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 .gpl i.burn { outline: 2px solid #e5484d; }
 .grill-hint { max-width: 440px; text-align: center; font-size: 13px; line-height: 1.4; color: rgba(255,255,255,.75); }
 #mt-game .grill-hint { margin-top: 0; }
+#fc .eat-grill { padding: 16px; border-radius: 18px; background: rgba(12,14,20,.72); }
+/* 맥주 따르기 */
+#fc .pour { position: relative; display: flex; flex-direction: column; align-items: center; }
+#fc .pour-tap { width: 120px; height: 42px; border-radius: 10px 10px 4px 4px; background: linear-gradient(#e3e6ea, #8e959d); box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+#fc .pour-stream { width: 8px; height: 64px; border-radius: 4px; background: linear-gradient(#f2c14e, #e0a030); opacity: 0; transition: opacity .1s; }
+#fc .pour.on .pour-stream { opacity: 1; }
+#fc .pour-glass { position: relative; width: 116px; height: 170px; border: 4px solid rgba(255,255,255,.8); border-top-width: 2px; border-radius: 6px 6px 18px 18px; background: rgba(255,255,255,.08); overflow: hidden; transform-origin: 50% 100%; transition: transform .3s; }
+#fc .pour-glass.tilt { transform: rotate(-18deg); }
+#fc .pour-glass .beer { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#f5c84a, #d9921c); }
+#fc .pour-glass .foam { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #fffaf0; box-shadow: inset 0 -3px 6px rgba(200,170,90,.35); }
+#fc .pour-glass b { position: absolute; left: 0; right: 0; bottom: 90%; border-top: 2px dashed rgba(255,255,255,.85); }
+#fc .pour.spill .pour-glass { border-color: #fffaf0; box-shadow: 0 0 0 5px rgba(255,250,240,.55); }
+#fc .pour-glass.clink { animation: fc-bump .5s; }
+#fc .pour-side { margin: 10px 0 0; padding: 6px 14px; border-radius: 12px; background: rgba(12,14,20,.7); font-size: 15px; }
+#fc .pour-hold, #fc .pour-tilt { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#fc .fc-row .pour-hold.on { background: #f2c75c; color: #1b1d22; }
+#fc .fc-row .pour-tilt.on { background: #0b62b0; }
+/* 카페 자리표 + 호출 번호 */
+#fc .seats { display: flex; flex-direction: column; gap: 8px; width: min(440px, 94vw); padding: 12px; box-sizing: border-box; border-radius: 16px; background: #efe6d8; color: #3b2a1c; box-shadow: 0 16px 36px rgba(0,0,0,.45); }
+#fc .seat-bar { padding: 6px; border-radius: 8px; background: #6f5440; color: #fff; text-align: center; font-weight: 800; }
+#fc .seat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+#fc .seat { position: relative; display: grid; place-items: center; min-height: 64px; border: 2px solid #d6c6ae; border-radius: 12px; background: #fffaf2; font-size: 28px; }
+#fc .seat.person { background: #e3d8c8; }
+#fc .seat.no { opacity: .45; }
+#fc .seat.cur { outline: 3px solid #0b62b0; outline-offset: 1px; }
+#fc .seat:hover { border-color: #f2c75c; }
+#fc .seat i { position: absolute; right: 4px; bottom: 2px; font-size: 15px; font-style: normal; }
+#fc .seat-win { color: #8a7560; font-size: 12px; text-align: center; }
+#fc .bell-board { display: flex; flex-direction: column; align-items: center; min-width: 150px; padding: 8px 16px; border-radius: 10px; background: #111; box-shadow: inset 0 0 0 3px #333; }
+#fc .bell-board small { color: #c7cfdb; font-size: 12px; }
+#fc .bell-board b { color: #ff5a3c; font: 800 40px ui-monospace, Menlo, monospace; }
+#fc .bell-board.on b { animation: fc-blink .3s 4 alternate; }
+#fc .bell-pad.no { animation: fc-shake .3s; }
+/* 간 맞추기 */
+#fc .sz { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, 92vw); padding: 16px; box-sizing: border-box; border-radius: 16px; background: rgba(12,14,20,.72); }
+#fc .sz-bowl { position: relative; width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(#fff 0 64%, #d7d2c8 66% 70%, #fff 72%); box-shadow: 0 10px 22px rgba(0,0,0,.45); }
+#fc .sz-bowl i { position: absolute; inset: 16%; border-radius: 50%; transition: background .3s; }
+#fc .sz-bowl span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 38px; }
+#fc .sz-mood { margin: 0; font-size: 16px; }
+#fc .sz-mood b { color: #f2c75c; }
+#fc .sz-row { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 10px; width: 100%; font-weight: 700; }
+#fc .sz-bar { position: relative; height: 24px; border-radius: 12px; background: #2b313b; overflow: hidden; }
+#fc .sz-bar i { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border: 2px solid #f2c75c; border-radius: 6px; background: rgba(242,199,92,.25); }
+#fc .sz-bar b { position: absolute; left: 0; top: 8px; height: 8px; border-radius: 0 4px 4px 0; background: #ff8a3d; transition: width .25s; }
+/* 비비기·말기·잔 돌리기 */
+#fc .mix { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+#fc .mix-bowl { position: relative; width: min(260px, 66vw, 46vh); aspect-ratio: 1; border-radius: 50%; background: #fff; box-shadow: 0 0 0 10px #f4f1ea, 0 0 0 12px #cfc8bb, 0 14px 30px rgba(0,0,0,.5); touch-action: none; cursor: grab; }
+#fc .mix-bowl .mix-in, #fc .mix-bowl .mix-all { position: absolute; inset: 8%; border-radius: 50%; pointer-events: none; }
+#fc .mix-bowl .mix-all { opacity: 0; }
+#fc .mix-bowl span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 44px; pointer-events: none; }
+#fc .mix-bowl.glass { background: rgba(255,255,255,.16); box-shadow: 0 0 0 6px rgba(255,255,255,.55), 0 14px 30px rgba(0,0,0,.5); }
+#fc .mix-bowl.glass .mix-in, #fc .mix-bowl.glass .mix-all { inset: 20%; }
+#fc .mix-drop { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; pointer-events: none; animation: mix-drop .6s ease-out forwards; }
+@keyframes mix-drop { from { transform: rotate(var(--a)) translateY(-40px); } to { transform: rotate(var(--a)) translateY(-180px) scale(.5); opacity: 0; } }
+#fc .mix-bar { width: min(260px, 66vw); height: 10px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
+#fc .mix-bar i { display: block; width: 0; height: 100%; background: #f2c75c; }
+/* 끌어 썰기 */
+#fc .cut { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#fc .cut-board { display: grid; place-items: center; width: min(440px, 90vw); height: min(300px, 64vw, 46vh); border-radius: 18px; background: linear-gradient(135deg, #c9a06a, #a77b46); box-shadow: inset 0 -8px 0 rgba(0,0,0,.15), 0 14px 30px rgba(0,0,0,.45); touch-action: none; cursor: crosshair; }
+#fc .cut-food { position: relative; pointer-events: none; }
+#fc .cut-food.katsu { width: 78%; height: 46%; border-radius: 22px 30px 26px 20px; background: radial-gradient(circle at 30% 30%, #ecbb62, #c98a2e 75%); box-shadow: inset 0 0 0 4px rgba(150,90,20,.35), 0 6px 0 #8a5a1a; }
+#fc .cut-food.pizza { height: 88%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 6px 0 #9a5f22;
+  background: radial-gradient(circle at 32% 34%, #b5302a 0 6%, transparent 6.5%), radial-gradient(circle at 66% 30%, #b5302a 0 6%, transparent 6.5%), radial-gradient(circle at 58% 66%, #b5302a 0 6%, transparent 6.5%), radial-gradient(circle at 30% 68%, #b5302a 0 6%, transparent 6.5%), radial-gradient(circle, #f2c35a 0 72%, #c8812c 73%); }
+#fc .cut-lines i { position: absolute; background: #5a3410; }
+#fc .katsu .cut-lines i { top: -4%; bottom: -4%; width: 3px; margin-left: -1.5px; }
+#fc .pizza .cut-lines i { left: 50%; top: 50%; width: 102%; height: 3px; }
+#fc .cut-guide { position: absolute; border: 0 dashed rgba(255,255,255,.9); }
+#fc .katsu .cut-guide { top: -12%; bottom: -12%; border-left-width: 2px; }
+#fc .pizza .cut-guide { left: 50%; top: 50%; width: 112%; border-top-width: 2px; }
+#fc .cut-trail { position: absolute; height: 3px; margin-top: -1.5px; border-radius: 2px; background: rgba(255,255,255,.95); transform-origin: 0 50%; opacity: 0; }
+#fc .cut-n { margin: 0; font-size: 18px; font-weight: 800; }
 @media (max-width: 480px) {
   .grill { gap: 8px; }
   .gpl { width: 64px; height: 64px; padding: 8px; }
   .gpl i { width: 13px; height: 18px; }
+  #fc .seat { min-height: 56px; font-size: 24px; }
 }
 
 /* 처음 조작 익히기 (tutorial.js): 화면 위 가운데 카드, 지금 할 조작 하나와 진행 막대 */

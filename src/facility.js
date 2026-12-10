@@ -9,6 +9,7 @@
 import { wait } from './cine.js';
 import { ITEMS } from './content.js';
 import { MEALS, fmtH, isMeal } from './dining.js';
+import { playDiner, seatBell } from './eat_games.js';
 import { runHaksik } from './haksik.js';
 import { shopBg } from './placeinfo.js';
 
@@ -36,11 +37,12 @@ async function openScene(g, { title, theme, photo, credit, bg }, run) {
   g.overlayOpen = true;
   const main = root.querySelector('.fc-main'), sayEl = root.querySelector('.fc-say'), dotsEl = root.querySelector('.fc-dots');
   return new Promise((resolve) => {
-    let on = {}, over = false;
+    let on = {}, keyFn = null, over = false;
     const end = async (res) => {
       if (over) return;
       over = true;
-      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKeyUp, true);
+      window.__mg = null; // 가게 놀이의 시험용 상태 (eat_games.js)
       root.classList.add('out');
       await wait(280);
       root.remove(); cur = null; g.overlayOpen = false;
@@ -50,7 +52,8 @@ async function openScene(g, { title, theme, photo, credit, bg }, run) {
     };
     const S = {
       g, paid: null, end,
-      show(html, handlers = {}) { main.innerHTML = html; on = handlers; main.scrollTop = 0; },
+      // key(e, down): 이 화면에서 받을 키 (가게 놀이: 따르기 Space 누르고 있기, 1·2 양념, 방향키 …). 받았으면 true
+      show(html, handlers = {}, key = null) { main.innerHTML = html; on = handlers; keyFn = key; main.scrollTop = 0; },
       say(who, text) { sayEl.innerHTML = text ? `${who ? `<b>${esc(who)}</b>` : ''}<span>${text}</span>` : ''; sayEl.classList.toggle('on', !!text); },
       dots(i, n) { dotsEl.innerHTML = Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}"></i>`).join(''); },
       $: (sel) => main.querySelector(sel),
@@ -65,10 +68,12 @@ async function openScene(g, { title, theme, photo, credit, bg }, run) {
     // 게임은 키를 못 받게 (keyup 은 그대로 보내 눌린 키가 남지 않게). Enter·Space = 노란 단추
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); end(S.paid); }
+      else if (keyFn?.(e, true)) e.preventDefault();
       else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); main.querySelector('.go:not(:disabled)')?.click(); }
       e.stopPropagation();
     };
-    window.addEventListener('keydown', onKey, true);
+    const onKeyUp = (e) => { if (keyFn?.(e, false)) e.preventDefault(); };
+    window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKeyUp, true);
     run(S);
   });
 }
@@ -292,22 +297,19 @@ export function runCafe(g, P, a) {
       S.say('바리스타', '주문 도와드릴게요!');
     };
     const cost = () => a.price - (o.cup ? 500 : 0); // 텀블러 할인 (원래 단추와 같게)
+    // 자리 잡기 + 진동벨 번호 부르기 (eat_games.js seatBell, 제안서 C5): 비슷한 번호 사이에서 내 번호일 때 받으러 간다
     const bell = async () => {
       S.dots(2, N);
-      const no = 10 + ((g.day * 7 + Math.floor(g.minuteOfDay)) % 89);
-      S.show(`<div class="bell"><div class="bell-pad"><b>${no}</b><span>진동벨</span></div><p>음료가 나오면 진동벨이 울려요</p></div>
-        <div class="fc-row"><button class="go" data-act="go" disabled>🔔 받으러 가기</button></div>`, { go: pickup });
-      S.say('', '자리에 앉아 기다려요…');
-      await wait(1700);
-      if (S.over) return;
-      S.$('.bell-pad').classList.add('buzz'); S.$('[data-act="go"]').disabled = false;
-      S.say('', '지이잉! 진동벨이 울려요');
+      const r = await seatBell(S, { touch: !!g.input?.isTouch, hot: o.hot });
+      if (!r || S.over) return;
+      S.paid = { ...S.paid, xp: r.good ? 10 : 5 };
+      pickup(r.line);
     };
-    const pickup = () => {
+    const pickup = (line) => {
       S.dots(3, N);
       S.show(`<div class="pickup"><div class="cup ${o.hot ? 'hot' : 'ice'}${o.cup ? ' tum' : ''}"><i></i><i></i><i></i></div><p>${o.hot ? '따뜻한' : '아이스'} ${esc(drink)}</p></div>
         <div class="fc-row"><button class="go" data-act="take">☕ 받기</button></div>`, { take: () => S.end(S.paid) });
-      S.say('바리스타', '주문하신 음료 나왔습니다~');
+      S.say('바리스타', `주문하신 음료 나왔습니다~ <span class="fc-note">${esc(line)}</span>`);
     };
     board();
   });
@@ -447,18 +449,21 @@ export function runDiner(g, P, f, dish) {
       S.say('사장님', `어서 오세요!${f.why ? ` <span class="fc-note">${esc(f.why)}</span>` : ''}`);
     };
     const payNow = async () => { S.dots(1, N); await pay(S, m().price, { what: m().name }); if (S.over) return; S.paid = { dish: m().name }; serve(); };
-    const serve = () => {
+    // 먹기 자리: 가게 종류별 짧은 놀이 (eat_games.js playDiner, 제안서 C). 술집 따르기, 카페 자리·진동벨, 고깃집 불판, 국물 간 맞추기,
+    //   비비기, 썰기, 나머지는 먹기 한 번. 결과는 대사 한 줄과 경험치 조금 (xp, game.js 가 준다)
+    let xp = 0, tag = '';
+    const serve = async () => {
       S.dots(cafe ? 2 : 1, N);
-      let n = 0;
-      const verb = bar ? '🍻 짠!' : cafe ? '☕ 마시기' : '🥄 먹기';
-      const draw = () => S.show(`<div class="served${n >= 3 ? ' gone' : ''}"><span>${ic(m())}</span><b>${esc(m().name)}</b></div>
-        <div class="fc-row">${n < 3 ? `<button class="go" data-act="bite">${verb} (${n}/3)</button>` : `<button class="go" data-act="next">${cafe ? '👋 잘 마셨습니다' : '💳 계산하러 가기'}</button>`}</div>`,
-      { bite: () => { n++; draw(); }, next: () => (cafe ? S.end(S.paid) : payLater()) });
-      draw();
-      S.say(bar ? '사장님' : '사장님', `${esc(m().name)} 나왔습니다~`);
+      const r = await playDiner(S, f, { ...m(), icon: ic(m()) }, { touch: !!g.input?.isTouch });
+      if (!r || S.over) return;
+      ({ xp, tag } = r);
+      if (cafe) S.paid = { ...S.paid, xp, tag };
+      S.show(`<div class="served${cafe ? '' : ' gone'}"><span>${ic(m())}</span><b>${esc(m().name)}</b></div>
+        <div class="fc-row"><button class="go" data-act="next">${cafe ? '👋 잘 마셨습니다' : '💳 계산하러 가기'}</button></div>`, { next: () => (cafe ? S.end(S.paid) : payLater()) });
+      S.say('', esc(r.line));
     };
     const payLater = async () => {
-      S.dots(2, N); S.paid = { dish: m().name }; // 먹었으니 여기서 나가도 계산은 된다
+      S.dots(2, N); S.paid = { dish: m().name, xp, tag }; // 먹었으니 여기서 나가도 계산은 된다
       S.say('사장님', '맛있게 드셨어요?');
       await pay(S, m().price, { what: m().name });
       if (!S.over) S.end(S.paid);

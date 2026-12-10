@@ -1323,9 +1323,10 @@ export class Game {
       case 'cafe': {
         const price = a.price - (s.inv.tumbler ? 500 : 0); // 텀블러 할인
         return { label: a.label, sub: `${won(price)}${s.inv.tumbler ? ' (텀블러 할인)' : ''}`, disabled: s.money < price, onClick: async () => {
-          const r = await runCafe(this, P, a); // 카페 안 (facility.js): 메뉴판 → 결제 → 진동벨 → 받기
+          const r = await runCafe(this, P, a); // 카페 안 (facility.js): 메뉴판 → 결제 → 자리 잡기·진동벨 번호 → 받기
           if (!r) return;
-          s.money -= r.cost; this.advance(10); this.toast(`☕ ${r.hot ? '따뜻한' : '아이스'} ${a.drink || '커피'}로 카페인 충전 완료`);
+          s.money -= r.cost; this.advance(10); this.toast(`☕ ${r.hot ? '따뜻한' : '아이스'} ${a.drink || '커피'}로 카페인 충전 완료${r.xp ? ` · 경험치 +${r.xp}` : ''}`);
+          if (r.xp) this.gainXP(r.xp); // 자리·진동벨 놀이 (eat_games.js seatBell)
           this.emit('action', { type: 'cafe', place: P.id }); this.refreshHUD(); this.save();
         } };
       }
@@ -1333,8 +1334,9 @@ export class Game {
         const f = FOOD_SPOTS.find((o) => o.id === a.spot), m = f.menu.find((o) => o.name === a.dish);
         const H = FOOD_HOURS[f.type], shut = !shopOpen(H, h) && !this.mainTurn('food', P.id) && this.story?.step?.on?.action !== 'food'; // 영업시간 밖이면 닫힘. 주 퀘스트·이야기 단계 차례면 연다 (mainTurn 규칙)
         return { label: `${m.icon || f.icon} ${m.name}`, sub: `${won(m.price)} · ${shut ? `문 닫음 (${fmtH(H[0])}~${fmtH(H[1] % 24)})` : '들어가기'}`, disabled: shut || s.money < m.price, shut: shut && H, onClick: async () => {
-          const r = await runDiner(this, P, f, a.dish); // 가게 안 (facility.js): 메뉴판 → 주문 → 먹기 → 계산
+          const r = await runDiner(this, P, f, a.dish); // 가게 안 (facility.js): 메뉴판 → 주문 → 가게 놀이 → 계산
           if (r) this.eatFood(a.spot, r.dish);
+          if (r?.xp) { this.gainXP(r.xp); this.toast(`${r.tag ? `✨ ${r.tag}! ` : ''}경험치 +${r.xp}`, r.tag ? 'good' : ''); } // 가게 놀이 (eat_games.js playDiner)
           this.refreshHUD();
         } };
       }
