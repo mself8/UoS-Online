@@ -25,7 +25,7 @@ export const HQ_PLAZA = {
   // 깊은 층계참(가운데 큰 화분), 7단, 좁은 층계참(화분), 6단, 꼭대기(화분). 위 끝에서 v 마다 단 n 개 (단 앞턱 간격 tread), 단 높이 = (광장 - 발치) / 모든 단 수.
   // 길이는 수치지형도 계단 면 11.5m 안에 나눴다 (층계참 깊이는 사진 어림). 예전 캠퍼스맵 사진(리모델링 전)은 한 줄 10단이었다
   flights: [{ v: 1.6, n: 6 }, { v: 5.12, n: 7 }, { v: 10.24, n: 3, wide: [-3.9, 3.55] }], tread: 0.42, // wide: 발치 돌벽 안쪽 면 사이
-  pots: [{ v: 0.8, r: 0.45 }, { v: 4.62, r: 0.42 }, { v: 9.15, r: 0.62 }], // 가운데 줄 화분 (사진: 짙은 회색 사발 화분에 둥근 관목)
+  pots: [{ v: 0.8, r: 0.45 }, { v: 4.62, r: 0.42 }, { v: 9.15, r: 0.62 }], // 가운데 줄 화분 (사진: 짙은 회색 사발 화분에 성긴 관목)
   beds: { west: 3.0, east: 4.4, v0: -0.5, v1: 10.24 }, // 양옆 화단 폭(벽 포함)과 범위 (위 끝에서 v)
   // 서쪽 가 옹벽 2.0m (수치지형도 F004 …810, 서쪽 차도와 광장 사이) 위 보도: 차도 쪽 격자점은 그대로 두어 차도가 기울지 않게 하고
   // 옹벽에서 주차장 서쪽 가(x -184.1)까지 비탈진 칸을 광장 높이 판으로 덮는다.
@@ -300,12 +300,16 @@ export function buildHqPlaza(G, terrain, opts = {}) {
         minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])) });
     }
   }
-  // 가운데 줄 화분 (P.pots): 짙은 회색 사발에 둥근 관목. 높이는 그 자리 단 윗면
+  // 가운데 줄 화분 (P.pots): 짙은 회색 사발에 성긴 관목 덩이. 높이는 그 자리 단 윗면
   for (const Q of P.pots) {
     const [x, z] = W2(e, 0, Q.v), y = Math.max(prof(Q.v), H(x, z)) + L, r = Q.r, h = r * 1.15;
     const g = new THREE.CylinderGeometry(r, r * 0.62, h, 20); g.translate(x, y + h / 2, z); pots.push(g);
     const ft = new THREE.CylinderGeometry(r * 0.45, r * 0.5, 0.08, 14); ft.translate(x, y + 0.04, z); pots.push(ft);
-    const sp = new THREE.SphereGeometry(r * 0.95, 12, 9); sp.scale(1, 0.75, 1); sp.translate(x, y + h + r * 0.35, z); hedge.push(sp);
+    for (let k = 0; k < 4; k++) { // 사발 위 관목: 사진 2 에서 둥근 공으로 다듬은 것이 아니라 사발보다 조금 좁고 낮게 봉긋한 성긴 덩이 (빛이 섞임). 가운데 하나 + 둘레 셋
+      const a = k * 2.1 + Q.v, rr = k ? r * 0.55 : r * 0.7, ox = k ? Math.cos(a) * r * 0.42 : 0, oz = k ? Math.sin(a) * r * 0.42 : 0;
+      const gb = new THREE.IcosahedronGeometry(rr, 1); gb.scale(1, 0.7, 1); gb.translate(x + ox, y + h + rr * (k ? 0.2 : 0.4), z + oz);
+      bush.push(tint(gb, BUSH_TONES[(k + Math.round(Q.v * 10)) % BUSH_TONES.length]));
+    }
     props.push({ x, z, r: r + 0.05, h: h + r });
   }
   // 계단 양옆 쇠 난간: 동대문구청 VR 투어 서울시립대학교 360도 사진 2 (계단 남쪽 마당에서, 2023 리모델링 뒤): 계단 두 가장자리를 따라
