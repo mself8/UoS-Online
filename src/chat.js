@@ -129,6 +129,8 @@ export class Chat {
     $('ph-text').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.send(); }
       else if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); this.go('list'); }
+      // P 로 닫기 (사용자 2026-12-10 "M 처럼 Q·P 도 다시 누르면 닫게"): 대화방에선 글 칸에 커서가 있어 P 가 글자로 들어간다. 칸이 비었을 때만 닫는다 (한글 입력 중 남은 'ㅔ' 는 지운다)
+      else if (e.code === 'KeyP' && !e.target.value && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); this.close(); setTimeout(() => { e.target.value = ''; }, 0); }
     });
   }
   go(tab) { this.tab = tab; this.render(); if (tab !== 'list' && !this.g.input.isTouch) setTimeout(() => $('ph-text')?.focus(), 30); }

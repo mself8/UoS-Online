@@ -695,10 +695,10 @@ export class Game {
       if (k('c', 'ㅊ')) this.photo.open();
       if (k('p', 'ㅔ')) this.chat.open();
       if (k('m', 'ㅡ')) this.openMap();
-      if (k('b', 'ㅠ')) this.browseOpen(() => this.openStamps());
+      if (k('b', 'ㅠ')) this.browseOpen(() => this.openStamps(), 'b');
       if (k('tab')) this.browseOpen(() => this.openBag()); // 가방은 Tab (배틀그라운드 인벤토리)
-      if (k('t', 'ㅅ')) this.browseOpen(() => this.openTimetable());
-      if (k('q', 'ㅂ')) this.browseOpen(() => this.openQuestList()); // 퀘스트 보기 (사용자 2026-12-09: 퀘스트 칸 접기·펼치기는 ▲ 클릭으로만)
+      if (k('t', 'ㅅ')) this.browseOpen(() => this.openTimetable(), 't');
+      if (k('q', 'ㅂ')) this.browseOpen(() => this.openQuestList(), 'q'); // 퀘스트 보기 (사용자 2026-12-09: 퀘스트 칸 접기·펼치기는 ▲ 클릭으로만)
       if (k('g', 'ㅎ')) this.toggleAuto(); // 자동 길 따라가기 켜고 끄기 (교수님·송윤 2026-12-08)
       if (k('v', 'ㅍ')) this.toggleFP(); // 1인칭 켜고 끄기 (사용자 2026-12-10)
       if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
@@ -707,6 +707,7 @@ export class Game {
       for (let i = 1; i <= 9; i++) if (k(String(i))) { const b = $('m-btns').children[i - 1]; if (b && !b.disabled) b.click(); }
       if (k(' ') || k('enter')) { const b = $('m-btns').querySelector('.btn.def'); if (b && !b.disabled) b.click(); } // 넘기기·확인은 Space·Enter 만
       else if (k('tab')) this.closeModal(); // Tab 으로 연 가방은 Tab 으로 닫는다
+      else if (this.modalKey && k(this.modalKey)) this.closeModal(); // B·T·Q 로 연 창은 같은 키로 닫는다 (지도 M 처럼, 사용자 2026-12-10)
     } else if (this.mapOpen) {
       if (k('m', 'ㅡ')) this.closeMap();
       else if (k('+') || k('=')) this.mapZoomBy(1.5);
@@ -2252,10 +2253,10 @@ export class Game {
   closeModal() {
     if (this.modalNoClose && this.modalOpen) return;
     $('modal').classList.add('hidden');
-    this.modalOpen = false; this.browseModal = false;
+    this.modalOpen = false; this.browseModal = false; this.modalKey = null;
   }
   // 자동 따라가기 중에도 보면서 걸을 수 있는 창 (가방·시간표·도장판: update browse). 그 창에서 넘어간 다음 쪽도 닫을 때까지 같다
-  browseOpen(fn) { fn(); this.browseModal = this.modalOpen; }
+  browseOpen(fn, key = null) { fn(); this.browseModal = this.modalOpen; this.modalKey = this.modalOpen ? key : null; } // key: 연 단축키 (다시 누르면 닫는다)
   forceCloseModal() { this.modalNoClose = false; this.closeModal(); }
 
   // ---------------------------------------------------------- 수강신청, 시간표

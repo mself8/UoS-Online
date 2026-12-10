@@ -270,6 +270,21 @@ function plan(data, terrain, isBlocked, opts) {
     }
   }
 
+  // 1-2) 흰 공 등은 모두 세로 현수막 두 장을 단다 ('gbanner', 사용자 2026-12-10 "가로등에 현수막이 있는 거 없는 게 있던데 다 있게 해줘").
+  //   예전엔 사진에서 본 중앙로 셋(rest.js BLVD_BANNERS)만 달았다. 현수막은 가장 가까운 길을 따라 걷는 쪽을 본다 (ax, az = 그 길 토막의 방향)
+  const walks = data.roads.filter((r) => !r.area && r.pts.length > 1 && ['service', 'pedestrian', 'footway', 'path', 'steps', 'living_street'].includes(r.t));
+  LAMP_STATS.banner = 0;
+  for (const l of lamps) {
+    if (l.type !== 'globe') continue;
+    let best = Infinity, ax = 1, az = 0;
+    for (const r of walks) for (let i = 1; i < r.pts.length; i++) {
+      const [x0, z0] = r.pts[i - 1], [x1, z1] = r.pts[i], ex = x1 - x0, ez = z1 - z0, LL = ex * ex + ez * ez;
+      if (LL < 1e-6 || Math.min(x0, x1) > l.x + best || Math.max(x0, x1) < l.x - best || Math.min(z0, z1) > l.z + best || Math.max(z0, z1) < l.z - best) continue;
+      const t = Math.max(0, Math.min(1, ((l.x - x0) * ex + (l.z - z0) * ez) / LL)), d = Math.hypot(x0 + ex * t - l.x, z0 + ez * t - l.z);
+      if (d < best) { best = d; ax = ex / Math.sqrt(LL); az = ez / Math.sqrt(LL); }
+    }
+    Object.assign(l, { type: 'gbanner', ax, az }); LAMP_STATS.banner++;
+  }
   // 2) 상징물 자리 비워 두기
   sp.add(L.uosTower.x, L.uosTower.z, 6); sp.add(L.alumniTower.x, L.alumniTower.z, 4);
   // 2-1) 하늘못 물가: 섬 철쭉, 물가 철쭉 무더기, 수양버들, 메타세쿼이아 (다른 나무보다 먼저 자리를 잡는다)
@@ -671,8 +686,8 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   // 현수막 흰 공 등 ('gbanner', rest.js BLVD_BANNERS, 대학본부 계단 앞 대로): 흰 공 등에 팔 둘(1.3m, 3.4m), 그 사이 세로 현수막 두 장 (흰 것, 파란 것).
   // 현수막 면은 지역 x 축을 따라 펼쳐 지역 z 쪽을 본다 (rot = atan2(ax, az): ax 1 이면 동서로 걷는 사람이 본다, 파란 것이 북쪽)
   const bannerLamps = P.lamps.filter((l) => l.type === 'gbanner');
+  const bn = mergeGeometries([colored(box(1.38, 0.035, 0.035, 0, 3.42, 0), '#2c3034'), colored(box(1.38, 0.035, 0.035, 0, 1.3, 0), '#2c3034')]); // 현수막 팔 둘 (LED 등도 쓴다)
   if (bannerLamps.length) {
-    const dark = '#2c3034', bn = mergeGeometries([colored(box(1.38, 0.035, 0.035, 0, 3.42, 0), dark), colored(box(1.38, 0.035, 0.035, 0, 1.3, 0), dark)]);
     group.add(instanced(bn, solid, bannerLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
     for (const m of bannerCloths(0.62, 2.0, 0.38, 2.36, bannerLamps, terrain, opts, ang)) group.add(m);
   }
@@ -691,6 +706,10 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     const ledHead = new THREE.BoxGeometry(0.26, 0.015, 0.7); ledHead.translate(0, 6.813, 0.78);
     group.add(instanced(ledPole, solid, ledLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
     const lh = instanced(ledHead, lampMat, ledLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })); lh.castShadow = false; group.add(lh);
+    // 세로 현수막 (사용자 2026-12-10 "가로등에 현수막이 … 다 있게 해줘"): 흰 공 등과 같은 팔·현수막 두 장. ax, az 는 차도 쪽이라 90° 돌려 차도를 따라 오가는 쪽을 본다
+    const along = (l) => Math.atan2(l.az ?? 1, -(l.ax || 0));
+    group.add(instanced(bn, solid, ledLamps, terrain, opts, (l) => ({ ...l, rot: along(l) })));
+    for (const m of bannerCloths(0.62, 2.0, 0.38, 2.36, ledLamps, terrain, opts, along)) group.add(m);
   }
   // 구리색 쌍등 ('copper', 4.6m): 구리색 기둥, 가로대 양 끝에 검은 갓과 받침 사이 유리 등 두 개 (검은 살 넷), 가운데 꼭지
   const copperLamps = P.lamps.filter((l) => l.type === 'copper');
