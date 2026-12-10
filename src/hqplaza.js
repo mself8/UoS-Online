@@ -160,7 +160,9 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
   if (!G) return { group, surfaces, colliders, props };
   const { P, e } = G, H = (x, z) => terrain.heightAt(x, z), prof = profile(P);
-  const stone = [], wall = [], hedge = [], pots = [];
+  const stone = [], wall = [], hedge = [], pots = [], bush = [];
+  const BUSH_TONES = ['#6f8a3a', '#56722f', '#41602c', '#7f9445', '#4b6a36'];
+  const tint = (g, hex) => { const col = new THREE.Color(hex), n = g.attributes.position.count, arr = new Float32Array(n * 3); for (let t = 0; t < n; t++) { arr[t * 3] = col.r; arr[t * 3 + 1] = col.g; arr[t * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); if (g.attributes.normal) g.deleteAttribute('normal'); return g; };
   const m4 = new THREE.Matrix4(), X = new THREE.Vector3(e.tx, 0, e.tz), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(e.nx, 0, e.nz);
   m4.makeBasis(X, Y, Z).setPosition(e.x, 0, e.z);
   // 상자: 계단 좌표 u0..u1, v0..v1, 높이 y0..y1
@@ -219,6 +221,14 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       const bg = new THREE.BoxGeometry(bed, top - lo + 0.35, len + 0.2); bg.rotateY(rot); bg.translate(mx + nx * (th / 2 + bed / 2), (top - 0.05 + lo - 0.4) / 2, mz + nz * (th / 2 + bed / 2)); hedge.push(bg);
       const c = [[p[0], p[1]], [q[0], q[1]], [q[0] + nx * (th + bed), q[1] + nz * (th + bed)], [p[0] + nx * (th + bed), p[1] + nz * (th + bed)]];
       colliders.push({ pts: c, minx: Math.min(...c.map((r) => r[0])), maxx: Math.max(...c.map((r) => r[0])), minz: Math.min(...c.map((r) => r[1])), maxz: Math.max(...c.map((r) => r[1])), top: top + 0.3 });
+      // 화단 위 관목 덩이 (사진 2 고해상도 서쪽·동쪽 면: 벽 위 화단에 무릎 ~ 허리 높이 관목이 빽빽하고 빛이 섞임 — 연두, 올리브, 짙은 초록). 두 줄, 0.75m 마다
+      const n = Math.max(1, Math.round(len / 0.75));
+      for (let k = 0; k < n; k++) for (const [row, off] of [[0, th + 0.45], [1, th + 1.15]]) {
+        const rr = ((Math.sin((i * 31 + k * 7 + row * 3 + Q.length) * 12.9898) * 43758.5453) % 1 + 1) % 1, r = 0.36 + rr * 0.2, a = (k + 0.5 + (row ? 0.35 : 0) - 0.15 + rr * 0.3) / n;
+        const x = p[0] + dx * Math.min(1, a) + nx * off, z = p[1] + dz * Math.min(1, a) + nz * off;
+        const gb = new THREE.IcosahedronGeometry(r, 1); gb.scale(1, 0.72, 1); gb.translate(x, top - 0.05 + r * 0.42, z);
+        bush.push(tint(gb, BUSH_TONES[Math.floor(rr * 997) % BUSH_TONES.length]));
+      }
     }
   }
   // 서쪽 옹벽 위 보도: 광장 높이 판 하나 (옹벽 쪽 콘크리트 띠 + 주차장 쪽 벽돌 띠). 옹벽 쪽과 북쪽 끝(계단 밖)에는 얇은 벽을 두어
@@ -325,6 +335,10 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   add(brick, new THREE.MeshStandardMaterial({ color: '#ad6f5c', roughness: 0.9 }), '서쪽 보도 벽돌');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }), '철쭉');
   add(pots, new THREE.MeshStandardMaterial({ color: '#4d4d4b', roughness: 0.6 }), '화분');
+  if (bush.length) { // 화단 관목: 꼭짓점 빛, 면마다 그늘 (flat)
+    const m = new THREE.Mesh(mergeGeometries(bush.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
+    m.geometry.computeVertexNormals(); m.name = '발치 화단 관목'; m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows; group.add(m);
+  }
   add(rails, new THREE.MeshStandardMaterial({ color: '#c9cdd0', metalness: 0.5, roughness: 0.35 }), '계단 난간');
   return { group, surfaces, colliders, props };
 }
