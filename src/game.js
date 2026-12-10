@@ -80,6 +80,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const GRADES = [['F', 0], ['D+', 1.5], ['B0', 3.0], ['A+', 4.5]];
 const TERM_DAYS = 112; // 한 학기 = 게임 112일 (season.js와 같다)
+const LESSON_XP = 0.1; // 수업(청강 포함)·시험 경험치 배율: 한 레벨 = 100 으로 바꾸며 1/10 (사용자 2026-12-10 "오케이": 그대로면 졸업 때 Lv.500 넘음)
 
 export function hasSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; }
@@ -1170,7 +1171,7 @@ export class Game {
     e.last = `${this.day}:${x.s}`;
     const { score } = await runExam(this, e, x, kind);
     e[kind] = score;
-    this.gainXP(this.boost(20 + Math.round(score / 4)));
+    this.gainXP(this.boost(Math.round((20 + score / 4) * LESSON_XP)));
     this.emit('action', { type: 'exam', kind });
     if (kind === 'fin') {
       this.finishCourse(e);
@@ -1644,7 +1645,7 @@ export class Game {
       s.stats.lectures++;
       if (!cls) { // 청강
         this.advance(75);
-        const xp = this.boost(Math.round((12 + right * 8) * (major ? 1.2 : 1)));
+        const xp = this.boost(Math.round((12 + right * 8) * (major ? 1.2 : 1) * LESSON_XP));
         this.modal('청강 끝', `<p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}</p><p class="muted small">청강은 학점이 없어요. 학점은 PC방에서 수강신청한 수업(🗓️ 시간표 T)에 출석해야 받아요.</p>`, [{ label: '확인', cls: 'primary next' }]);
         this.gainXP(xp);
         this.emit('lecture', 1);
@@ -1656,7 +1657,7 @@ export class Game {
       this.advance(Math.max(30, x.s + x.dur - Math.floor(this.minuteOfDay)));
       e.att++; e.pts += right;
       const held = heldOf(e, this.day, Math.floor(this.minuteOfDay));
-      const xp = this.boost(Math.round((20 + right * 12) * (major ? 1.25 : 1) * (late ? 0.8 : 1)));
+      const xp = this.boost(Math.round((20 + right * 12) * (major ? 1.25 : 1) * (late ? 0.8 : 1) * LESSON_XP));
       const txt = `<p style="text-align:center">${right} / 3 정답 · 경험치 +${xp}${late ? ' (지각)' : ''}</p><p style="text-align:center">출석 ${e.att} / ${held}</p>`
         + `<p class="muted small">성적은 ${EXAM.mid.week}주차 중간고사와 ${EXAM.fin.week}주차 기말고사를 보고 나와요. 출석이 수업의 3/4보다 적으면 F예요.</p>`;
       this.modal('수업 끝', `<div class="grade">${GRADES[right][0]}</div>${txt}`, [{ label: '확인', cls: 'primary next' }]);
