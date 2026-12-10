@@ -113,7 +113,8 @@ const WALK_NORTH_BED = { a: [-162.0, -133.8], b: [-179.6, -132.4], back: -134.9 
 // 덩이 뒤 방위 160.6° 에 키 3m 남짓 달걀꼴 토피어리 (폭 1.9m)
 // 서쪽은 동문탑 갈림목까지 이어진다 (360도 사진 1, 고친 사진기 (-188.4,-137.1) 의 동쪽·남쪽 면: 방위 128 ~ 195° 에 다듬은 짙은 초록 생울타리가 곧게 —
 // 밑선을 땅에 맞추면 z -125 줄, 사진기 높이 1.8m 일 때 수치지형도 대로 남쪽 가와 겹침. 갈림목 쪽 끝 방위 195.5°, 그 너머는 남서쪽 길가 벽돌 화단)
-const WALK_HEDGE = { pts: [[-190.5, -125.1], [-183.0, -124.9], [-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6], [-144.3, -123.75], [-143.3, -123.0]], topiary: [-149.0, -122.6], mound: -155.3 };
+const WALK_HEDGE = { pts: [[-190.5, -125.1], [-183.0, -124.9], [-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6], [-144.3, -123.75], [-143.3, -123.0]], topiary: [-149.0, -122.6], mound: -155.3, front: [-155.0, -147.3] };
+// front: 덩이 앞(보도 쪽) 연석 사이에 낮게 다듬은 짙은 초록 띠 (사진 2 남쪽 면 방위 147.4 ~ 196.8°, 연석 위로 0.4m 남짓) — x 범위, 덩이 줄에서 0.98m 앞
 // 대학본부 계단 앞 캠퍼스 대로 줄무늬 판석: 동대문구청 VR 투어 360도 사진 2 의 큐브 면(밑면·서쪽·동쪽 면 고해상도)을 땅 위로 옮겨 보면 (시선을 게임 땅 높이와
 // 만나게: 대로는 서쪽으로 오르고 동쪽으로 내려간다), 계단 앞만 작은 화강석 판석(0.2m 남짓)이 길 방향으로 밝은 줄·어두운 줄을 고르지 않게 이루고
 // (줄 폭 0.2~0.8m), 서쪽 x -161.8 과 동쪽 x -144 ~ -146 의 가로 선 바깥은 줄 없는 민 바닥이다. 두 끝은 계단 발치 화단 돌벽 끝(hqplaza.js footWalls)과 맞는다.
@@ -182,6 +183,10 @@ const MIRAE_PLAZA = {
 const JN_CORNER_TREES = [[-187.0, -132.8, 0.45, 0.9]];
 // 대로 서쪽 끝, 수치지형도 갈림목 남쪽 보도(…474)와 대로 포장 사이에 아무 포장도 안 깔려 풀 땅이 둥글게 보이던 틈 (사진 1 동쪽 면: 판석만)
 const BLVD_WEST_GAP = [[-184.3, -133.6], [-181.2, -133.6], [-180.2, -129.0], [-184.1, -128.8]];
+// 동문탑 갈림목에서 남서쪽(정문 쪽)으로 가는 길 양쪽 보도의 벽돌 화단 (사진 1 남서쪽 면 방위 218 ~ 257°: 연석 뒤 1.2 ~ 1.6m, 키 0.45m 남짓,
+// 안에 붉게 물든 관목). 길 폭 7m 연석 둘의 내려본 각으로 사진기 높이 1.5m 를 맞추고, 같은 세로줄의 연석 대 화단 밑 각 비로 길 가에서 떨어진 거리,
+// 화단 높이 0.45m 를 자로 앞뒤 끝을 잼. a → b: 길 쪽 가, side: 길에서 멀어지는 쪽 (1 남동, -1 북서). 그 너머로도 화단이 이어지나 먼 것은 길이를 못 잼
+const ROAD_PLANTERS = [{ a: [-196.26, -127.03], b: [-209.04, -119.18], side: 1 }, { a: [-205.82, -132.66], b: [-219.53, -124.24], side: -1 }];
 // 시선유도봉 줄: 같은 360도 사진 1 (동문탑 갈림목에서 서쪽): 미래관 앞 마당 동쪽 모퉁이부터 북쪽으로 미래관 동쪽 차도 서쪽 가를 따라
 // 흰 반사 띠 두 줄 두른 빨간 말뚝(무릎 남짓 0.8m)이 노란 연석 위에 촘촘히 늘어선다 (가까운 쪽 열 개 남짓, 횡단보도 지나 스무 개 남짓).
 // 자리: 게임 차도 서쪽 가장자리 (위에서 본 그림), 횡단보도(z -151 ~ -157.5) 앞은 비운다
@@ -905,6 +910,22 @@ export function buildRest(data, terrain, opts = {}) {
     }
     props.push({ x: fx, z: fz, r: 0.1, h: 3.2 });
   }
+  // 갈림목 남서쪽 길가 벽돌 화단 (ROAD_PLANTERS): 폭 1m, 2m 토막마다 땅을 따라, 위에 붉은 관목 덩이
+  { let sd = 11; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  for (const { a, b, side } of ROAD_PLANTERS) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, nx = uz * side, nz = -ux * side, w = 1.0, n = Math.max(1, Math.round(L / 2)), seg = L / n;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) * seg, x = a[0] + ux * t + nx * w / 2, z = a[1] + uz * t + nz * w / 2;
+      const y0 = Math.min(H(x - ux * seg / 2, z - uz * seg / 2), H(x + ux * seg / 2, z + uz * seg / 2)) - 0.15, top = H(x, z) + 0.45;
+      const g = new THREE.BoxGeometry(w, top - y0, seg + 0.01); g.rotateY(Math.atan2(ux, uz)); g.translate(x, (y0 + top) / 2, z); parts.push(colored(g, '#b8956a'));
+      for (let k = 0; k < 3; k++) {
+        const tt = t - seg / 2 + (k + 0.5) * seg / 3 + (rnd() - 0.5) * 0.2, sx = a[0] + ux * tt + nx * w / 2, sz = a[1] + uz * tt + nz * w / 2;
+        const r = 0.36 + rnd() * 0.1, sh = new THREE.IcosahedronGeometry(r, 1); sh.scale(1.3, 0.65, 1.2); sh.translate(sx, top + r * 0.3, sz);
+        parts.push(colored(sh, ['#6e3b3b', '#7d4b45', '#5c3533', '#86564a'][Math.floor(rnd() * 4)]));
+      }
+      props.push({ x, z, r: 0.6, h: 0.8 });
+    }
+  } }
   // 미래관 앞 마당 (MIRAE_PLAZA): 사발 화분(짙은 회색) 위 노란 국화 덩이, 노란 띠 두른 화강석 말뚝, 나무 밑 네모 쇠 틀
   {
     const M = MIRAE_PLAZA;
@@ -934,6 +955,12 @@ export function buildRest(data, terrain, opts = {}) {
         if (k % 2 === 0) props.push({ x, z, r: 0.6, h: ht });
       }
     }
+    { const [x0, x1] = WALK_HEDGE.front;
+      const zAt = (x) => { for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]]; if ((x - a[0]) * (x - b[0]) <= 0) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return P[0][1]; };
+      for (let x = x0; x <= x1 + 1e-6; x += 0.42) {
+        const z = zAt(x) - 0.98, g = new THREE.IcosahedronGeometry(0.3, 1); g.scale(1.25, 0.95, 0.85); g.translate(x, H(x, z) + 0.27, z);
+        parts.push(colored(g, ['#30461f', '#36502a', '#2c4220'][Math.floor(rnd() * 3)]));
+      } }
     const [tx, tz] = WALK_HEDGE.topiary, g = new THREE.IcosahedronGeometry(0.95, 2); g.scale(1, 1.55, 1); g.translate(tx, H(tx, tz) + 1.5, tz);
     parts.push(colored(g, '#355a24')); props.push({ x: tx, z: tz, r: 0.9, h: 3.0 });
   }
