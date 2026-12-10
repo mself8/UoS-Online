@@ -165,7 +165,7 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
   if (!G) return { group, surfaces, colliders, props };
   const { P, e } = G, H = (x, z) => terrain.heightAt(x, z), prof = profile(P);
-  const stone = [], wall = [], hedge = [], pots = [], bush = [];
+  const stone = [], wall = [], hedge = [], pots = [], bush = [], coping = [];
   const BUSH_TONES = ['#6f8a3a', '#56722f', '#41602c', '#7f9445', '#4b6a36'];
   const tint = (g, hex) => { const col = new THREE.Color(hex), n = g.attributes.position.count, arr = new Float32Array(n * 3); for (let t = 0; t < n; t++) { arr[t * 3] = col.r; arr[t * 3 + 1] = col.g; arr[t * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); if (g.attributes.normal) g.deleteAttribute('normal'); return g; };
   const m4 = new THREE.Matrix4(), X = new THREE.Vector3(e.tx, 0, e.tz), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(e.nx, 0, e.nz);
@@ -212,8 +212,32 @@ export function buildHqPlaza(G, terrain, opts = {}) {
     }
   }
   // 계단 발치 화단 돌벽 (P.footWalls): 꺾은선 토막마다 벽(안쪽 면이 선), 그 뒤 화단 쪽에 벽 높이 흙 화단 띠. 높이는 발치 마당에서 1m 남짓
+  // 벽은 꺾은선을 따라 한 덩어리로 잇는다 (꼭짓점마다 맞댄 이음, 앞면은 매끈하게 그늘): 360도 사진 2 서쪽 면에서 이 벽은 이음 없이 둥글게 굽은
+  // 밝은 회색 화강석 벽에 윗면 가를 짙은 돌띠가 두른다. 예전에는 토막마다 따로 놓은 상자라 꺾이는 데마다 상자 끝이 삐져나오고 높이가 계단처럼 끊겼다
+  const wallStrip = (Q, side, th, tops, lo) => { // lo: 밑 높이 (수 하나 또는 꼭짓점마다)
+    const n = Q.length, nrm = (p, q) => { const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1; return [-dz / L * side, dx / L * side]; };
+    const O = Q.map((b, i) => {
+      const n1 = nrm(Q[Math.max(0, i - 1)], Q[Math.max(1, i)]), n2 = nrm(Q[Math.min(n - 2, i)], Q[Math.min(n - 1, i + 1)]);
+      let mx = n1[0] + n2[0], mz = n1[1] + n2[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+      const k = th / Math.max(0.5, mx * n1[0] + mz * n1[1]); return [b[0] + mx * k, b[1] + mz * k];
+    });
+    const pos = [], idx = [], quadStrip = (A, ya, B, yb, flip) => { // 꼭짓점 줄 둘 (A 줄 높이 ya[i], B 줄 높이 yb[i]) 사이 면
+      const v0 = pos.length / 3;
+      for (let i = 0; i < n; i++) pos.push(A[i][0], ya[i], A[i][1], B[i][0], yb[i], B[i][1]);
+      for (let i = 0; i + 1 < n; i++) { const a0 = v0 + i * 2, a1 = a0 + 2; if (flip) idx.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1); else idx.push(a0, a0 + 1, a1, a1, a0 + 1, a1 + 1); }
+    };
+    const bot = Array.isArray(lo) ? lo : Q.map(() => lo);
+    quadStrip(Q, bot, Q, tops, side < 0); quadStrip(Q, tops, O, tops, side < 0); quadStrip(O, tops, O, bot, side < 0);
+    for (const i of [0, n - 1]) { // 두 끝 마구리
+      const v0 = pos.length / 3; pos.push(Q[i][0], bot[i], Q[i][1], Q[i][0], tops[i], Q[i][1], O[i][0], tops[i], O[i][1], O[i][0], bot[i], O[i][1]);
+      if ((i === 0) === (side < 0)) idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); else idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2));
+    g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
   for (const W of P.footWalls || []) {
-    const Q = W.pts, th = 0.35, bed = 1.6, N = Q.length - 1;
+    const Q = W.pts, th = 0.35, bed = 1.6, N = Q.length - 1, segTop = [];
+    let wallLo = Infinity;
     for (let i = 0; i < N; i++) {
       const p = Q[i], q = Q[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len;
       const nx = -tz * W.side, nz = tx * W.side; // 화단 쪽
@@ -222,7 +246,7 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       for (const [sx, sz] of [p, q, [p[0] + nx * bed, p[1] + nz * bed], [q[0] + nx * bed, q[1] + nz * bed]]) { const y = H(sx, sz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
       const top = Math.max(hi + 0.45, P.foot + 1.05 - 0.15 * (i + 0.5) / N);
       const rot = Math.atan2(tx, tz);
-      const wg = new THREE.BoxGeometry(th, top - lo + 0.4, len + th); wg.rotateY(rot); wg.translate(mx, (top + lo - 0.4) / 2, mz); wall.push(wg);
+      segTop.push(top); wallLo = Math.min(wallLo, lo - 0.4);
       const bg = new THREE.BoxGeometry(bed, top - lo + 0.35, len + 0.2); bg.rotateY(rot); bg.translate(mx + nx * (th / 2 + bed / 2), (top - 0.05 + lo - 0.4) / 2, mz + nz * (th / 2 + bed / 2)); hedge.push(bg);
       const c = [[p[0], p[1]], [q[0], q[1]], [q[0] + nx * (th + bed), q[1] + nz * (th + bed)], [p[0] + nx * (th + bed), p[1] + nz * (th + bed)]];
       colliders.push({ pts: c, minx: Math.min(...c.map((r) => r[0])), maxx: Math.max(...c.map((r) => r[0])), minz: Math.min(...c.map((r) => r[1])), maxz: Math.max(...c.map((r) => r[1])), top: top + 0.3 });
@@ -235,6 +259,11 @@ export function buildHqPlaza(G, terrain, opts = {}) {
         bush.push(tint(gb, BUSH_TONES[Math.floor(rr * 997) % BUSH_TONES.length]));
       }
     }
+    const tops = Q.map((_, j) => Math.max(segTop[Math.max(0, j - 1)], segTop[Math.min(N - 1, j)])); // 꼭짓점 높이: 옆 토막 가운데 높은 쪽 (화단 흙이 벽 위로 나오지 않게)
+    wall.push(wallStrip(Q, W.side, th, tops, wallLo));
+    // 윗면 돌띠: 벽보다 앞뒤로 3cm 넓고 8cm 두께
+    const Qc = Q.map((p, j) => { const q = Q[Math.min(N, j + 1)], r = Q[Math.max(0, j - 1)], dx = q[0] - r[0], dz = q[1] - r[1], L = Math.hypot(dx, dz) || 1; return [p[0] + dz / L * W.side * 0.03, p[1] - dx / L * W.side * 0.03]; });
+    coping.push(wallStrip(Qc, W.side, th + 0.06, tops.map((t) => t + 0.06), tops.map((t) => t - 0.02)));
   }
   // 서쪽 옹벽 위 보도: 광장 높이 판 하나 (옹벽 쪽 콘크리트 띠 + 주차장 쪽 벽돌 띠). 옹벽 쪽과 북쪽 끝(계단 밖)에는 얇은 벽을 두어
   // 아래 차도·풀밭에서 뛰어오르지 않게 한다. 남쪽 끝 5m (횡단보도로 꺾이는 곳)와 주차장 쪽은 열어 둔다
@@ -351,7 +380,8 @@ export function buildHqPlaza(G, terrain, opts = {}) {
     group.add(m);
   };
   add(stone, new THREE.MeshStandardMaterial({ color: '#c6c2b8', roughness: 0.85 }), '계단');
-  add(wall, new THREE.MeshStandardMaterial({ color: '#bfb6a2', roughness: 0.8 }), '화단 벽');
+  add(wall, new THREE.MeshStandardMaterial({ color: '#b9b7b0', roughness: 0.8 }), '화단 벽'); // 사진 2: 밝은 회색 화강석 (예전 누런 베이지)
+  add(coping, new THREE.MeshStandardMaterial({ color: '#8e8c86', roughness: 0.7 }), '화단 벽 윗돌');
   add(walk, new THREE.MeshStandardMaterial({ color: '#c8c4bb', roughness: 0.85 }), '서쪽 옹벽 보도');
   add(brick, new THREE.MeshStandardMaterial({ color: '#ad6f5c', roughness: 0.9 }), '서쪽 보도 벽돌');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }), '철쭉');
