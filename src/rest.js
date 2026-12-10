@@ -323,6 +323,8 @@ const circle = (x, z, r, n = 24) => Array.from({ length: n }, (_, k) => [x + Mat
 export function planRest(data) {
   const keep = [circle(XMAS.x, XMAS.z, XMAS.clear)];
   for (const [x, z] of BLVD_TABLES) keep.push([[x - 1.3, z - 1.3], [x + 1.3, z - 1.3], [x + 1.3, z + 1.3], [x - 1.3, z + 1.3]]); // 중앙로 피크닉 테이블
+  keep.push([[SUNBEDS.x - 1.2, SUNBEDS.stones[0] - 0.5], [SUNBEDS.x + 2.8, SUNBEDS.stones[0] - 0.5], [SUNBEDS.x + 2.8, SUNBEDS.stones[1] + 0.5], [SUNBEDS.x - 1.2, SUNBEDS.stones[1] + 0.5]]); // 자주터 선베드 줄과 앞 징검돌
+  for (const x1 of JAJU_LONG.x) { const x0 = x1 - JAJU_LONG.mod * JAJU_LONG.n, z = JAJU_LONG.z, m = JAJU_LONG.d / 2 + 0.5; keep.push([[x0 - 0.5, z - m], [x1 + 0.5, z - m], [x1 + 0.5, z + m], [x0 - 0.5, z + m]]); } // 자주터 긴 벤치
   // 인문학관 서쪽 정원: 포장 띠와 마당 (나무를 두지 않는다), 돌 테두리 원 자리
   for (const P of [INMUN.walk, INMUN.plaza]) { data.areas.push({ t: 'area:paved', pts: P.map((q) => q.slice()), campus: true }); keep.push(P.map((q) => q.slice())); }
   data.areas.push({ t: 'area:dirt', pts: JAJU_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_YARD.map((q) => q.slice())); // walkOpen: 안을 지나는 보행로 띠도 안 깐다 (paths.js)
@@ -423,7 +425,20 @@ function latticeBenchGeo() {
   return mergeGeometries(out);
 }
 // 선베드: 나무 살 (폭 0.62m, 길이 1.95m). 지역 +z 가 발 쪽, 머리 쪽(-z) 등판이 35° 들린다. 다리는 짧은 나무 받침
-const SUNBEDS = { x: -75.2, z: [-92.6, -90.9, -89.2, -87.5], rot: Math.PI / 2, path: [-95.5, -84.5] }; // rot: 발 쪽이 동쪽(+x)
+// 사용자 2026-12-10 "간격이 좀 더 벌어져야 되고, 건공관 쪽으로 뒤로, 거의 인도 가깝게. 왼쪽부터 두 개짜리(붙어 있음), 한 개, 두 개, 한 개 총 4개":
+//   서쪽 보도(OSM 보도, 이 둘레 가운데 x ≈ -90.5) 바로 동쪽에 머리를 두고, 잔디에서 바라볼 때 왼쪽(남쪽)부터 2·1·2·1 묶음.
+//   붙은 둘은 가운데끼리 0.64m, 묶음 사이 틈 2.2m. 앞(동쪽)에 징검돌이 남북으로 지나 긴 벤치 앞 징검돌(JAJU_LONG)과 만난다
+const SUNBEDS = { x: -88.2, z0: -84.9, groups: [2, 1, 2, 1], pair: 0.64, gap: 2.2, rot: Math.PI / 2, stones: [-96.0, -81.3] }; // rot: 발 쪽이 동쪽(+x)
+const SUNBED_Z = SUNBEDS.groups.reduce((out, n, i) => {
+  let z = out.length ? out[out.length - 1] - (SUNBEDS.gap + 0.62) : SUNBEDS.z0; // 묶음 사이: 판 폭 0.62 + 틈
+  for (let k = 0; k < n; k++) { if (k) z -= SUNBEDS.pair; out.push(z); }
+  return out;
+}, []);
+// 자주터 긴 벤치 세 개 (사용자 2026-12-10 사진 IMG_6855·6856, "긴 벤치가 세 개 있어, 그 앞에 있는 돌다리로 반영해 줘"):
+//   잔디 남쪽 가 나무 띠 앞에 동서로 놓인 짙은 밤색 나무 상자 벤치(등받이 없음). 잔디 쪽(북쪽)에 판석 징검돌이 한 줄로 바짝 붙어 지난다.
+//   사진은 동쪽 끝(퍼걸러 쪽 벽돌 길)에서 서쪽을 보고 찍었다: 왼쪽 나무 띠 너머 21세기관, 멀리 건설공학관과 주차장 차들.
+//   벤치 하나는 2.1m 마디 넷(약 8.4m), 사이 틈은 사진 원근과 구글 위성(겨울) 그늘 줄(x -79 ~ -43)로 어림 5.5m
+const JAJU_LONG = { z: -79.3, d: 0.6, h: 0.46, mod: 2.1, n: 4, x: [-42.0, -55.9, -69.8], stoneZ: -80.3, stones: [-39.5, -85.0] }; // x: 벤치마다 동쪽 끝
 function sunbedGeo() {
   const slat = '#7c5a3c', slat2 = '#86623f', leg = '#5e4430', out = [];
   for (let k = 0; k < 9; k++) out.push(colored(box(0.62, 0.035, 0.1, 0, 0.3, 0.05 + k * 0.12), k % 2 ? slat : slat2)); // 다리 쪽 평판 (z 0 ~ 1.1)
@@ -742,16 +757,39 @@ export function buildRest(data, terrain, opts = {}) {
   }
   // 11) 자주터 선베드 (보수공사 '특히 자주터에 있는 눕는 의자'): 블로그 사진(2024-09, 2026-09, /workspace/uos-online-research/photos/benches-lounge)
   //   나무 살 눕는 의자 여럿이 나란히, 머리 쪽이 비스듬히 들리고 다리 쪽은 낮게 평평. 누워 보면 앞에 징검돌 줄과 넓은 잔디, 멀리 등나무 퍼걸러.
-  //   그래서 자주터 가운데 잔디(world.js OPEN_LAWNS, x -73 ~ -37) 서쪽 가 나무 그늘(x -86 ~ -74)에 동쪽(퍼걸러 쪽)을 보고 놓는다. 자리는 사진 어림
-  for (const z of SUNBEDS.z) {
+  //   그래서 자주터 잔디 서쪽 가 나무 그늘에 동쪽(퍼걸러 쪽)을 보고 놓는다. 자리와 묶음은 사용자 2026-12-10 설명 (SUNBEDS)
+  for (const z of SUNBED_Z) {
     const x = SUNBEDS.x, y = H(x, z);
     parts.push(place(sunbedGeo(), x, y, z, SUNBEDS.rot));
     seats.push({ x, y, z, rot: SUNBEDS.rot, kind: 'lounger' });
     props.push({ x: x - Math.sin(SUNBEDS.rot) * 0.4, z: z - Math.cos(SUNBEDS.rot) * 0.4, r: 0.35, h: 0.5 });
   }
-  for (let z = SUNBEDS.path[0]; z <= SUNBEDS.path[1]; z += 1.15) { // 선베드 앞 징검돌 (남북 줄, 돌은 동서로 길다)
+  // 징검돌: 사진(benches-lounge/02, IMG_6855)처럼 판석 사이가 0.18m 쯤으로 촘촘하다
+  for (let z = SUNBEDS.stones[0]; z <= SUNBEDS.stones[1]; z += 0.6) { // 선베드 앞 (남북 줄, 돌은 동서로 길다)
     const x = SUNBEDS.x + 2.0, y = H(x, z);
     parts.push(colored(box(1.3, 0.08, 0.42, x, y + 0.02, z), '#d3cfc4'));
+  }
+  for (let x = JAJU_LONG.stones[0]; x >= JAJU_LONG.stones[1]; x -= 0.6) { // 긴 벤치 앞 (동서 줄, 돌은 남북으로 길다)
+    const z = JAJU_LONG.stoneZ, y = H(x, z);
+    parts.push(colored(box(0.42, 0.08, 1.0, x, y + 0.02, z), '#d3cfc4'));
+  }
+  // 12) 자주터 긴 벤치 세 개 (JAJU_LONG): 위는 길이 방향 판 넷, 옆은 세로 판 (짙은 밤색), 2.1m 마디마다 어두운 이음. 판 위는 평평하게 두고 낮은 쪽은 땅에 묻는다
+  for (const x1 of JAJU_LONG.x) {
+    const { z, d, h, mod, n } = JAJU_LONG, L = mod * n, x0 = x1 - L, cx = (x0 + x1) / 2;
+    const y = Math.min(H(x0, z), H(x1, z), H(cx, z)), top = Math.max(H(x0, z), H(x1, z), H(cx, z)) + h, hh = top - y;
+    const g = [colored(box(L - 0.04, hh - 0.03, d - 0.04, 0, (hh - 0.03) / 2, 0), '#3f221c')]; // 속
+    for (let k = 0; k < 4; k++) g.push(colored(box(L, 0.03, d / 4 - 0.006, 0, hh - 0.015, -d / 2 + d / 8 + k * d / 4), k % 2 ? '#5d3329' : '#653a2e')); // 위판
+    for (let m = 0; m <= n; m++) g.push(colored(box(0.012, 0.032, d + 0.004, -L / 2 + m * mod, hh - 0.015, 0), '#2e1813')); // 마디 이음 (위)
+    const pw = mod / 14;
+    for (const s of [-1, 1]) for (let i = 0; i < n * 14; i++) { // 옆 세로 판 (마디마다 14장)
+      const edge = i % 14 === 0;
+      g.push(colored(box(pw - (edge ? 0.014 : 0.006), hh - 0.03, 0.02, -L / 2 + (i + 0.5) * pw, (hh - 0.03) / 2, s * (d / 2 - 0.01)), i % 2 ? '#552d24' : '#5c3127'));
+    }
+    for (const s of [-1, 1]) g.push(colored(box(0.02, hh - 0.03, d, s * (L / 2 - 0.01), (hh - 0.03) / 2, 0), '#552d24')); // 양 끝
+    parts.push(mergeGeometries(g).translate(cx, y, z));
+    for (let k = 0; k < 6; k++) { const sx = x0 + 0.7 + k * 1.4; seats.push({ x: sx, y: top - 0.475, z, rot: 0, kind: 'bench' }); } // 잔디(북쪽)를 보고 앉는다 (y: 다른 벤치처럼 판 = y + 0.475)
+    const P = [[x0, z - d / 2], [x1, z - d / 2], [x1, z + d / 2], [x0, z + d / 2]];
+    colliders.push({ pts: P, minx: x0, maxx: x1, minz: z - d / 2, maxz: z + d / 2, top, name: '자주터 긴 벤치' });
   }
   // 길가 표지판 (ROAD_SIGNS): 회색 기둥, 판 앞면은 그림, 뒷면은 같은 모양 회색
   const signMats = {}, signBack = {};

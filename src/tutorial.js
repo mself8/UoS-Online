@@ -1,11 +1,12 @@
 // 처음 조작 익히기 (사용자 2026-12-09 "처음에 조작법 가이드도 더 구체적으로 해줘 하나하나 플레이하면서 직접 만져볼 수 있게? (맨 처음 퀘스트에 넣어도 좋을 듯)", "alt 키도 넣어줘").
 // 프롤로그 첫 단계(대강당 앞 부스의 정송윤 선배에게 말 걸기) 동안 화면 위 카드가 조작을 하나씩 알려 주고, 해내면 ✅ 하고 다음으로 넘어간다.
-// 순서: 걷기 → 마우스로 둘러보기 → Alt 둘러보기 → 달리기 → 점프 → 지도 → 길 자동 따라가기(선배에게) → F 로 선배에게 말 걸기.
-// 휴대폰은 조이스틱·단추로 알려 주고 Alt 단계는 뺀다. 건너뛰기 단추가 있고, 끝내거나 건너뛰면 s.flags.tut 에 적어 다시 뜨지 않는다 (game.js update → tick)
+// 순서: 걷기 → 마우스로 둘러보기 → Alt 둘러보기 → V 1인칭 → 달리기 → 점프 → 지도 → 길 자동 따라가기(선배에게) → F 로 선배에게 말 걸기.
+// 휴대폰은 조이스틱·단추로 알려 주고 Alt·V 단계는 뺀다. 건너뛰기 단추가 있고, 끝내거나 건너뛰면 s.flags.tut 에 적어 다시 뜨지 않는다 (game.js update → tick)
 const STEPS = [
   { id: 'walk', key: 'W A S D', text: 'W A S D 키로 걸어 보세요', touch: '화면 왼쪽을 끌어 걸어 보세요', need: 4 },
   { id: 'look', key: '마우스', text: '화면을 한 번 클릭하고 마우스를 움직여 방향을 바꿔 보세요 (Esc 를 누르면 마우스가 풀려요)', touch: '화면 오른쪽을 끌어 둘러보세요', need: 1.2 },
   { id: 'alt', key: 'Alt', text: 'Alt 를 누른 채 마우스를 움직이면 걷는 방향은 그대로 두고 둘러봐요 (맥은 option)', desk: true, need: 0.8 },
+  { id: 'fp', key: 'V', text: 'V 를 누르면 1인칭으로 봐요. 한 번 더 눌러 돌아와 보세요', desk: true }, // 사용자 2026-12-10 "v키도 처음 튜토리얼에 넣어줘"
   { id: 'run', key: 'Shift', text: 'Shift 를 누른 채 걸으면 달려요', touch: '오른쪽 아래 [달리기]를 켜고 걸어 보세요', need: 1.2 },
   { id: 'jump', key: 'Space', text: 'Space 로 점프해 보세요', touch: '오른쪽 아래 ⤒ 단추로 점프해 보세요' },
   { id: 'map', key: 'M', text: 'M 으로 지도를 열고, 한 번 더 눌러 닫아 보세요', touch: '오른쪽 🗺️ 단추로 지도를 열고 닫아 보세요' },
@@ -33,6 +34,7 @@ export class Tutorial {
     if (S.id === 'run' && p.running) T.v += dt;
     if (S.id === 'jump' && !p.onGround && p.vy > 0) T.v = 1;
     if (S.id === 'map') { if (g.mapOpen) T.open = true; else if (T.open) T.v = 1; }
+    if (S.id === 'fp') { if (cam.fp) T.on = true; else if (T.on) T.v = 1; } // 켰다가 다시 끄면
     if (S.id === 'auto' && g.autoOn) T.v = 1;
     const prog = Math.min(1, T.v / (S.need || 1));
     this.el.querySelector('.tut-bar i').style.width = `${Math.round(prog * 100)}%`;

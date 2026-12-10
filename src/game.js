@@ -416,6 +416,12 @@ export class Game {
       { label: `🔵 ${sq ? `서브 퀘스트 · ${sq.title}` : `파란 길 · ${d?.name || '고른 곳'}`}`, cls: 'primary', onClick: () => this.toggleAuto(true, '', false, 'blue') },
       { label: '닫기' }]);
   }
+  // 1인칭 (V, 사용자 2026-12-10 "1인칭 기능도 넣을까? 단축키 v 누르면 1인칭 되는"): 카메라만 바뀌고 걷기·F·손은 그대로 (player.js FollowCam.fp)
+  toggleFP() {
+    const on = !this.cam.fp;
+    this.cam.setFP(on);
+    this.toast(on ? '👁️ 1인칭으로 봐요 · V 를 한 번 더 누르면 돌아와요' : '🧍 3인칭으로 돌아왔어요');
+  }
   toggleAuto(on = !this.autoOn, why = '', quiet = false, pick = null) {
     if (on && !this.autoOn && !pick) { const A = this.autoPaths(); if (A.blue && A.yellow) return this.autoChoose(); }
     this.autoPick = on ? pick : null;
@@ -693,6 +699,7 @@ export class Game {
       if (k('t', 'ㅅ')) this.browseOpen(() => this.openTimetable());
       if (k('q', 'ㅂ')) this.browseOpen(() => this.openQuestList()); // 퀘스트 보기 (사용자 2026-12-09: 퀘스트 칸 접기·펼치기는 ▲ 클릭으로만)
       if (k('g', 'ㅎ')) this.toggleAuto(); // 자동 길 따라가기 켜고 끄기 (교수님·송윤 2026-12-08)
+      if (k('v', 'ㅍ')) this.toggleFP(); // 1인칭 켜고 끄기 (사용자 2026-12-10)
       if (k('escape')) this.openSystem(); // 메뉴 (처음 화면으로, 저장, 계절 …)
     } else if (k('escape')) { this.closeModal(); this.closeMap(); }
     else if (this.modalOpen) {
@@ -845,7 +852,7 @@ export class Game {
     this.advance(MIN);
     await D.fade(true, { ms: 600 });
     D.end();
-    this.player.pos.set(seat.x + Math.sin(seat.rot) * 1.1 - Math.cos(seat.rot) * 0.9, seat.y, seat.z + Math.cos(seat.rot) * 1.1 + Math.sin(seat.rot) * 0.9);
+    this.player.pos.set(seat.x + Math.sin(seat.rot) * 1.75, seat.y, seat.z + Math.cos(seat.rot) * 1.75); // 발 쪽 앞 (옆은 붙은 선베드가 있을 수 있다, rest.js SUNBEDS)
     this.player.heading = seat.rot;
     await D.fade(false, { ms: 600 });
     this.toast(`☁️ 한숨 돌렸다 · ${MIN}분이 지났어요`, 'good');

@@ -406,15 +406,23 @@ export class FollowCam {
     this.dist = 5.5; // 배틀그라운드식: 어깨 너머 가까이 (휠로 3~40m)
     this.cur = 5.5;
     this.target = new THREE.Vector3();
+    this.fp = false; // 1인칭 (V, 사용자 2026-12-10 "1인칭 기능도 넣을까? 단축키 v 누르면 1인칭 되는"). 몸은 main.js 가 그릴 때만 숨긴다
+    this.fpEye = new THREE.Vector3();
+  }
+  setFP(on) {
+    if (on === this.fp) return;
+    this.fp = on;
+    if (on) { this.tpPitch = this.pitch; this.pitch = 0.06; this.free = null; } // 눈높이에서 거의 수평으로
+    else { this.pitch = this.tpPitch ?? 0.32; this.cur = 0.6; this.free = null; } // 머리 뒤에서 제 거리로 물러난다
   }
   // 걷는 방향의 기준: Alt 둘러보기 중이면 누를 때의 방향 (main.js → Player.update)
   get moveYaw() { return this.free ? this.free.yaw : this.yaw; }
-  update(dt, input, focus) {
+  update(dt, input, focus, eyeY) {
     // Alt 를 누르고 있는 동안 둘러보기 (사용자 2026-12-07, 배틀그라운드 자유 시점): 카메라만 돌고 걷는 방향은 그대로, 떼면 제자리로
     const alt = !!input.keys?.has('alt');
     if (alt) this.free ||= { yaw: this.yaw, pitch: this.pitch };
     this.yaw -= input.look.dx * 0.005;
-    const lo = this.minPitch, p = Math.min(1.25, this.pitch + input.look.dy * 0.004);
+    const lo = this.fp ? -1.35 : this.minPitch, p = Math.min(1.25, this.pitch + input.look.dy * 0.004); // 1인칭은 하늘까지 올려다본다
     this.pitch = p >= lo ? p : this.pitch < lo ? Math.max(p, this.pitch + (lo - this.pitch) * Math.min(1, dt * 3)) : lo; // 한계가 다시 오르면 끊지 않고 천천히 돌아온다
     if (!alt && this.free) {
       const d = Math.atan2(Math.sin(this.free.yaw - this.yaw), Math.cos(this.free.yaw - this.yaw)), k = Math.min(1, dt * 12); // 가까운 쪽으로 돈다
@@ -422,6 +430,13 @@ export class FollowCam {
       if (Math.abs(d) < 0.01 && Math.abs(this.free.pitch - this.pitch) < 0.01) { this.yaw = this.free.yaw; this.pitch = this.free.pitch; this.free = null; }
     }
     this.dist = Math.min(40, Math.max(3, this.dist + input.zoom * 1.2));
+    if (this.fp) { // 1인칭: 눈자리(main.js 가 몸 높이로 준다)에서 3인칭 카메라가 보던 쪽을 본다
+      const e = this.fpEye.set(focus.x, eyeY ?? focus.y + 1.64, focus.z), cp = Math.cos(this.pitch);
+      this.target.copy(e);
+      this.camera.position.copy(e);
+      this.camera.lookAt(e.x - Math.sin(this.yaw) * cp, e.y - Math.sin(this.pitch), e.z - Math.cos(this.yaw) * cp);
+      return;
+    }
     // 어깨 너머 (배틀그라운드식): 바라보는 점을 캐릭터 오른쪽 0.55m 로 옮겨 화면 가운데 점이 머리에 겹치지 않게. 오른쪽 단추(조준)면 2.4m 로 당긴다
     const sh = 0.55;
     this.target.lerp(new THREE.Vector3(focus.x + Math.cos(this.yaw) * sh, focus.y + 1.6, focus.z - Math.sin(this.yaw) * sh), Math.min(1, dt * 12));

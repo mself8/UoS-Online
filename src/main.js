@@ -368,7 +368,7 @@ async function boot() {
     } else {
       setNear(0.3);
       player.update(dt, input, cam.moveYaw); // Alt 둘러보기 중이면 누를 때 방향 (FollowCam.moveYaw)
-      cam.update(dt, input, player.pos);
+      cam.update(dt, input, player.pos, player.obj.position.y + 1.64); // 1인칭 눈높이: 따릉이·앉기도 몸 높이를 따른다 (머리 가운데 1.655)
       crowd.update(dt, camera, { hour: game.hour, wd: game.weekday, t: game.s.t, term: game.term });
       cats.update(dt, player.pos);
       people.update(dt, player.pos);
@@ -385,7 +385,11 @@ async function boot() {
     sky.position.copy(camera.position);
     sky.material.uniforms.time.value = now / 1000;
     updateLabels(mode === 'map' ? mapMode : null);
+    // 1인칭(V): 카메라가 눈자리에 있을 때만 내 몸을 숨기고 그린다. 장면 연출이 카메라를 옮기면 그대로 보인다
+    const fpHide = mode === 'play' && cam.fp && camera.position.distanceToSquared(cam.fpEye) < 1e-6, bodyWas = player.obj.visible;
+    if (fpHide) player.obj.visible = false;
     renderer.render(scene, camera);
+    if (fpHide) player.obj.visible = bodyWas;
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 1) { window.__uos.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   });
