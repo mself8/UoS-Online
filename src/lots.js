@@ -369,6 +369,16 @@ export function gradeLots(terrain, data) {
   }
   if (!data) return;
   const blds = data.buildings.filter((b) => b.pts.length >= 3 && !b.canopy);
+  // 건물 40m 칸 색인: 주차장 안 격자점마다 지도 전체 건물을 다 돌던 것을 그 칸 건물만 보게 (불러오기가 몇 초 걸렸다. 답은 같다)
+  const bIdx = new Map(), cellOf = (x, z) => Math.floor(x / 40) * 100003 + Math.floor(z / 40);
+  for (const b of blds) {
+    let a = Infinity, c = Infinity, d = -Infinity, e = -Infinity;
+    for (const [x, z] of b.pts) { a = Math.min(a, x); d = Math.max(d, x); c = Math.min(c, z); e = Math.max(e, z); }
+    for (let i = Math.floor(a / 40); i <= Math.floor(d / 40); i++) for (let j = Math.floor(c / 40); j <= Math.floor(e / 40); j++) {
+      const k = i * 100003 + j; let L = bIdx.get(k); if (!L) bIdx.set(k, (L = [])); L.push(b);
+    }
+  }
+  const inBuilding = (x, z) => { const L = bIdx.get(cellOf(x, z)); return !!L && L.some((b) => pip(x, z, b.pts)); };
   const fit = (P) => { // z = a + b x + c z (가운데를 빼고 풀어 수치를 안정하게)
     const n = P.length, mx = P.reduce((s, p) => s + p.x, 0) / n, mz = P.reduce((s, p) => s + p.z, 0) / n, my = P.reduce((s, p) => s + p.y, 0) / n;
     let sxx = 0, szz = 0, sxz = 0, sxy = 0, szy = 0;
@@ -386,7 +396,7 @@ export function gradeLots(terrain, data) {
     const P = [];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = x0 + i * step, z = z0 + j * step;
-      if (!pip(x, z, a.pts) || blds.some((b) => pip(x, z, b.pts))) continue;
+      if (!pip(x, z, a.pts) || inBuilding(x, z)) continue;
       P.push({ x, z, y: h[j * nx + i], i: j * nx + i });
     }
     if (a.plane) { // [[x, z, y] × 3]: 세 점을 지나는 평면
