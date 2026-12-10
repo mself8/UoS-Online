@@ -42,7 +42,7 @@ import { PLACE_CARDS, QUEST_CARDS, TOUR_CARDS, PLACE_MENU_CARDS, PLACE_KNOW, pla
 import { portrait } from './portrait.js';
 import { runIdCard, showIdCard, runIdPlus } from './idcard.js';
 import { runTennis, runFreeThrow } from './court_games.js';
-import { runCafeteria, runPrint, runShop, runCafe, runScholar, runDiner, runWorkout, runStudy, runBookJob } from './facility.js';
+import { runCafeteria, runPrint, runShop, runCafe, runScholar, runDiner, runWorkout, runStudy, runBookJob, runKagong } from './facility.js';
 import { ROOMS, runRoom } from './story_room.js';
 import { Kiosk } from './kiosk.js';
 import { runBooth, BOOTH } from './photobooth.js';
@@ -85,7 +85,7 @@ export function hasSave() {
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
 const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -1353,6 +1353,21 @@ export class Game {
           s.money -= r.cost; this.advance(10); this.toast(`☕ ${r.hot ? '따뜻한' : '아이스'} ${a.drink || '커피'}로 카페인 충전 완료${r.xp ? ` · 경험치 +${r.xp}` : ''}`);
           if (r.xp) this.gainXP(r.xp); // 자리·진동벨 놀이 (eat_games.js seatBell)
           this.emit('action', { type: 'cafe', place: P.id }); this.refreshHUD(); this.save();
+        } };
+      }
+      case 'kagong': { // 카공 (facility.js runKagong, 사용자 2026-12-10 "카페 카공" 넣어줘): 아메리카노 → 콘센트 자리 → 네 시간 공부. 결제 뒤 ✕ 면 커피값만
+        const short = s.money < a.price;
+        return { label: a.label, sub: short ? `아메리카노 값 ${won(a.price)}이 모자라요` : `${won(a.price)} · 4시간`, disabled: short, onClick: async () => {
+          const r = await runKagong(this, P, a);
+          if (!r) return;
+          s.money -= r.cost;
+          if (r.focus == null) { this.advance(10); this.refreshHUD(); this.save(); return; }
+          this.advance(240);
+          (s.studyLog ||= []).push(this.day); if (s.studyLog.length > 20) s.studyLog.shift(); // 시험 준비 (열람실 공부와 같게)
+          const all = r.focus >= r.of;
+          this.gainXP(this.boost(30 + (r.plug ? 10 : 0) + (all ? 10 : 0))); // 콘센트 자리 +10, 알림을 다 맞게 처리하면 +10
+          this.toast(all ? '💻 아메리카노 한 잔으로 네 시간 집중! 경험치 +10' : '💻 카공 네 시간 끝! 오늘도 해냈어요', all ? 'gold' : '');
+          this.emit('study', 1); this.emit('action', { type: 'kagong', place: P.id }); this.refreshHUD(); this.save();
         } };
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)

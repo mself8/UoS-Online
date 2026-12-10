@@ -302,6 +302,7 @@ export const PLACES = [
   { id: 'irum', name: '카페 이룸·이루매샵', icon: '☕', b: '전농관', actions: [
     { type: 'cafe', label: '☕ 카페 이룸 아메리카노', drink: '아메리카노', price: 2500 },
     { type: 'shop', label: '🧸 이루매 굿즈샵 둘러보기', shop: 'goods' },
+    { type: 'kagong', label: '💻 카공하기 (아메리카노 한 잔)', price: 2500 }, // 서브 퀘스트 '카페에서 카공' (사용자 2026-12-10)
   ] },
   { id: 'sccafe', name: '학생회관 카페', icon: '☕', b: '학생회관', actions: [{ type: 'cafe', label: '☕ 1층 카페 라테', drink: '카페라테', price: 3000 }] },
   { id: 'sccu', name: '학생회관 CU', icon: '🏪', b: '학생회관', actions: [{ type: 'shop', label: '🏪 지하 1층 CU 편의점', shop: 'cvs' }] },
@@ -771,6 +772,8 @@ export const SIDE_QUESTS = [
   { id: 'festprep', title: '대동제 준비', desc: '자주터 우리 동아리 천막에서 대동제 부스를 준비해요. 시간 안에 따릉이로 물건을 나르고, 공연팀을 찾아요 · 동아리에 든 뒤에 할 수 있어요',
     goal: { parts: [['동아리 들기 (자주터 박람회 천막)', (g) => !!g.fun?.club(), 'jajuteo'], ['따릉이로 부스 물건 나르기', (g) => (g.s.flags.festprep || 0) >= 1, 'jajuteo'],
       ['공연팀 찾기', (g) => (g.s.flags.festprep || 0) >= 2, 'lawn'], ['부스에 알리기', (g) => (g.s.flags.festprep || 0) >= 3, 'jajuteo']] }, target: 'parts', reward: { xp: 50 } },
+  // 카페 카공 (사용자 2026-12-10 아이디어.md "카페 카공" 넣어줘): 아메리카노 한 잔 → 콘센트 자리 잡기(진동벨) → 네 시간 알림 놀이 (facility.js runKagong)
+  { id: 'kagong', title: '카페에서 카공', desc: '전농관 카페 이룸에서 아메리카노 한 잔 시키고, 콘센트 자리를 잡아 네 시간 카공해요', goal: { action: 'kagong' }, target: 'place:irum', reward: { xp: 30 } },
 ];
 
 export const WISHES = [

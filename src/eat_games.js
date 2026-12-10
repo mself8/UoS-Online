@@ -191,7 +191,7 @@ function pour(S, f, x, touch) {
 
 // C5 자리 잡기 + 진동벨 (카페): 자리표 12칸(사람·가방·빈자리, 콘센트 🔌). 가방 자리는 "자리 있어요~". 앉으면 바리스타가 번호를 부른다.
 //   비슷한 번호(47 ↔ 74, 41)가 섞여 나오고, 내 번호일 때만 '받으러 가기'. 틀리면 "47번 아니세요?" 하고 다시 앉는다. 놓치면 다시 부른다.
-//   hot: 따뜻한 음료면 true, 아이스면 false (놓쳤을 때 한 줄), 모르면 null. 돌려주는 값 { good(빈 콘센트 자리 + 한 번에 받기), line, tag }
+//   hot: 따뜻한 음료면 true, 아이스면 false (놓쳤을 때 한 줄), 모르면 null. 돌려주는 값 { good(빈 콘센트 자리 + 한 번에 받기), plug(콘센트 자리, 카공이 쓴다), line, tag }
 export function seatBell(S, { touch = false, hot = null } = {}) {
   return new Promise((resolve) => {
     const seats = shuffle([...Array(4).fill('person'), ...Array(3).fill('bag'), ...Array(5).fill('')]).map((who) => ({ who, plug: false }));
@@ -260,7 +260,7 @@ export function seatBell(S, { touch = false, hot = null } = {}) {
       fin = true; unhook();
       const late = missed ? (hot === true ? '조금 식었다' : hot === false ? '얼음이 조금 녹았다' : '조금 늦게 받았다') : '';
       const line = [plug ? '콘센트 자리 득템!' : '', wrong ? '번호를 잘못 봐서 한 번 더 다녀왔다' : late || '번호 듣자마자 받았다'].filter(Boolean).join(' ');
-      resolve({ good: plug && !wrong, line, tag: '콘센트 자리 득템' });
+      resolve({ good: plug && !wrong, plug, line, tag: '콘센트 자리 득템' });
     };
   });
 }
