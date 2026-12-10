@@ -609,16 +609,53 @@ function paintGroundBody(g, ge, r, o, y0) {
     grd.addColorStop(0, '#1f2226'); grd.addColorStop(1, '#3a3d40');
     g.fillStyle = grd; g.fillRect(0, y0, W, F);
     if (kind === 'arcade') glassRect(g, ge, r, { ...o, glass: [shade(o.glass[0], -0.3), shade(o.glass[1], -0.35)] }, 0, y0 + F * 0.22, W, F * 0.72, 0.6, 12, frame);
-    else for (let b = 0; b < 4; b++) if (r() < 0.6) { // 주차된 차
-      const cx = b * BAY + 30 + r() * 30, cc = ['#e8e8e8', '#202326', '#8d9298', '#3c5a8a', '#b0362e'][Math.floor(r() * 5)];
-      g.fillStyle = cc; g.fillRect(cx, y0 + F * 0.62, 62, F * 0.26); g.fillRect(cx + 10, y0 + F * 0.5, 40, F * 0.14);
-    }
+    else paintPilotiBays(g, ge, r, y0, F);
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y0, W, 8);
     for (let b = 0; b <= 4; b++) { // 기둥
       const x = b * BAY - 9;
       paintMaterial(g, r, o, o.mat === 'brick' ? 'brick' : 'plain', o.wall, Math.max(0, x), y0, 18, F);
       g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 15, y0, 3, F);
     }
+  }
+}
+
+// 다세대 빌라 1층 필로티 주차장 (길에서 들여다본 모습): 형광등 달린 천장, 어두운 안쪽 벽, 바닥 주차선,
+// 칸마다 코를 안쪽으로 넣고 선 차의 뒷모습(뒷유리, 빨간 미등, 흰 번호판, 바퀴) 또는 공동현관 유리문.
+// 예전엔 검은 면에 색 네모 둘(차 옆모습)이라 가까이서 보면 무엇인지 알 수 없었다. 칸(BAY 128px) = 3.4m, 층(128px) = 3m 남짓
+function paintPilotiBays(g, ge, r, y0, F) {
+  const W = FW, px = BAY / 3.4, py = F / 3.0; // m 당 px
+  g.fillStyle = '#6a6d70'; g.fillRect(0, y0, W, F * 0.13); // 천장 (형광등 빛)
+  g.fillStyle = '#3c3f43'; g.fillRect(0, y0 + F * 0.13, W, F * 0.75); // 안쪽 벽
+  g.fillStyle = 'rgba(255,255,255,.05)'; for (let x = 0; x < W; x += 32) g.fillRect(x, y0 + F * 0.13, 1, F * 0.75); // 벽 판 이음
+  g.fillStyle = '#56585b'; g.fillRect(0, y0 + F * 0.88, W, F * 0.12); // 바닥
+  let door = Math.floor(r() * 4);
+  for (let b = 0; b < 4; b++) {
+    const bx = b * BAY;
+    g.fillStyle = '#eef0f0'; g.fillRect(bx + BAY * 0.3, y0 + F * 0.045, BAY * 0.4, 3); // 천장 형광등
+    ge.fillStyle = 'rgba(235,245,255,.9)'; ge.fillRect(bx + BAY * 0.3, y0 + F * 0.045, BAY * 0.4, 3);
+    g.fillStyle = 'rgba(240,240,230,.55)'; g.fillRect(bx + 4, y0 + F * 0.93, 3, F * 0.07); // 주차선 끝
+    if (b === door) { // 공동현관: 유리문 두 짝, 안은 밝은 계단실
+      const dw = 1.6 * px, dh = 2.2 * py, dx = bx + (BAY - dw) / 2, dy = y0 + F * 0.88 - dh;
+      g.fillStyle = '#6f6a60'; g.fillRect(dx - 4, dy - 4, dw + 8, dh + 4);
+      g.fillStyle = '#9fb0b8'; g.fillRect(dx, dy, dw, dh);
+      ge.fillStyle = 'rgba(255,236,190,.7)'; ge.fillRect(dx, dy, dw, dh);
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(dx + 3, dy + 3, dw * 0.18, dh - 6);
+      g.fillStyle = '#3d4246'; g.fillRect(dx + dw / 2 - 1, dy, 2, dh); g.fillRect(dx, dy + dh * 0.45, dw, 2);
+      g.fillStyle = '#b8b2a4'; g.fillRect(dx + dw + 8, dy + dh * 0.35, 0.5 * px, 0.6 * py); // 우편함
+      door = -1; continue;
+    }
+    if (r() < 0.25) continue; // 빈 칸
+    const cw = (1.75 + r() * 0.1) * px, ch = (1.45 + r() * 0.25) * py, cx = bx + (BAY - cw) / 2 + (r() - 0.5) * 10, fy = y0 + F * 0.97;
+    const cc = ['#e9eaea', '#e9eaea', '#1d2023', '#8e9398', '#5d6266', '#2f4a6e', '#9b2c26'][Math.floor(r() * 7)];
+    g.fillStyle = '#141516'; g.fillRect(cx + cw * 0.06, fy - 0.35 * py, cw * 0.2, 0.35 * py); g.fillRect(cx + cw * 0.74, fy - 0.35 * py, cw * 0.2, 0.35 * py); // 바퀴
+    const by = fy - ch, bodyTop = by + ch * 0.42;
+    g.fillStyle = cc; // 몸통 (위는 좁은 지붕)
+    g.beginPath(); g.moveTo(cx, fy - 0.25 * py); g.lineTo(cx, bodyTop + 4); g.lineTo(cx + cw * 0.14, by + 3); g.lineTo(cx + cw * 0.86, by + 3); g.lineTo(cx + cw, bodyTop + 4); g.lineTo(cx + cw, fy - 0.25 * py); g.closePath(); g.fill();
+    g.fillStyle = '#1b2228'; g.fillRect(cx + cw * 0.17, by + ch * 0.1, cw * 0.66, ch * 0.28); // 뒷유리
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(cx + cw * 0.2, by + ch * 0.12, cw * 0.2, ch * 0.08);
+    g.fillStyle = '#c21f1f'; g.fillRect(cx + 2, bodyTop + 6, cw * 0.17, ch * 0.1); g.fillRect(cx + cw * 0.83 - 2, bodyTop + 6, cw * 0.17, ch * 0.1); // 미등
+    g.fillStyle = '#f2f2ee'; g.fillRect(cx + cw * 0.38, bodyTop + ch * 0.2, cw * 0.24, ch * 0.09); // 번호판
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(cx, fy - 0.3 * py, cw, 0.08 * py); // 범퍼 그늘
   }
 }
 
