@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 const EXITS = [
-  { no: 2, w0: [-67.6, -750.1], w1: [-107.6, -724.1], s0: 24.0, board: -8 }, // 벽 꼭짓점 두 개 (오르는 쪽으로), 아래 끝이 w0 에서 몇 m
+  { no: 2, w0: [-67.6, -750.1], w1: [-107.6, -724.1], s0: 24.0, board: -8, bay: [-3.8, -19.8] }, // 벽 꼭짓점 두 개 (오르는 쪽으로), 아래 끝이 w0 에서 몇 m
   { no: 1, w0: [-157.8, -746.9], w1: [-133.6, -762.1], s0: 1.5 },
 ];
 const RISE = 3.6, FLAT0 = 1.0, RUN = RISE / Math.tan(Math.PI / 6), LAND = 1.8, LEN = FLAT0 + RUN + LAND; // 30° 기울기
@@ -43,6 +43,20 @@ const boardTex = () => canvasTex(1024, 330, (x, w, h) => {
   x.fillRect(w / 2 - 300, 162, 600, 4);
   x.font = `700 62px ${FONT}`; x.fillText('Hoegi Station | 回基驛', w / 2, 212);
   x.font = `700 56px ${FONT}`; x.fillText('(경희대앞)', w / 2, 284);
+});
+// 2번 출구 옆 1층 트인 기둥칸 (같은 사진 112252·112402): 계단 아래 끝 아치 바로 옆부터 굵은 네모 기둥 셋이 받친 1층 통로가 길 쪽으로 트여 있고,
+//   안은 어둡다 (천장 형광등 줄, 안쪽 벽 아래 유리문·창 줄). 벽 앞에 안쪽 모습을 그린 판을 붙이고 기둥을 세운다 (안으로 걸어 들어가지는 못한다)
+const BAYH = 3.0;
+const bayTex = (len) => canvasTex(1024, 200, (x, w, h) => {
+  const c = x.createLinearGradient(0, 0, 0, h * 0.22); c.addColorStop(0, '#24272b'); c.addColorStop(1, '#34383d'); x.fillStyle = c; x.fillRect(0, 0, w, h * 0.22);
+  x.fillStyle = '#e9f1f5'; const n = Math.round(len / 2.2);
+  for (let i = 0; i < n; i++) { const cx = (i + 0.5) * w / n; x.fillRect(cx - 22, h * 0.07, 44, 4); x.fillRect(cx - 16, h * 0.16, 32, 3); }
+  const b = x.createLinearGradient(0, h * 0.22, 0, h * 0.82); b.addColorStop(0, '#1a1d21'); b.addColorStop(1, '#2c3136'); x.fillStyle = b; x.fillRect(0, h * 0.22, w, h * 0.6);
+  x.fillStyle = '#2a4f86'; x.fillRect(w * 0.58, h * 0.33, w * 0.12, h * 0.07); // 안쪽 파란 안내판
+  const m = Math.round(len / 1.4);
+  for (let i = 0; i < m; i++) { const x0 = i * w / m; x.fillStyle = '#56707e'; x.fillRect(x0 + 4, h * 0.48, w / m - 8, h * 0.32); x.fillStyle = 'rgba(210,230,240,.25)'; x.fillRect(x0 + 6, h * 0.5, 6, h * 0.28); }
+  x.fillStyle = '#8f979c'; x.fillRect(0, h * 0.46, w, 3);
+  const f = x.createLinearGradient(0, h * 0.82, 0, h); f.addColorStop(0, '#5d6062'); f.addColorStop(1, '#8a8c8c'); x.fillStyle = f; x.fillRect(0, h * 0.82, w, h * 0.18);
 });
 const doorTex = () => canvasTex(256, 320, (x, w, h) => {
   x.fillStyle = '#5d6670'; x.fillRect(0, 0, w, h);
@@ -185,6 +199,21 @@ export function buildEscalators(terrain, opts = {}) {
       const face = new THREE.Mesh(new THREE.PlaneGeometry(4.96, 1.58), new THREE.MeshStandardMaterial({ map: boardTex(), roughness: 0.55 }));
       face.rotation.y = Math.PI / 2; face.position.set(0.505, gb + 6.3, X.board); face.name = '회기역 이름 간판'; local.add(face);
     }
+    if (X.bay) { // 1층 트인 기둥칸 (v = bay[0] ~ bay[1])
+      const [b0, b1] = X.bay, len = b0 - b1, vc = (b0 + b1) / 2, yc = terrain.heightAt(...P(0, vc)) - g;
+      const inner = new THREE.Mesh(new THREE.PlaneGeometry(len, BAYH + 0.5), new THREE.MeshBasicMaterial({ map: bayTex(len) }));
+      inner.rotation.y = Math.PI / 2; inner.position.set(0.04, yc + (BAYH - 0.5) / 2, vc); inner.name = '회기역 1층 트인 기둥칸 안'; local.add(inner);
+      const pil = [];
+      const quad4 = (u0, u1, v0, v1, y0, y1) => { // 뚜껑 없는 네모 기둥 (옆 네 면)
+        const pos = [], q = (a, b) => pos.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]);
+        q([u1, v0], [u1, v1]); q([u1, v1], [u0, v1]); q([u0, v1], [u0, v0]); q([u0, v0], [u1, v0]);
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals(); pil.push(geo);
+      };
+      for (const v of [b0, vc, b1]) { const y = terrain.heightAt(...P(0.3, v)) - g; quad4(-0.1, 0.6, v - 0.45, v + 0.45, y - 0.4, yc + BAYH + 0.05); }
+      quad4(-0.05, 0.3, b1 - 0.45, b0 + 0.45, yc + BAYH - 0.35, yc + BAYH + 0.05); // 기둥 위 보
+      const pm = new THREE.Mesh(mergeGeometries(pil), new THREE.MeshStandardMaterial({ color: '#c4c2bb', roughness: 0.8, side: THREE.DoubleSide }));
+      pm.name = '회기역 1층 기둥'; local.add(shadow(pm));
+    }
     const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.3, 0.1), M.rail); pole.position.set(OUT + 0.5, 1.15, -0.7); local.add(shadow(pole));
     for (const [rot, dz] of [[Math.PI, -0.06], [0, 0.06]]) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.41), sm); p.rotation.y = rot; p.position.set(OUT + 0.5, 2.15, -0.7 + dz); local.add(p);
@@ -200,6 +229,7 @@ export function buildEscalators(terrain, opts = {}) {
     wall([P(ESC[1] + 0.02, 0.2), P(OUT + 0.1, 0.2), P(OUT + 0.1, LEN + 0.1), P(ESC[1] + 0.02, LEN + 0.1)]);
     wall([P(DIV[0] + 0.03, 0.2), P(DIV[1] - 0.03, 0.2), P(DIV[1] - 0.03, MOVE1), P(DIV[0] + 0.03, MOVE1)]);
     wall([P(-0.2, LEN - 0.1), P(OUT, LEN - 0.1), P(OUT, LEN + 0.2), P(-0.2, LEN + 0.2)]);
+    if (X.bay) for (const v of [X.bay[0], (X.bay[0] + X.bay[1]) / 2, X.bay[1]]) wall([P(-0.1, v - 0.45), P(0.6, v - 0.45), P(0.6, v + 0.45), P(-0.1, v + 0.45)]); // 1층 기둥
     for (const v of [-2.9, FLAT0 + 0.3]) wall([P(OUT + 0.55, v - 0.15), P(OUT + 0.85, v - 0.15), P(OUT + 0.85, v + 0.15), P(OUT + 0.55, v + 0.15)]); // 아치 기둥
     belts.push({ e, h, v: [t[0] * SPEED, t[1] * SPEED] });
   }
