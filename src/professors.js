@@ -7,6 +7,7 @@ import { makeCharacter, animateWalk } from './player.js';
 import { PROF_DEPTS } from './professors_data.js';
 import { pointInPoly } from './world.js';
 import { adviseOpen, runAdvise } from './story_advise.js';
+import { portrait } from './portrait.js';
 
 const SHOW_R = 140;   // 건물이 이 거리 안이면 그 학과 교수님을 그린다
 const WALK = 1.05;    // 걷는 속도 (m/s)
@@ -169,7 +170,11 @@ export class Professors {
       n.room ? `<span class="muted">연구실</span> ${esc(n.room)}` : '',
       mine ? `<span class="muted">우리 학과 교수님</span> ${count()} / ${D.list.length}분 알아요` : '',
     ].filter(Boolean);
-    g.modal(`${n.name} 교수`, `<p>${rows.join('<br>')}</p><p class="muted small">학과 누리집 교수소개 기준 · 생김새는 게임에서 정한 모습이에요</p>`, [
+    // 프로필 사진 (사용자 2026-12-10 "교수님들도 F 했을 때 프로필 사진이 보이면 좋을 듯"): 행인 카드(game.js passerMenu)처럼 게임 속 모습을 찍어 왼쪽에
+    let face = '';
+    try { face = g.renderer ? portrait(g.renderer, lookOf(n.name), `prof:${n.key}`) : ''; } catch (e) { console.warn('portrait', e); }
+    const card = `<div class="pcard">${face ? `<img src="${face}" alt="${esc(n.name)} 교수">` : ''}<div class="pcard-info">${rows.map((r) => `<p>${r}</p>`).join('')}</div></div>`;
+    g.modal(`${n.name} 교수`, `${card}<p class="muted small">학과 누리집 교수소개 기준 · 생김새는 게임에서 정한 모습이에요</p>`, [
       { label: known ? '인사하기' : '인사하고 이름 기억하기', sub: known ? '' : '경험치 +5', cls: 'primary', onClick: () => {
         if (!known) { met[n.key] = g.day; g.gainXP(5); }
         g.toast(`${n.name} 교수님: "반가워요. 궁금한 게 있으면 ${n.room ? '연구실로' : '언제든'} 찾아와요."`);
