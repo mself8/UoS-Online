@@ -68,7 +68,7 @@ export const LOOKS = {
     ceil: { front: 1.3, line: '#3f4043', n: 6 } }, // 천장: 앞 나무 띠 뒤로 짙은 줄로 나뉜 밝은 판 여섯 줄 (같은 사진)
   // 시대융합관(2023): 1층 전체가 초록빛 유리벽, 캐노피 없이 유리문. (옛 제1공학관의 높은 계단은 없어졌다)
   '시대융합관': { type: 'none', rise: 0.15, walkLook: 'white' }, // walkLook: 문 앞에서 가까운 길로 긋는 보도 빛 (항공사진: 동쪽 보도까지 밝은 포장)
-  '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
+  '대학본부': { type: 'frame', color: '#2f3236', height: 3.6, depth: 3.9, extra: 2.8, text: '#eeeeea', rise: 1.2, planters: true }, // 계단 앞 360도 사진(2023)·뉴스레터 87호: 짙은 숯빛 상자 문틀 (양옆이 막힌 벽, 돌 기둥 없음), 높이 3.2 ~ 3.6m. 너비·깊이는 수치지형도 무벽건물 6.4 x 3.9m (building_overrides noCanopy)
   // 중앙도서관 (캠퍼스맵 21번 2025년 사진): 두 층 높이로 3m 들어간 현관(building_overrides split) 안에서 밖으로 내민 짙은 회색 상자 차양, 금색 글자
   '중앙도서관': { type: 'box', color: '#4a4c50', fascia: 0.9, depth: 5.0, extra: 7.0, text: '#dcc27a', rise: 0.6, rails: true,
     // 현관 동쪽 동 남쪽 면을 따라 동쪽으로 내려가는 난간 경사로 (사용자 2026-12-10 보수공사 '경사로'): 카카오 로드뷰 1197964839(228.3, -168.3) 60°·75°,
