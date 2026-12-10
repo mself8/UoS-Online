@@ -35,6 +35,7 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
 import { lawnGrassMaterial } from './music.js';
 import { LEVELS } from './levels.js';
+import { rockGeo } from './pond.js';
 
 const PERGOLA_NEAR = [-29.4, -83.5];
 // 위성사진의 탁자 자리 (z, 쪽: -1 서쪽 변, 1 동쪽 변)
@@ -61,6 +62,17 @@ const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.
 // 대학본부 남쪽 큰 계단 발치 포장 마당: 동대문구청 VR 투어 서울시립대학교 360도 사진 2 (계단 남쪽 마당에서, 2023 리모델링 뒤 가을): 계단 발치부터
 // 동서 보행로까지 한 판 회색 화강석 판석(밝은 줄무늬)이고, 양옆 화단 돌벽이 바깥쪽으로 휘며 벌어진다. 잔디·붉은 벽돌 띠 없음.
 // 범위는 V-World 항공사진 밝은 면 (계단 발치 x -157.3 ~ -149.4, 보행로 쪽 x -161.8 ~ -143.6 로 벌어지는 깔때기)
+// 동문탑 갈림목 동쪽 섬 화단 가: 동대문구청 VR 투어 서울시립대학교 360도 사진 1 (갈림목 한가운데서 북동쪽): 연석 안쪽에 회색 블록 보도(1.3m 남짓)가
+// 섬을 따라 돌고, 그 안쪽 가를 큰 자연석(0.4 ~ 0.7m)이 한 줄로 두르며 돌 사이·뒤에 둥근 관목, 뒤로 단풍나무·소나무 둔덕.
+// 연석 선은 게임 차도 가장자리 (나무 걷은 위에서 본 그림), 북동쪽 끝은 벽돌 길이 섬으로 드는 곳까지 (사진에서도 돌 줄이 동문탑 쪽 주차장 앞에서 끝난다)
+const ISLAND_CURB = [[-182.7, -136.4], [-180.44, -142.09], [-175.82, -146.14], [-174.4, -148.1]], ISLAND_WALK = 1.3;
+// 꺾은선을 오른쪽(진행 방향 기준, 섬 쪽)으로 d 만큼 민 선
+const offsetLine = (P, d) => P.map((p, i) => {
+  const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], q = i === 0 ? P[0] : a, r = i === P.length - 1 ? P[i] : b;
+  let nx = 0, nz = 0;
+  for (const [u, v] of [[q, p], [p, r]]) { const dx = v[0] - u[0], dz = v[1] - u[1], L = Math.hypot(dx, dz); if (L > 1e-6) { nx += -dz / L; nz += dx / L; } }
+  const L = Math.hypot(nx, nz) || 1; return [p[0] + nx / L * d, p[1] + nz / L * d];
+});
 const HQ_FOOT = [[-157.3, -139.6], [-149.4, -139.9], [-147.6, -137.6], [-144.0, -134.9], [-143.4, -132.4], [-161.8, -132.8], [-161.4, -134.8], [-158.6, -137.0]];
 const JOHYEONG_YARD = [[-271.4, -124.4], [-235.2, -127.0], [-235.0, -121.9], [-242.0, -121.7], [-251.6, -116.9], [-251.6, -108.5], [-254.8, -106.6], [-264.4, -101.3], [-265.0, -99.6], [-272.6, -99.9], [-270.1, -105.0], [-270.7, -114.1]];
 const LAB_YARD = [[-163.6, 100.6], [-154.6, 100.6], [-154.5, 98.4], [-139.8, 99.9], [-141.0, 112.0], [-142.5, 121.5], [-163.9, 121.5]];
@@ -248,6 +260,9 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: HQ_FOOT.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(HQ_FOOT.map((q) => q.slice()));
+  { const inner = offsetLine(ISLAND_CURB, ISLAND_WALK), back = offsetLine(ISLAND_CURB, ISLAND_WALK + 1.4);
+    data.areas.push({ t: 'area:paved', pts: [...ISLAND_CURB.map((q) => q.slice()), ...inner.slice().reverse()], campus: true, walkOpen: true });
+    keep.push([...ISLAND_CURB.map((q) => q.slice()), ...back.slice().reverse()]); }
   data.areas.push({ t: 'area:paved', pts: JOHYEONG_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JOHYEONG_YARD.map((q) => q.slice()));
   const Y21 = LEVELS.find((L) => L.name === '21세기관 안뜰'); // 나무는 levels.js 마당이 이미 막는다 (keep 에 넣으면 화단 떨기나무도 막힌다)
   if (Y21) data.areas.push({ t: 'area:paved', pts: Y21.pts.map((q) => q.slice()), campus: true, walkOpen: true, color: '#9a6a57', mat: 'brick' });
@@ -680,6 +695,24 @@ export function buildRest(data, terrain, opts = {}) {
     const face = new THREE.SphereGeometry(r * 1.6, 24, 8, 0, Math.PI * 2, 0, Math.asin((r - 0.04) / (r * 1.6))); // 얕은 볼록 면
     face.rotateX(Math.PI / 2); face.translate(0, 0, 0.045 - r * 1.6 * Math.cos(Math.asin((r - 0.04) / (r * 1.6)))); face.rotateY(rot); face.translate(x, y + cy, z);
     mesh(face, mirrorMat, '길 반사경');
+  }
+  // 동문탑 갈림목 섬 화단 가 자연석 줄과 관목 (ISLAND_CURB): 보도 안쪽 가를 따라 0.75m 남짓마다 돌, 그 뒤로 관목
+  {
+    let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    const line = offsetLine(ISLAND_CURB, ISLAND_WALK + 0.35), back = offsetLine(ISLAND_CURB, ISLAND_WALK + 1.0);
+    const walk = (P, step, f) => { for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / step)); for (let k = i === 1 ? 0 : 1; k <= n; k++) f(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); } };
+    walk(line, 0.75, (x, z) => {
+      const sz = 0.45 + rnd() * 0.3, v = 0.16 + rnd() * 0.08, g = rockGeo(Math.floor(rnd() * 97)); // v: 선형 밝기 (사진의 중간 회색 돌)
+      g.scale(sz * (1 + rnd() * 0.4), sz * 0.85, sz); g.rotateY(rnd() * 6.28); g.translate(x, H(x, z) + sz * 0.22, z);
+      parts.push(colored(g, '#' + new THREE.Color(v, v * 0.98, v * 0.93).getHexString()));
+      props.push({ x, z, r: sz * 0.45, h: sz * 0.6 });
+    });
+    walk(back, 1.1, (x, z) => {
+      if (rnd() < 0.25) return;
+      const r = 0.28 + rnd() * 0.18, g = new THREE.IcosahedronGeometry(r, 1); g.scale(1.2, 0.85, 1.1);
+      const ox = (rnd() - 0.5) * 0.5, oz = (rnd() - 0.5) * 0.5; g.translate(x + ox, H(x + ox, z + oz) + r * 0.6, z + oz);
+      parts.push(colored(g, rnd() < 0.8 ? '#2f4a22' : '#6a4a2a')); // 회양목, 단풍 든 철쭉
+    });
   }
   // 시선유도봉 (ROAD_POSTS): 빨간 말뚝에 흰 반사 띠 둘
   for (const R of ROAD_POSTS) for (let k = 0; k < R.n; k++) {
