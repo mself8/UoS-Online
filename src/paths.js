@@ -978,13 +978,18 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       for (let i = 1; i < cr.pts.length; i++) for (let j = 1; j < wk.pts.length; j++) {
         const X = segX(cr.pts[i - 1], cr.pts[i], wk.pts[j - 1], wk.pts[j]);
         if (!X) continue;
-        const P = X.p;
+        let P = X.p;
         // 이미 그은 횡단보도 8m 안이면 건너뛴다. 오가는 차도를 따로 그린 큰길의 짝(lanes.js)은 저마다 긋는다 (한쪽 차도에만 횡단보도가 생기지 않게)
         if (done.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 8 && !(cr.pair && q.pair === cr.pair && q.road !== cr))) continue;
         if (lotR.on(P[0], P[1]) || filR.on(P[0], P[1]) || throughOther(cr, P) || NO_ZEBRA.some(([x, z, r]) => Math.hypot(P[0] - x, P[1] - z) < r)) continue;
-        done.push(Object.assign([P[0], P[1]], { pair: cr.pair, road: cr })); crossings++;
         const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
-        const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
+        let dx = (bx - ax) / L, dz = (bz - az) / L;
+        // 짝 차도의 같은 보도 횡단보도는 먼저 그은 쪽과 방향·길 방향 자리를 맞춘다: 짝 차도 선이 횡단보도 언저리에서 저마다 조금 꺾여 (4~7°)
+        // 두 반쪽 줄무늬가 서로 돌아 가운데에서 1.5m 남짓 계단처럼 어긋났다 (서울시립대로 (-704,247): 항공사진은 두 차도를 곧게 가로지르는 한 줄)
+        const mate = cr.pair && done.find((q) => q.pair === cr.pair && q.road !== cr && q.wi === wi && Math.hypot(q[0] - P[0], q[1] - P[1]) < 16);
+        if (mate) { const sg = Math.sign(dx * mate.dx + dz * mate.dz) || 1; dx = mate.dx * sg; dz = mate.dz * sg; const t = (P[0] - mate[0]) * dx + (P[1] - mate[1]) * dz; P = [P[0] - dx * t, P[1] - dz * t]; }
+        const nx = -dz, nz = dx;
+        done.push(Object.assign([P[0], P[1]], { pair: cr.pair, road: cr, wi, dx, dz })); crossings++;
         const half = wk.xw || (cr.t === 'secondary' ? 2.0 : 1.5); // 줄 길이의 절반 (xw: 사진으로 잰 횡단보도 폭의 절반, hqplaza.js)
         zebra.push({ x: P[0], z: P[1], dx, dz, half, w, curb: hasCurb(cr) });
         // 정지선: 큰길 횡단보도 앞 2m, 다가오는 쪽 차로를 가로지르는 굵은 흰 실선 (폭 0.45m). 교차로 안(다른 차도 위)이면 두지 않는다
