@@ -111,7 +111,9 @@ const WALK_NORTH_BED = { a: [-162.0, -133.8], b: [-179.6, -132.4], back: -134.9 
 // 남쪽 관목 화단 (사진 2 고해상도 남쪽 면, 고친 사진기 (-152.6,-133.0)): 낮은 화강석 연석 뒤로, 방위 197° (x -155.3) 동쪽은 넓게 다듬은 둥근 덩이 관목
 // (허리 높이 남짓, 올리브빛에 은행잎이 덮임), 서쪽은 짙은 초록 생울타리. 덩이 줄은 동쪽 끝 방위 133° 남짓까지, 보도가 남쪽으로 꺾이는 모퉁이를 따라 돈다.
 // 덩이 뒤 방위 160.6° 에 키 3m 남짓 달걀꼴 토피어리 (폭 1.9m)
-const WALK_HEDGE = { pts: [[-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6], [-144.3, -123.75], [-143.3, -123.0]], topiary: [-149.0, -122.6], mound: -155.3 };
+// 서쪽은 동문탑 갈림목까지 이어진다 (360도 사진 1, 고친 사진기 (-188.4,-137.1) 의 동쪽·남쪽 면: 방위 128 ~ 195° 에 다듬은 짙은 초록 생울타리가 곧게 —
+// 밑선을 땅에 맞추면 z -125 줄, 사진기 높이 1.8m 일 때 수치지형도 대로 남쪽 가와 겹침. 갈림목 쪽 끝 방위 195.5°, 그 너머는 남서쪽 길가 벽돌 화단)
+const WALK_HEDGE = { pts: [[-190.5, -125.1], [-183.0, -124.9], [-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6], [-144.3, -123.75], [-143.3, -123.0]], topiary: [-149.0, -122.6], mound: -155.3 };
 // 대학본부 계단 앞 캠퍼스 대로 줄무늬 판석: 동대문구청 VR 투어 360도 사진 2 의 큐브 면(밑면·서쪽·동쪽 면 고해상도)을 땅 위로 옮겨 보면 (시선을 게임 땅 높이와
 // 만나게: 대로는 서쪽으로 오르고 동쪽으로 내려간다), 계단 앞만 작은 화강석 판석(0.2m 남짓)이 길 방향으로 밝은 줄·어두운 줄을 고르지 않게 이루고
 // (줄 폭 0.2~0.8m), 서쪽 x -161.8 과 동쪽 x -144 ~ -146 의 가로 선 바깥은 줄 없는 민 바닥이다. 두 끝은 계단 발치 화단 돌벽 끝(hqplaza.js footWalls)과 맞는다.
@@ -176,6 +178,8 @@ const MIRAE_PLAZA = {
   pots: [[-201.55, -135.98], [-206.48, -138.74], [-208.15, -142.21], [-211.88, -138.06], [-213.01, -134.98], [-213.64, -140.7]],
   stones: [[-197.59, -139.29], [-197.1, -136.86]],
 };
+// 갈림목 남쪽 모퉁이 포장 위 어린 나무 하나 (같은 사진 1 동쪽 면 방위 162°, 밑동 내려본 각으로 4 ~ 5m, 쇠 나무 틀): 반사경 바로 동쪽
+const JN_CORNER_TREES = [[-187.0, -132.8, 0.45, 0.9]];
 // 시선유도봉 줄: 같은 360도 사진 1 (동문탑 갈림목에서 서쪽): 미래관 앞 마당 동쪽 모퉁이부터 북쪽으로 미래관 동쪽 차도 서쪽 가를 따라
 // 흰 반사 띠 두 줄 두른 빨간 말뚝(무릎 남짓 0.8m)이 노란 연석 위에 촘촘히 늘어선다 (가까운 쪽 열 개 남짓, 횡단보도 지나 스무 개 남짓).
 // 자리: 게임 차도 서쪽 가장자리 (위에서 본 그림), 횡단보도(z -151 ~ -157.5) 앞은 비운다
@@ -404,7 +408,7 @@ export function planRest(data) {
   WALK_SOUTH_CONIFERS.forEach(([x, z, sc]) => trees.push({ sp: 'conifer', x, z, s: sc }));
   WALK_SOUTH_EAST_TREES.forEach(([x, z, sp, sc]) => trees.push({ sp, x, z, s: sc }));
   trees.push({ sp: 'conifer', x: HQ_EAST_TALL_CONIFER[0], z: HQ_EAST_TALL_CONIFER[1], s: HQ_EAST_TALL_CONIFER[2] });
-  MIRAE_PLAZA.trees.forEach(([x, z, sc]) => trees.push({ sp: 'zelkova', x, z, s: sc }));
+  [...MIRAE_PLAZA.trees, ...JN_CORNER_TREES].forEach(([x, z, sc]) => trees.push({ sp: 'zelkova', x, z, s: sc }));
   [...SIDAE_TREES, ...SIDAE_WEST_TREES, ...LIB_GARDEN_SHRUBS].forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
   const walls21 = data.buildings.filter((b) => !b.canopy && b.pts.length >= 3 && b.pts.some(([x, z]) => x > -100 && x < -35 && z > -45 && z < 25));
   for (const P of SEC21_BEDS) { // 21세기관 안뜰 화단 회양목: 가장자리에서 0.45m 안쪽 0.9m 격자
@@ -854,7 +858,7 @@ export function buildRest(data, terrain, opts = {}) {
       const b = new THREE.BoxGeometry(0.62, 0.07, 0.62); b.translate(x, y + 0.46, z); parts.push(colored(b, '#c9a02e'));
       props.push({ x, z, r: 0.4, h: 0.55 });
     }
-    for (const [x, z, , w] of M.trees) { const g = new THREE.BoxGeometry(w, 0.05, w); g.translate(x, H(x, z) + 0.02, z); parts.push(colored(g, '#3b3a37')); }
+    for (const [x, z, , w] of [...M.trees, ...JN_CORNER_TREES]) { const g = new THREE.BoxGeometry(w, 0.05, w); g.translate(x, H(x, z) + 0.02, z); parts.push(colored(g, '#3b3a37')); }
   }
   // 보행로 남쪽 가 관목 화단 (WALK_HEDGE): 0.7m 마다 겹친 둥근 덩이, 높이 0.85 ~ 1.1m
   {
