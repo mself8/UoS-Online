@@ -12,7 +12,6 @@ import { hangangDay, runHangang } from './story_hangang.js';
 import { runBirthday } from './story_bday.js';
 import { drillNotices, syncDrillAction } from './story_army.js';
 import { eventOf, examWeek } from './events.js';
-import { MAIN_QUESTS } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -251,7 +250,7 @@ export class Chat {
       const B = this.friend(['dakyung']), C = this.friend(['dakyung', B]);
       this.queue(base + 12 * 60 + 30, 'dakyung', MEETS.hof.ask[0], { inv: { kind: 'hof', who: ['dakyung', B, C], at: base + MEETS.hof.hour * 60 } });
       c.hof = term; c.last = d;
-    } else if (c.inv == null && c.jujeom !== Math.floor(d / 224) && (eventOf(d) === 'festival' || MAIN_QUESTS[g.s.quest]?.id === 'fest')) {
+    } else if (c.inv == null && c.jujeom !== Math.floor(d / 224) && eventOf(d, false, g.s) === 'festival') {
       // 축제 학과 주점 (MEETS.jujeom, 사용자 2026-12-09 "축제 때 학과 부스 주점"): 대동제 날짜나 주 퀘스트 '대동제 마지막 밤' 차례에 한 해 한 번. 무대 공연(밤 9시) 앞
       const B = this.friend(['dakyung']), C = this.friend(['dakyung', B]);
       this.queue(base + 16 * 60 + 30, 'dakyung', MEETS.jujeom.ask[0], { inv: { kind: 'jujeom', who: ['dakyung', B, C], at: base + MEETS.jujeom.hour * 60 } });

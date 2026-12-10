@@ -13,7 +13,7 @@ import { roadW } from './landscape.js';
 import { pointInPoly } from './world.js';
 import { ss, wait } from './cine.js';
 import { sfx } from './sfx.js';
-import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, CLUB_BRANCHES, CLUB_PERKS, BUSKING_LINES, FESTIVAL_LINES, FESTIVAL_NIGHT_LINES, ITEMS, QUIZ } from './content.js';
+import { IRUMAE_STICKERS, IRUMAE_GIFTS, IRUMAE_HELLO, CAMPUS_EVENTS, CLUBS, CLUB_BRANCHES, CLUB_PERKS, BUSKING_LINES, FESTIVAL_LINES, FESTIVAL_NIGHT_LINES, ITEMS, QUIZ, MAIN_QUESTS } from './content.js';
 
 const eul = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를'); // 받침 따라 을/를
 const won = (n) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
@@ -53,11 +53,16 @@ const pickR = (r, a) => a[Math.floor(r() * a.length)];
 // 시험 기간: 학기 8주차(중간고사), 15~16주차(기말고사)
 export function examWeek(day) { const w = Math.floor((day % 112) / 7); return w === 7 || w >= 14; }
 
+// 달력상 대동제 (5월 18~20일, 2026년 일정)
+export const festDate = (d) => d.month === 5 && d.date >= 18 && d.date <= 20;
 // 그날 행사. 눈 오는 날은 바깥에 오래 서 있는 공연·장터를 쉬고, 평일 푸드트럭(따뜻한 먹을거리)과 퀴즈 천막만 연다 (주말은 쉼)
-export function eventOf(day, snowing = false) {
+// 대동제는 주 퀘스트 '대동제 마지막 밤' 차례면 날짜와 상관없이 연다 (사용자 2026-12-10 "퀘스트가 주지 시간이 주가 아니니까 퀘스트에 맞게 시간 바꾸면 될 듯").
+//   그 해에 퀘스트로 축제를 했으면 (s.flags.festYear, game.js completeQuest) 달력상 축제일에는 다시 열지 않는다
+export function eventOf(day, snowing = false, s = null) {
   const d = dateOfDay(day), wd = day % 7;
+  if (MAIN_QUESTS[s?.quest]?.id === 'fest') return 'festival';
   if (d.month === 5 && d.date === 1) return 'founding';
-  if (d.month === 5 && d.date >= 18 && d.date <= 20) return 'festival';
+  if (festDate(d) && s?.flags?.festYear !== d.year) return 'festival';
   if (examWeek(day) && wd < 5) return 'snack';
   if (wd >= 5 && seasonOf(d.month, d.date) === 'blossom') return 'blossom';
   const r = rng(day * 131 + 7);
@@ -418,7 +423,7 @@ export class Fun {
     this.ev = null;
     if (F.ev.day !== day) F.ev = { day, done: {} };
     const snowing = seasonState(day).snowing;
-    const key = eventOf(day, snowing);
+    const key = eventOf(day, snowing, this.s);
     const def = CAMPUS_EVENTS[key];
     const EP = def && this.g.placeById[def.places ? pickR(r, def.places) : def.place];
     if (EP && def.prop === 'tents') this.ev = this.fairTents(key, def, EP, r, day, fairAvoid);

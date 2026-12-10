@@ -28,7 +28,7 @@ import { roomsAction } from './story_club.js';
 import { runHawk, runFish, looTick } from './campus_fun.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
-import { Fun } from './events.js';
+import { Fun, festDate } from './events.js';
 import { Story } from './story.js';
 import { Tutorial } from './tutorial.js';
 import { Director } from './cine.js';
@@ -1926,7 +1926,8 @@ export class Game {
     const nq = MAIN_QUESTS[s.quest]; // 다음 단계가 행사면 단톡방 방장이 한 번 알린다 (content.js say)
     this.sendCard(QUEST_CARDS[q.id]); // 끝낸 퀘스트의 실제 장소·절차 카드 (placeinfo.js)
     if (nq?.say && s.chat) this.chat.queue(s.t + 2, 'dakyung', nq.say, { keep: true });
-    if (MAIN_QUESTS[s.quest]?.goal.club) this.fun.reroll();
+    if (q.id === 'fest' && !festDate(dateOfDay(this.day))) s.flags.festYear = dateOfDay(this.day).year; // 퀘스트로 축제를 한 해엔 달력상 축제일에 다시 열지 않는다 (events.js eventOf)
+    if (MAIN_QUESTS[s.quest]?.goal.club || MAIN_QUESTS[s.quest]?.id === 'fest') this.fun.reroll(); // 대동제 차례가 되면 바로 축제 무대가 선다
     if (MAIN_QUESTS[s.quest]?.goal.story) setTimeout(() => this.story.begin(), 2600); // 다음 이야기 장 (story.js)
     const parts = r.xp ? `+${r.xp} XP` : ''; // 퀘스트 보상은 경험치만 (사용자 2026-12-09)
     setTimeout(() => {
