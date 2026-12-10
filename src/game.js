@@ -1420,14 +1420,16 @@ export class Game {
       }
       case 'hawk': return { label: a.label, sub: s.flags.hawk == null ? '서울시립대 상징 장산곶매 · 경험치 +15' : '다시 날아오를까?', disabled: this.cineOpen, onClick: () => runHawk(this) }; // 이루매 벽화 (campus_fun.js)
       case 'fish': return { label: a.label, sub: s.flags.fishDay === this.day ? '오늘은 이미 잡아 봤어요 · 잡으면 바로 놓아줘요' : '손으로 잡았다가 바로 놓아주기 · 경험치 +10', disabled: this.cineOpen, onClick: () => runFish(this) }; // 하늘못 잉어 (campus_fun.js)
-      case 'wish': // 소원을 고르고 동전 던지는 장면 (story_wish.js, 사용자 2026-12-09)
+      case 'wish': // 소원을 고르고 동전 던지는 장면 (story_wish.js, 사용자 2026-12-09). 흰 원반에 올리면 경험치 +5 (B1)
         return { label: a.label, sub: won(100), disabled: s.money < 100 || this.cineOpen, onClick: async () => {
           const w = await chooseWish(this);
           if (!w || s.money < 100 || this.cineOpen) return;
+          const r = await runWish(this, w);
+          if (!r) return; // 던지기 전에 ✕·Esc: 동전도 그대로
           s.money -= 100;
-          await runWish(this, w);
           if (s.flags.wishDay !== this.day) { s.flags.wishDay = this.day; this.gainXP(10); }
-          this.toast(pick(WISHES));
+          if (r.disc) this.gainXP(5);
+          this.toast(r.disc ? '🎯 소원이 원반에 올라갔다! 경험치 +5' : pick(WISHES), r.disc ? 'good' : '');
           this.save();
           this.emit('action', { type: 'wish', place: P.id });
         } };
