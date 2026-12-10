@@ -180,6 +180,8 @@ const MIRAE_PLAZA = {
 };
 // 갈림목 남쪽 모퉁이 포장 위 어린 나무 하나 (같은 사진 1 동쪽 면 방위 162°, 밑동 내려본 각으로 4 ~ 5m, 쇠 나무 틀): 반사경 바로 동쪽
 const JN_CORNER_TREES = [[-187.0, -132.8, 0.45, 0.9]];
+// 대로 서쪽 끝, 수치지형도 갈림목 남쪽 보도(…474)와 대로 포장 사이에 아무 포장도 안 깔려 풀 땅이 둥글게 보이던 틈 (사진 1 동쪽 면: 판석만)
+const BLVD_WEST_GAP = [[-184.3, -133.6], [-181.2, -133.6], [-180.2, -129.0], [-184.1, -128.8]];
 // 시선유도봉 줄: 같은 360도 사진 1 (동문탑 갈림목에서 서쪽): 미래관 앞 마당 동쪽 모퉁이부터 북쪽으로 미래관 동쪽 차도 서쪽 가를 따라
 // 흰 반사 띠 두 줄 두른 빨간 말뚝(무릎 남짓 0.8m)이 노란 연석 위에 촘촘히 늘어선다 (가까운 쪽 열 개 남짓, 횡단보도 지나 스무 개 남짓).
 // 자리: 게임 차도 서쪽 가장자리 (위에서 본 그림), 횡단보도(z -151 ~ -157.5) 앞은 비운다
@@ -349,6 +351,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: JAJU_FORE.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(JAJU_FORE.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MIRAE_YARD.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MIRAE_YARD.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: HQ_FOOT.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(HQ_FOOT.map((q) => q.slice()));
+  data.areas.push({ t: 'area:paved', pts: BLVD_WEST_GAP.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(BLVD_WEST_GAP.map((q) => q.slice()));
   { const inner = offsetLine(ISLAND_CURB, ISLAND_WALK), back = offsetLine(ISLAND_CURB, ISLAND_WALK + 1.4);
     data.areas.push({ t: 'area:paved', pts: [...ISLAND_CURB.map((q) => q.slice()), ...inner.slice().reverse()], campus: true, walkOpen: true });
     keep.push([...ISLAND_CURB.map((q) => q.slice()), ...back.slice().reverse()]); }
