@@ -14,6 +14,7 @@ import { openVacation } from './story_end.js';
 import { runClinic, runLounge, runITHelp } from './facility.js';
 import { clash, gridHTML } from './timetable.js';
 import { slotText } from './sugang.js';
+import { MEALS, isMeal } from './dining.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
@@ -356,11 +357,24 @@ const FULL = [[/국밥|순대|백반|한식|고기|육류|돈가스|짜장|중�
 const fullOf = (k) => (FULL.find(([re]) => re.test(k || '')) || [0, 2])[1];
 // 가게 자리: 자료의 p, 없으면 지도 POI 로 잡힌 장소 자리 (content.js 'food_<id>')
 const posOf = (g, f) => f.p || g.placeById[`food_${f.id}`]?.spot || g.placeById[`food_${f.id}`]?.point || null;
+// 학교 식당 4곳 (아이디어 '학생회관·자과관 학식, 아느칸 … 가격·이동 시간·포만감', 사용자 2026-12-10 "다 채워줘"): 학생식당 sc1 · 아느칸 sc2 · 자연과학관 식당 nat · 이룸라운지 irum.
+//   값은 data/menus.json(학교 식단표)의 끼니(dining.js isMeal) 가운데 가장 싼 값. open 이면 지금 열린 코너만 (공강 추천). 포만감은 다른 가게처럼
+//   음식 종류로 어림 (반찬이 딸린 정식은 백반). 학생식당 조식(천원의 아침밥)과 자연과학관 식당 값은 식단표에 없어 menus.json 이 어림한 값이라 어림값 표시
+function campusFood(g, open = false) {
+  return (g.dining?.list || []).map((r) => {
+    const cs = open ? g.dining.status(r, g.day, g.hour).open : r.weeks.flat().filter(Boolean).flatMap((d) => MEALS.flatMap((m) => (d.meals[m] || []).map((c) => ({ ...c, meal: m }))));
+    const c = cs.filter(isMeal).sort((a, b) => a.p - b.p)[0], P = g.placeById[r.place];
+    if (!c || !P) return null;
+    const dish = c.menu.length > 1 ? '백반' : c.menu[0];
+    return { id: r.id, type: 'food', icon: '🏫', name: r.name, kind: `학식 ${dish}`, area: `${r.b} ${r.floor} · ${c.meal}`, p: P.spot || P.point,
+      menu: [{ name: dish, price: c.p, est: r.id === 'nat' || (r.id === 'sc1' && c.meal === '조식') }] };
+  }).filter(Boolean);
+}
 function openFood(g) {
   const s = g.s, P = g.player.pos, m = Math.floor(g.minuteOfDay), wd = g.weekday;
   const next = s.tt.list.filter((e) => !e.done).flatMap((e) => e.days.filter((x) => x.d === wd && x.s > m).map((x) => [x.s, e.name])).sort((a, b) => a[0] - b[0])[0];
   const free = next ? next[0] - m : 180;
-  const spots = FOOD_SPOTS.filter((f) => posOf(g, f) && f.menu?.length && f.type !== 'bar').map((f) => {
+  const spots = [...FOOD_SPOTS, ...campusFood(g, true)].filter((f) => posOf(g, f) && f.menu?.length && f.type !== 'bar').map((f) => {
     const q = posOf(g, f), walk = Math.max(1, Math.round(Math.hypot(q[0] - P.x, q[1] - P.z) / 75)); // 한 사람 걸음 분당 약 75m
     const price = Math.min(...f.menu.map((x) => x.price)), full = fullOf(f.kind), eat = f.type === 'cafe' ? 20 : 30;
     return { f, walk, price, full, need: walk * 2 + eat, score: full * 10000 / price - walk * 0.4 };
@@ -368,19 +382,19 @@ function openFood(g) {
   const star = (n) => '🍚'.repeat(n) + '·'.repeat(3 - n);
   g.modal('🍽️ 공강 맛집 추천', `<p>${next ? `다음 수업 <b>${esc(next[1])}</b>까지 ${free}분` : '오늘 남은 수업이 없어요 (세 시간 안에 갔다 오기)'}</p>
     ${spots.length ? `<table class="pt-tab"><tr><th>가게</th><th>값</th><th>포만감</th><th>걸어서</th></tr>${spots.map((x) => `<tr><td>${x.f.icon} ${esc(x.f.name)}<br><small class="muted">${esc(x.f.kind)} · ${esc(x.f.area || '')}</small></td><td>${won(x.price)}${x.f.menu[0].est ? '<small class="muted">쯤</small>' : ''}</td><td>${star(x.full)}</td><td>${x.walk}분</td></tr>`).join('')}</table>` : '<p class="muted">갔다 오기엔 시간이 빠듯해요. 학생식당(C코너 3,800원)이나 편의점은 어때요?</p>'}
-    <p class="muted small">값은 가게 메뉴의 가장 싼 값 (일부는 어림). 걸어서 = 지금 자리에서 곧장 갈 때 어림 시간. 먹는 시간 30분(카페 20분)을 더해 맞췄어요.</p>`, [{ label: '📋 맛집 전체 가성비 표', sub: `${FOOD_SPOTS.filter((f) => posOf(g, f) && f.menu?.length).length}곳 · 값 · 포만감 · 걸어서`, onClick: () => openFoodAll(g) }, { label: '닫기', cls: 'primary next' }], { wide: true });
+    <p class="muted small">값은 가게 메뉴의 가장 싼 값 (일부는 어림). 걸어서 = 지금 자리에서 곧장 갈 때 어림 시간. 먹는 시간 30분(카페 20분)을 더해 맞췄어요.</p>`, [{ label: '📋 맛집 전체 가성비 표', sub: `${[...FOOD_SPOTS, ...campusFood(g)].filter((f) => posOf(g, f) && f.menu?.length).length}곳 · 학식 포함 · 값 · 포만감 · 걸어서`, onClick: () => openFoodAll(g) }, { label: '닫기', cls: 'primary next' }], { wide: true });
 }
 // 맛집 전체 표 (2-B '식당 가성비 스탯': 맛집마다 값·포만감·가는 시간). 정렬: 가성비 · 가까운 · 싼
 function openFoodAll(g, by = 'value') {
   const P = g.player.pos;
-  const rows = FOOD_SPOTS.filter((f) => posOf(g, f) && f.menu?.length).map((f) => {
+  const rows = [...FOOD_SPOTS, ...campusFood(g)].filter((f) => posOf(g, f) && f.menu?.length).map((f) => {
     const q = posOf(g, f), walk = Math.max(1, Math.round(Math.hypot(q[0] - P.x, q[1] - P.z) / 75));
     const price = Math.min(...f.menu.map((x) => x.price)), full = fullOf(f.kind);
     return { f, walk, price, full, est: f.menu.some((x) => x.est), value: full * 10000 / price - walk * 0.4 };
   }).sort(by === 'near' ? (a, b) => a.walk - b.walk : by === 'cheap' ? (a, b) => a.price - b.price : (a, b) => b.value - a.value);
   const star = (n) => '🍚'.repeat(n) + '·'.repeat(3 - n);
   const tab = (k, t) => ({ label: `${by === k ? '✅ ' : ''}${t}`, keep: true, onClick: () => openFoodAll(g, k) });
-  g.modal('📋 맛집 가성비 표', `<p class="muted small">값 = 메뉴 중 가장 싼 값 (* 는 어림값) · 포만감 = 음식 종류로 어림 · 걸어서 = 지금 자리에서 곧장 갈 때</p>
+  g.modal('📋 맛집 가성비 표', `<p class="muted small">값 = 메뉴 중 가장 싼 값 (* 는 어림값) · 포만감 = 음식 종류로 어림 · 걸어서 = 지금 자리에서 곧장 갈 때 · 🏫 학교 식당은 학교 식단표 값</p>
     <div style="max-height:52vh;overflow:auto"><table class="pt-tab"><tr><th>가게</th><th>값</th><th>포만감</th><th>걸어서</th></tr>${rows.map((x) => `<tr><td>${x.f.icon} ${esc(x.f.name)}<br><small class="muted">${esc(x.f.kind)} · ${esc(x.f.area || '')}</small></td><td>${won(x.price)}${x.est ? '*' : ''}</td><td>${star(x.full)}</td><td>${x.walk}분</td></tr>`).join('')}</table></div>`,
     [tab('value', '가성비 순'), tab('near', '가까운 순'), tab('cheap', '싼 순'), { label: '닫기', cls: 'primary next' }], { wide: true });
 }
