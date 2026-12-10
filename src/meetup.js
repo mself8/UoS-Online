@@ -1,7 +1,7 @@
 // 번개 모임 자리 (docs/구현계획.md 1-3 '모임 자리 — 테이블 장면', 2-B '19 삼겹살·파전 골목·봉구비어').
 // 단톡방(chat.js)에서 '콜!' 한 번개 시간에 그 가게 앞에서 E → 가게 안 작은 세트(cine.js setPiece)에서 동기들과 둘러앉는다.
 // 흐름: 가게 이름 자막 → 테이블을 천천히 도는 카메라, 말하는 사람 비추기 → (19) 고기 뒤집기 → 잔 받기(술·음료 고르기) → 건배 타이밍
-//   → 대화 고르기 → 한 잔 더?(주량 막대) → 단체 사진 → 계산(N빵) → 가게 앞으로, 두 시간 뒤.
+//   → 대화 고르기 → 술게임(주량 막대) → 단체 사진 → 계산(N빵) → 가게 앞으로, 두 시간 뒤.
 //   주량 막대가 차면 화면이 흔들리고 흐려지다 눈이 감기듯 암전 → 다음 날 아침 기숙사 (단톡방에 "어제 기억나?"와 흐릿한 사진)
 // 가게 자리·메뉴는 food_spots.js (네이버 플레이스). 1인 계산(cost)은 메뉴 값으로 어림잡은 게임 값이다.
 import * as THREE from 'three';
@@ -695,20 +695,12 @@ export async function runMeetup(g, inv) {
   await say(T.ask(A, B));
   await choose(T.opts(A, B));
 
-  // 한 잔 더? (주량 막대). 공사판·일일호프·과 주점은 술게임 넷 가운데 하나 (drinkGame), 봉구비어는 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서")
+  // 술게임 (주량 막대): 모든 술자리에서 넷 가운데 하나 (drinkGame. 사용자 2026-12-10 19·파전·봉구비어에도 넣기로).
+  //   봉구비어에서 술을 마시면 반은 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서")
   let out = false;
   const G = { g, D, say, choose, who: inv.who, me: s.name, drinking, drinkName: m.drink };
-  if (m.table === 'pot' || m.table === 'booth') ({ v, out } = await drinkGame(G, v));
-  else if (m.table === 'beer') { if (drinking) ({ v, out } = await ppm(G, v)); else await say([{ who: B, text: '다음엔 같이 뿅맥 게임 하자! 오늘은 감자튀김 담당 ㅋㅋ' }]); }
-  else if (drinking) {
-    for (const who of [B, C, A]) {
-      await say([{ who, text: v < 50 ? '한 잔 더 받아!' : v < 80 ? '오늘 잘 마시는데? 한 잔 더!' : '마지막으로 딱 한 잔만!' }]);
-      const more = (await choose([{ label: '한 잔 더!', more: true }, { label: '천천히 마실게' }])).more;
-      v += more ? 30 : 6; meter(D, v);
-      if (v >= 100) { out = true; break; }
-      if (!more) await say([{ who, text: '그래, 천천히 마셔. 물도 마시고!' }]);
-    }
-  }
+  if (m.table === 'beer' && drinking && Math.random() < 0.5) ({ v, out } = await ppm(G, v));
+  else ({ v, out } = await drinkGame(G, v));
 
   if (m.raffle && !out) await raffle(G);
   const names = inv.who.map((id) => CAST[id].name.slice(-2)).join('·');
