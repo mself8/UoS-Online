@@ -168,6 +168,14 @@ const ROAD_SIGNS = [{ at: [93.9, -195.6], face: [-0.65, 0.76], plates: [['warnBu
 // 빨간 기둥 하나, 위에 둥근 볼록 거울(빨간 테). 거울은 갈림목(북서쪽, 북쪽 길에서 내려오는 쪽)을 본다.
 // 자리는 게임 연석 꼭짓점 (±1m), 높이는 사진의 사람 키에 견줘 어림 (거울 가운데 2.5m, 지름 0.8m)
 const ROAD_MIRRORS = [{ at: [-190.1, -132.9], face: [-0.45, -0.89] }];
+// 미래관 앞 마당 동쪽 (같은 360도 사진 1 서쪽 면, 고친 사진기 (-188.4,-137.1)): 잎 진 나무 셋 (앞쪽 둘은 4m 남짓 어린 나무, 뒤 하나는 10m 남짓,
+// 줄기 밑에 네모 쇠 나무 틀), 노란 국화 심은 둥근 사발 화분 여섯, 윗단에 노란 띠 두른 네모 돌 말뚝 둘 (차 막이).
+// 자리는 줄기·화분 밑동 방위와 내려본 각을 게임 땅에 맞춰 잼 (눈높이는 마당 앞 연석이 게임·항공사진 마당 가에 오도록 1.4m 로 맞춤, 먼 화분은 ±2m)
+const MIRAE_PLAZA = {
+  trees: [[-197.5, -136.1, 0.5, 1.0], [-199.34, -136.67, 0.5, 1.0], [-199.28, -142.84, 1.0, 1.5]], // [x, z, 크기, 나무 틀 폭]
+  pots: [[-201.55, -135.98], [-206.48, -138.74], [-208.15, -142.21], [-211.88, -138.06], [-213.01, -134.98], [-213.64, -140.7]],
+  stones: [[-197.59, -139.29], [-197.1, -136.86]],
+};
 // 시선유도봉 줄: 같은 360도 사진 1 (동문탑 갈림목에서 서쪽): 미래관 앞 마당 동쪽 모퉁이부터 북쪽으로 미래관 동쪽 차도 서쪽 가를 따라
 // 흰 반사 띠 두 줄 두른 빨간 말뚝(무릎 남짓 0.8m)이 노란 연석 위에 촘촘히 늘어선다 (가까운 쪽 열 개 남짓, 횡단보도 지나 스무 개 남짓).
 // 자리: 게임 차도 서쪽 가장자리 (위에서 본 그림), 횡단보도(z -151 ~ -157.5) 앞은 비운다
@@ -396,6 +404,7 @@ export function planRest(data) {
   WALK_SOUTH_CONIFERS.forEach(([x, z, sc]) => trees.push({ sp: 'conifer', x, z, s: sc }));
   WALK_SOUTH_EAST_TREES.forEach(([x, z, sp, sc]) => trees.push({ sp, x, z, s: sc }));
   trees.push({ sp: 'conifer', x: HQ_EAST_TALL_CONIFER[0], z: HQ_EAST_TALL_CONIFER[1], s: HQ_EAST_TALL_CONIFER[2] });
+  MIRAE_PLAZA.trees.forEach(([x, z, sc]) => trees.push({ sp: 'zelkova', x, z, s: sc }));
   [...SIDAE_TREES, ...SIDAE_WEST_TREES, ...LIB_GARDEN_SHRUBS].forEach(([x, z, sp, k]) => trees.push({ sp, x, z, s: k }));
   const walls21 = data.buildings.filter((b) => !b.canopy && b.pts.length >= 3 && b.pts.some(([x, z]) => x > -100 && x < -35 && z > -45 && z < 25));
   for (const P of SEC21_BEDS) { // 21세기관 안뜰 화단 회양목: 가장자리에서 0.45m 안쪽 0.9m 격자
@@ -831,6 +840,21 @@ export function buildRest(data, terrain, opts = {}) {
       g.rotateY(Math.atan2(dx, dz)); g.translate(fx + dx * 0.52, fy + hy, fz + dz * 0.52); parts.push(colored(g, '#8c8c86'));
     }
     props.push({ x: fx, z: fz, r: 0.1, h: 3.2 });
+  }
+  // 미래관 앞 마당 (MIRAE_PLAZA): 사발 화분(짙은 회색) 위 노란 국화 덩이, 노란 띠 두른 화강석 말뚝, 나무 밑 네모 쇠 틀
+  {
+    const M = MIRAE_PLAZA;
+    for (const [x, z] of M.pots) {
+      const y = H(x, z), bowl = new THREE.CylinderGeometry(0.5, 0.32, 0.45, 14); bowl.translate(x, y + 0.225, z); parts.push(colored(bowl, '#55585a'));
+      const fl = new THREE.IcosahedronGeometry(0.46, 1); fl.scale(1, 0.45, 1); fl.translate(x, y + 0.5, z); parts.push(colored(fl, '#c9a338'));
+      props.push({ x, z, r: 0.5, h: 0.7 });
+    }
+    for (const [x, z] of M.stones) {
+      const y = H(x, z), g = new THREE.BoxGeometry(0.6, 0.55, 0.6); g.translate(x, y + 0.27, z); parts.push(colored(g, '#b3aea3'));
+      const b = new THREE.BoxGeometry(0.62, 0.07, 0.62); b.translate(x, y + 0.46, z); parts.push(colored(b, '#c9a02e'));
+      props.push({ x, z, r: 0.4, h: 0.55 });
+    }
+    for (const [x, z, , w] of M.trees) { const g = new THREE.BoxGeometry(w, 0.05, w); g.translate(x, H(x, z) + 0.02, z); parts.push(colored(g, '#3b3a37')); }
   }
   // 보행로 남쪽 가 관목 화단 (WALK_HEDGE): 0.7m 마다 겹친 둥근 덩이, 높이 0.85 ~ 1.1m
   {
