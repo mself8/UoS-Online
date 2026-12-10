@@ -177,6 +177,9 @@ const ROAD_SIGNS = [{ at: [93.9, -195.6], face: [-0.65, 0.76], plates: [['warnBu
 // 빨간 기둥 하나, 위에 둥근 볼록 거울(빨간 테). 거울은 갈림목(북서쪽, 북쪽 길에서 내려오는 쪽)을 본다.
 // 자리는 게임 연석 꼭짓점 (±1m), 높이는 사진의 사람 키에 견줘 어림 (거울 가운데 2.5m, 지름 0.8m)
 const ROAD_MIRRORS = [{ at: [-190.1, -132.9], face: [-0.45, -0.89] }];
+// 대학본부 현관 앞 파란 안내판: 계단 앞 360도 사진(방위 -11.6°)과 동문탑 갈림목 360도 사진(방위 38.0°)을 엇걸은 자리 (현관 문틀 서쪽 끝 1.3m 서쪽, 2m 남쪽).
+// 뉴스레터 87호 사진: 밝은 받침 위 키 1.6m 남짓 세로 파란 판에 흰 글씨, 남남서(주차장 쪽)를 본다
+const HQ_SIGN = { at: [-160.75, -172.5], face: [-0.34, 0.94] };
 // 미래관 앞 마당 동쪽 (같은 360도 사진 1 서쪽 면, 고친 사진기 (-188.4,-137.1)): 잎 진 나무 셋 (앞쪽 둘은 4m 남짓 어린 나무, 뒤 하나는 10m 남짓,
 // 줄기 밑에 네모 쇠 나무 틀), 노란 국화 심은 둥근 사발 화분 여섯, 윗단에 노란 띠 두른 네모 돌 말뚝 둘 (차 막이).
 // 자리는 줄기·화분 밑동 방위와 내려본 각을 게임 땅에 맞춰 잼 (눈높이는 마당 앞 연석이 게임·항공사진 마당 가에 오도록 1.4m 로 맞춤, 먼 화분은 ±2m)
@@ -875,6 +878,16 @@ export function buildRest(data, terrain, opts = {}) {
     const face = new THREE.SphereGeometry(r * 1.6, 24, 8, 0, Math.PI * 2, 0, Math.asin((r - 0.04) / (r * 1.6))); // 얕은 볼록 면
     face.rotateX(Math.PI / 2); face.translate(0, 0, 0.045 - r * 1.6 * Math.cos(Math.asin((r - 0.04) / (r * 1.6)))); face.rotateY(rot); face.translate(x, y + cy, z);
     mesh(face, mirrorMat, '길 반사경');
+  }
+  // 대학본부 현관 앞 파란 안내판 (HQ_SIGN): 밝은 받침, 세로 파란 판, 위에 흰 띠와 글씨 줄
+  {
+    const [x, z] = HQ_SIGN.at, y = H(x, z), [fx, fz] = HQ_SIGN.face, rot = Math.atan2(fx, fz);
+    const put = (g, c) => { g.rotateY(rot); g.translate(x, y, z); parts.push(colored(g, c)); };
+    put(new THREE.BoxGeometry(0.9, 0.3, 0.4).translate(0, 0.05, 0), '#c9c8c2');
+    put(new THREE.BoxGeometry(0.72, 1.4, 0.14).translate(0, 0.2 + 0.7, 0), '#1f5cc0');
+    put(new THREE.BoxGeometry(0.6, 0.18, 0.01).translate(0, 1.4, 0.075), '#eef2f6');
+    for (const [yy, w] of [[1.12, 0.5], [1.0, 0.42], [0.88, 0.5], [0.76, 0.36]]) put(new THREE.BoxGeometry(w, 0.04, 0.01).translate(0, yy, 0.075), '#dfe7f2');
+    props.push({ x, z, r: 0.45, h: 1.6 });
   }
   // 동문탑 갈림목 섬 화단 가 자연석 줄과 관목 (ISLAND_CURB): 보도 안쪽 가를 따라 0.75m 남짓마다 돌, 그 뒤로 관목
   {
