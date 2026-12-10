@@ -65,6 +65,7 @@ async function boot() {
   const [data, menus, courses] = await Promise.all([fetchJsonWithProgress('./data/campus.json', 0.08, 0.25, '캠퍼스 지도를 받는 중…'), side('./data/menus.json'), side('./data/courses.json')]);
   addFoodPois(data); // 지도에 간판이 없는 맛집 (content.js)
   progress(0.25, '지형을 다지는 중…');
+  await new Promise((r) => setTimeout(r, 0)); // 25% 를 그릴 틈 (지형 다지기가 몇 초 걸린다)
 
   const opts = {
     low, shadows: !low, msaa: !low,
