@@ -1832,6 +1832,10 @@ const STREET_PARK = [[-223.6, -64.6], [-223.6, -58.2], [-223.6, -52.0]].map(([x,
   .concat([{ x: -38.2, z: 31.75, ax: 0.08, az: -1, nx: 0.997, nz: 0.079 }]); // 대강당–21세기관 광장 남쪽 순환로 북쪽 가 (항공사진 흰 차, lots.js)
 // OSM 에 없는 포장 광장 (화강석 판석). 길과 건물 바닥보다 아래에 깔리고, 나무와 잔디는 비킨다
 const PLAZA_ADD = [
+  // 회기역 2번 출구 앞 갈림목: 위키미디어 2019 사진(2번 출구 아치를 마주 본 사진)에서 아치 앞 갈림목과 역 벽 쪽 마당이 경계석 없이 한 판의
+  // 회색 블록 포장이고, 서쪽으로 차가 선 망우로21길부터 초록·붉은 칠 아스팔트. 차는 그대로 지난다 (overRoad: 차도 위에 깐다).
+  // 자리: 출구 벽선 기준 바깥 3.5 ~ 11.5m (차도 건너편 가까지), 벽을 따라 갈림목 동쪽 12m ~ 서쪽 6m
+  { overRoad: true, paving: 'grey', pts: [[-75.7, -740.6], [-71.4, -733.9], [-86.5, -724.1], [-90.8, -730.8]] },
   // 박물관 서쪽 현관 앞 벽돌 마당: 수치지형도 도로경계(서쪽 x -261.6, 북쪽 z -13.3, 북서 모서리 비스듬히)와 항공사진 붉은 벽돌 면.
   // 위키미디어 박물관 사진: 흰 박공 현관 앞 붉은 벽돌 마당, 서쪽과 북쪽 가장자리는 벽돌 계단 세 단(수치지형도 C039 ㄱ자)
   { paving: 'brick', pts: [[-250.3, -13.3], [-258.4, -13.3], [-261.5, -9.7], [-261.6, -0.4], [-256.35, 0.0], [-250.3, 0.1]] },
@@ -2041,7 +2045,7 @@ function fixRoads(data) {
       data.roads.splice(bi, 1, ...parts);
     }
   }
-  for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, ...(a.sidewalk && { sidewalk: true }), ...(a.paving && { paving: a.paving }), ...(a.edgeTrees && { edgeTrees: a.edgeTrees }), pts: a.pts.map((p) => p.slice()) });
+  for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, ...(a.sidewalk && { sidewalk: true }), ...(a.overRoad && { overRoad: true }), ...(a.paving && { paving: a.paving }), ...(a.edgeTrees && { edgeTrees: a.edgeTrees }), pts: a.pts.map((p) => p.slice()) });
   // 수치지형도 인도 면 (보도블록): 광장보다 낮은 층에 깔아 겹치는 곳은 광장이 보인다
   for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, ...(SIDEWALK_BRICK.some(([x, z]) => pointInPoly(x, z, pts)) && { paving: 'brick' }), pts: pts.map((p) => p.slice()) });
   trimStepsAtRoads(data);
