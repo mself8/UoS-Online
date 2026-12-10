@@ -27,6 +27,7 @@ export const ACHIEVEMENTS = [
   { id: 'tuition0', icon: '🧾', name: '실질 등록금 0원', desc: '장학금으로 등록금 고지서를 0원으로 (uoslife.js)', ok: (s) => !!s.flags?.tuition0 },
   { id: 'army', icon: '🎖️', name: '돌아온 예비역', desc: '전역하고 복학 신청하기 (story_army.js)', ok: (s) => !!s.army?.applied },
   { id: 'backgate', icon: '🗝️', name: '후문던전 공략자', desc: '미니맵 없이 회기역에서 후문 찾아가기 (uoslife.js)', ok: (s) => !!s.flags?.backgate },
+  { id: 'hidden3', icon: '🌲', name: '배봉산 탐험가', desc: '배봉산 숨은 퀘스트 세 곳 찾기', ok: (s) => Object.keys(s.hidden || {}).length >= 3 }, // baebong_hidden.js (사용자 2026-12-10 "산에 퀘스트 숨겨놓기")
 ];
 const XP = 30;
 

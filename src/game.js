@@ -28,6 +28,7 @@ import { roomsAction } from './story_club.js';
 import { runHawk, runFish, looTick } from './campus_fun.js';
 import { runJjak } from './story_jjak.js';
 import { runNight } from './story_night.js';
+import { hiddenTick } from './baebong_hidden.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun, festDate } from './events.js';
@@ -666,6 +667,7 @@ export class Game {
     if (this.input.locked && !this.input.lockOK()) document.exitPointerLock(); // 창이 열리면 마우스를 풀어 단추를 누를 수 있게
     this.chat.update(dt);
     looTick(this, dt); // 밤 화장실: 강의 건물 앞에서 동기가 학생증을 빌린다 (campus_fun.js)
+    hiddenTick(this, dt); // 배봉산 숨은 퀘스트 세 곳: 가까이 가면 발견 (baebong_hidden.js, 사용자 2026-12-10)
     this.kiosk.update(dt);
     sfx.update(this); // 발소리 (sfx.js)
     this.chatter.update(dt); // 지나가는 학생 한마디 (chatter.js)
