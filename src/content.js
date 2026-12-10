@@ -752,6 +752,8 @@ export const SIDE_QUESTS = [
   // 짝선짝후 (아이디어.md "짝선짝후", 사용자 2026-12-10, story_jjak.js): 우리 학과 건물(target 'deptb', game.sidePlace) 앞에 가면 바로. 짝후배는 2학년 1학기부터
   { id: 'jjakseon', title: '짝선배 찾기', desc: '우리 학과 건물 앞에 가면 짝선배가 남긴 힌트 쪽지 · 힌트로 짝선배를 찾으면 간식과 꿀팁 하나', goal: { action: 'jjakseon' }, target: 'deptb', reward: { xp: 20 } },
   { id: 'jjakhoo', title: '짝후배 맞이하기', desc: '2학년이 되면 · 우리 학과 건물 앞에서 새내기 짝후배를 만나 간식과 꿀팁을 건네요', goal: { action: 'jjakhoo' }, target: 'deptb', reward: { xp: 20 } },
+  // ○○인의 밤 (아이디어.md "**인의 밤 컨텐츠", 사용자 2026-12-10, story_night.js): 과 이름을 딴 밤 행사. 자작마루 소강당에 가면 바로, 2학기에만 (11월 중순 방장이 단톡방에)
+  { id: 'deptnight', title: '우리 과의 밤', desc: '2학기에 자작마루 소강당에 가면 우리 과 이름을 딴 밤 행사 (공간정보공학과면 공간인의 밤) · 공연, 새내기상, 단체 사진', goal: { action: 'deptnight' }, target: 'place:jajak', reward: { xp: 30 } },
 ];
 
 export const WISHES = [

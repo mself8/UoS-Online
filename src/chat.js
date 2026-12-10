@@ -10,6 +10,7 @@ import { dateOfDay } from './season.js';
 import { placeCard } from './placeinfo.js';
 import { hangangDay, runHangang } from './story_hangang.js';
 import { runBirthday } from './story_bday.js';
+import { nightName } from './story_night.js';
 import { drillNotices, syncDrillAction } from './story_army.js';
 import { eventOf, examWeek } from './events.js';
 
@@ -231,6 +232,8 @@ export class Chat {
     // 짝선짝후 (story_jjak.js, 사용자 2026-12-10 "넣어줘"): 1학년 1학기 첫 주에 방장이 매칭 소식, 2학년 1학기엔 거꾸로 짝후배. 만나는 건 서브 퀘스트로
     if (d === 3) this.queue(base + 12 * 60 + 10, 'dakyung', '📢 학생회에서 짝선짝후 매칭했대! 짝선배가 우리 과 건물에 힌트를 남겨 뒀대 ㅋㅋ (Q → 서브 퀘스트 \'짝선배 찾기\')', { keep: true });
     if (d === 2 * TERM + 3) this.queue(base + 12 * 60 + 10, 'dakyung', '📢 이번엔 우리가 짝선배다!! 짝후배 매칭 결과 나왔대. 우리 과 건물에서 새내기 짝후배 만나 봐 (Q → 서브 퀘스트 \'짝후배 맞이하기\')', { keep: true });
+    // ○○인의 밤 (story_night.js, 사용자 2026-12-10): 1학년 2학기 11월 17일(월)에 방장이 알린다. 가는 건 서브 퀘스트로
+    if (d === TERM + 77) this.queue(base + 12 * 60 + 20, 'dakyung', `🌙 이번 주에 ${nightName(g.deptName())} 한대! 자작마루 소강당에서 공연이랑 시상식 있어 (Q → 서브 퀘스트 '우리 과의 밤')`, { keep: true });
     if (d === 15) this.queue(base + 20 * 60 + 30, 'senior', '수업 따라가기 힘든 과목 있으면 튜터링도 알아봐! 그 과목 잘하는 선배가 몇 명 모아서 같이 봐 주는 거야. 모집 공고는 학교 공지에 올라와 (학생회관 📌 공지 게시판)', { dm: true, keep: true });
     if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 강의실 가서 우리 조 발표하자! 떨지 말고 하던 대로 💪`, { keep: true });
     const bk = bdayIs(g.s.birthday, d); // 내 생일 (새 게임에서 고름): 아침에 동기들 축하. 방학 중 생일은 개강 날에 늦게

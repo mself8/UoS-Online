@@ -27,6 +27,7 @@ import { dozes, doze } from './story_advise.js';
 import { roomsAction } from './story_club.js';
 import { runHawk, runFish, looTick } from './campus_fun.js';
 import { runJjak } from './story_jjak.js';
+import { runNight } from './story_night.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun, festDate } from './events.js';
@@ -1908,6 +1909,7 @@ export class Game {
     if (q.id === 'starlight') { this.starlightScene(); return true; }
     if (q.id === 'dungeon') { startDungeon(this); return true; }
     if (q.id === 'jjakseon' || q.id === 'jjakhoo') { runJjak(this, P, q.id === 'jjakhoo'); return true; } // 짝선짝후 (story_jjak.js, 사용자 2026-12-10)
+    if (q.id === 'deptnight') { runNight(this); return true; } // ○○인의 밤 (story_night.js, 사용자 2026-12-10)
     const a = P.actions.find((o) => o.type === SIDE_ACT[q.id]);
     if (!a) return true;
     const b = this.actionButton(P, a);
