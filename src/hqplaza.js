@@ -256,6 +256,20 @@ export function buildHqPlaza(G, terrain, opts = {}) {
     const s = new THREE.SphereGeometry(0.72, 12, 9); s.scale(1, 0.7, 1); s.translate(x, y + 0.85, z); hedge.push(s);
     props.push({ x, z, r: 0.8, h: 1.2 });
   }
+  // 계단 양옆 쇠 난간: 동대문구청 VR 투어 서울시립대학교 360도 사진 2 (계단 남쪽 마당에서, 2023 리모델링 뒤): 계단 두 가장자리를 따라
+  // 은색 관 난간(위 손잡이 + 가운데 가로대, 1.5m 남짓 간격 기둥)이 단 기울기대로 내려오고 위·아래 끝은 조금 수평으로 나온다
+  const rails = [], up = new THREE.Vector3(0, 1, 0);
+  const bar = (p, q, r) => { const d = new THREE.Vector3().subVectors(q, p), len = d.length(); const g = new THREE.CylinderGeometry(r, r, len, 6); g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize())); g.translate(p.x, p.y, p.z); rails.push(g); };
+  {
+    const yAt = (v) => (v <= v0 ? P.level : v >= vEnd ? P.foot : P.level + (P.foot - P.level) * (v - v0) / (vEnd - v0)) + L;
+    const pt = (u, v, dy) => { const [x, z] = W2(e, u, v); return new THREE.Vector3(x, yAt(v) + dy, z); };
+    const va = v0 - 0.35, vb = vEnd + 0.35, keys = [va, v0, vEnd, vb];
+    for (const u of [-hw + 0.12, hw - 0.12]) {
+      for (const dy of [0.9, 0.45]) for (let i = 0; i < 3; i++) bar(pt(u, keys[i], dy), pt(u, keys[i + 1], dy), dy > 0.5 ? 0.025 : 0.016);
+      const nPost = Math.max(2, Math.round((vb - va) / 1.5));
+      for (let k = 0; k <= nPost; k++) { const v = va + (vb - va) * k / nPost; bar(pt(u, v, 0), pt(u, v, 0.9), 0.02); }
+    }
+  }
   const add = (list, mat, name) => {
     if (!list.length) return;
     const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mat);
@@ -268,5 +282,6 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   add(brick, new THREE.MeshStandardMaterial({ color: '#ad6f5c', roughness: 0.9 }), '서쪽 보도 벽돌');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }), '철쭉');
   add(pots, new THREE.MeshStandardMaterial({ color: '#b9b3a6', roughness: 0.7 }), '화분');
+  add(rails, new THREE.MeshStandardMaterial({ color: '#c9cdd0', metalness: 0.5, roughness: 0.35 }), '계단 난간');
   return { group, surfaces, colliders, props };
 }
