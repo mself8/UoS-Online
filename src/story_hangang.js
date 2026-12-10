@@ -115,8 +115,9 @@ export async function runHangang(g, inv) {
   // 오늘 이 시간 동안 빠지는 수업 (지금부터 밤 9시 반 사이에 시작하는 것)
   const wd = g.day % 7, m0 = Math.floor(g.minuteOfDay), back = 21.5 * 60;
   const skipped = (s.tt?.list || []).filter((e) => !e.done && e.days.some((x) => x.d === wd && x.s + 15 >= m0 && x.s < back) && e.last !== `${g.day}:${e.days.find((x) => x.d === wd)?.s}`);
-  D.begin({ hour: 15.2, fog: [200, 1500] });
+  D.begin();
   await D.fade(true);
+  g.viewHour = 15.2; if (g.scene.fog) [g.scene.fog.near, g.scene.fog.far] = [200, 1500]; // 낮·안개는 화면이 다 덮인 뒤에 (begin 에 주면 어두워지는 동안 캠퍼스가 한낮으로 번쩍였다. 밤에 오면 특히, 사용자 2026-12-10 "아직 한강 컨텐츠 화면 전환 오류 많은 듯")
   await D.caption('회기역 → 자양(뚝섬한강공원)역', { sub: '경의중앙선 상봉 환승, 7호선 · 약 30분', ms: 2200 });
   const P0 = g.player.pos, R = buildPark(people), base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z);
   R.group.position.copy(base);
@@ -131,9 +132,11 @@ export async function runHangang(g, inv) {
   D.shot((dt, t) => {
     const h = S.focus && S.focus !== 'me' && S.heads[S.focus];
     if (S.fix) { tp.copy(S.fix[0]); tl.copy(S.fix[1]); }
-    else if (h) { tp.set(base.x + (h.x - base.x) * 0.3 - 0.2, h.y + 0.35, base.z + 2.4); tl.copy(h); } // 말하는 사람 앞 (장면 기준 좌표: 지도 좌표에 0.3 을 곱하면 수십 m 밖으로 빠졌다, 사용자 2026-12-07 "너무 크게 줌아웃")
+    else if (h) { tp.set(base.x - (h.x - base.x) * 0.85, h.y + 0.35, base.z + 2.4); tl.copy(h); } // 말하는 사람을 돗자리 건너편 앞에서 (같은 쪽 앞에서 비추면 뒷줄 왼쪽 사람이 앞줄 사람에 가렸다, 사용자 2026-12-10 "아직 한강 컨텐츠 화면 전환 오류 많은 듯"). 장면 기준 좌표 (지도 좌표에 곱하면 수십 m 밖으로 빠졌다, 사용자 2026-12-07 "너무 크게 줌아웃")
     else { const a = Math.sin(t * 0.08) * 0.5; tp.set(base.x + Math.sin(a) * 4.2, base.y + 2.1, base.z - 4.0); tl.set(base.x + Math.sin(a) * 6, base.y + 1.2, base.z + 12); }
-    const k = first ? 1 : 1 - Math.exp(-dt * 2.2); first = false;
+    // 카메라가 1m 넘게 옮겨 가야 하면 (돗자리 뒤 ↔ 말하는 사람 앞, 말하는 사람끼리, 야경 → 사람, 사진 자리) 미끄러지지 않고 바로 자른다.
+    // 자리와 볼 곳을 같이 옮기면 카메라가 사람들 사이를 지나며 바닥·강을 잠깐 봤고, 단체 사진이 강 쪽으로 찍혔다 (사용자 2026-12-10 "아직 한강 컨텐츠 화면 전환 오류 많은 듯")
+    const k = first || cp.distanceTo(tp) > 1 ? 1 : 1 - Math.exp(-dt * 2.2); first = false;
     cp.lerp(tp, k); cl.lerp(tl, k); cam.position.copy(cp); cam.lookAt(cl);
   });
   // 7호선이 가끔 다리를 건넌다. 해가 지면 강 건너 창에 불이 켜진다
@@ -178,13 +181,12 @@ export async function runHangang(g, inv) {
   await say([{ who: C, text: '와 야경 봐… 강 건너 불 다 켜졌어.' }, { who: A, text: '저 다리 아래로 7호선 지나간다! 우리 저거 타고 왔잖아.' }]);
   S.fix = null;
   await say([{ who: B, text: '오늘 기념으로 사진!' }]);
-  S.fix = [W(V(0, 1.4, 2.6)), W(V(0, 0.55, -0.2))];
-  for (const ch of Object.values(R.chars)) faceTo(ch, 0, 2.6);
+  S.fix = [W(V(0, 2.2, 3.0)), W(V(0, 0.8, -0.2))]; // 선 사람 손높이에서 조금 내려다본다 (앉은 눈높이에서 찍으면 뒷줄 왼쪽 친구가 앞줄 친구에 가려 사진에 안 나왔다, 사용자 2026-12-10 "아직 한강 컨텐츠 화면 전환 오류 많은 듯")
+  for (const ch of Object.values(R.chars)) faceTo(ch, 0, 3.0);
   for (const [id, ch] of Object.entries(R.chars)) if (id !== 'me') ch.armR.rotation.x = -2.7;
   await wait(1300);
   await takePhoto(g, `한강 · ${inv.who.map((id) => CAST[id].name.slice(-2)).join('·')}`);
-  S.fix = null;
-  await D.fade(true, { ms: 900 });
+  await D.fade(true, { ms: 900 }); // 단체 사진 자리 그대로 어두워진다 (S.fix 를 풀면 카메라가 돗자리 바닥을 지나 강 쪽으로 돌며 어두워졌다)
   // 끝: 밤 9시 반 회기역
   const home = g.placeById[HANGANG.place]?.spot || [P0.x, P0.z];
   g.advance(Math.max(60, Math.floor(s.t / 1440) * 1440 + back - s.t));

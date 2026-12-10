@@ -363,7 +363,9 @@ export async function runMT(g) {
         const d = V(h.x - C0.x, 0, h.z - C0.z); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize();
         tp.set(C0.x - d.x * 1.3 + d.z * 0.5, h.y + 0.15, C0.z - d.z * 1.3 - d.x * 0.5); tl.copy(h).add(V(0, -0.08, 0));
       } else { const a = 0.6 + t * 0.09; tp.set(C0.x + Math.sin(a) * S.r, C0.y + S.h, C0.z + Math.cos(a) * S.r); tl.copy(C0).add(V(0, 0.5, 0)); }
-      const k = first ? 1 : 1 - Math.exp(-dt * 2.2);
+      // 카메라가 1m 넘게 옮겨 가야 하면 (둘레 ↔ 말하는 사람, 말하는 사람끼리, 사람 ↔ 고정 자리) 미끄러지지 않고 바로 자른다.
+      // 자리와 볼 곳을 같이 옮기면 카메라가 사람 사이를 지나며 바닥·머리 옆을 잠깐 봤다 (한강과 같은 고침, 사용자 2026-12-10 "아직 한강 컨텐츠 화면 전환 오류 많은 듯")
+      const k = first || cp.distanceTo(tp) > 1 ? 1 : 1 - Math.exp(-dt * 2.2);
       first = false;
       cp.lerp(tp, k); cl.lerp(tl, k); cam.position.copy(cp); cam.lookAt(cl);
     });
@@ -373,8 +375,9 @@ export async function runMT(g) {
   const place = (R) => { R.group.position.copy(base); S.heads = Object.fromEntries(Object.entries(R.heads).map(([k, v]) => [k, world(R, v)])); };
 
   // ---------------- 1. 상봉역 승강장 (오후 3시)
-  D.begin({ hour: 15, fog: [140, 700] });
+  D.begin();
   await D.fade(true);
+  g.viewHour = 15; if (g.scene.fog) [g.scene.fog.near, g.scene.fog.far] = [140, 700]; // 낮·안개는 화면이 다 덮인 뒤에 (begin 에 주면 어두워지는 동안 캠퍼스가 한낮으로 번쩍였다. 밤에 떠나면 특히, 한강과 같은 고침)
   const R1 = buildPlatform(people);
   place(R1);
   D.setPiece(R1.group, { hideWorld: true, keepSky: true });
@@ -488,8 +491,7 @@ export async function runMT(g) {
   await wait(1500);
   await takePhoto(g, '총MT · 대성리');
   for (const ch of Object.values(R4.chars)) ch.armR.rotation.x = -0.7;
-  S.fix = null;
-  await D.fade(true, { ms: 900 });
+  await D.fade(true, { ms: 900 }); // 단체 사진 자리 그대로 어두워진다 (S.fix 를 풀면 카메라가 둘레로 돌며 어두워졌다)
   await D.caption('……', { sub: '밤새 이야기는 끝나지 않았다', ms: 1800 });
 
   // ---------------- 5. 북한강 해돋이 (새벽 5시 → 7시)
