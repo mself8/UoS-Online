@@ -576,6 +576,82 @@ export function runStudy(g, P) {
   });
 }
 
+// ------------------------------------------------------------------ 중앙도서관 스터디룸 예약 (방·시간 고르기 → 배석기에 학생증 → 확인증 → 입실)
+// 팀플 회의 앞 단계 (사용자 2026-12-10 요청: 팀플 회의 전에 스터디룸 예약 화면). story_team.js runTeamMeet 이 부른다.
+//   규칙은 중앙도서관 스터디룸 안내 https://library.uos.ac.kr/htmlmanager/service/5270 (2026-12-10 확인): '서울시립대 중앙도서관 좌석관리시스템' 앱으로
+//   미리 예약, 06~24시, 1시간 단위·최대 4시간·7일 전부터, 방마다 최소 인원(4인실 2명·6인실 3명·8인실 4명), 시작 10분 전·후에 대표와 최소 인원이
+//   자리배석기에 학생증을 찍어야 확정(안 찍으면 예약부도, 3번부터 30일 예약 금지), 취소는 시작 1시간 전까지, 3층 방은 확인증의 네 자리 비밀번호와 *로 연다.
+//   3층 노트북실 옆에 4인실 4개·6인실 6개·8인실 3개. 화면 모양은 앱을 본뜨지 않은 게임 그림이다. 오늘 다음 정각부터 세 칸만 고르고, 다른 예약으로 찬 방은 없다고 친다.
+// who = { come: 오는 조원 이름, away: 답이 없는 조원 }. 돌려주는 값 { room, hours, wait: 예약 시각까지 남은 분, label } (✕·Esc 면 null: 아무 일도 없다)
+const SROOMS = [[4, 2, 4], [6, 3, 6], [8, 4, 3]]; // [몇 인실, 최소 인원, 방 수]
+export function runStudyRoom(g, who) {
+  const s = g.s, n = who.come.length + 1, touch = !!g.input?.isTouch; // n = 나까지 오는 사람
+  const day0 = (t) => Math.floor(t / 1440) * 1440;
+  let t1 = Math.ceil(s.t / 60) * 60; // 다음 정각
+  if (t1 - day0(t1) < 360) t1 = day0(t1) + 360; // 06시 전이면 그날 06시부터 (스터디룸 06~24시)
+  const starts = [t1, t1 + 60, t1 + 120].filter((t) => t - day0(t1) < 1440); // 24시 전에 시작하는 칸만
+  const at = (t) => `${Math.floor(t / 1440) > g.day ? '내일 ' : ''}${fmtH((t - day0(t)) / 60)}`;
+  return openScene(g, { title: '👥 중앙도서관 스터디룸 예약', theme: 'sroom', photo: 'data/places/studyroom.jpg', credit: '바탕 사진: 중앙도서관 스터디룸 · 서울시립대학교' }, (S) => {
+    const N = 3, o = { room: 0, start: 0, hours: 2 }; // 처음 값: 4인실, 가장 이른 칸, 2시간 (예전 회의 길이)
+    const okRooms = SROOMS.map((r, i) => i).filter((i) => SROOMS[i][1] <= n);
+    const fits = (h) => starts[o.start] + h * 60 <= day0(t1) + 1440; // 24시까지 끝나야
+    const label = () => `${SROOMS[o.room][0]}인실 ${at(starts[o.start])}~${fmtH((starts[o.start] + o.hours * 60 - day0(t1)) / 60)}`;
+    // 키보드: ← → 시작, ↑ ↓ 방, 1~4 이용 시간, Enter 예약. Tab 으로 옮겨 간 단추는 Enter·Space 로 누른다
+    const key = (e, down) => {
+      if (!down) return false;
+      const k = e.key, f = document.activeElement;
+      if ((k === 'Enter' || k === ' ') && f?.dataset?.act && f.dataset.act !== 'book' && f.closest('#fc')) { f.click(); return true; }
+      if (k === 'ArrowLeft' || k === 'ArrowRight') o.start = Math.max(0, Math.min(starts.length - 1, o.start + (k === 'ArrowRight' ? 1 : -1)));
+      else if (k === 'ArrowUp' || k === 'ArrowDown') o.room = okRooms[(okRooms.indexOf(o.room) + (k === 'ArrowDown' ? 1 : okRooms.length - 1)) % okRooms.length];
+      else if (/^[1-4]$/.test(k) && fits(+k)) o.hours = +k;
+      else return false;
+      form();
+      return true;
+    };
+    const form = () => {
+      const f = document.activeElement?.closest?.('#fc [data-arg]'), fa = f && `[data-act="${f.dataset.act}"][data-arg="${f.dataset.arg}"]`; // 다시 그린 뒤에도 Tab 으로 가 있던 단추에 그대로
+      while (o.hours > 1 && !fits(o.hours)) o.hours--;
+      S.dots(0, N);
+      S.show(`<div class="cl-form sr-form"><h4>📱 스터디룸 예약</h4><p class="it-path">중앙도서관 좌석관리시스템 앱 · 포털 아이디로 로그인</p>
+        <label>방</label><div class="cl-opts">${SROOMS.map(([k, min, cnt], i) => `<button data-act="room" data-arg="${i}" class="${o.room === i ? 'on' : ''}" ${min > n ? 'disabled' : ''}>${k}인실<small>최소 ${min}명 · 방 ${cnt}개</small></button>`).join('')}</div>
+        <label>시작</label><div class="seg">${starts.map((t, i) => `<button data-act="start" data-arg="${i}" class="${o.start === i ? 'on' : ''}">${at(t)}</button>`).join('')}</div>
+        <label>이용 시간</label><div class="seg">${[1, 2, 3, 4].map((h) => `<button data-act="hours" data-arg="${h}" class="${o.hours === h ? 'on' : ''}" ${fits(h) ? '' : 'disabled'}>${h}시간</button>`).join('')}</div>
+        <dl class="it-rows"><dt>대표</dt><dd>${esc(s.name)}</dd><dt>같이 쓰는 사람</dt><dd>${who.come.map(esc).join(' · ')}</dd><dt>예약</dt><dd>3층 ${label()}</dd></dl>
+        <p class="sr-note">1시간 단위, 최대 4시간 · 7일 전부터 예약 · 취소는 시작 1시간 전까지${touch ? '' : '<br>← → 시작 · ↑ ↓ 방 · 1~4 이용 시간 · Enter 예약'}</p>
+        <div class="fc-row"><button class="go" data-act="book">예약하기</button></div></div>`, {
+        room: (i) => { o.room = +i; form(); }, start: (i) => { o.start = +i; form(); }, hours: (h) => { o.hours = +h; form(); }, book: check,
+      }, key);
+      if (fa) S.$(fa)?.focus();
+      S.say('', `단톡에서 ${esc(who.away)}만 답이 없어요. 나까지 ${n}명이 와요. 방과 시간을 골라 예약해요`);
+    };
+    const check = () => {
+      S.dots(1, N);
+      const ppl = [s.name, ...who.come];
+      S.show(`<div class="cl-desk"><div class="cl-sign">3층 자리배석기</div><div class="sr-tags">${ppl.map((p, i) => `<span class="t${i}">🪪 ${esc(p)}</span>`).join('')}</div>
+        <p class="sr-note">대표를 포함해 ${SROOMS[o.room][1]}명 이상이 학생증을 찍어야 확정돼요. 안 찍으면 노쇼, 3번이면 30일 동안 예약 못 해요</p>
+        <button class="go" data-act="tag">🪪 학생증 찍기</button></div>`, {
+        tag: async (_, b) => {
+          b.disabled = true;
+          for (let i = 0; i < ppl.length; i++) { await wait(260); if (S.over) return; S.$(`.t${i}`)?.classList.add('on'); }
+          await wait(400);
+          if (!S.over) ticket();
+        },
+      });
+      S.say('', `${at(starts[o.start])} 시작이에요. 시작 10분 전·후에 배석기에 학생증을 찍어요`);
+    };
+    const ticket = () => {
+      S.dots(2, N);
+      const L = label(), pw = 1000 + Math.floor(Math.random() * 9000);
+      S.show(`<div class="cl-meds"><div class="cl-pill sr-pill">🧾<b>3층 ${L}</b><small>비밀번호 ${pw} *</small></div></div>
+        <div class="fc-row"><button class="go" data-act="in">🚪 비밀번호 누르고 들어가기</button></div>`, {
+        in: () => S.end({ room: `${SROOMS[o.room][0]}인실`, hours: o.hours, wait: Math.max(0, starts[o.start] - s.t), label: L }),
+      });
+      S.say('', '확정! 확인증의 네 자리 비밀번호와 *를 문 번호판에 눌러요. 예약 시간 전엔 안 열려요');
+    };
+    form();
+  });
+}
+
 // ------------------------------------------------------------------ 서점 아르바이트 (카트의 책 여섯 권을 맞는 칸에 꽂기)
 export function runBookJob(g, P) {
   return openScene(g, { title: '📚 학생회관 서점 아르바이트', theme: 'books' }, (S) => {

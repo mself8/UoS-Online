@@ -1,5 +1,6 @@
 // 팀플 (docs/구현계획.md D '팀플', 3단계 4월): 1장에서 짠 팀플 조(안준호, 채명석)에 한 명이 더 있다 (최현우, 늘 빠지는 조원).
 //   1) 중앙도서관 3층 스터디룸 회의 (3~7주차): 또 안 온 현우를 어떻게 할지 고른다 → 역할표를 정하고 발표 날을 잡는다
+//      회의 전에 스터디룸 예약 화면 (facility.js runStudyRoom, 사용자 2026-12-10 요청): 방·시간을 고르고 배석기 인증까지. 예약 시각에 모여 예약한 시간만큼 회의한다
 //   2) 그 수업 강의실에 가면 바로 (2026-12-07부터 날·시각 상관없이): 강의실 앞 화면 옆에 서서 1인칭으로 발표. 떨려서 화면이 흔들리고, 숨을 고르는 타이밍 게임으로 가라앉힌다
 //      → 교수님 질문 → 결과. 그 수업 요일에 발표하면 그 수업 출석으로 친다
 // 출처: 중앙도서관 3층 스터디룸 (1장 대사, 학교 도서관 안내). 조별 기여도 평가는 많은 수업에서 쓰는 방식 (일반론)
@@ -11,6 +12,7 @@ import { buildRoom, RD, examOf } from './exam.js';
 import { person, faceTo } from './story_mt.js';
 import { gauge } from './meetup.js';
 import { wait } from './cine.js';
+import { runStudyRoom } from './facility.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -131,7 +133,11 @@ function buildStudyRoom(people, roles) {
 }
 
 // ------------------------------------------------------------ 1) 스터디룸 회의
+// 돌려주는 값: 회의를 했으면 true. 예약 화면을 ✕·Esc 로 닫으면 회의 없이 false
 export async function runTeamMeet(g, e) {
+  const B = await runStudyRoom(g, { come: MATES.map((id) => CAST[id].name), away: RIDER }); // 현우는 단톡을 안 읽어 셋이 쓴다
+  if (!B) return false;
+  g.advance(B.wait); // 예약한 시각까지 기다렸다가 들어간다
   const D = g.cine, st = g.story, s = g.s, cam = g.cam.camera;
   const [J, H] = MATES, role = s.flags.teamRole || '자료 조사';
   const people = [{ id: 'me', look: s.look }, ...MATES.map((id) => ({ id, look: CAST[id].look }))];
@@ -150,7 +156,7 @@ export async function runTeamMeet(g, e) {
   S.center = W(V(0, 0.75, 0));
   talkCam(D, cam, S);
   await D.fade(false, { ms: 900 });
-  await D.caption('중앙도서관 3층 · 스터디룸', { sub: `${e.name} 팀플 회의`, ms: 2200 });
+  await D.caption('중앙도서관 3층 · 스터디룸', { sub: `${e.name} 팀플 회의 · ${B.label}`, ms: 2200 });
   await say([
     { who: J, text: '다 왔지? …현우는?' },
     { who: H, text: '또 안 왔네. 단톡도 안 읽었어.' },
@@ -181,11 +187,12 @@ export async function runTeamMeet(g, e) {
   ]);
   await D.fade(true, { ms: 800 });
   s.flags.team = { day: d, course: e.name, rider: o.rider };
-  g.advance(120);
+  g.advance(B.hours * 60); // 예약한 시간만큼 (예전엔 늘 두 시간)
   D.end();
   await D.fade(false, { ms: 700 });
   g.gainXP(g.boost ? g.boost(25) : 25);
   g.toast(`👥 팀플 회의 끝! ${e.b} ${e.room}(${e.name} 강의실)에 가면 바로 발표해요`, 'gold');
+  return true;
 }
 
 // ------------------------------------------------------------ 2) 발표 날

@@ -1298,10 +1298,10 @@ export class Game {
         return { label: a.label, sub: !mine ? '동아리 박람회에서 JUMP(중앙 배구 동아리)에 들면 할 수 있어요' : did ? '오늘 운동은 끝났어요' : '6대6 미니 게임',
           disabled: !mine || !open || did || this.cineOpen, onClick: async () => { s.flags.volley = this.day; await runVolley(this); this.emit('action', { type: 'volley', place: P.id }); this.refreshHUD(); this.save(); } };
       }
-      case 'teammeet': { // 팀플 스터디룸 회의 (story_team.js): 1장 팀플 조를 짠 뒤 3~7주차 10~21시
+      case 'teammeet': { // 팀플 스터디룸 회의 (story_team.js): 1장 팀플 조를 짠 뒤 3~7주차 10~21시. 스터디룸 예약 화면부터 (facility.js runStudyRoom, 사용자 2026-12-10 요청)
         const m = meetState(this);
-        return { label: a.label, sub: m.ok ? `${m.e.name} 팀플 · 두 시간 · 발표 날을 정해요` : m.why, disabled: !m.ok || this.cineOpen,
-          onClick: async () => { await runTeamMeet(this, m.e); this.emit('action', { type: 'teammeet', place: P.id }); this.refreshHUD(); this.save(); } };
+        return { label: a.label, sub: m.ok ? `${m.e.name} 팀플 · 스터디룸 예약부터 · 발표 날을 정해요` : m.why, disabled: !m.ok || this.cineOpen,
+          onClick: async () => { if (!(await runTeamMeet(this, m.e))) return; this.emit('action', { type: 'teammeet', place: P.id }); this.refreshHUD(); this.save(); } }; // 예약 화면을 ✕·Esc 로 닫으면 아무것도 바뀌지 않는다
       }
       case 'allnight': { // 시험 전날 밤샘 (exam.js runAllNight): 다음 날 시험이 있는 밤 9시~새벽 3시
         const next = this.minuteOfDay < 6 * 60 ? this.day : this.day + 1, ex = examOf(next), wdN = next % 7;

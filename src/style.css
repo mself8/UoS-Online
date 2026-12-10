@@ -765,6 +765,23 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 #fc .it-path { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: #eef4f7; color: #2a5d7a; font-size: 14px; font-weight: 700; }
 #fc .it-rows { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 14px; font-size: 16px; }
 #fc .it-rows dt { color: #6a7785; } #fc .it-rows dd { margin: 0; font-weight: 700; }
+/* 스터디룸 예약 (facility.js runStudyRoom, 사용자 2026-12-10 요청): 누르는 단추는 모두 44px 이상 (닫기 ✕ 도 이 화면에선 44px) */
+#fc.fc-sroom .fc-x { width: 44px; height: 44px; }
+#fc.fc-sroom .fc-main button { min-height: 44px; }
+#fc.fc-sroom .fc-main button:focus-visible { outline: 3px solid #f2c75c; outline-offset: 2px; }
+#fc .sr-form label { display: block; margin: 12px 0 6px; color: #5a6677; font-size: 14px; font-weight: 800; }
+#fc .sr-form .cl-opts { grid-template-columns: repeat(3, 1fr); }
+#fc .sr-form .cl-opts small { display: block; margin-top: 2px; color: #5a6677; font-size: 13px; font-weight: 600; }
+#fc .sr-form .cl-opts button.on { border-color: #2a9d8f; background: #e3f4f1; }
+#fc .sr-form .cl-opts button:disabled { opacity: .45; cursor: default; }
+#fc .sr-form .it-rows { margin: 14px 0 8px; font-size: 15px; }
+#fc .sr-form .fc-row { margin-top: 12px; }
+#fc .sr-note { margin: 0; color: #5a6677; font-size: 13px; line-height: 1.5; text-align: center; }
+#fc .sr-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#fc .sr-tags span { padding: 8px 12px; border-radius: 10px; background: #e3e8ee; color: #5a6677; font-weight: 700; transition: background .2s; }
+#fc .sr-tags span.on { background: #c9ecc0; color: #1d4d1a; }
+#fc .sr-tags span.on::after { content: ' ✓'; }
+#fc .sr-pill { width: auto; padding: 18px 24px; }
 #fc .lg-seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
 #fc .lg-seats button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 170px; padding: 22px 10px; border: 2px solid rgba(255,255,255,.28); border-radius: 18px; background: rgba(12,14,20,.72); color: #fff; }
 #fc .lg-seats span { font-size: 46px; }
