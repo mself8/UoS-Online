@@ -80,6 +80,12 @@ const offsetLine = (P, d) => P.map((p, i) => {
 // 1m 남짓 높이로 다듬은 관목(회양목·사철 같은 둥근 덩이)이 길게 잇고 (사진기에서 남동 133° ~ 서남서 255°, 곧 건물로 드는 길 서쪽부터 x -175 까지),
 // 뒤로 단풍나무와 키 2m 남짓 둥근 토피어리 하나 (방위 164°). 게임은 잔디가 길 가까지 와 있었다. 길 가 선은 게임 보행로 남쪽 가 (위에서 본 그림) + 0.8m
 const WALK_HEDGE = { pts: [[-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6]], topiary: [-150.0, -122.6] };
+// 대학본부 계단 앞 캠퍼스 대로 줄무늬 판석: 동대문구청 VR 투어 360도 사진 2 의 큐브 면(밑면·서쪽 면 고해상도)을 땅 평면으로 펴 보면, 계단 앞만
+// 작은 화강석 판석(0.2m 남짓)이 길 방향으로 밝은 줄·어두운 줄을 고르지 않게 이루고 (줄 폭 0.2~0.9m), 서쪽 x -166.9 와 동쪽 x -146 ~ -147.5 의 가로 선 바깥은
+// 줄 없는 민 바닥이다. 줄 방향은 편 그림에서 동쪽으로 갈수록 북쪽으로 2.5° (게임 길 가는 반대로 조금 기울어 있어 사진을 따름).
+// 띠 = 어두운 줄 (가운데 u, 폭), u 는 (-158.7, -131.5) 에서 북쪽으로 잰 거리 (남쪽은 음수, 서쪽 면 6m 앞 단면). 빛은 게임 판석보다 조금 어둡게, 눈으로
+const HQ_WALK_STRIPED = [[-166.9, -132.9], [-146.0, -132.45], [-146.6, -129.75], [-147.4, -126.1], [-147.5, -124.95], [-166.9, -125.65]];
+const HQ_WALK_STRIPES = { a: 92.5, o: [-158.7, -131.5], color: '#a29f98', bands: [[0, 0.9], [-0.92, 0.2], [-2.15, 0.5], [-3.32, 0.45], [-4.55, 0.4], [-5.75, 0.5]] };
 // 대학본부 남쪽 큰 계단 발치 포장 마당: 동대문구청 VR 투어 서울시립대학교 360도 사진 2 (계단 남쪽 마당에서, 2023 리모델링 뒤 가을): 계단 발치부터
 // 동서 보행로까지 한 판 회색 화강석 판석(밝은 줄무늬)이다. 잔디·붉은 벽돌 띠 없음. 양옆은 화단 돌벽 안쪽 면 (hqplaza.js footWalls:
 // 큐브 면 사진을 땅 평면으로 편 그림에서 남북으로 곧게 내려와 보행로 앞에서 둥글게 꺾인다), 남쪽은 보행로 북쪽 가
@@ -297,6 +303,7 @@ export function planRest(data) {
   data.areas.push({ t: 'area:paved', pts: GATE_WEST.map((q) => q.slice()), campus: true, walkOpen: true, stripes: GATE_STRIPES }); keep.push(GATE_WEST.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: GATE_RED.map((q) => q.slice()), campus: true, walkOpen: true, color: '#a4604c', mat: 'brick' });
   data.areas.push({ t: 'area:paved', pts: C100_EAST_WALK.map((q) => q.slice()), campus: true, walkOpen: true, stripes: C100_EAST_STRIPES });
+  data.areas.push({ t: 'area:paved', pts: HQ_WALK_STRIPED.map((q) => q.slice()), campus: true, walkOpen: true, stripes: HQ_WALK_STRIPES });
   data.areas.push({ t: 'area:paved', pts: C100_WELL.map((q) => q.slice()), campus: true, color: '#696764' }); keep.push(C100_WELL.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: C100_BACK.map((q) => q.slice()), campus: true, walkOpen: true, color: '#b9b7b0', mat: 'none' }); keep.push(C100_BACK.map((q) => q.slice()));
   data.areas.push({ t: 'area:paved', pts: MUS_PLAZA.map((q) => q.slice()), campus: true, walkOpen: true }); keep.push(MUS_PLAZA.map((q) => q.slice()));
