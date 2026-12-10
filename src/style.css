@@ -341,6 +341,7 @@ table.menu-week { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .chips.sm button { padding: 3px 9px; font-size: 12px; }
 .tt-grid { display: grid; grid-template-columns: 24px repeat(5, 1fr); height: min(430px, 52vh); position: relative; border: 1px solid var(--line); background:
   repeating-linear-gradient(180deg, rgba(255,255,255,.06) 0 1px, transparent 1px calc(100% / 9)) 0 22px / 100% calc(100% - 22px) no-repeat; overflow: hidden; }
+.plan-grid .tt-grid { height: min(300px, 38vh); margin-bottom: 6px; } /* 졸업사정 퍼즐 시간표 (uoslife.js openPlan): 후보 단추가 바로 보이게 작게 */
 .tt-corner { grid-column: 1; grid-row: 1; }
 .tt-day { grid-row: 1; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); line-height: 22px; }
 .tt-day.today { color: var(--warm); }

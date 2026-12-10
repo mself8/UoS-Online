@@ -12,13 +12,14 @@ import { dateOfDay } from './season.js';
 import { openRooms } from './story_room.js';
 import { openVacation } from './story_end.js';
 import { runClinic, runLounge, runITHelp } from './facility.js';
+import { clash, gridHTML } from './timetable.js';
+import { slotText } from './sugang.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
 const TERM = 112;
 const eul = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '을' : '를'; };
 const week = (day) => Math.floor((day % TERM) / 7) + 1;
-const MAJOR = (k) => /^전/.test(k || ''), GEN = (k) => /^교/.test(k || '');
 export const TUITION = 2156000; // 2026 인문사회계열 한 학기 (12-1). 다른 계열 금액은 못 찾아 같은 값을 쓴다
 const KOSAF = 1000000; // 국가장학금: 소득분위마다 다름 → 게임 값
 const LIFE = { uostory: 100, uostoryWon: 200000 };
@@ -79,47 +80,193 @@ function openExcuse(g) {
 }
 
 // ------------------------------------------------------------ 졸업사정 (11-1 · 11-2 · 11-3 · 2-11) + 우주공강 + 조교 한마디
+// 졸업사정 퍼즐 (아이디어 '시간표 짜기 & 졸업사정 퍼즐', 사용자 2026-12-10 "다 채워줘"): 요건마다 얼마나 채웠는지 보여 주고,
+//   다음 학기 시간표를 짜서 조교에게 확인받는다 (openPlan)
+// 2026학년도 입학생 졸업최저이수학점: 2026 대학요람 「7. 교과과정」 2~3쪽 졸업최저이수학점 기준표, 6쪽 대학별 교양과목 이수 학점표
+//   (https://www.uos.ac.kr/kor/html/auos/prospectus/2026.do 의 대학요람 PDF). 졸업요건: https://www.uos.ac.kr/kor/html/uaInfo/graduate/terms/terms.do
+//   교양필수는 모든 학과가 의사소통 4 · 영어 4 · 진로개발 2 · AI·SW 6에 학과에 따라 수학 3 또는 6. 자유전공학부만 진로개발 1 · AI·SW 6
+//   [교양 최저, 교양필수 수학, 전공필수, 전공선택(심화전공), 교양선택 영역 [[이름, 영역(courses.json 교양 영역), 학점]…]]
+//   학과 안에서 전공이 갈리는 곳은 하나를 골랐다: 음악학과 성악·피아노·관현악, 디자인학과 시각디자인, 첨단융합학부 첨단인공지능 (GRAD_NOTE)
+const CSO = ['창의·소통', ['창의', '소통'], 3], HSS = ['인문사회', ['인문사회'], 3], NSE = ['자연공학', ['자연공학'], 3];
+const BASE = (n) => ['학문기초', ['학문기초'], n], ENGR = (n) => ['공학소양', ['공학소양'], n];
+const HUM = [CSO, NSE], NAT = [CSO, HSS], ENG = [ENGR(8), BASE(12)], AIS = [HSS, NSE, ENGR(2), BASE(8)], ART = [CSO, ['인문사회 또는 자연공학', ['인문사회', '자연공학'], 3]];
+const GRAD26 = {
+  행정학과: [35, 0, 0, 60, HUM], 국제관계학과: [35, 0, 12, 48, HUM], 경제학부: [35, 0, 12, 48, HUM], 사회복지학과: [35, 0, 0, 60, HUM], 세무학과: [35, 0, 12, 48, HUM],
+  경영학부: [35, 0, 30, 30, HUM],
+  전자전기컴퓨터공학부: [38, 6, 21, 51, AIS], 화학공학과: [42, 6, 18, 54, ENG], 기계정보공학과: [42, 6, 18, 54, ENG], 신소재공학과: [42, 6, 15, 57, ENG], 토목공학과: [42, 6, 18, 54, ENG],
+  영어영문학과: [35, 0, 6, 54, HUM], 국어국문학과: [35, 0, 6, 54, [...HUM, BASE(2)]], 국사학과: [35, 0, 12, 48, [...HUM, BASE(2)]], 철학과: [35, 0, 15, 45, [...HUM, BASE(2)]], 중국어문화학과: [35, 0, 0, 60, HUM],
+  수학과: [35, 6, 15, 51, [...NAT, BASE(4)]], 통계학과: [35, 6, 15, 51, [...NAT, BASE(4)]], 물리학과: [40, 6, 26, 40, [...NAT, BASE(12)]],
+  생명과학과: [41, 3, 11, 55, [...NAT, BASE(16)]], 환경원예학과: [38, 0, 9, 57, [...NAT, BASE(16)]], 융합응용화학과: [44, 6, 24, 42, [...NAT, BASE(16)]],
+  '건축학부(건축공학)': [42, 6, 24, 48, ENG], '건축학부(건축학)': [35, 3, 89, 0, [HSS]], 도시공학과: [35, 6, 15, 57, [['창의·소통 또는 인문사회', ['창의', '소통', '인문사회'], 3]]],
+  교통공학과: [41, 6, 24, 48, [...NAT, ['자연공학·공학소양', ['자연공학', '공학소양'], 5], BASE(8)]], 조경학과: [35, 3, 16, 50, [...NAT, BASE(3)]],
+  도시행정학과: [35, 0, 9, 51, HUM], 도시사회학과: [35, 0, 12, 48, HUM], 공간정보공학과: [35, 3, 27, 45, [...NAT, NSE]], 환경공학부: [42, 6, 15, 57, ENG],
+  음악학과: [35, 0, 52, 8, ART], 디자인학과: [35, 0, 28, 32, ART], 조각학과: [35, 0, 37, 23, ART], 스포츠과학과: [35, 0, 24, 36, ART],
+  자유전공학부: [7, 0, 3, 0, []],
+  컴퓨터과학부: [38, 6, 21, 51, [ENGR(8), BASE(8)]], 인공지능학과: [38, 6, 15, 57, AIS], 첨단융합학부: [38, 6, 16, 56, AIS],
+};
+const GRAD_NOTE = {
+  음악학과: '성악·피아노·관현악 기준이에요. 작곡은 전공필수 56 · 전공선택 4학점이에요.',
+  디자인학과: '시각디자인 기준이에요. 산업디자인은 전공필수 44 · 전공선택 28학점이에요.',
+  첨단융합학부: '첨단인공지능 기준이에요. 융합바이오헬스(전공필수 13)와 지능형반도체(28)는 달라요.',
+  자유전공학부: '2학년부터는 진학할 학과의 기준을 따라요. 게임에선 자유전공학부 기준만 봐요.',
+};
+// 2026 공학교육인증 학부·과 (요람 「7. 교과과정」 7쪽): 공학인증 요건과 일반 졸업요건을 모두 채워야 한다 (졸업요건 안내)
+const ABEEK = /화학공학|기계정보|신소재|토목|건축공학|환경공학|컴퓨터과학/;
+
+// 졸업 요건 진행. now: 이번 학기 듣는 과목도 다 이수한다고 치고 센다 (다음 학기 시간표 짜기)
+//   교양은 과목번호로 courses.json 교양 영역을 찾고, 전공은 내 학과 교과과정에 있는 과목만 센다 (타과 전공은 일반선택이라 빠진다)
+//   게임 과목 자료에 전공필수가 요람 기준보다 적게 담긴 학과(인공지능 12/15, 융합응용화학 21/24, 조경 12/16)는 다 들어도 못 채우니
+//   전공필수 기준을 자료에 있는 만큼으로 낮추고 모자란 만큼을 전공선택 기준에 더한다 (전공 합계 기준은 그대로)
+function gradReq(g, now = false) {
+  const s = g.s, C = g.catalog, [D, math, cp, dp, sel] = GRAD26[s.dept] || [35, 0, 0, 60, HUM];
+  const courses = C.dept(s.dept)?.courses || [], mine = new Map(courses.map((c) => [c[0], c[5]]));
+  const area = new Map((C.data.general || []).map((r) => [r[0], r[3]]));
+  const a = {};
+  let gen = 0, jp = 0, js = 0;
+  for (const h of [...s.tt.hist.filter((x) => !x.re && x.grade !== 'F'), ...(now ? s.tt.list.filter((e) => !e.done && !e.re) : [])]) {
+    const ar = area.get(h.code), k = mine.get(h.code);
+    if (ar) { gen += h.cr; a[ar] = (a[ar] || 0) + h.cr; } else if (k === '전필') jp += h.cr; else if (k === '전선') js += h.cr;
+  }
+  const have = (areas) => areas.reduce((t, x) => t + (a[x] || 0), 0);
+  const req = (s.dept === '자유전공학부' ? [['진로개발', 1], ['AI·SW', 6]] : [['의사소통', 4], ['영어', 4], ['진로개발', 2], ['AI·SW', 6], ...(math ? [['수학', math]] : [])])
+    .map(([name, n]) => ({ name, areas: [name], need: n, have: have([name]) }));
+  const opt = sel.map(([name, areas, n]) => ({ name, areas, need: n, have: have(areas) }));
+  const jpNeed = Math.min(cp, courses.filter((c) => c[5] === '전필').reduce((t, c) => t + c[2], 0));
+  return { D, gen, req, opt, jp, jpNeed, js: js + Math.max(0, jp - jpNeed), jsNeed: cp + dp - jpNeed }; // 전공필수를 기준보다 더 들으면 남는 학점은 전공선택으로 (심화전공 = 필수 + 선택)
+}
+const lack = (p) => Math.max(0, p.need - p.have);
+const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
+// 우주공강: 같은 날 수업 사이 3시간 넘게 빈 곳
+function spaceGaps(list) {
+  const gaps = [];
+  for (let d = 0; d < 5; d++) {
+    const xs = list.flatMap((e) => e.days.filter((x) => x.d === d).map((x) => [x.s, x.s + x.dur])).sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < xs.length; i++) if (xs[i][0] - xs[i - 1][1] >= 180) gaps.push(`${'월화수목금'[d]} ${Math.floor(xs[i - 1][1] / 60)}시~${Math.floor(xs[i][0] / 60)}시`);
+  }
+  return gaps;
+}
+
 export function openAudit(g) {
   g.emit('action', { type: 'audit' }); // 주 퀘스트 '2학기 준비'
-  const s = g.s, C = g.catalog, hist = s.tt.hist.filter((h) => !h.re && h.grade !== 'F');
+  const s = g.s, C = g.catalog, R = gradReq(g);
   const total = s.credits, need = C.gradCredits(s);
   const genCap = ['biz', 'hum'].includes(s.college) ? 51 : 48;
-  const gen = hist.filter((h) => GEN(h.kind)).reduce((a, h) => a + h.cr, 0), maj = hist.filter((h) => MAJOR(h.kind)).reduce((a, h) => a + h.cr, 0);
   const gpa = s.gc ? s.gp / s.gc : 0;
   const terms = new Set(s.tt.hist.filter((h) => !h.season).map((h) => h.term)).size + (s.tt.list.length && !s.tt.list.every((e) => e.done) ? 1 : 0);
   const eng = s.cert?.eng, vol = s.cert?.vol || 0;
-  // 11-3: 자연·공학 650, 인문 700, 사회 750, 영어영문학과 800. 도시과학대학은 학과로 나누고, 예술체육·자유융합은 못 찾아 700
-  const dn = deptOf(s).name;
-  const engNeed = /영어영문/.test(dn) ? 800 : s.college === 'urb' ? (/행정|사회/.test(dn) ? 750 : 650) : { nat: 650, eng: 650, ai: 650, hum: 700, soc: 750, biz: 750 }[s.college] || 700;
+  // 졸업자격(외국어) 인증기준표 2026 (https://www.uos.ac.kr/files/kor/graduation/졸업자격(외국어) 인증기준표 2026.pdf)
+  //   [표1] TOEIC: 영어영문학과 800 · 사회계열 750 (행정·국제관계·경영·경제·도시행정·사회복지·도시사회·세무) · 인문계열 700 · 자연·공학계열 650
+  //   [표2] 인문대학 2010학년도 이후 신입생: 영어영문 800, 인문계열 750에 추가 인증(영어 말하기·쓰기 또는 제2외국어) 하나 더.
+  //         추가 인증 없이 영어 시험 하나로만 하려면 영어영문 TOEIC 900, 인문계열 850. 게임엔 TOEIC만 있어 이 값을 쓴다
+  //   예체능계열은 외국어 인증 면제 (졸업요건 안내). 컴퓨터과학부·인공지능학과는 표에 없어 자연·공학(650), 자유전공학부는 게임 값 700
+  const dn = deptOf(s).name, hum = s.college === 'hum', base = /영어영문/.test(dn) ? 800 : 750;
+  const engNeed = s.college === 'art' ? 0 : hum ? base + 100 : s.college === 'urb' ? (/행정|사회/.test(dn) ? 750 : 650) : { nat: 650, eng: 650, ai: 650, soc: 750, biz: 750 }[s.college] || 700;
+  const engTxt = !engNeed ? '예체능계열은 면제' : hum ? `TOEIC ${base} + 추가 인증, 또는 TOEIC만 ${engNeed}` : `TOEIC ${engNeed} (계열 기준)`;
   const row = (k, have, needTxt, ok) => `<tr><th>${k}</th><td>${have}</td><td class="muted small">${needTxt}</td><td>${ok == null ? '·' : ok ? '✅' : '⬜'}</td></tr>`;
+  const part = (ps) => ps.map((p) => `${p.name} ${Math.min(p.have, p.need)}/${p.need}`).join(' · ');
+  const sum = (ps) => ps.reduce((t, p) => t + p.need, 0), full = (ps) => ps.every((p) => p.have >= p.need);
   const rows = [
     row('졸업 학점', `${total}학점`, `${need}학점`, total >= need),
-    row('교양', `${gen}학점${gen > genCap ? ` (${genCap}까지만 인정)` : ''}`, `졸업학점엔 ${genCap}학점까지`, true),
-    row('전공', `${maj}학점`, '학과 요람의 전공 최저학점', null),
+    row('교양', `${R.gen}학점${R.gen > genCap ? ` (${genCap}까지만 인정)` : ''}`, `${R.D}학점 이상 (${genCap}학점까지 인정)`, R.gen >= R.D),
+    row('교양필수', part(R.req), `${sum(R.req)}학점`, full(R.req)),
+    R.opt.length ? row('교양선택 영역', part(R.opt), `${sum(R.opt)}학점`, full(R.opt)) : '',
+    R.jpNeed ? row('전공필수', `${R.jp}학점`, `${R.jpNeed}학점`, R.jp >= R.jpNeed) : '',
+    R.jsNeed ? row('전공선택', `${R.js}학점`, `${R.jsNeed}학점`, R.js >= R.jsNeed) : '',
     row('전체 평점', gpa.toFixed(2), '2.00 이상', gpa >= 2),
     row('등록 학기', `${terms}학기`, '8학기 이상', terms >= 8),
-    row('외국어 인증', eng ? `TOEIC ${eng}` : '아직', `TOEIC ${engNeed} (계열 기준)`, eng >= engNeed),
+    row('외국어 인증', !engNeed ? '면제' : eng ? `TOEIC ${eng}` : '아직', engTxt, !engNeed || eng >= engNeed),
     row('사회봉사', `${vol}시간`, '30시간', vol >= 30),
   ];
   if (s.major2?.type === '복수전공') rows.push(row('복수전공', s.major2.dept, '두 학과 졸업요건·인증 모두', null));
   if (s.major2?.type === '부전공') rows.push(row('부전공', s.major2.dept, '그 학과 전공 21학점', null));
-  // 우주공강: 같은 날 수업 사이 3시간 넘게 빈 곳
-  const gaps = [];
-  for (let d = 0; d < 5; d++) {
-    const xs = s.tt.list.filter((e) => !e.done).flatMap((e) => e.days.filter((x) => x.d === d).map((x) => [x.s, x.s + x.dur, e.name])).sort((a, b) => a[0] - b[0]);
-    for (let i = 1; i < xs.length; i++) if (xs[i][0] - xs[i - 1][1] >= 180) gaps.push(`${'월화수목금'[d]} ${Math.floor(xs[i - 1][1] / 60)}시~${Math.floor(xs[i][0] / 60)}시`);
-  }
-  const tip = total < need * 0.25 && terms <= 2 ? '1학년 땐 교양필수부터 챙기세요. 대학영어 S·W, 글쓰기, UOS미래디자인이에요.'
-    : !eng ? '영어 인증은 2년 안의 정기시험만 돼요. 미리 한 번 봐 두면 편해요.'
+  const gaps = spaceGaps(s.tt.list.filter((e) => !e.done));
+  const now = s.tt.list.filter((e) => !e.done).reduce((t, e) => t + e.cr, 0);
+  const missReq = R.req.filter(lack), missOpt = R.opt.filter(lack);
+  const tip = missReq.length && terms <= 2 ? `1학년 땐 교양필수부터 챙기세요. ${missReq.map((p) => p.name).join(', ')} 영역이 남았어요.`
+    : R.jp < R.jpNeed ? `전공필수가 ${R.jpNeed - R.jp}학점 남았어요. 전필은 열리는 학기가 정해져 있으니 놓치지 마세요.`
+    : missReq.length ? `교양필수 ${missReq.map((p) => p.name).join(', ')} 영역이 남았어요. 졸업 전에 꼭 들어야 해요.`
+    : missOpt.length ? `교양선택 ${missOpt[0].name} 영역이 ${lack(missOpt[0])}학점 비어 있어요.`
+    : engNeed && !(eng >= engNeed) ? '영어 인증은 2년 안의 정기시험 성적만 돼요. 영어로 하는 강의 9학점(과목마다 B0 이상)으로 대신할 수도 있어요.'
     : vol < 30 ? '사회봉사 30시간도 졸업 요건이에요. 방학에 몰아서 채우는 사람이 많아요.'
-    : gen > genCap ? `교양은 ${genCap}학점 넘게 들으면 졸업학점에 안 들어가요. 이제 전공 위주로!` : '좋아요. 이대로 쭉 가면 돼요.';
+    : R.gen > genCap ? `교양은 ${genCap}학점 넘게 들으면 졸업학점에 안 들어가요. 이제 전공 위주로!` : '좋아요. 이대로 쭉 가면 돼요.';
   g.modal('🎓 졸업사정', `<table class="pt-tab"><tr><th>요건</th><th>지금</th><th>기준</th><th></th></tr>${rows.join('')}</table>
+    ${now ? `<p class="muted small">지금 듣는 ${now}학점은 성적이 나오면 더해져요.</p>` : ''}
     ${gaps.length ? `<p>🌌 우주공강: ${gaps.map(esc).join(', ')}</p>` : ''}
     <p class="small"><b>학과 조교</b> ${esc(tip)}</p>
-    <p class="muted small">졸업 = 8학기 등록 · 교양·전공 최저학점 · 평점 2.00 · 졸업자격인증(외국어 + 사회봉사 30시간). 전공 최저학점은 학과마다 달라 요람을 봐야 해요.</p>`, [
-    { label: '📝 TOEIC 보기 (응시료 52,500원)', sub: eng ? `지금 ${eng}점 · 다시 보기` : '외국어 인증용', disabled: s.money < 52500, onClick: () => { s.money -= 52500; s.cert = { ...(s.cert || {}), eng: Math.max(eng || 0, 600 + Math.round(Math.random() * 8) * 25 + Math.min(100, (s.xp || 0) / 50)) }; g.toast(`📝 TOEIC ${s.cert.eng}점`, 'good'); g.save(); } },
+    <p class="muted small">기준: 2026학년도 입학생 대학요람의 ${esc(s.dept)} 졸업최저이수학점. ${esc(GRAD_NOTE[s.dept] || '')}${ABEEK.test(s.dept) ? ' 공학교육인증 학과라 공학인증 요건도 함께 채워야 해요.' : ''}<br>졸업 = 8학기 등록 · 교양·전공 최저학점 · 평점 2.00 · 졸업자격인증(외국어 + 사회봉사 30시간).</p>`, [
+    { label: '🧩 다음 학기 시간표 짜기', sub: '모자란 요건 채우기 · 조교 확인', disabled: !C.ok, onClick: () => openPlan(g) },
+    { label: '📝 TOEIC 보기 (응시료 52,500원)', sub: !engNeed ? '예체능계열은 외국어 인증 면제' : eng ? `지금 ${eng}점 · 다시 보기` : '외국어 인증용', disabled: s.money < 52500, onClick: () => { s.money -= 52500; s.cert = { ...(s.cert || {}), eng: Math.max(eng || 0, 600 + Math.round(Math.random() * 8) * 25 + Math.min(100, (s.xp || 0) / 50)) }; g.toast(`📝 TOEIC ${s.cert.eng}점`, 'good'); g.save(); } },
     { label: '🤝 사회봉사 하루 (5시간)', sub: `지금 ${vol}시간`, disabled: g.cineOpen, onClick: () => { g.advance(5 * 60); s.cert = { ...(s.cert || {}), vol: vol + 5 }; s.uostory = (s.uostory || 0) + 5; g.toast('🤝 사회봉사 5시간 · UOStory +5', 'good'); g.save(); } },
     { label: '닫기', cls: 'primary next' },
+  ], { wide: true });
+}
+
+// ------------------------------------------------------------ 졸업사정 퍼즐: 다음 학기 시간표 짜기
+// 모자란 요건을 채우는 과목(교양필수 둘 · 교양선택 영역 하나 · 전공필수 · 전공선택, 학점 한도 안에서 서로 안 겹치게)에 같은 과목 다른 분반,
+//   타과 전공(일반선택), 요건 밖 교양을 섞어 후보로 내고, 고른 시간표를 조교가 본다: 학점 초과 → 같은 과목 두 분반 → 시간 겹침 → 빈 요건 → 우주공강.
+//   과목·요일·시각은 수강신청과 같은 자료(g.catalog.offer)이고, 시간 표기는 수강신청 화면(sugang.js slotText)과 같다. 진짜 수강신청은 아니다 (PC방에서)
+function makePlan(g) {
+  const s = g.s, C = g.catalog, R = gradReq(g, true), year = C.yearOf(s);
+  const T = s.tt.list.length ? g.term + 1 : g.term, off = C.offer(s, T), max = C.limit(s).max;
+  const taken = new Set([...g.passedCodes(), ...s.tt.list.map((e) => e.code)]);
+  const pool = [...off.general, ...off.major.filter((c) => c.yr <= year + 1)].filter((c) => !taken.has(c.code));
+  // 교양필수 과목 고르기: 의사소통은 외국인 학생용 글쓰기 빼고, AI·SW는 계열에 맞는 쪽 (game.js autoFill 과 같은 나눔), 수학은 학과 전용 과목 먼저
+  const humT = ['soc', 'biz', 'hum', 'art', 'lib'].includes(s.college) || /도시행정|도시사회/.test(s.dept);
+  const mathRe = { '건축학부(건축학)': /건축학/, 생명과학과: /생명과학/, 조경학과: /조경/ }[s.dept] || /대학수학/;
+  const prefer = { 의사소통: (c) => !/외국인/.test(c.name), 'AI·SW': (c) => c.name.startsWith(humT ? '인문사회' : '자연공학'), 수학: (c) => mathRe.test(c.name) };
+  const units = [
+    ...R.req.filter(lack).slice(0, 2).map((p) => ({ name: `교양필수 ${p.name}`, n: lack(p), ok: (c) => c.cat === 'general' && c.area === p.name && (prefer[p.name]?.(c) ?? true) })),
+    ...R.opt.filter(lack).slice(0, 1).map((p) => ({ name: `교양선택 ${p.name}`, n: lack(p), ok: (c) => c.cat === 'general' && p.areas.includes(c.area) })),
+    ...(R.jp < R.jpNeed ? [{ name: '전공필수', n: R.jpNeed - R.jp, ok: (c) => c.cat === 'major' && c.kind === '전필' }] : []),
+    ...(R.js < R.jsNeed ? [{ name: '전공선택', n: R.jsNeed - R.js, ok: (c) => c.cat === 'major' && c.kind === '전선' }] : []),
+  ];
+  const cands = [], cr = () => cands.reduce((t, c) => t + c.cr, 0);
+  const fits = (x) => cr() + x.cr <= max && !cands.some((y) => y.code === x.code || clash(x, y));
+  const got = units.filter((u) => { const c = pool.find((x) => u.ok(x) && fits(x)); if (c) cands.push(c); return !!c; });
+  const need = [...cands], reqAreas = new Set([...R.req, ...R.opt].flatMap((p) => p.areas));
+  const tempt = (list) => list.find((x) => need.some((c) => clash(c, x))) || list[0]; // 되도록 채울 과목과 시간이 겹치는 것
+  const more = [
+    pool.find((x) => need.some((c) => c.code === x.code && c.key !== x.key)), // 같은 과목 다른 분반 (교양필수는 분반이 둘)
+    tempt(off.other.filter((x) => !taken.has(x.code))),
+    tempt(pool.filter((x) => x.cat === 'general' && x.kind !== '교필' && !reqAreas.has(x.area) && !need.some((c) => c.code === x.code))), // 다른 학과용 교양필수(건축학을위한수학 등)는 빼고
+  ];
+  for (const x of more) if (x) cands.push(x);
+  for (const x of pool) if (cands.length < 6 && x.cat === 'major' && !cands.some((y) => y.code === x.code)) cands.push(x); // 후보가 적으면 전공 과목으로 채운다
+  const ord = (c) => (c.cat === 'general' ? (c.kind === '교필' ? 0 : 1) : c.cat === 'major' ? (c.kind === '전필' ? 2 : 3) : 4);
+  cands.sort((a, b) => ord(a) - ord(b) || a.name.localeCompare(b.name) || a.sec - b.sec);
+  return { T, max, units: got, cands, pick: new Set(), line: got.length ? '모자란 요건부터 채워 봐요. 다 고르면 저한테 보여 주세요.' : units.length ? '이번 학기엔 모자란 요건을 채울 과목이 안 열려요. 듣고 싶은 과목으로 골라 봐요.' : '남은 요건은 없어요. 듣고 싶은 과목으로 학점만 채우면 돼요.' };
+}
+function openPlan(g, P = makePlan(g)) {
+  const s = g.s, list = P.cands.filter((c) => P.pick.has(c.key)), sum = list.reduce((t, c) => t + c.cr, 0);
+  const tag = (c) => (c.cat === 'general' ? `${c.kind} ${c.area}` : c.cat === 'major' ? `${c.kind} ${c.yr}학년` : `타과 ${c.dept} ${c.kind}`);
+  const two = (c) => P.cands.some((x) => x.code === c.code && x !== c);
+  const redraw = (fn) => () => { const box = document.querySelector('#modal .modal-box'), top = box?.scrollTop || 0; fn(); openPlan(g, P); if (box) box.scrollTop = top; };
+  const check = () => {
+    const dup = list.find((c, i) => list.findIndex((x) => x.code === c.code) !== i);
+    const pair = list.flatMap((a, i) => list.slice(i + 1).filter((b) => clash(a, b)).map((b) => [a, b]))[0];
+    const miss = P.units.filter((u) => !list.some(u.ok)), gaps = spaceGaps(list), other = list.find((c) => c.cat === 'other');
+    const ok = list.length && sum <= P.max && !dup && !pair && !miss.length;
+    P.line = !list.length ? '아직 아무것도 안 골랐어요. 위에 적힌 채울 요건부터 골라 봐요.'
+      : sum > P.max ? `${sum}학점이에요. 한 학기에 ${P.max}학점까지만 들을 수 있어요. 급하지 않은 과목을 빼 봐요.`
+      : dup ? `${dup.name}${eul(dup.name)} 두 분반 다 골랐어요. 분반은 하나만 들어요.`
+      : pair ? `${josa(pair[0].name, '과', '와')} ${pair[1].name} 시간이 겹쳐요. 둘 중 하나는 빼야 해요.`
+      : miss.length ? `${josa(miss[0].name, '이', '가')} 아직 비어요. 후보 중에 채울 과목이 있어요.`
+      : (gaps.length ? `요건은 다 채웠어요. 다만 ${gaps[0]}에 우주공강이 생겨요. 피할 수 있으면 피하는 게 좋아요.` : '완벽해요! 요건도 채우고 우주공강도 없어요. 이대로 수강신청하면 돼요.')
+        + (other ? ` 참고로 ${josa(other.name, '은', '는')} 타과 전공이라 일반선택으로 들어가요.` : '');
+    if (ok && s.flags.plan !== P.T) { // 다음 학기마다 한 번 (우주공강이 없으면 더)
+      const xp = gaps.length ? 10 : 20;
+      s.flags.plan = P.T; g.gainXP(xp); g.toast(`🧩 조교 확인 완료! 경험치 +${xp}`, 'good'); g.save();
+    }
+  };
+  g.modal(`🧩 ${g.termText(P.T)} 시간표 짜기`, `<p class="muted small">연습이에요. 진짜 수강신청은 PC방에서 해요. 과목과 시간은 수강신청 자료 그대로예요.</p>
+    <p class="small">${P.units.length ? `채울 요건: ${P.units.map((u) => `<b>${esc(u.name)}</b> ${u.n}학점`).join(' · ')}` : '채울 요건: 없음'}</p>
+    <div class="tt-top"><div><b class="${sum > P.max ? 'bad' : ''}">${sum}</b> / ${P.max}학점</div><div class="muted small">${esc(g.catalog.limit(s).why)}</div></div>
+    ${list.length ? `<div class="plan-grid">${gridHTML(list)}</div>` : ''}
+    <p class="small"><b>학과 조교</b> ${esc(P.line)}</p>`, [
+    ...P.cands.map((c) => ({ label: `${P.pick.has(c.key) ? '✅' : '⬜'} ${c.name}${two(c) ? ` (${c.sec}분반)` : ''}`, sub: `${c.cr}학점 · ${tag(c)} · ${slotText(c)}`, keep: true,
+      onClick: redraw(() => { if (!P.pick.delete(c.key)) P.pick.add(c.key); }) })),
+    { label: '🙋 조교에게 보여 주기', cls: 'primary next', keep: true, onClick: redraw(check) },
+    { label: '돌아가기', sub: '졸업사정', onClick: () => openAudit(g) },
   ], { wide: true });
 }
 
