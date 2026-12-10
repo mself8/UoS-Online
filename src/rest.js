@@ -105,7 +105,10 @@ const HQ_EAST_NO_TREE = [[-143.5, -139.1], [-141.7, -134.5], [-135.8, -135.3], [
 // 보행로 북쪽 가, 계단 발치 서쪽 돌벽 끝(x -162) 서쪽 (같은 사진 2 고해상도 서쪽 면을 땅 높이에 맞춰 펴서 잼): 돌벽 줄을 이어 낮은 돌 연석(0.2m 남짓)이
 // 수치지형도 도로 가를 따라 (z -133.8 → -132.4) 섬 모퉁이 누런 벽돌 화분대까지 가고, 그 뒤로 무릎 높이 생울타리 (늦가을엔 갈색), 그 뒤는 섬 둔덕. 게임은 보도가 섬 잔디 가(z -134)까지 깔려 있었다
 const WALK_NORTH_BED = { a: [-162.0, -133.8], b: [-179.6, -132.4], back: -134.9 }; // a: 돌벽 끝 (꺾임 줄을 수치지형도 도로 가로 옮긴 뒤), a → b 는 수치지형도 도로 가 …7605 와 같은 기울기
-const WALK_HEDGE = { pts: [[-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6]], topiary: [-150.0, -122.6] };
+// 남쪽 관목 화단 (사진 2 고해상도 남쪽 면, 고친 사진기 (-152.6,-133.0)): 낮은 화강석 연석 뒤로, 방위 197° (x -155.3) 동쪽은 넓게 다듬은 둥근 덩이 관목
+// (허리 높이 남짓, 올리브빛에 은행잎이 덮임), 서쪽은 짙은 초록 생울타리. 덩이 줄은 동쪽 끝 방위 133° 남짓까지, 보도가 남쪽으로 꺾이는 모퉁이를 따라 돈다.
+// 덩이 뒤 방위 160.6° 에 키 3m 남짓 달걀꼴 토피어리 (폭 1.9m)
+const WALK_HEDGE = { pts: [[-175.5, -124.6], [-160, -124.4], [-150, -123.9], [-146.5, -123.6], [-144.3, -123.75], [-143.3, -123.0]], topiary: [-149.0, -122.6], mound: -155.3 };
 // 대학본부 계단 앞 캠퍼스 대로 줄무늬 판석: 동대문구청 VR 투어 360도 사진 2 의 큐브 면(밑면·서쪽·동쪽 면 고해상도)을 땅 위로 옮겨 보면 (시선을 게임 땅 높이와
 // 만나게: 대로는 서쪽으로 오르고 동쪽으로 내려간다), 계단 앞만 작은 화강석 판석(0.2m 남짓)이 길 방향으로 밝은 줄·어두운 줄을 고르지 않게 이루고
 // (줄 폭 0.2~0.8m), 서쪽 x -161.8 과 동쪽 x -144 ~ -146 의 가로 선 바깥은 줄 없는 민 바닥이다. 두 끝은 계단 발치 화단 돌벽 끝(hqplaza.js footWalls)과 맞는다.
@@ -833,14 +836,15 @@ export function buildRest(data, terrain, opts = {}) {
     for (let i = 1; i < P.length; i++) {
       const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.7));
       for (let k = i === 1 ? 0 : 1; k <= n; k++) {
-        const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n + (rnd() - 0.5) * 0.15, ht = 0.85 + rnd() * 0.25;
-        const g = new THREE.IcosahedronGeometry(0.62, 1); g.scale(1.05, ht / 1.24 * 1.25, 1.0); g.translate(x, H(x, z) + ht * 0.42, z);
-        parts.push(colored(g, ['#3d5c27', '#46662b', '#52702f'][Math.floor(rnd() * 3)]));
+        const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n + (rnd() - 0.5) * 0.15, md = x > WALK_HEDGE.mound;
+        const ht = md ? 1.0 + rnd() * 0.3 : 0.85 + rnd() * 0.25, r0 = md ? 0.74 : 0.62;
+        const g = new THREE.IcosahedronGeometry(r0, 1); g.scale(md ? 1.15 : 1.05, ht / (2 * r0) * 1.25, 1.0); g.translate(x, H(x, z) + ht * 0.42, z);
+        parts.push(colored(g, md ? ['#5b6a2b', '#6a7331', '#55652a', '#707a36'][Math.floor(rnd() * 4)] : ['#3d5c27', '#46662b', '#52702f'][Math.floor(rnd() * 3)]));
         if (k % 2 === 0) props.push({ x, z, r: 0.6, h: ht });
       }
     }
-    const [tx, tz] = WALK_HEDGE.topiary, g = new THREE.IcosahedronGeometry(0.85, 2); g.scale(1, 1.35, 1); g.translate(tx, H(tx, tz) + 1.15, tz);
-    parts.push(colored(g, '#355a24')); props.push({ x: tx, z: tz, r: 0.8, h: 2.2 });
+    const [tx, tz] = WALK_HEDGE.topiary, g = new THREE.IcosahedronGeometry(0.95, 2); g.scale(1, 1.55, 1); g.translate(tx, H(tx, tz) + 1.5, tz);
+    parts.push(colored(g, '#355a24')); props.push({ x: tx, z: tz, r: 0.9, h: 3.0 });
   }
   // 보행로 북쪽 가 연석과 생울타리 (WALK_NORTH_BED): 1m 토막 돌 연석 (0.2m), 0.8m 뒤로 0.6m 마다 낮은 덩이 (높이 0.55 ~ 0.7m)
   {
