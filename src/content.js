@@ -761,6 +761,11 @@ export const SIDE_QUESTS = [
       [(g) => ((g.s.flags.trace1918 || 0) >= 2 ? '경농관 (1937)' : '단서 사진 1 속 장소 찾기'), (g) => (g.s.flags.trace1918 || 0) >= 2, 'gyeongnong'],
       [(g) => ((g.s.flags.trace1918 || 0) >= 3 ? '자작마루 (1937)' : '단서 사진 2 속 장소 찾기'), (g) => (g.s.flags.trace1918 || 0) >= 3, 'jajak'],
       ['단서 사진 3 속 장소 찾기', (g) => (g.s.flags.trace1918 || 0) >= 4, 'museum']] }, target: 'parts', reward: { xp: 50 } },
+  // 대동제 준비 (사용자 2026-12-06 아이디어 "1,2,3 다 좋아", 2026-12-10 "넣어줘", story_festprep.js): 자주터 박람회 천막 가운데 우리 분과 천막이 우리 부스.
+  //   시간 안에 따릉이로 동방 물건 나르기 → 음악관 앞 잔디 계단에서 공연팀 찾기 → 부스에 알리기. 밤 무대·불꽃은 주 퀘스트 '대동제 마지막 밤'
+  { id: 'festprep', title: '대동제 준비', desc: '자주터 우리 동아리 천막에서 대동제 부스를 준비해요. 시간 안에 따릉이로 물건을 나르고, 공연팀을 찾아요 · 동아리에 든 뒤에 할 수 있어요',
+    goal: { parts: [['동아리 들기 (자주터 박람회 천막)', (g) => !!g.fun?.club(), 'jajuteo'], ['따릉이로 부스 물건 나르기', (g) => (g.s.flags.festprep || 0) >= 1, 'jajuteo'],
+      ['공연팀 찾기', (g) => (g.s.flags.festprep || 0) >= 2, 'lawn'], ['부스에 알리기', (g) => (g.s.flags.festprep || 0) >= 3, 'jajuteo']] }, target: 'parts', reward: { xp: 50 } },
 ];
 
 export const WISHES = [

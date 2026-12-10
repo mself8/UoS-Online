@@ -61,6 +61,7 @@ import { PeakView } from './seoulview.js';
 import { checkAchievements, currentTitle, achievementsHTML, LEVEL_TITLES } from './achievements.js';
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import { runTrace, traceOpen } from './story_trace.js';
+import { runFestPrep } from './story_festprep.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, SIDE_QUESTS,
   WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, FOOD_HOURS, shopOpen, signPoi, ttCredits,
@@ -1918,6 +1919,7 @@ export class Game {
     if (q.id === 'jjakseon' || q.id === 'jjakhoo') { runJjak(this, P, q.id === 'jjakhoo'); return true; } // 짝선짝후 (story_jjak.js, 사용자 2026-12-10)
     if (q.id === 'deptnight') { runNight(this); return true; } // ○○인의 밤 (story_night.js, 사용자 2026-12-10)
     if (q.id === 'trace1918') { runTrace(this); return true; } // 1918년의 흔적: 지금 칸의 장소에서 그 장면 (story_trace.js)
+    if (q.id === 'festprep') { runFestPrep(this); return true; } // 대동제 준비 (story_festprep.js)
     const a = P.actions.find((o) => o.type === SIDE_ACT[q.id]);
     if (!a) return true;
     const b = this.actionButton(P, a);
