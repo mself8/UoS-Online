@@ -13,7 +13,7 @@ const GRAV = 9.8;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-const short = (id) => { const n = CAST[id]?.name || '동기'; return n.length >= 3 ? n.slice(-2) : n; };
+const short = (id) => { const n = CAST[id]?.name || id || '동기'; return n.length >= 3 ? n.slice(-2) : n; }; // 동기가 아니면 받은 이름 그대로 (동아리 활동의 '선배'·'동기', story_club.js)
 
 // 같이 할 동기: 친한 순 (당구 내기와 같은 무리)
 export function courtMates(s, n) {
@@ -297,7 +297,7 @@ class Tennis {
     scoreBoard(c, W, `나 ${this.score[0]} : ${this.score[1]} ${short(this.mate)}`, this.rally > 1 ? `랠리 ${this.rally}` : '3점 먼저');
     if (this.msg) bigText(c, W, H, this.msg.text, this.msg.col, this.msg.t / 0.4);
     const go = this.touch ? '화면을 누르면 시작' : 'Space 를 누르면 시작';
-    if (this.state === 'intro') panel(c, W, H, [`🎾 ${CAST[this.mate]?.name || '동기'}와 테니스 랠리`, this.touch ? '◀ ▶ 로 움직이고, 공이 한 번 튀어 올 때 🎾' : '← → (A D) 로 움직이고, 공이 한 번 튀어 올 때 Space',
+    if (this.state === 'intro') panel(c, W, H, [`🎾 ${CAST[this.mate]?.name || short(this.mate)}와 테니스 랠리`, this.touch ? '◀ ▶ 로 움직이고, 공이 한 번 튀어 올 때 🎾' : '← → (A D) 로 움직이고, 공이 한 번 튀어 올 때 Space',
       '공 둘레 노란 원이 공에 닿을 때 치면 퍼펙트', '이르면 왼쪽, 늦으면 오른쪽으로 날아가요 · 3점 먼저'], go);
     if (this.state === 'end') panel(c, W, H, [this.result.win ? `🎉 이겼다! ${this.score[0]} : ${this.score[1]}` : `😅 졌다… ${this.score[0]} : ${this.score[1]}`,
       this.result.win ? `${short(this.mate)}: "와 너 테니스 좀 치네?"` : `${short(this.mate)}: "다음엔 봐줄게 ㅋㅋ"`], this.touch ? '화면을 누르면 나가기' : 'Space 를 누르면 나가기');
@@ -318,8 +318,8 @@ class Tennis {
 const RIM_Y = 4.225, RIM_H = 3.05, RIM_R = 0.225, BOARD_Y = 4.6, BASE_Y = 5.8, BALL_R = 0.12;
 const REL = { x: -0.08, y: -0.05, h: 2.0 }; // 공을 놓는 자리 (던지는 사람 손 위)
 class FreeThrow {
-  constructor({ mates, myLook, touch }) {
-    this.mates = mates; this.touch = touch; this.myLook = myLook;
+  constructor({ mates, myLook, touch, crew = '동기들', looks = {} }) {
+    this.mates = mates; this.touch = touch; this.myLook = myLook; this.crew = crew; this.looks = looks; // crew: 안내·끝 글에 부르는 말, looks: 동기(CAST)가 아닌 사람의 겉모습
     this.order = ['me', ...mates]; this.made = Object.fromEntries(this.order.map((k) => [k, 0])); this.shots = Object.fromEntries(this.order.map((k) => [k, []]));
     this.round = 0; this.turn = 0; this.state = 'intro'; this.ball = null; this.msg = null; this.wait = 0; this.t = 0; this.net = 0; this.done = false; this.result = null;
     this.zone = [0.61, 0.73]; this.ok = [0.55, 0.79];
@@ -443,7 +443,7 @@ class FreeThrow {
       c.stroke(); }
     c.strokeStyle = '#f06a1d'; c.lineWidth = Math.max(3, 0.03 * rc.s); c.beginPath(); c.ellipse(rc.x, rc.y, rx, ry, 0, 0, Math.PI * 2); c.stroke();
     // 차례를 기다리는 둘은 골대 밑 양옆 (리바운드 자리), 던지는 사람은 자유투 라인에서 뒷모습
-    const lookOf = (k) => (k === 'me' ? this.myLook : CAST[k]?.look);
+    const lookOf = (k) => (k === 'me' ? this.myLook : this.looks[k] || CAST[k]?.look);
     this.order.filter((k) => k !== who).forEach((k, i) => person(c, project(V, (i ? 1 : -1) * (W > H ? 2.1 : 1.25), 4.1), lookOf(k), { hold: null, arm: 0.2 })); // 세로 화면은 안쪽으로
     if (ball && !behind) this.drawBall(c, V, ball);
     person(c, project(V, 0, -0.3), lookOf(who), { back: true, pose: this.state === 'fly' || this.state === 'next' ? 'follow' : 'shoot' });
@@ -467,9 +467,9 @@ class FreeThrow {
     }
     if (this.msg) bigText(c, W, H, this.msg.text, this.msg.col, this.msg.t / 0.4);
     const go = this.touch ? '화면을 누르면 시작' : 'Space 를 누르면 시작';
-    if (this.state === 'intro') panel(c, W, H, ['🏀 동기들과 자유투 내기', this.touch ? '공을 위로 밀었다 놓으면 던져요' : '공을 위로 끌었다 놓으면 던져요', '민 길이가 힘, 기울기가 좌우예요',
+    if (this.state === 'intro') panel(c, W, H, [`🏀 ${this.crew}과 자유투 내기`, this.touch ? '공을 위로 밀었다 놓으면 던져요' : '공을 위로 끌었다 놓으면 던져요', '민 길이가 힘, 기울기가 좌우예요',
       ...(this.touch ? [] : ['키보드: ← → 기울기 · ↑ ↓ 힘 · Space 던지기']), `${this.mates.map(short).join(', ')}와 다섯 번씩, 많이 넣은 사람이 이겨요`], go);
-    if (this.state === 'end') { const r = this.result; panel(c, W, H, [r.best ? `🏆 자유투 왕! ${r.made}/5` : `🏀 ${r.made}/5 넣었다`, row, r.best ? '동기들: "오… 농구 좀 했네?"' : '동기들: "다음 판 또 하자!"'], this.touch ? '화면을 누르면 나가기' : 'Space 를 누르면 나가기'); }
+    if (this.state === 'end') { const r = this.result; panel(c, W, H, [r.best ? `🏆 자유투 왕! ${r.made}/5` : `🏀 ${r.made}/5 넣었다`, row, r.best ? `${this.crew}: "오… 농구 좀 했네?"` : `${this.crew}: "다음 판 또 하자!"`], this.touch ? '화면을 누르면 나가기' : 'Space 를 누르면 나가기'); }
   }
   drawBall(c, V, b) {
     const p = project(V, b.x, b.y, b.h), r = Math.max(5, BALL_R * p.s);
@@ -494,17 +494,16 @@ async function stage(g, make, title, hint, pad) {
   return res;
 }
 
-export async function runTennis(g, P) {
-  const [mate] = courtMates(g.s, 1);
+// mate·mates: 같이 할 사람 (기본은 친한 동기). 동아리 활동은 이름 없는 '선배'·'동기' (story_club.js)
+export async function runTennis(g, P, mate = courtMates(g.s, 1)[0]) {
   const res = await stage(g, (touch) => new Tennis({ mate, myLook: g.s.look, touch }), '🎾 실외 테니스장', '← → 이동 · Space 치기 · Esc 그만',
     '<button data-k="left">◀</button><button data-k="hit" class="big">🎾 치기</button><button data-k="right">▶</button>');
   if (!res) return null;
   return { ...res, mate };
 }
 
-export async function runFreeThrow(g, P) {
-  const mates = courtMates(g.s, 2);
-  const res = await stage(g, (touch) => new FreeThrow({ mates, myLook: g.s.look, touch }), '🏀 농구장 자유투', '위로 끌어 던지기 · ← → ↑ ↓ 조절 · Space 던지기 · Esc 그만', ''); // 휴대폰은 화면을 밀어 던진다 (단추 없음)
+export async function runFreeThrow(g, P, mates = courtMates(g.s, 2), crew, looks) {
+  const res = await stage(g, (touch) => new FreeThrow({ mates, myLook: g.s.look, touch, crew, looks }), '🏀 농구장 자유투', '위로 끌어 던지기 · ← → ↑ ↓ 조절 · Space 던지기 · Esc 그만', ''); // 휴대폰은 화면을 밀어 던진다 (단추 없음)
   if (!res) return null;
   return { ...res, mates };
 }

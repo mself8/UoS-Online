@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { takePhoto } from './photo.js';
 import { sfx } from './sfx.js';
+import { clubShot } from './story_club.js';
 
 const $ = (id) => document.getElementById(id);
 const FOV = [22, 75];
@@ -65,6 +66,7 @@ export class PhotoMode {
     await takePhoto(g, where || '서울시립대학교');
     $('cam-ui').classList.remove('snap');
     this.busy = false;
+    clubShot(); // 동아리 사진 과제를 하는 중이면 끝 (story_club.js)
   }
 
   // game.update 에서 (사진기가 열려 있을 때만): 찍기·나가기 키

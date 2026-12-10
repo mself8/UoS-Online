@@ -760,6 +760,8 @@ export const SIDE_QUESTS = [
   { id: 'cc', title: '씨씨', desc: '가방(Tab)에서 마음에 드는 동기를 고르고, 친해지면 오는 연락에 세 번 나가 봐요', goal: { test: (g) => (g.s.cc?.seen || 0) >= 3 }, reward: { xp: 60 } },
   // 학생회관 과방·동아리방 (사용자 2026-12-09 피드백 아이디어 '동아리·학생회', story_club.js). 학생회관에 가면 그 장면을 바로
   { id: 'clubroom', title: '동방 가 보기', desc: '학생회관에 있는 우리 동아리방에 가 봐요 · 동아리가 없으면 보드게임 동아리가 구경시켜 줘요', goal: { action: 'clubroom' }, target: 'place:sc', reward: { xp: 20 } },
+  // 동아리 활동 (사용자 2026-12-10 아이디어.md "동아리에 맞는 컨텐츠( 지금은 점프(배구)밖에 없어)", story_club.js): 분과마다 활동 하나. 학생회관에 가면 바로, 보상은 처음 한 번 (활동은 하루 한 번 또)
+  { id: 'clubact', title: '동아리 활동', desc: '동아리에 든 뒤 학생회관 동아리방에서 동아리 활동 · 분과마다 달라요 (공연 연습, 운동, 사진 과제, 세미나, 캠퍼스 줍깅) · 하루 한 번', goal: { action: 'clubact' }, target: 'place:sc', reward: { xp: 20 } },
   { id: 'council', title: '학생회 면접', desc: '학생회관 과방에서 우리 과 학생회 집행부 면접을 봐요', goal: { action: 'council' }, target: 'place:sc', reward: { xp: 20 } },
   { id: 'volley', title: '동아리 배구', desc: '배구 동아리 JUMP에 들고 100주년기념관 체육관에 가면 정기 운동', goal: { action: 'volley' }, target: 'place:centennial', reward: { xp: 20 } },
   { id: 'jobs', title: '첫 알바', desc: 'GS25 휘경럭키점이나 학생회관 서점에서 아르바이트', goal: { test: (g) => !!g.s.flags.conv || g.s.did?.job != null }, target: 'place:gs25', reward: { xp: 20 } },
