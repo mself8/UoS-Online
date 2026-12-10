@@ -1783,6 +1783,8 @@ const ROAD_FIX = [
   { add: { t: 'residential', w: 4, name: '망우로10길', pts: [[-220.52, -477.01], [-223.74, -466.92], [-228.73, -459.08], [-233.42, -453.18], [-235.98, -449.96], [-241.43, -446.01]] } },
   { add: { t: 'residential', w: 6, name: '망우로10길', pts: [[-241.43, -446.01], [-264.02, -429.64], [-269.48, -424.34]] } },
   { add: { t: 'residential', name: '망우로10길', pts: [[-269.48, -424.34], [-296.4, -404.79], [-324.93, -382.91]] } },
+  // 청량리역 고가 북쪽 보도의 OSM 보도 선: 보도 면 전체가 붉은 벽돌이라 (SIDEWALK_BRICK 와 같은 항공사진) 선도 같은 벽돌로 (회색 보도블록 띠가 가운데 남았다)
+  { ends: [[-752.59, 228.9], [-1104.79, 196.59]], set: { look: 'red' } },
   // 망우로12가길 동쪽 끝 (x 104 ~ 139): OSM 선은 Λ 꼴로 집 세 채(수치지형도 …13273 인성빌 · 13403 · 13158) 지붕 위를 지났다 (V-World 항공사진: 파란 지붕 둘 위).
   // 수치지형도 도로중심선: 폭 4m 길은 x 104 에서 끝나고(…4590), 그 뒤는 집들 북서쪽 벽을 따라 북동쪽으로 가는 1.7m 골목(…6446 · 2865),
   // 다시 남동쪽으로 …13403 · 13158 북동쪽 벽을 따라 망우로18가길까지 3.3m 골목(…2912 · 2913 · 2846). 항공사진의 어두운 골목 줄과 맞는다. 꼭짓점은 벽 틈 가운데로
@@ -2041,9 +2043,13 @@ function fixRoads(data) {
   }
   for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, ...(a.sidewalk && { sidewalk: true }), ...(a.paving && { paving: a.paving }), ...(a.edgeTrees && { edgeTrees: a.edgeTrees }), pts: a.pts.map((p) => p.slice()) });
   // 수치지형도 인도 면 (보도블록): 광장보다 낮은 층에 깔아 겹치는 곳은 광장이 보인다
-  for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, pts: pts.map((p) => p.slice()) });
+  for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, ...(SIDEWALK_BRICK.some(([x, z]) => pointInPoly(x, z, pts)) && { paving: 'brick' }), pts: pts.map((p) => p.slice()) });
   trimStepsAtRoads(data);
 }
+
+// 붉은 벽돌 보도인 수치지형도 인도 면 (그 안의 점 하나로 고른다). 청량리역 고가 북쪽 보도 두 조각: V-World 항공사진을 고가 선을 따라 펴 보면
+// 차도 북쪽 보도 띠가 끝까지 붉은 벽돌 (역 동쪽은 판 가운데선에서 +10 ~ +12, 역 앞 굽이 너머 서쪽 내리막은 +4 ~ +7.5). 다른 동네 인도는 회색 보도블록 그대로
+const SIDEWALK_BRICK = [[-793.7, 203.4], [-879.1, 152.0]];
 
 // 계단이 차도 위로 들어가지 않게 (사용자 2026-12: "테니스장 출입구 계단이 도로를 가로막고 있을 리가 없다").
 // OSM 계단 선의 끝이 차도 가운데에 찍힌 곳(차도에서 보도로 오르는 계단)은 차도 가장자리 + 30cm 에서 자른다.

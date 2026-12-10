@@ -764,7 +764,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       // 판석 광장 안을 지나는 구간은 광장 바닥에 맡긴다
       const brick = campus; // 캠퍼스 인도 (테두리, 광장 잘라내기에 쓴다)
       const byRoad = r.t === 'pedestrian' || S.filter((p) => nearCar.on(p.x, p.z)).length > S.length * 0.5;
-      const red = brick && !byRoad && r.look !== 'white'; // look 'white': 사진·항공사진에서 밝은 콘크리트 길 (world.js ROAD_FIX)
+      const red = (brick && !byRoad && r.look !== 'white') || r.look === 'red'; // look 'white': 사진·항공사진에서 밝은 콘크리트 길, 'red': 캠퍼스 밖 붉은 벽돌 보도 (world.js ROAD_FIX)
       walkKind.set(r, red ? K.brick : brick ? K.white : r.t === 'pedestrian' ? K.slab : K.walk);
       const col = red ? C.brick : brick ? C.white : r.t === 'pedestrian' ? C.slab : C.walk, pat = red ? BRICK : SLAB;
       const lift = red ? LIFT.brick : brick ? LIFT.slab : r.t === 'pedestrian' ? LIFT.slab : LIFT.walk;
