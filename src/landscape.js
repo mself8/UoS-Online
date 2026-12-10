@@ -619,6 +619,18 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     group.add(instanced(lanPole, solid, lanterns, terrain, opts));
     const lh = instanced(lanHead, lampMat, lanterns, terrain, opts); lh.castShadow = false; group.add(lh);
   }
+  // 쌍 둥근 등 (twin, rest.js 동문탑 갈림목 섬 모퉁이): 회색 기둥, 4m 높이 가로대 양끝 짧은 대 위에 둥근 등 둘 (밤에 빛남), 꼭대기에 투광등 둘.
+  // 가로대는 지역 x 축 (rot 로 돌림), 투광등은 지역 -z 쪽으로 기운다
+  const twins = P.lamps.filter((l) => l.type === 'twin');
+  if (twins.length) {
+    const flood = (sx) => { const g = new THREE.CylinderGeometry(0.13, 0.1, 0.42, 10); g.rotateX(-0.9); g.translate(sx, 5.95, -0.12); return colored(g, '#8a8c88'); };
+    const twPole = mergeGeometries([colored(cyl(0.13, 0.11, 0.4, 8), '#8d8f8c'), colored(cyl(0.07, 0.055, 5.5, 8, 0.4), '#9a9c98'), colored(box(1.9, 0.05, 0.05, 0, 4.0, 0), '#9a9c98'),
+      colored(box(0.04, 0.04, 0.9, 0.4, 3.75, 0).rotateZ(0), '#9a9c98'), colored(cyl(0.025, 0.025, 0.22, 6, 4.02, -0.95), '#9a9c98'), colored(cyl(0.025, 0.025, 0.22, 6, 4.02, 0.95), '#9a9c98'),
+      colored(box(0.36, 0.05, 0.05, 0, 5.85, 0), '#9a9c98'), flood(-0.16), flood(0.16)]);
+    const twGlobe = mergeGeometries([new THREE.SphereGeometry(0.22, 14, 9).translate(-0.95, 4.42, 0), new THREE.SphereGeometry(0.22, 14, 9).translate(0.95, 4.42, 0)]);
+    group.add(instanced(twPole, solid, twins, terrain, opts));
+    const tg = instanced(twGlobe, lampMat, twins, terrain, opts); tg.castShadow = false; group.add(tg);
+  }
   // 광장 높은 등 (mast, 12.5m): 회색 기둥, 위에 둥근 삿갓 등 머리 (밑면이 밤에 빛남)
   if (mastLamps.length) {
     const mastPole = mergeGeometries([colored(cyl(0.3, 0.3, 0.5, 10), '#6f7378'), colored(cyl(0.2, 0.12, 12.0, 10, 0.5), '#8a8f94'), colored(cyl(0.6, 0.3, 0.28, 16, 12.42), '#5a5e63')]);

@@ -66,6 +66,12 @@ const MIRAE_YARD = [[-243.5, -137.0], [-232.9, -137.7], [-232.0, -142.0], [-232.
 // 섬을 따라 돌고, 그 안쪽 가를 큰 자연석(0.4 ~ 0.7m)이 한 줄로 두르며 돌 사이·뒤에 둥근 관목, 뒤로 단풍나무·소나무 둔덕.
 // 연석 선은 게임 차도 가장자리 (나무 걷은 위에서 본 그림), 북동쪽 끝은 벽돌 길이 섬으로 드는 곳까지 (사진에서도 돌 줄이 동문탑 쪽 주차장 앞에서 끝난다)
 const ISLAND_CURB = [[-182.7, -136.4], [-180.44, -142.09], [-175.82, -146.14], [-174.4, -148.1]], ISLAND_WALK = 1.3;
+// 섬 남서 모퉁이 (같은 사진 방위 111 ~ 120°, 섬 모퉁이까지 10m 남짓): 돌 줄이 끝나는 모퉁이를 낮은 누런 벽돌 화분대(0.5m)가 둥글게 감싸고,
+// 안에 손가락 이정표(판 셋: 둘은 북쪽, 하나는 남쪽)와 쌍 둥근 등 기둥(가로대 양끝 둥근 등 둘, 꼭대기 투광등 둘이 갈림목 쪽).
+// 이정표 글씨는 사진에서 읽히지 않아 비운 판. 쌍 등의 가로대는 사진기 쪽에서 보아 옆으로 펼쳐져 있다
+const ISLAND_PLANTER = [[-180.9, -137.4], [-181.3, -136.6], [-181.6, -135.75], [-181.68, -134.95], [-181.45, -134.35], [-180.95, -134.0], [-180.3, -133.9], [-179.7, -133.9]]; // 남쪽은 섬 잔디 가 (z -134.1) 까지
+const ISLAND_FINGER = { at: [-181.0, -135.1], dirs: [[23, 2.85], [23, 2.55], [203, 2.55]] }; // [방위(도, 북 0 동 90), 높이]
+const ISLAND_TWIN_LAMP = { x: -180.85, z: -134.35, type: 'twin', rot: Math.atan2(0.92, 0.39) + Math.PI / 2 };
 // 꺾은선을 오른쪽(진행 방향 기준, 섬 쪽)으로 d 만큼 민 선
 const offsetLine = (P, d) => P.map((p, i) => {
   const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], q = i === 0 ? P[0] : a, r = i === P.length - 1 ? P[i] : b;
@@ -323,7 +329,7 @@ export function planRest(data) {
       trees.push({ sp: 'boxwood', x: x + (k - 0.5) * 0.12, z: z + (k - 0.5) * 0.1, s: 0.85 + k * 0.2 });
     }
   }
-  return { keep, trees, lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' }))], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
+  return { keep, trees, lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), { ...ISLAND_TWIN_LAMP }], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {
@@ -702,6 +708,7 @@ export function buildRest(data, terrain, opts = {}) {
     const line = offsetLine(ISLAND_CURB, ISLAND_WALK + 0.35), back = offsetLine(ISLAND_CURB, ISLAND_WALK + 1.0);
     const walk = (P, step, f) => { for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / step)); for (let k = i === 1 ? 0 : 1; k <= n; k++) f(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); } };
     walk(line, 0.75, (x, z) => {
+      if (Math.hypot(x - ISLAND_FINGER.at[0], z - ISLAND_FINGER.at[1]) < 1.9) return; // 모퉁이 화분대 자리
       const sz = 0.45 + rnd() * 0.3, v = 0.16 + rnd() * 0.08, g = rockGeo(Math.floor(rnd() * 97)); // v: 선형 밝기 (사진의 중간 회색 돌)
       g.scale(sz * (1 + rnd() * 0.4), sz * 0.85, sz); g.rotateY(rnd() * 6.28); g.translate(x, H(x, z) + sz * 0.22, z);
       parts.push(colored(g, '#' + new THREE.Color(v, v * 0.98, v * 0.93).getHexString()));
@@ -713,6 +720,27 @@ export function buildRest(data, terrain, opts = {}) {
       const ox = (rnd() - 0.5) * 0.5, oz = (rnd() - 0.5) * 0.5; g.translate(x + ox, H(x + ox, z + oz) + r * 0.6, z + oz);
       parts.push(colored(g, rnd() < 0.8 ? '#2f4a22' : '#6a4a2a')); // 회양목, 단풍 든 철쭉
     });
+  }
+  // 섬 남서 모퉁이 화분대 (ISLAND_PLANTER): 토막마다 낮은 벽, 안에 관목. 손가락 이정표 (ISLAND_FINGER)
+  {
+    const P = ISLAND_PLANTER, wh = 0.5;
+    for (let i = 1; i < P.length; i++) {
+      const [a, b] = [P[i - 1], P[i]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, y0 = Math.min(H(a[0], a[1]), H(b[0], b[1]));
+      const g = new THREE.BoxGeometry(0.22, wh + 0.2, len + 0.22); g.rotateY(Math.atan2(b[0] - a[0], b[1] - a[1])); g.translate(mx, y0 - 0.2 + (wh + 0.2) / 2, mz);
+      parts.push(colored(g, '#c7b48e'));
+      props.push({ x: mx, z: mz, r: Math.max(0.2, len / 2), h: wh });
+    }
+    for (const [x, z, r] of [[-181.0, -134.4, 0.4], [-180.5, -135.6, 0.45], [-181.2, -136.4, 0.35], [-180.2, -134.55, 0.35], [-181.3, -135.4, 0.3]]) {
+      const g = new THREE.IcosahedronGeometry(r, 1); g.scale(1.2, 0.8, 1.1); g.translate(x, H(x, z) + 0.35, z); parts.push(colored(g, '#3a5326'));
+    }
+    const F = ISLAND_FINGER, [fx, fz] = F.at, fy = H(fx, fz);
+    parts.push(colored(new THREE.BoxGeometry(0.11, 3.2, 0.11).translate(fx, fy + 1.6, fz), '#b9b3a4'));
+    parts.push(colored(new THREE.BoxGeometry(0.15, 0.06, 0.15).translate(fx, fy + 3.23, fz), '#8f8a7e'));
+    for (const [deg, hy] of F.dirs) {
+      const r = deg * Math.PI / 180, dx = Math.sin(r), dz = -Math.cos(r), g = new THREE.BoxGeometry(0.03, 0.2, 0.95);
+      g.rotateY(Math.atan2(dx, dz)); g.translate(fx + dx * 0.52, fy + hy, fz + dz * 0.52); parts.push(colored(g, '#8c8c86'));
+    }
+    props.push({ x: fx, z: fz, r: 0.1, h: 3.2 });
   }
   // 시선유도봉 (ROAD_POSTS): 빨간 말뚝에 흰 반사 띠 둘
   for (const R of ROAD_POSTS) for (let k = 0; k < R.n; k++) {
