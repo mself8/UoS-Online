@@ -160,7 +160,7 @@ function keepPoly(P) {
   return [W2(e, -P.w / 2 - b.west - 1, b.v0 - 2), W2(e, P.w / 2 + b.east + 1, b.v0 - 2), W2(e, P.w / 2 + b.east + 1, e.L + 1), W2(e, -P.w / 2 - b.west - 1, e.L + 1)];
 }
 
-// 계단, 위 끝 판, 발치 판, 양옆 화단(화강석 벽 + 철쭉), 꼭대기 화분, 서쪽 옹벽 위 보도와 북쪽 계단. 걸을 수 있는 면과 충돌체를 함께 돌려준다
+// 계단, 위 끝 판, 발치 판, 양옆 화단(화강석 벽 + 낮은 땅덮개), 꼭대기 화분, 서쪽 옹벽 위 보도와 북쪽 계단. 걸을 수 있는 면과 충돌체를 함께 돌려준다
 export function buildHqPlaza(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
   if (!G) return { group, surfaces, colliders, props };
@@ -204,9 +204,9 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       const a = P.beds.v0 + (P.beds.v1 - P.beds.v0) * s / segs, b = P.beds.v0 + (P.beds.v1 - P.beds.v0) * (s + 1) / segs;
       const g = under(u0, u1, a, b), top = Math.max(g.hi + 0.3, prof(b) + 0.6, Math.min(prof(a), P.level) + 0.35);
       box(wall, u0, u1, a, b, g.lo - 0.4, top);
-      // 철쭉 덩어리: 벽 안쪽 30cm 들여서, 계단 쪽은 낮게 둥글린 느낌으로 두 겹
-      box(hedge, u0 + 0.3, u1 - 0.3, a + (s ? 0 : 0.3), b - (s === segs - 1 ? 0.3 : 0), top - 0.05, top + 0.45);
-      box(hedge, u0 + 0.7, u1 - 0.7, a + 0.2, b - 0.2, top + 0.4, top + 0.62);
+      // 낮은 땅덮개: 360도 사진 2(2023 가을)에서 계단 옆 벽 너머는 낙엽 덮인 흙 비탈뿐 (철쭉 덩어리가 벽 위로 솟지 않는다), 여름 항공사진은 초록.
+      // 예전에는 옛 캠퍼스맵 7번 사진대로 벽 위 0.6m 철쭉 상자 두 겹이었다
+      box(hedge, u0 + 0.3, u1 - 0.3, a + (s ? 0 : 0.3), b - (s === segs - 1 ? 0.3 : 0), top - 0.05, top + 0.1);
       const c = [W2(e, u0, a), W2(e, u1, a), W2(e, u1, b), W2(e, u0, b)];
       colliders.push({ pts: c, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])), top: top + 0.5 });
     }
