@@ -1261,7 +1261,7 @@ export class Game {
       case 'pool': { // 당구 내기 (story_pool.js): 동기 한 명, 시간 조건 없이
         const open = true;
         return { label: a.label, sub: !s.chat ? '동기 단톡방이 생기면 같이 칠 수 있어요' : open ? `1시간 · 지면 음료수 ${won(POOL.bet)}` : '오후 1시부터 열어요', disabled: !open || this.cineOpen || !s.chat,
-          onClick: async () => { await runPool(this); this.emit('action', { type: 'pool', place: P.id }); this.refreshHUD(); this.save(); } };
+          onClick: async () => { if (!await runPool(this)) return; this.emit('action', { type: 'pool', place: P.id }); this.refreshHUD(); this.save(); } }; // ✕·Esc 로 그만두면 아무것도 바뀌지 않는다
       }
       case 'tennis': case 'freethrow': { // 코트 미니게임 (court_games.js, 아이디어 2026-12-08): 화면을 바꿔 직접 친다. ✕·Esc 로 그만두면 아무것도 바뀌지 않는다
         const ten = a.type === 'tennis';
