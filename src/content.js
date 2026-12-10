@@ -729,7 +729,7 @@ export const SIDE_QUESTS = [
   { id: 'jjajang', title: '잔디 계단에서 짜장면', desc: '수락하고 음악관 앞 잔디 계단(배봉탕 옆)에 가면 동기들과 짜장면 시켜 먹기', goal: { test: (g) => (g.s.flags.jjajang || 0) >= 1 }, target: 'place:lawn', reward: { xp: 20 } },
   { id: 'pool', title: '당구 내기', desc: '정문 앞 프라자당구장에서 동기와 4구 한 판', goal: { action: 'pool' }, target: 'place:billiards', reward: { xp: 20 } },
   { id: 'tennis', title: '테니스 랠리', desc: '도서관 옆 실외 테니스장에서 동기와 랠리 · ← → 로 움직이고 Space 로 타이밍 맞춰 치기', goal: { action: 'tennis' }, target: 'place:tennis', reward: { xp: 30 } },
-  { id: 'bball', title: '농구장 자유투', desc: '운동장 옆 농구장에서 동기들과 자유투 내기 · 힘 게이지가 초록 칸에 올 때 Space', goal: { action: 'freethrow' }, target: 'place:bball', reward: { xp: 30 } },
+  { id: 'bball', title: '농구장 자유투', desc: '운동장 옆 농구장에서 동기들과 자유투 내기 · 공을 위로 밀어 던지기', goal: { action: 'freethrow' }, target: 'place:bball', reward: { xp: 30 } },
   { id: 'booth', title: '시대네컷', desc: '아워에라에서 동기들과 네 컷 사진', goal: { action: 'photobooth' }, target: 'place:ourera', reward: { xp: 20 } },
   // 정해진 날의 놀거리
   { id: 'hangang', title: '수업 째고 한강', desc: '수락하고 회기역에 가면 동기들과 수업 째고 뚝섬한강공원으로', goal: { did: 'meet_hangang' }, target: 'place:hoegi', now: (g) => inv(g, 'hangang'), reward: { xp: 30 } },

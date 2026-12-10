@@ -1265,7 +1265,7 @@ export class Game {
       }
       case 'tennis': case 'freethrow': { // 코트 미니게임 (court_games.js, 아이디어 2026-12-08): 화면을 바꿔 직접 친다. ✕·Esc 로 그만두면 아무것도 바뀌지 않는다
         const ten = a.type === 'tennis';
-        return { label: a.label, sub: ten ? '1시간 · ← → 이동, Space 치기 · 3점 먼저' : '1시간 · 게이지가 초록 칸일 때 Space · 다섯 번씩',
+        return { label: a.label, sub: ten ? '1시간 · ← → 이동, Space 치기 · 3점 먼저' : '1시간 · 공을 위로 밀어 던지기 · 다섯 번씩',
           disabled: this.cineOpen, onClick: async () => {
             const r = ten ? await runTennis(this, P) : await runFreeThrow(this, P);
             if (!r) return;

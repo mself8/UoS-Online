@@ -3,9 +3,10 @@
 //    내 코트 뒤에서 본 원근 그림. 동기가 친 공이 내 코트에 한 번 튀어 올 때 ← → 로 공 앞에 가서 Space.
 //    공 둘레 원이 줄어들다 공에 닿는 순간이 가장 좋은 때. 이르면 왼쪽(당겨 치기), 늦으면 오른쪽으로 간다. 3점 먼저 내면 끝
 //  - 농구 자유투 (아이디어 2026-12-08 "농구장도 농구 하는 서브 퀘스트 (동기들이랑) 자유투 하는? 게이지 차고 타이밍 맞추면 들어가는"):
-//    힘 게이지가 오르내릴 때 초록 칸에서 Space. 한 바퀴에 나 → 동기 둘, 다섯 바퀴
+//    공을 위로 밀었다 놓아 던진다 (민 길이가 힘, 기울기가 좌우. flick.js, docs/game_proposals_1209.md A10). 한 바퀴에 나 → 동기 둘, 다섯 바퀴
 // 크기: 테니스 단식 폭 8.23m, 복식 10.97m, 길이 23.77m, 서비스 라인은 네트에서 6.40m (ITF). 농구 자유투 라인에서 림 가운데 4.225m, 림 높이 3.05m, 지름 45cm (FIBA)
 import { CAST } from './story_freshman.js';
+import { aimer } from './flick.js';
 
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const GRAV = 9.8;
@@ -42,7 +43,7 @@ function play(game, sc) {
       if (window.__mg === game) window.__mg = null;
       sc.close(); resolve(quit ? null : game.result);
     };
-    const map = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hit', Enter: 'hit' };
+    const map = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hit', Enter: 'hit', ...game.moreKeys }; // moreKeys: 놀이마다 더 받는 키 (자유투 ↑ ↓)
     const kd = (e) => { e.stopPropagation(); if (e.code === 'Escape') { e.preventDefault(); finish(true); return; } const k = map[e.code]; if (!k) return; e.preventDefault(); if (k === 'hit' && e.repeat) return; game.key(k, true); };
     const ku = (e) => { e.stopPropagation(); const k = map[e.code]; if (k) { e.preventDefault(); game.key(k, false); } };
     window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
@@ -52,7 +53,9 @@ function play(game, sc) {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); game.key(k, true); });
       for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => game.key(k, false));
     }
-    sc.root.querySelector('canvas').addEventListener('pointerdown', () => { if (game.tapToGo?.()) game.key('hit', true); });
+    const cv = sc.root.querySelector('canvas');
+    cv.addEventListener('pointerdown', (e) => { if (game.tapToGo?.()) game.key('hit', true); else if (game.pointer) { cv.setPointerCapture(e.pointerId); game.pointer('down', e.clientX, e.clientY, e.pointerId, e.isPrimary); } });
+    for (const ev of ['pointermove', 'pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => game.pointer?.(ev.slice(7), e.clientX, e.clientY, e.pointerId)); // 끌기 (자유투)
     game.finish = () => finish(false);
     window.__mg = game; // 시험용 (헤드리스는 화면 갱신이 느려 step 을 직접 부른다)
     const W = () => innerWidth, H = () => innerHeight;
@@ -318,23 +321,39 @@ class FreeThrow {
   constructor({ mates, myLook, touch }) {
     this.mates = mates; this.touch = touch; this.myLook = myLook;
     this.order = ['me', ...mates]; this.made = Object.fromEntries(this.order.map((k) => [k, 0])); this.shots = Object.fromEntries(this.order.map((k) => [k, []]));
-    this.round = 0; this.turn = 0; this.state = 'intro'; this.p = 0; this.pd = 1; this.ball = null; this.msg = null; this.wait = 0; this.t = 0; this.net = 0; this.done = false; this.result = null;
+    this.round = 0; this.turn = 0; this.state = 'intro'; this.ball = null; this.msg = null; this.wait = 0; this.t = 0; this.net = 0; this.done = false; this.result = null;
     this.zone = [0.61, 0.73]; this.ok = [0.55, 0.79];
+    this.fl = aimer({ lim: 0.6 }); // 내 차례: 공을 위로 밀었다 놓기 (flick.js). 키보드는 ← → 기울기, ↑ ↓ 힘
+    this.moreKeys = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
   }
-  tapToGo() { return this.state === 'intro' || this.state === 'end' || (this.state === 'aim' && this.order[this.turn] === 'me'); }
+  tapToGo() { return this.state === 'intro' || this.state === 'end'; }
+  mine() { return this.state === 'aim' && this.who() === 'me'; }
   key(k, down) {
-    if (k !== 'hit' || !down) return;
+    if (!down) return;
+    if (this.mine() && k !== 'hit') { this.fl.key(k); return; }
+    if (k !== 'hit') return;
     if (this.state === 'intro') { this.state = 'aim'; return; }
     if (this.state === 'end') { this.done = true; this.finish?.(); return; } // 화면 갱신을 기다리지 않고 바로 닫는다
-    if (this.state === 'aim' && this.order[this.turn] === 'me') this.shoot(this.p);
+    if (this.mine()) this.shoot(this.fl.power, this.fl.aim);
+  }
+  // 캔버스 끌기 (play 가 넘겨준다): 위로 밀었다 놓으면 던진다
+  pointer(type, x, y, id, primary) {
+    if (!this.mine()) { this.fl.drag = null; return; }
+    if (type === 'down') this.fl.down(x, y, id, primary);
+    else if (type === 'move') this.fl.move(x, y, id);
+    else if (type === 'up') { if (this.fl.up(id)) this.shoot(this.fl.power, this.fl.aim); }
+    else this.fl.drag = null;
   }
   who() { return this.order[this.turn]; }
   say(text, col = '#fff') { this.msg = { text, col, t: 1.2 }; }
   // 힘 p 로 던진다: 초록 칸 가운데면 깨끗이, 가장자리면 림 맞고 들어감, 노란 칸이면 림 맞고 튕김, 밖이면 에어볼 / 백보드
-  shoot(p) {
+  // tilt: 내가 끌어 던진 기울기 (라디안). 좌우로 빗나간 만큼 힘이 어긋난 것처럼 나빠지고, 많이 기울면 옆으로 에어볼. 동기 공은 좌우가 무작위
+  shoot(p, tilt = null) {
     const [z0, z1] = this.zone, mid = (z0 + z1) / 2, d = p - mid, half = (z1 - z0) / 2;
-    const kind = Math.abs(d) <= half * 0.55 ? 'swish' : Math.abs(d) <= half ? 'rimin' : (p >= this.ok[0] && p <= this.ok[1]) ? 'rimout' : d < 0 ? 'short' : 'long';
-    const side = (Math.random() - 0.5) * (kind === 'swish' ? 0.04 : 0.16);
+    const sx = (tilt || 0) * 1.2, wide = Math.abs(sx) >= 0.3, off = Math.hypot(d / half, sx / 0.18); // sx: 림 자리에서 좌우로 빗나간 m
+    const kind = off <= 0.55 ? 'swish' : off <= 1 ? 'rimin' : (p >= this.ok[0] && p <= this.ok[1] && !wide) ? 'rimout' : d < 0 || wide ? 'short' : 'long';
+    const lim = { swish: 0.05, rimin: 0.1, rimout: 0.15 }[kind] ?? 1;
+    const side = tilt == null ? (Math.random() - 0.5) * (kind === 'swish' ? 0.04 : 0.16) : clamp(sx, -lim, lim);
     const ty = kind === 'short' ? RIM_Y - 0.9 - Math.random() * 0.4 : kind === 'long' ? BOARD_Y - 0.02 : kind === 'rimout' ? RIM_Y + (d < 0 ? -RIM_R : RIM_R) * 0.95 : kind === 'rimin' ? RIM_Y + (d < 0 ? -0.12 : 0.12) : RIM_Y;
     const th = kind === 'short' ? 0 : kind === 'long' ? RIM_H + 0.45 : RIM_H + (kind === 'swish' ? 0 : 0.02);
     const T = 1.05, fx = REL.x, fy = REL.y, fh = REL.h;
@@ -367,8 +386,7 @@ class FreeThrow {
     if (this.msg) { this.msg.t -= dt; if (this.msg.t <= 0) this.msg = null; }
     this.net = Math.max(0, this.net - dt * 2.2);
     if (this.state === 'aim') {
-      if (this.who() === 'me') { this.p += this.pd * dt / 1.0; if (this.p >= 1) { this.p = 1; this.pd = -1; } if (this.p <= 0) { this.p = 0; this.pd = 1; } }
-      else { this.wait -= dt; if (this.wait <= 0) this.npcShot(); }
+      if (this.who() !== 'me') { this.wait -= dt; if (this.wait <= 0) this.npcShot(); }
     } else if (this.state === 'fly') {
       const B = this.ball, S = B.segs[B.i];
       B.t += dt * (this.who() === 'me' ? 1 : 1.35);
@@ -384,7 +402,7 @@ class FreeThrow {
         this.result = { made: this.made.me, best: this.made.me === best && Object.values(this.made).filter((v) => v === best).length === 1, table: { ...this.made } };
         this.state = 'end'; return;
       }
-      this.state = 'aim'; this.p = 0; this.pd = 1; this.wait = 0.5;
+      this.state = 'aim'; this.wait = 0.5;
     }
   }
   view(W, H) {
@@ -433,20 +451,24 @@ class FreeThrow {
     // 점수판
     const row = this.order.map((k) => `${k === 'me' ? '나' : short(k)} ${this.made[k]}`).join(' · ');
     scoreBoard(c, W, row, this.state === 'end' ? '' : `${Math.min(5, this.round + 1)}/5 바퀴 · ${who === 'me' ? '내 차례' : `${short(who)} 차례`}`, W > 700); // 넓은 화면은 왼쪽 위 (공이 지나는 가운데를 비운다)
-    // 힘 게이지 (내 차례)
-    if (who === 'me' && (this.state === 'aim' || this.state === 'intro')) {
-      const gh = Math.min(300, H * 0.42), gw = 34, gx = W - Math.max(70, W * 0.1), gy = H * 0.3;
-      c.fillStyle = 'rgba(14,18,26,.78)'; rr(c, gx - 10, gy - 34, gw + 20, gh + 52, 12); c.fill();
-      const yOf = (v) => gy + gh * (1 - v);
-      c.fillStyle = '#3a4150'; c.fillRect(gx, gy, gw, gh);
-      c.fillStyle = '#c9a43c'; c.fillRect(gx, yOf(this.ok[1]), gw, yOf(this.ok[0]) - yOf(this.ok[1]));
-      c.fillStyle = '#3fbf6a'; c.fillRect(gx, yOf(this.zone[1]), gw, yOf(this.zone[0]) - yOf(this.zone[1]));
-      c.fillStyle = '#fff'; c.fillRect(gx - 6, yOf(this.p) - 2.5, gw + 12, 5);
-      c.font = `700 14px ${FONT}`; c.textAlign = 'center'; c.fillStyle = '#e6ebf2'; c.fillText('힘', gx + gw / 2, gy - 14);
+    // 내 차례: 공에서 화살표 (길이 = 힘, 기울기 = 좌우). 끄는 손가락과 같은 길이·방향
+    if (this.mine()) {
+      const f = this.fl, b = project(V, REL.x, REL.y, REL.h), L = Math.max(120, Math.min(W, H) * 0.4) * f.power;
+      const tx = b.x + Math.sin(f.aim) * L, ty = b.y - Math.cos(f.aim) * L, a = -Math.PI / 2 + f.aim;
+      c.save(); c.strokeStyle = c.fillStyle = f.drag ? '#ffd34d' : 'rgba(255,211,77,.8)'; c.lineWidth = 5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(tx, ty); c.stroke();
+      c.beginPath(); c.moveTo(tx + Math.cos(a) * 12, ty + Math.sin(a) * 12); c.lineTo(tx + Math.cos(a + 2.4) * 14, ty + Math.sin(a + 2.4) * 14); c.lineTo(tx + Math.cos(a - 2.4) * 14, ty + Math.sin(a - 2.4) * 14); c.closePath(); c.fill();
+      if (!f.drag) {
+        const t = this.touch ? '공을 위로 밀었다 놓으세요' : '위로 끌었다 놓기 · ← → ↑ ↓ 후 Space';
+        c.font = `700 ${Math.round(Math.min(18, W / 22))}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.6)';
+        c.strokeText(t, W / 2, H - 40); c.fillStyle = '#fff'; c.fillText(t, W / 2, H - 40);
+      }
+      c.restore();
     }
     if (this.msg) bigText(c, W, H, this.msg.text, this.msg.col, this.msg.t / 0.4);
     const go = this.touch ? '화면을 누르면 시작' : 'Space 를 누르면 시작';
-    if (this.state === 'intro') panel(c, W, H, ['🏀 동기들과 자유투 내기', '오른쪽 힘 게이지가 초록 칸에 올 때 ' + (this.touch ? '🏀 던지기' : 'Space'), '초록 칸 한가운데면 클린 슛 · 노란 칸은 림 맞고 튕겨요', `${this.mates.map(short).join(', ')}와 다섯 번씩, 많이 넣은 사람이 이겨요`], go);
+    if (this.state === 'intro') panel(c, W, H, ['🏀 동기들과 자유투 내기', this.touch ? '공을 위로 밀었다 놓으면 던져요' : '공을 위로 끌었다 놓으면 던져요', '민 길이가 힘, 기울기가 좌우예요',
+      ...(this.touch ? [] : ['키보드: ← → 기울기 · ↑ ↓ 힘 · Space 던지기']), `${this.mates.map(short).join(', ')}와 다섯 번씩, 많이 넣은 사람이 이겨요`], go);
     if (this.state === 'end') { const r = this.result; panel(c, W, H, [r.best ? `🏆 자유투 왕! ${r.made}/5` : `🏀 ${r.made}/5 넣었다`, row, r.best ? '동기들: "오… 농구 좀 했네?"' : '동기들: "다음 판 또 하자!"'], this.touch ? '화면을 누르면 나가기' : 'Space 를 누르면 나가기'); }
   }
   drawBall(c, V, b) {
@@ -482,8 +504,7 @@ export async function runTennis(g, P) {
 
 export async function runFreeThrow(g, P) {
   const mates = courtMates(g.s, 2);
-  const res = await stage(g, (touch) => new FreeThrow({ mates, myLook: g.s.look, touch }), '🏀 농구장 자유투', 'Space 던지기 · Esc 그만',
-    '<button data-k="hit" class="big">🏀 던지기</button>');
+  const res = await stage(g, (touch) => new FreeThrow({ mates, myLook: g.s.look, touch }), '🏀 농구장 자유투', '위로 끌어 던지기 · ← → ↑ ↓ 조절 · Space 던지기 · Esc 그만', ''); // 휴대폰은 화면을 밀어 던진다 (단추 없음)
   if (!res) return null;
   return { ...res, mates };
 }
