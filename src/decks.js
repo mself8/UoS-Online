@@ -13,6 +13,11 @@ import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 const CAR = /^(primary|secondary|tertiary|trunk|residential|service|unclassified|living_street)(_link)?$/;
 const SIDE = 3.5; // 바깥 차도 가장자리 밖 보도 폭 (전농로 다리 북쪽 보도, 항공사진 약 3.5m)
 const GIRDER = 1.2, WALL_H = 1.0, WALL_T = 0.3;
+// 판 폭을 항공사진으로 잰 다리 (가운데 기준 선 = 무리에서 가장 긴 차도, t 는 그 선의 진행 방향 오른쪽 +).
+// 청량리역고가도로교: V-World 항공사진을 서쪽 가는 차도 선(OSM, 노란 가운데선 위)을 따라 펴서 잰 단면.
+//   역 동쪽 (x -753 ~ -860): 북쪽 붉은 보도 바깥 가 +12, 남쪽 난간 -8.5. 역 앞 굽이 (x -950): 북쪽 보도 가 +11, 남쪽 역 건물 옥상 쪽 가 -10.
+//   두 차도와 북쪽 보도가 끊김 없는 판 하나 (폭 20.5m 남짓). 동쪽 가는 차도 선은 남쪽으로 6.5m
+const DECK_FIT = { 청량리역고가도로교: [-9.5, 12] };
 const RAIL_CLEAR = 7.0, RAMP = 0.06; // 철길 위 판 윗면은 땅에서 7m (전차선 밑 5.5m + 거더), 끝으로 6% 경사
 
 // 꺾은선 위 가장 가까운 점: s (호 길이, 처음과 끝 조각은 밖으로 늘여 잰다), t (진행 방향 오른쪽 +)
@@ -49,15 +54,22 @@ function inPoly(x, z, P) { let c = false; for (let i = 0, j = P.length - 1; i < 
 // planBridges 뒤에 (지형 메시 전): 남은 차도 다리를 판으로 묶고 br 을 지운다 (paths.js 가 보통 길처럼 그리고, bridges.js 는 건너뛴다).
 // 진입로 땅을 돋운다
 export function planDecks(data, terrain) {
-  const cars = data.roads.filter((r) => r.br && !r.area && r.pts.length > 1 && CAR.test(r.t));
+  // brLow: bridges.js 가 끝 높이로 본 틈이 작아 다리에서 뺀 차도. 홀로는 판을 만들지 않고, 다리 차도와 한 무리일 때만 판에 넣는다
+  //   (청량리역 고가: 동쪽 가는 차도는 고가 한가운데(-987,154)에서 끝나 그 끝 땅 높이로 재면 틈이 없어, 땅바닥 철길 마당에 그려졌다)
+  const cars = data.roads.filter((r) => (r.br || r.brLow) && !r.area && r.pts.length > 1 && CAR.test(r.t));
   const id = cars.map((_, i) => i), root = (i) => (id[i] === i ? i : (id[i] = root(id[i])));
+  // brLow 조각은 이름(띄어쓰기 빼고)이 같은 차도하고만, 꺾은선 끝을 늘이지 않은 거리로 묶는다 (늘인 거리로는 600m 떨어진 망우로 조각과 역 옥상 주차장 길까지 묶였다)
+  const nm = (r) => (r.name || '').replace(/\s/g, '');
+  const segD = (P, x, z) => { let d = Infinity; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)); d = Math.min(d, Math.hypot(x - ax - ex * u, z - az - ez * u)); } return d; };
   for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
-    const lim = (cars[a].w || 6) / 2 + (cars[b].w || 6) / 2 + 12;
+    const lim = (cars[a].w || 6) / 2 + (cars[b].w || 6) / 2 + 12, low = !cars[a].br || !cars[b].br;
+    if (low) { if (nm(cars[a]) && nm(cars[a]) === nm(cars[b]) && (cars[a].pts.some((p) => segD(cars[b].pts, ...p) < lim) || cars[b].pts.some((p) => segD(cars[a].pts, ...p) < lim))) id[root(a)] = root(b); continue; }
     if (cars[a].pts.some((p) => project(cars[b].pts, ...p).d < lim)) id[root(a)] = root(b);
   }
   const groups = new Map(); cars.forEach((r, i) => { const k = root(i); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
   const decks = [];
   for (const G of groups.values()) {
+    if (!G.some((r) => r.br)) continue;
     const main = G.reduce((m, r) => (lenOf(r.pts) > lenOf(m.pts) ? r : m));
     const P = main.pts.map((p) => p.slice());
     let smin = Infinity, smax = -Infinity, tmin = Infinity, tmax = -Infinity;
@@ -72,14 +84,17 @@ export function planDecks(data, terrain) {
     if (smax - smin < 4) continue;
     for (const r of G) { r.br = 0; r.deck = true; }
     // 차도 옆을 나란히 가는 다리 보도(bridge=yes 보도, 차도 가에서 8m 안)는 판에 넣고 보통 보도로 (판 높이에 그려진다)
+    const fit = DECK_FIT[main.name];
     for (const f of data.roads) {
       if (!f.br || f.area || CAR.test(f.t)) continue;
-      const Q = f.pts.map((p) => project(P, ...p));
-      if (!Q.every((q) => q.s > smin - 5 && q.s < smax + 5 && q.t > tmin - 8 && q.t < tmax + 8)) continue;
+      const Q = f.pts.map((p) => project(P, ...p)), inside = (q) => q.s > smin - 5 && q.s < smax + 5 && q.t > (fit ? fit[0] : tmin - 8) && q.t < (fit ? fit[1] : tmax + 8);
+      // 잰 폭이 있는 판: 보도 꼭짓점 거의 모두(끝 하나쯤은 판 끝 밖 진입로)가 판 안이면 판에 넣는다
+      if (fit ? Q.filter(inside).length < Q.length * 0.9 : !Q.every(inside)) continue;
       f.br = 0;
       for (const q of Q) { tmin = Math.min(tmin, q.t - 1.5); tmax = Math.max(tmax, q.t + 1.5); }
     }
     tmin -= SIDE; tmax += SIDE;
+    if (fit) [tmin, tmax] = fit;
     const D = { P, smin, smax, tmin, tmax, name: main.name || main.t };
     // 어깨 찾기: 가운데 줄 땅 높이, 3m 창으로 바깥 오르막이 0.1m/m 아래가 되는 곳 (40m 까지)
     const hc = (s0) => { const p = pointAt(P, s0); return terrain.heightAt(p.x, p.z); };
@@ -260,6 +275,19 @@ export function buildDecks(decks, terrain, opts = {}) {
     }
     surfaces.push({ poly: D.poly, minx: D.minx, maxx: D.maxx, minz: D.minz, maxz: D.maxz, f: (x, z) => at(x, z) ?? -Infinity });
   }
+  // 판 윗면: 길과 보도는 paths.js 가 판 높이에 그리지만, 그 사이와 바깥 가(보도 폭 SIDE)는 아무것도 없어 위에서 보면 판 밑 땅(철길 마당)이
+  // 비쳐 보였다. 판 면 높이(같은 세모 칸 보간)에서 1cm 아래에 아스팔트 빛 면을 깐다 (길 0.075m, 보도 0.048m 위라 그 밑에 숨는다)
+  const top = [];
+  for (const D of decks) {
+    const ns = Math.max(2, Math.ceil((D.smax - D.smin) / 1.5)), nt = Math.max(2, Math.ceil((D.tmax - D.tmin) / 1.5)), pos = [];
+    const vx = (k, l) => { const s = D.smin + (D.smax - D.smin) * k / ns, t = D.tmin + (D.tmax - D.tmin) * l / nt, p = pointAt(D.P, s), x = p.x + p.nx * t, z = p.z + p.nz * t; return [x, vmesh(D, x, z) - 0.01, z]; };
+    for (let k = 0; k < ns; k++) for (let l = 0; l < nt; l++) {
+      const a = vx(k, l), b = vx(k + 1, l), c = vx(k + 1, l + 1), d = vx(k, l + 1);
+      pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); top.push(g);
+  }
+  if (top.length) { const g = new THREE.Mesh(mergeGeometries(top), new THREE.MeshStandardMaterial({ color: '#55565a', roughness: 0.95, side: THREE.DoubleSide })); g.receiveShadow = true; g.name = '차도다리판'; g.userData.noGroundCheck = true; group.add(g); }
   const M = new THREE.MeshStandardMaterial({ color: '#b9b5ac', roughness: 0.9, side: THREE.DoubleSide });
   const MU = new THREE.MeshStandardMaterial({ color: '#8e8a83', roughness: 0.95, side: THREE.BackSide }); // 판 아래 면: 밑에서만 보인다
   if (concrete.length) { const g = new THREE.Mesh(mergeGeometries(concrete), M); g.castShadow = !!opts.shadows; g.receiveShadow = true; g.name = '차도다리난간'; g.userData.noGroundCheck = true; group.add(g); } // 구조물 (바닥 칠이 아님)
