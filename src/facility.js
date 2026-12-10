@@ -106,7 +106,7 @@ export async function runCafeteria(g, P, r) {
   const photo = { sc1: 'data/places/studenthall.jpg', sc2: 'data/places/studenthall.jpg', irum: 'data/places/centennial.jpg' }[r.id];
   const res = await openScene(g, { title: `🍚 ${r.name}`, theme: 'caf', photo, credit: photo ? `바탕 사진: ${CAF_PHOTO[r.id]} · 서울시립대학교` : '' }, (S) => {
     let pick = null, sel = 0;
-    const N = 5;
+    const N = 4; // 코너 → 발매기 → 결제 → 배식구 (자리에 앉으면 haksik.js 장면)
     const boards = () => {
       S.dots(0, N);
       S.show(`<div class="caf-hall"><div class="caf-band">${all.map((name) => {
@@ -152,23 +152,12 @@ export async function runCafeteria(g, P, r) {
       S.dots(3, N);
       const noodle = /라면|우동|국수|면/.test(c.menu[0]) && c.p < 4500, dish = c.menu.filter((m) => !/;|국산|원산지/.test(m)).slice(0, 6);
       S.show(`<div class="caf-serve"><div class="caf-tray ${noodle ? 'black' : 'white'}">${dish.map((m, i) => `<div class="dish d${i}" style="animation-delay:${i * 0.22}s"><span>${esc(m)}</span></div>`).join('')}</div></div>
-        <div class="fc-row"><button class="go" data-act="sit">🪑 자리에 앉기</button></div>`, { sit: () => (r.id === 'sc1' ? S.end({ ...res, sit: true }) : eat(c, res)) });
+        <div class="fc-row"><button class="go" data-act="sit">🪑 자리에 앉기</button></div>`, { sit: () => S.end({ ...res, sit: true }) });
       S.say('배식 직원', `${esc(c.menu[0])} 나왔어요~ 맛있게 드세요!`);
-    };
-    const eat = (c, res) => {
-      S.dots(4, N);
-      let n = 0;
-      const draw = () => {
-        S.show(`<div class="caf-table"><div class="caf-chairs"><i></i><i></i></div><div class="caf-tray mini ${n >= 3 ? 'empty' : ''}" style="--left:${1 - n / 3}"><span>${n >= 3 ? '싹싹 비웠다' : esc(c.menu[0])}</span></div></div>
-          <div class="fc-row">${n < 3 ? `<button class="go" data-act="bite">🥄 먹기 (${n}/3)</button>` : '<button class="go" data-act="done">🙏 잘 먹었습니다</button>'}</div>`,
-        { bite: () => { n++; draw(); }, done: () => S.end(res) });
-      };
-      draw();
-      S.say('', '흰 상판 테이블에 분홍 의자. 창가 자리가 비었어요');
     };
     boards();
   });
-  if (res?.sit) await runHaksik(g, P, res.item); // 학생회관 학생식당: 자리에 앉으면 명석이와 마주 앉아 먹는 장면 (haksik.js). ✕·Esc 로 나가면 장면 없이 받는다
+  if (res?.sit) await runHaksik(g, P, r, res.item); // 자리에 앉으면 그 식당 세트에서 명석이와 마주 앉아 먹는 장면 (haksik.js). ✕·Esc 로 나가면 장면 없이 받는다
   return res;
 }
 function priceText(items) {
