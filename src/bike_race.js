@@ -129,7 +129,10 @@ export async function runRace(g, P) {
 
 // game.update 가 매 프레임 부른다. 창·장면이 열려 있으면 (게임 시계처럼) 둘 다 멈춘다
 export function raceTick(g, dt) {
-  if (!R?.on || g.modalOpen || g.mapOpen || g.overlayOpen || g.cineOpen) return;
+  if (!R?.on) return;
+  const off = g.modalOpen || g.mapOpen || g.overlayOpen || g.cineOpen;
+  R.hud.style.visibility = off ? 'hidden' : ''; // 멈춘 동안엔 경주 칸도 숨긴다 (열린 창의 제목을 덮었다)
+  if (off) return;
   R.t += dt;
   const run = R.ud < R.T.L;
   if (run) {

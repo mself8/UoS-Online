@@ -139,10 +139,11 @@ export async function runBirthday(g, inv) {
   for (const [x, y, z, r, sx, sy, sz] of [[0, 1.61, 0.165, 0.1, 1.1, 0.8, 0.45], [-0.1, 1.64, 0.14, 0.06, 1, 1, 0.6], [0.1, 1.64, 0.14, 0.06, 1, 1, 0.6], [0.04, 1.76, 0.15, 0.045, 1, 1, 0.6], [0, 1.67, 0.2, 0.035, 1, 1, 1], [0.02, 1.5, 0.15, 0.04, 1, 1.3, 0.6]])
     cream.add(new THREE.SphereGeometry(r, 12, 8).scale(sx, sy, sz).translate(x, y, z), '#fffaf0');
   cream.add(new THREE.SphereGeometry(0.022, 8, 6).translate(0.12, 1.6, 0.17), '#e5484d'); // 볼에 붙은 딸기
-  me.body.add(cream.mesh(lam({ vertexColors: true })));
+  me.body.add(cream.mesh(lam({ vertexColors: true, emissive: '#5c574f' }))); // 얼굴 그늘에서도 하얀 생크림으로 보이게
   faceTo(crew[B], 0, 0); K.cake.scale.y = 0.7; // 케이크엔 얼굴 자국
-  const face = W(V(0, 1.55, RZ - 0.4));
-  D.frame(W(V(0.18, 1.6, RZ - 0.95)), face);
+  crew[A].root.position.set(0.95, 0, RZ - 1.85); faceTo(crew[A], 0, RZ); // 명석이는 케이크를 든 채 옆으로 (카메라 자리를 비운다)
+  // 얼굴과 어깨가 같이 들게 한 걸음 떨어져서 (얼굴에 붙으면 크림 덩이만 화면에 가득했다)
+  D.frame(W(V(0.32, 1.6, RZ - 1.45)), W(V(-0.1, 1.5, RZ - 0.4)));
   await D.caption('(퍽!)', { ms: 900 });
   D.shake(0);
   await D.fade(false, { color: CREAM, ms: 1400 });

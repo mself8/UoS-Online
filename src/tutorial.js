@@ -23,7 +23,7 @@ export class Tutorial {
     const step = st.step;
     // 프롤로그 첫 단계가 지났으면 (이어 하는 저장, 또는 먼저 선배에게 말을 걸었다) 끝
     if (st.ch.id !== 'ceremony' || (step && step.id !== 'welcome')) return this.i < 0 ? void (s.flags.tut = 0) : this.finish();
-    const busy = g.cineOpen || g.modalOpen || st.busy;
+    const busy = g.cineOpen || g.modalOpen || st.busy || !!document.querySelector('.dg-hud'); // 시간 재는 칸(후문던전·대동제 준비·따릉이 경주)이 같은 자리에 뜨면 숨는다
     if (this.i < 0) { if (step && !busy) this.start(); return; }
     this.el.classList.toggle('hidden', busy);
     if (this.doneT > 0) { if ((this.doneT -= dt) <= 0) this.next(); return; }

@@ -31,15 +31,25 @@ function buildFront(name, me) {
   }) }));
   sign.position.set(0, 3.6, -5.44); grp.add(sign);
   // 유리문에 붙은 힌트 쪽지 (노란 메모지)
-  const note = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), lam({ map: canvasTex(512, 512, (x, w, h) => {
+  const note = noteMesh(me);
+  note.position.set(0.55, 1.45, -5.39); grp.add(note);
+  return grp;
+}
+// 진짜 학과 건물 문 앞 (시험 2026-12-10: 하늘 위 세트는 캠퍼스가 안 보여 빈 바닥 같았다). 문(world.entrances, 바깥쪽 = n) 유리에 쪽지만 붙인다.
+//   그룹의 원점 = 문, +z = 바깥쪽. 위 세트에서 문이 z = -5.45 였으니 자리는 그만큼 밀어 쓴다 (runJjak DZ)
+function doorOf(g, P) {
+  const names = [].concat(P.b || []), pp = g.player.pos;
+  return (g.world.entrances || []).filter((e) => names.includes(e.name) && !e.deck)
+    .sort((a, b) => Math.hypot(a.x - pp.x, a.z - pp.z) - Math.hypot(b.x - pp.x, b.z - pp.z))[0] || null;
+}
+function noteMesh(me) {
+  return new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), lam({ map: canvasTex(512, 512, (x, w, h) => {
     x.fillStyle = '#fff3a8'; x.fillRect(0, 0, w, h); x.fillStyle = '#3a3226'; x.textAlign = 'center';
     x.font = `700 46px ${FONT}`; x.fillText(`새내기 ${me}에게`, w / 2, 110, w - 40);
     x.font = `600 44px ${FONT}`; x.fillText('나는 건물 앞에 있어!', w / 2, 210, w - 40);
     x.font = `800 54px ${FONT}`; x.fillStyle = '#c8860a'; x.fillText('힌트: 노란 목도리', w / 2, 320, w - 40);
     x.font = `600 40px ${FONT}`; x.fillStyle = '#3a3226'; x.fillText('- 너의 짝선배가', w / 2, 430, w - 40);
   }) }));
-  note.position.set(0.55, 1.45, -5.39); grp.add(note);
-  return grp;
 }
 // 노란 목도리: 목에 두른 고리와 앞으로 늘어진 끝 (몸 메시에 붙인다. 앞은 +z)
 function scarf(ch) {
@@ -57,29 +67,45 @@ export async function runJjak(g, P, hoo) {
   const choose = async (opts) => { $('st-sub').classList.remove('hidden'); const o = await st.ask(opts); $('st-sub').classList.add('hidden'); if (o.lines) await say(o.lines); return o; };
   D.begin({ hour: 13 });
   await D.fade(true, { ms: 600 });
-  const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z), W = (v) => v.clone().add(base);
-  const grp = buildFront(P.name, s.name); grp.position.copy(base);
+  const e = doorOf(g, P), DZ = e ? 5.45 : 0; // 문 앞이면 문 = 원점 (세트에선 문이 z = -5.45)
+  let grp, W, yaw0 = 0, gy = () => 0;
+  if (e) {
+    const y = g.world.groundAt(e.x + e.nx * 0.5, e.z + e.nz * 0.5);
+    grp = new THREE.Group(); grp.name = `${P.name} 문 앞 (짝선짝후)`;
+    const note = noteMesh(s.name); note.position.set(0.55, 1.45, 0.06); grp.add(note);
+    grp.position.set(e.x, y, e.z); grp.rotation.y = yaw0 = Math.atan2(e.nx, e.nz); grp.updateMatrixWorld(true);
+    W = (v) => grp.localToWorld(v.clone());
+    gy = (x, z) => { const q = W(V(x, 0, z)); return g.world.groundAt(q.x, q.z) - y; }; // 앞마당 땅 높이 (문 앞 땅과의 차이)
+  } else {
+    const P0 = g.player.pos, base = V(P0.x, g.world.groundAt(P0.x, P0.z) + 400, P0.z);
+    grp = buildFront(P.name, s.name); grp.position.copy(base);
+    W = (v) => v.clone().add(base);
+  }
+  const L = (x, y, z) => V(x, y, z + DZ);
+  // 막힌 자리(나무·벤치·화단)면 조금씩 비켜 선다
+  const free = (x, z) => { if (!e) return [x, z]; for (const [dx, dz] of [[0, 0], [0, -0.8], [0, 0.8], [0.7, 0], [-0.7, 0], [0, -1.6], [0, 1.6]]) { const q = W(V(x + dx, 0, z + dz)); if (!g.world.isBlocked(q.x, q.z, 0.35)) return [x + dx, z + dz]; } return [x, z]; };
   // 건물 앞 세 사람: 문에서 보면 왼쪽부터 (문을 보고 선다). 짝선배 찾기면 한 명이 노란 목도리
   const k = Math.floor(Math.random() * 3);
-  const crew = [[2.2, -0.6], [0, 0.2], [-2.2, -0.4]].map(([x, z], i) => {
-    const ch = person(randomLook(Math.random), { x, z }); faceTo(ch, 0, -5); grp.add(ch.root);
+  const crew = [[2.2, -0.6], [0, 0.2], [-2.2, -0.4]].map(([x0, z0], i) => {
+    const [x, z] = free(x0, z0 + DZ);
+    const ch = person(randomLook(Math.random), { x, y: gy(x, z), z }); faceTo(ch, 0, -5 + DZ); grp.add(ch.root);
     if (!hoo && i === k) scarf(ch);
     return ch;
   });
-  D.setPiece(grp, { hideWorld: true, keepSky: true });
+  D.setPiece(grp, e ? {} : { hideWorld: true, keepSky: true });
   // 1인칭: 문 앞에서 쪽지를 보다가 (짝후배 맞이하기는 바로) 앞마당 쪽으로 돌아선다
-  D.firstPerson(hoo ? W(V(0, 1.6, -4.3)) : W(V(0.55, 1.5, -4.75)), { yaw: hoo ? 0 : Math.PI, pitch: -0.05, look: true, yawR: 1.0, pitchR: [-0.4, 0.4] });
+  D.firstPerson(hoo ? W(L(0, 1.6, -4.3)) : W(L(0.55, 1.5, -4.75)), { yaw: (hoo ? 0 : Math.PI) + yaw0, pitch: -0.05, look: true, yawR: 1.0, pitchR: [-0.4, 0.4] });
   await D.fade(false, { ms: 900 });
   await D.caption(`${P.name} 앞`, { sub: hoo ? '짝선짝후 · 짝후배 맞이하기' : '짝선짝후 · 짝선배 찾기', ms: 1800 });
   const walkUp = async (ch) => { // 내 앞 1m 까지 걸어온다
-    const a0 = ch.root.position.clone(), a1 = V(0, 0, -3.3);
-    faceTo(ch, 0, -4.3);
-    await D.tween(1400, (t) => { ch.root.position.lerpVectors(a0, a1, t); ch.root.position.y = Math.abs(Math.sin(t * 14)) * 0.03; });
-    ch.root.position.y = 0;
+    const a0 = ch.root.position.clone(), a1 = L(0, 0, -3.3), R = ch.root.position;
+    faceTo(ch, 0, -4.3 + DZ);
+    await D.tween(1400, (t) => { R.lerpVectors(a0, a1, t); R.y = gy(R.x, R.z) + Math.abs(Math.sin(t * 14)) * 0.03; });
+    R.y = gy(R.x, R.z);
   };
   if (!hoo) {
     await say([{ who: 'me', text: '(유리문에 내 이름이 적힌 쪽지가 붙어 있다)' }, { who: 'me', text: '"나는 건물 앞에 있어! 힌트: 노란 목도리"' }]);
-    await D.moveEye(W(V(0, 1.6, -4.3)), { yaw: 0, pitch: -0.08, ms: 1300 });
+    await D.moveEye(W(L(0, 1.6, -4.3)), { yaw: yaw0, pitch: -0.08, ms: 1300 });
     await say([{ who: 'me', text: '(노란 목도리… 누구지?)' }]);
     const left = [0, 1, 2];
     for (;;) {

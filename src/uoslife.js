@@ -274,10 +274,11 @@ function openPlan(g, P = makePlan(g)) {
 // ------------------------------------------------------------ 등록금 고지서 (12-1 · 12-5 · 12-6) + UOStory 마일리지 (15-3)
 export function scholarOf(g) {
   const s = g.s, prev = s.tt.prev;
-  // 교내장학은 한 학기에 하나 (12-5). 성적장학 금액은 못 찾아 게임 값: 직전 학기 평점 4.0↑ 수업료 전액, 3.5↑ 반액
+  // 교내장학은 한 학기에 하나 (12-5). 성적장학 금액은 장학규정 [별표 2]: Ⅰ종 수업료 전액, Ⅱ종 반액 (http://rule.uos.ac.kr/lmxsrv/law/lawFullContent.srv?SEQ=55).
+  //   선발은 직전 학기 평점 3.5 이상 가운데 성적순이라, 4.0↑ Ⅰ종·3.5↑ Ⅱ종으로 가르는 경계만 게임 값
   const warn = prev && (prev.gpa < 1.75 || prev.f >= 3);
   const list = [];
-  if (prev && !warn && prev.cr >= 12) { if (prev.gpa >= 4.0) list.push(['학업우수장학 Ⅰ종 (게임 값: 전액)', TUITION]); else if (prev.gpa >= 3.5) list.push(['학업우수장학 Ⅱ종 (게임 값: 반액)', TUITION / 2]); }
+  if (prev && !warn && prev.cr >= 12) { if (prev.gpa >= 4.0) list.push(['학업우수장학 Ⅰ종 (수업료 전액)', TUITION]); else if (prev.gpa >= 3.5) list.push(['학업우수장학 Ⅱ종 (수업료 반액)', TUITION / 2]); }
   if (!warn && (s.uostory || 0) >= LIFE.uostory) list.push(['UOStory 비교과 장학 (게임 값)', LIFE.uostoryWon]);
   const inner = list.sort((a, b) => b[1] - a[1])[0];
   const out = inner ? [inner] : [];
