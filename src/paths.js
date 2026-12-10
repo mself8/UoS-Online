@@ -531,7 +531,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const campusOf = new Map(roads.map((r) => [r, inCampus(r.pts)]));
   const idOf = new Map(roads.map((r, i) => [r, i + 1]));
   // 오가는 차도를 따로 그린 큰길의 짝(lanes.js)은 한 길로 센다: 짝끼리 맞닿아 겹친 아스팔트에서 차선을 지우지 않게
-  { const first = new Map(); for (const r of roads) if (r.pair) { if (!first.has(r.pair)) first.set(r.pair, idOf.get(r)); idOf.set(r, first.get(r.pair)); } }
+  // 빗금 구간에서 끊긴 토막(lanes.js seam)도 짝 무리가 갈려도 한 길로 (이음매에서 정지선·차선이 지워졌다)
+  { const first = new Map(); for (const r of roads) if (r.pair) { const k = r.seam != null ? `s${r.seam}` : r.pair; if (!first.has(k)) first.set(k, idOf.get(r)); idOf.set(r, first.get(k)); } }
   const aisle = (r) => r.sv === 'parking_aisle';
   const widthOf = (r) => (aisle(r) ? AISLE_W : roadW(r) || (car[r.t] ? 5 : 2));
   const walkT = (r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps' || r.t === 'cycleway';

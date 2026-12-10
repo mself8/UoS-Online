@@ -82,9 +82,21 @@ function splitAtMedians(data) {
       const ua = proj(M.a), ub = proj(M.b);
       if (ua == null || ub == null) { out.push(r); continue; }
       const u0 = Math.min(ua, ub), u1 = Math.max(ua, ub);
+      // 끊기 전 짝 간격 (1) 과 같은 셈): 빗금 밖 토막은 이 값으로 차로 폭을 정한다 (토막마다 재면 짧은 끝 토막이 1m 넓어졌다)
+      const ds = [];
+      for (const p of samples(r.pts, 2.5)) {
+        let best = Infinity;
+        for (const o of data.roads) {
+          if (o === r || o.name !== r.name || !BIG.has(o.t) || o.area || o.pts.length < 2) continue;
+          const q = nearest(p, o.pts);
+          if (q && !q.end && q.d >= 4 && q.d <= 25 && Math.abs(q.ex * p.dx + q.ez * p.dz) >= 0.94) best = Math.min(best, q.d);
+        }
+        if (best < Infinity) ds.push(best);
+      }
+      const sepFix = ds.length ? median(ds) : undefined, seam = MEDIANS.indexOf(M);
       const pt = (u) => { const i = Math.min(r.pts.length - 2, Math.floor(u)), t = u - i, [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]; return [+(ax + (bx - ax) * t).toFixed(2), +(az + (bz - az) * t).toFixed(2)]; };
       const piece = (v0, v1) => { const P = [pt(v0)]; for (let i = Math.ceil(v0); i <= Math.floor(v1); i++) if (i > v0 + 0.02 && i < v1 - 0.02) P.push(r.pts[i].slice()); P.push(pt(v1)); return P; };
-      out.push({ ...r, fork: true, pts: piece(0, u0) }, { ...r, fork: true, gap: M.gap, gapLw: M.lw, gapDraw: !drawn, pts: piece(u0, u1) }, { ...r, fork: true, pts: piece(u1, r.pts.length - 1) });
+      out.push({ ...r, fork: true, seam, sepFix, pts: piece(0, u0) }, { ...r, fork: true, seam, gap: M.gap, gapLw: M.lw, gapDraw: !drawn, pts: piece(u0, u1) }, { ...r, fork: true, seam, sepFix, pts: piece(u1, r.pts.length - 1) });
       drawn = true;
     }
     data.roads = out;
@@ -195,7 +207,7 @@ export function planLanes(data) {
       if (!r.w) r.w = +(2 * med + 0.4).toFixed(2);
     } else if (f) {
       const np = base.get(f.o);
-      let med = f.sep * n / (n + np), lw = (2 * med - 2 * MED) / n;
+      let med = (r.sepFix ?? f.sep) * n / (n + np), lw = (2 * med - 2 * MED) / n; // sepFix: 빗금 구간에서 끊긴 토막 (splitAtMedians)
       if (r.gap) { lw = r.gapLw; med = (n * lw + 2 * MED) / 2; } // 빗금 안전지대 (MEDIANS): 항공사진으로 잰 차로 폭 (OSM 짝 선은 이 구간에서 더 벌어져 있다)
       else while (lw > 3.6 && (2 * med - 2 * MED) / (n + 1) >= 2.9) { n++; lw = (2 * med - 2 * MED) / n; }
       Object.assign(r, { lanes: n, lw: +lw.toFixed(2), med: +med.toFixed(2) });
