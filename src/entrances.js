@@ -70,7 +70,11 @@ export const LOOKS = {
   '시대융합관': { type: 'none', rise: 0.15, walkLook: 'white' }, // walkLook: 문 앞에서 가까운 길로 긋는 보도 빛 (항공사진: 동쪽 보도까지 밝은 포장)
   '대학본부': { type: 'portico', color: '#3a3d42', fascia: 0.7, depth: 3.4, extra: 3.6, piers: 'stone', text: '#eeeeea', rise: 1.2, planters: true },
   // 중앙도서관 (캠퍼스맵 21번 2025년 사진): 두 층 높이로 3m 들어간 현관(building_overrides split) 안에서 밖으로 내민 짙은 회색 상자 차양, 금색 글자
-  '중앙도서관': { type: 'box', color: '#4a4c50', fascia: 0.9, depth: 5.0, extra: 7.0, text: '#dcc27a', rise: 0.6, rails: true },
+  '중앙도서관': { type: 'box', color: '#4a4c50', fascia: 0.9, depth: 5.0, extra: 7.0, text: '#dcc27a', rise: 0.6, rails: true,
+    // 현관 동쪽 동 남쪽 면을 따라 동쪽으로 내려가는 난간 경사로 (사용자 2026-12-10 보수공사 '경사로'): 카카오 로드뷰 1197964839(228.3, -168.3) 60°·75°,
+    //   1183817731(223.2, -170.7) 80° — 현관 동쪽 기둥에서 벽돌 벽 따라 쇠 난간 두 줄, 둥근 관목 앞에서 마당 높이. 길이는 사진에서 어림.
+    //   현관이 3m 들어가 있어 경사로는 문 벽에서 3m 앞(동쪽 동 벽 면)을 따라가고, 단 동쪽 끝에서 현관 동쪽 벽까지(현관 안 동쪽 바닥 포함)는 단 높이 판
+    ramp: { toward: [1, 0], v: 3.05, flat: 3.0, len: 12, w: 1.8 } },
   '생활관': { type: 'slab', color: '#b9bcbf', depth: 3.4, extra: 5.0, thick: 0.3, rise: 0.9, tilt: 0.06 },
   '21세기관': { type: 'box', color: '#c5ab9b', fascia: 0.9, depth: 2.8, extra: 3.0 },
   // 자작마루 (캠퍼스맵 18번 사진 1, 3): 서쪽 박공 앞 화강석 현관. 화강석 판 붙인 굵은 기둥 둘 위에 흰 평지붕, 안에 나무 두짝문(옆창, 윗창).
@@ -480,17 +484,25 @@ export function buildEntrances(ents, terrain, opts) {
       }
     }
     const SL = n * tread; // 계단 길이
-    // ramp { toward: [dx, dz], len, w, rail }: 단 옆 끝에서 벽을 따라 내려가는 경사로 (자연과학관 주출입구 동쪽: 2011·2026 사진의 난간 경사로).
+    // ramp { toward: [dx, dz], len, w, rail, v, flat }: 단 옆 끝에서 벽을 따라 내려가는 경사로 (자연과학관 주출입구 동쪽: 2011·2026 사진의 난간 경사로).
     // toward 쪽 단 끝(u = ±LW/2)에서 len m 가며 단 높이 → 땅, 벽에서 w m 폭, 바깥 가에 난간 (0.9 / 0.45m 두 줄)
+    // v: 문 벽에서 경사로 안쪽 가까지 (기본 0.05. 들어간 현관이면 옆 동 벽 면까지), flat: 단 끝과 기울기 사이 길이(m), 그 사이는 문 벽부터 경사로 바깥 가까지 단 높이 판 (기본 0, 중앙도서관)
     if (L.ramp && !L.grade && !e.deck) {
-      const R = L.ramp, sg = Math.sign(e.tx * R.toward[0] + e.tz * R.toward[1]) || 1, len = R.len ?? 4.8, w = R.w ?? 1.6;
-      const uA = sg * LW / 2, uB = sg * (LW / 2 + len), hb = H(...W2(e, uB, w / 2)) + 0.06, dh = top - hb, T = top - bottom + 0.3;
+      const R = L.ramp, sg = Math.sign(e.tx * R.toward[0] + e.tz * R.toward[1]) || 1, len = R.len ?? 4.8, w = R.w ?? 1.6, v0 = R.v ?? 0.05, fl = R.flat ?? 0;
+      const uF = sg * LW / 2, uA = sg * (LW / 2 + fl), uB = sg * (LW / 2 + fl + len), hb = H(...W2(e, uB, v0 - 0.05 + w / 2)) + 0.06, dh = top - hb, T = top - bottom + 0.3;
       if (dh > 0.05) {
         const th = -sg * Math.atan2(dh, len), rg = new THREE.BoxGeometry(Math.hypot(len, dh), T, w);
-        rg.rotateZ(th); rg.translate((uA + uB) / 2 + Math.sin(th) * T / 2, (top + hb) / 2 - Math.cos(th) * T / 2, w / 2 + 0.05);
+        rg.rotateZ(th); rg.translate((uA + uB) / 2 + Math.sin(th) * T / 2, (top + hb) / 2 - Math.cos(th) * T / 2, v0 + w / 2);
         stone.push(place(rg, e, 0));
-        surfaces.push({ e, u0: Math.min(uA, uB), u1: Math.max(uA, uB), v0: 0.05, v1: w + 0.05, y: sg > 0 ? top : hb, yu: sg > 0 ? hb : top });
-        const yAt = (u) => top - dh * Math.min(1, Math.max(0, (u - uA) / (uB - uA))), vr = w;
+        surfaces.push({ e, u0: Math.min(uA, uB), u1: Math.max(uA, uB), v0, v1: v0 + w, y: sg > 0 ? top : hb, yu: sg > 0 ? hb : top });
+        const yAt = (u) => top - dh * Math.min(1, Math.max(0, (u - uA) / (uB - uA))), vr = v0 - 0.05 + w;
+        if (fl > 0) { // 단 높이 판 (단 끝 → 기울기 시작, 문 벽 → 경사로 바깥 가)과 바깥 가 난간
+          const fb = Math.min(...under(Math.min(uF, uA), Math.max(uF, uA), 0.05, v0 + w)) - 0.4;
+          stone.push(boxAt(e, (uF + uA) / 2, (0.05 + v0 + w) / 2, (top + fb) / 2, fl, top - fb, v0 + w - 0.05));
+          surfaces.push({ e, u0: Math.min(uF, uA), u1: Math.max(uF, uA), v0: 0.05, v1: v0 + w, y: top });
+          for (const hh of [0.9, 0.45]) solid.push(tint(boxAt(e, (uF + uA) / 2, vr, top + hh, fl, 0.045, 0.045), R.rail ?? '#b9bdc0'));
+          solid.push(tint(boxAt(e, uF + sg * 0.1, vr, top + 0.45, 0.05, 0.9, 0.05), R.rail ?? '#b9bdc0'));
+        }
         for (const hh of [0.9, 0.45]) {
           const a0 = [uA, top + hh], a1 = [uB - sg * 0.1, yAt(uB - sg * 0.1) + hh], L2 = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]);
           const bg = new THREE.BoxGeometry(L2, 0.045, 0.045); bg.rotateZ(Math.atan2(a1[1] - a0[1], a1[0] - a0[0])); bg.translate((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, vr);

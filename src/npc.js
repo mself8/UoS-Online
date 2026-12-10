@@ -6,6 +6,7 @@ import { rng, pointInPoly } from './world.js';
 import { figureParts, paletteOf, paletteMaterial, NSLOT, JOINT } from './figure.js';
 import { stayAt } from './population.js';
 import { roadW } from './landscape.js';
+import { crossesFence } from './fences.js';
 
 const WALKWAY = new Set(['footway', 'pedestrian', 'service', 'steps', 'living_street']);
 const CAR = new Set(['service', 'living_street']); // 차도: 사람은 가운데 대신 길가(인도 쪽)로 걷는다 (사용자 2026-12)
@@ -120,7 +121,7 @@ export class Crowd {
       if (adj[i].length > 1) continue;
       for (const [, j] of near(X[i], Z[i], 3.5)) {
         if (j === i || adj[i].includes(j) || adj[j].some((k) => adj[i].includes(k))) continue;
-        if (solid((X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2)) continue;
+        if (solid((X[i] + X[j]) / 2, (Z[i] + Z[j]) / 2) || crossesFence(X[i], Z[i], X[j], Z[j])) continue;
         link(i, j); break;
       }
     }
@@ -375,7 +376,11 @@ export class Crowd {
     let o = this.laneOf.get(k);
     if (o !== undefined) return o;
     const dx = this.X[b] - this.X[a], dz = this.Z[b] - this.Z[a], L = Math.hypot(dx, dz) || 1, rx = -dz / L, rz = dx / L;
-    const free = (sg) => [0.15, 0.5, 0.85].every((t) => !this.solid(this.X[a] + dx * t + rx * sg * (h + 1.1), this.Z[a] + dz * t + rz * sg * (h + 1.1)));
+    // 길가 울타리(fences.js, 소품이라 solid 가 안 본다) 너머 길가는 고르지 않는다: 흔들림·몸까지 h + 2m 안에 울타리가 있으면 (울타리 뒤로 걷다 끝에서 뚫고 나오지 않게)
+    const free = (sg) => [0.15, 0.5, 0.85].every((t) => {
+      const x = this.X[a] + dx * t, z = this.Z[a] + dz * t;
+      return !this.solid(x + rx * sg * (h + 1.1), z + rz * sg * (h + 1.1)) && !crossesFence(x, z, x + rx * sg * (h + 2), z + rz * sg * (h + 2));
+    });
     o = free(1) ? h + 1.1 : free(-1) ? -(h + 1.1) : 0;
     this.laneOf.set(k, o);
     return o;

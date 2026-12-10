@@ -39,6 +39,7 @@ import { buildEscalators } from './escalator.js';
 import { cutRoads } from './roadcut.js';
 import { buildTactile } from './tactile.js';
 import { buildRoadBits } from './roadbits.js';
+import { buildFences } from './fences.js';
 import { buildMapBoards, MAP_BOARD_KEEP } from './mapboards.js';
 import { planBusStops, buildBusStops } from './busstops.js';
 import { planPoles, buildPoles } from './poles.js';
@@ -2291,6 +2292,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   TAC.group.name = '점자블록'; scene.add(TAC.group);
   const RBT = buildRoadBits(paths.zebra || [], data, terrain, { snowU: SEASON_U.uSnow }, opts); // 과속방지턱·볼라드 (OSM)
   RBT.group.name = '과속방지턱·볼라드'; scene.add(RBT.group);
+  const FN = buildFences(terrain, opts); // 길가 울타리·난간 (카카오 로드뷰 2026-07), 얇은 벽 충돌체
+  FN.group.name = '길가 울타리'; scene.add(FN.group);
+  for (const c of FN.walls) { B.colliders.push(c); grid.add(c, c); }
   const MB = buildMapBoards(data, terrain, opts); // 캠퍼스 종합안내도 (정문, 후문)
   MB.group.name = '종합안내도'; scene.add(MB.group);
   const BS = buildBusStops(BSP, terrain, opts); // 버스 정류장 기둥, 벤치, 쉘터 (OSM)

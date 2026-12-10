@@ -1,6 +1,7 @@
 // 길 안내: 걸을 수 있는 길(보도, 계단, 다리, 광장 둘레, 차도 가장자리) 그래프에서 A* 최단 경로.
 // 땅 위 화살표 띠, 미니맵과 큰 지도의 선, 남은 거리와 걷는 시간을 game.js 가 이 결과로 그린다.
 import * as THREE from 'three';
+import { crossesFence } from './fences.js';
 
 // 걸을 수 있는 길과 걷기 비용 배율 (보도를 조금 더 좋아하게)
 export const COST = {
@@ -62,6 +63,7 @@ export class Router {
       return out.sort((p, q2) => p[0] - q2[0]);
     };
     const clear = (x0, z0, x1, z1) => {
+      if (crossesFence(x0, z0, x1, z1)) return false; // 길가 울타리 (fences.js, 얇아서 1m 검사로는 못 본다)
       const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1);
       for (let s = 1; s < n; s++) if (solid(x0 + (x1 - x0) * s / n, z0 + (z1 - z0) * s / n)) return false;
       return true;
@@ -150,6 +152,7 @@ export class Router {
     const wall = (x, z) => !!world.isBlocked(x, z, 0) && !world.isBlocked(x, z, 0).prop;
     const hAt = (x, z) => world.groundAt(x, z); // 데크·계단 높이까지 (땅 높이만 보던 때는 3m 높이 연못 데크 위 길과 밑 길을 난간 너머로 이었다. 사용자 2026-12-09 기숙사 → 정보기술관 막힘)
     const open = (x0, z0, x1, z1) => {
+      if (crossesFence(x0, z0, x1, z1)) return false; // 길가 울타리 (fences.js)
       const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1);
       let h = hAt(x0, z0);
       for (let s = 1; s <= n; s++) {
