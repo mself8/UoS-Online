@@ -514,31 +514,63 @@ export function runWorkout(g, P) {
   });
 }
 
-// ------------------------------------------------------------------ 열람실 공부 (자리 → 2시간: 딴짓 거리 세 번 눌러 치우기)
+// ------------------------------------------------------------------ 열람실 공부 (자리 → 2시간: 뜨는 알림 여섯 개. 딴짓은 치우고 중요한 알림은 확인)
+// 제안서 A14: 딴짓 알림 사이에 중요한 알림(교수님 휴강 메일, 팀플 발표 순서)이 섞여 뜬다. 자리·순서는 매번 다르고 하나에 2.5초.
+//   알림마다 '치우기'(알림을 누르기)와 '확인' 두 가지라서 보이는 대로 누르면 중요한 알림을 지우게 된다
+const ST_BAD = [['🎮', '게임', '에너지가 꽉 찼어요! 지금 접속하세요'], ['🛍️', '쇼핑', '오늘만 90% 할인! 장바구니를 확인하세요'], ['🗣️', '옆자리', '(속닥속닥) 이따 뭐 먹을래?'], ['💬', '단톡방', '안 읽은 메시지 99+'], ['📺', '유튜브', '구독한 채널에 새 영상이 올라왔어요']];
+const ST_IMP = [['📧', '교수님 메일', '[공지] 내일 수업은 휴강합니다'], ['👥', '팀플 단톡', '발표 순서가 바뀌었어요. 꼭 확인!']];
+const ST_ROW = [[0, [0, 50, 100]], [50, [0, 100]], [100, [0, 50, 100]]]; // 가운데 시계 둘레 세 줄 (줄 y %, 그 줄의 x %). 가운데 줄은 시계 양옆만
 export function runStudy(g, P) {
-  const seat = g.kiosk?.seat?.();
+  const seat = g.kiosk?.seat?.(), touch = !!g.input?.isTouch;
   return openScene(g, { title: '📚 중앙도서관 열람실', theme: 'lib', photo: 'data/places/libseat.jpg', credit: '바탕 사진: 중앙도서관 · 서울시립대학교' }, (S) => {
-    const POP = [['📱', '단톡방 알림 99+'], ['😴', '졸음이 쏟아진다'], ['🗣️', '옆자리 속닥속닥']];
     S.dots(0, 2);
     S.show(`<div class="st-desk"><div class="st-lamp"></div><span>📖</span><p>${seat ? `내 자리 ${esc(seat.room)} ${seat.no}번` : '빈자리에 앉았어요'}</p></div>
       <div class="fc-row"><button class="go" data-act="go">📖 공부 시작 (2시간)</button></div>`, { go: focus });
     S.say('', seat ? '발권한 내 자리예요 (경험치 +10)' : '좌석 발권기로 자리를 잡고 오면 경험치 +10');
     async function focus() {
       S.dots(1, 2);
+      const sh = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+      const list = sh([...sh(ST_BAD).slice(0, 4).map((x) => [...x, 0]), ...ST_IMP.map((x) => [...x, 1])]); // [그림, 보낸 곳, 내용, 중요?]
+      const at = list.map((_, k) => 0.7 + k * 1.6 + Math.random() * 0.4), LIFE = 2.5, total = at[at.length - 1] + LIFE + 0.3;
+      const live = [], res = list.map(() => ''), rows = sh(ST_ROW); // 줄을 돌아가며 써서 잇따라 뜬 알림끼리 겹치지 않게
       let got = 0;
-      S.show('<div class="st-focus"><div class="clock"><i class="slow"></i></div><div class="st-pops"></div><div class="st-prog"><i></i></div></div>', { pop: (_, b) => { got++; b.classList.add('hit'); b.disabled = true; } });
-      S.say('', '딴짓 거리가 뜨면 바로 눌러서 치워요');
-      for (let i = 0; i < POP.length && !S.over; i++) {
-        await wait(700);
-        if (S.over) return;
-        const [ic, t] = POP[i], [x, y] = [[6, 10], [60, 12], [54, 68]][i]; // 가운데 시계를 비켜서
-        S.$('.st-pops').insertAdjacentHTML('beforeend', `<button class="st-pop p${i}" data-act="pop" style="left:${x}%;top:${y}%"><span>${ic}</span>${esc(t)}</button>`);
-        await wait(1600);
-        const b = S.$(`.p${i}`);
-        if (b && !b.disabled) { b.classList.add('miss'); b.disabled = true; }
+      S.show(`<div class="st-focus"><div class="clock"><i class="slow" style="animation-duration:${total}s"></i></div><div class="st-pops"></div><div class="st-prog"><i style="animation-duration:${total}s"></i></div></div>`,
+        { pop: (k) => act(+k, 0), ok: (k) => act(+k, 1) },
+        (e, down) => { if (!down || (e.key !== ' ' && e.key !== 'Enter')) return false; if (!e.repeat && live.length) act(live[0], e.key === 'Enter' ? 1 : 0); return true; });
+      S.say('', `알림이 떠요. 딴짓은 눌러서 치우고, 중요한 알림은 <b>확인</b>${touch ? '' : ' (먼저 뜬 알림부터 Space 치우기 · Enter 확인)'}`);
+      window.__mg = { name: 'study', list, live, res, act: (k, ok) => act(k, ok) }; // 시험용 (가게 화면이 닫히면 지운다)
+      const pops = S.$('.st-pops');
+      const mark = () => { for (const el of pops.querySelectorAll('.kb')) el.classList.remove('kb'); if (!touch && live.length) pops.querySelector(`.p${live[0]}`)?.classList.add('kb'); };
+      const gone = (k, cls) => { const el = pops.querySelector(`.p${k}`); el?.classList.add('done', cls); setTimeout(() => el?.remove(), 700); live.splice(live.indexOf(k), 1); mark(); }; // 초록·빨강으로 잠깐 보이고 사라진다
+      // ok: 1 = 확인, 0 = 치우기. 딴짓은 치우기, 중요한 알림은 확인이 맞다
+      function act(k, ok) {
+        if (S.over || res[k] || !live.includes(k)) return;
+        const imp = list[k][3], right = ok === imp;
+        res[k] = right ? 'ok' : ok ? 'open' : 'drop';
+        if (right) got++;
+        gone(k, right ? 'hit' : 'miss');
+        S.say('', right ? (imp ? `확인! ${esc(list[k][1])} 내용을 메모해 뒀다` : ['치웠다. 다시 집중!', '좋아, 집중!', '휴대폰을 엎어 뒀다'][got % 3]) : imp ? `앗, ${esc(list[k][1])} 알림을 그냥 지웠다…` : `앗, ${esc(list[k][1])} 알림을 열어 버렸다…`);
       }
-      await wait(500);
-      if (!S.over) S.end({ focus: got, of: POP.length });
+      const t0 = performance.now();
+      for (let k = 0; k < list.length; k++) {
+        await wait(Math.max(0, at[k] * 1000 - (performance.now() - t0)));
+        if (S.over) return;
+        const [y, xs] = rows[k % 3], x = xs[Math.floor(Math.random() * xs.length)], [ic, who, text] = list[k];
+        pops.insertAdjacentHTML('beforeend', `<div class="st-pop p${k}" style="left:${x}%;top:${y}%;translate:-${x}% -${y}%">
+          <button type="button" class="sp-x" data-act="pop" data-arg="${k}"><span>${ic}</span><b>${esc(who)}</b><small>${esc(text)}</small></button><button type="button" class="sp-ok" data-act="ok" data-arg="${k}">확인</button></div>`);
+        live.push(k); mark();
+        setTimeout(() => { // 2.5초 안에 아무것도 안 하면 놓친다
+          if (S.over || res[k]) return;
+          res[k] = 'miss';
+          gone(k, 'miss');
+        }, LIFE * 1000);
+      }
+      await wait(LIFE * 1000 + 300);
+      if (S.over) return;
+      const imps = list.map((x, k) => (x[3] ? k : -1)).filter((k) => k >= 0), lost = imps.filter((k) => res[k] !== 'ok');
+      S.say('', got >= list.length ? '딴짓은 다 치우고, 중요한 알림도 다 챙겼다!' : lost.length ? `${lost.map((k) => esc(list[k][1])).join('·')} 알림을 놓쳤다… 나중에 다시 봐야지` : '딴짓에 조금 빠졌지만 중요한 알림은 챙겼다');
+      await wait(1600);
+      if (!S.over) S.end({ focus: got, of: list.length });
     }
   });
 }

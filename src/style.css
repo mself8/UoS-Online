@@ -826,11 +826,21 @@ body.map-on #labels .lbl.bld { font-size: 13px; }
 #fc .st-lamp { width: 90px; height: 16px; border-radius: 8px; background: #f7f0cf; box-shadow: 0 0 28px 10px rgba(255,240,180,.55); }
 #fc .st-focus { position: relative; display: grid; place-items: center; width: min(620px, 92vw); height: 320px; border-radius: 18px; background: rgba(12,14,20,.6); }
 #fc .clock i.slow { animation-duration: 5.6s; }
-#fc .st-pops { position: absolute; inset: 0; }
-#fc .st-pop { position: absolute; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 0; border-radius: 14px; background: #fff; color: #1d2633; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,.45); animation: fc-drop .25s both; }
-#fc .st-pop span { font-size: 26px; }
-#fc .st-pop.hit { background: #9ad18b; transform: scale(.85); opacity: .7; }
-#fc .st-pop.miss { background: #f3b4b4; opacity: .55; }
+#fc .st-pops { position: absolute; inset: 12px 12px 32px; } /* 아래 진행 막대는 비운다 */
+/* 알림: 누르면 치우기, 오른쪽 '확인'. 자리는 left·top·translate 로 (facility.js runStudy) */
+#fc .st-pop { position: absolute; display: flex; align-items: stretch; width: max-content; max-width: min(300px, 78%); border-radius: 14px; background: #fff; color: #1d2633; box-shadow: 0 8px 20px rgba(0,0,0,.45); animation: sp-in .25s both; }
+@keyframes sp-in { from { opacity: 0; scale: .9; } }
+#fc .st-pop button { border: 0; background: none; color: inherit; }
+#fc .st-pop .sp-x { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; min-height: 54px; padding: 6px 10px; text-align: left; }
+#fc .sp-x span { grid-row: 1 / span 2; font-size: 26px; }
+#fc .sp-x b { font-size: 12.5px; color: #5a6677; }
+#fc .sp-x small { font-size: 14px; font-weight: 700; line-height: 1.25; }
+#fc .st-pop .sp-ok { flex: none; min-width: 58px; border-left: 1px solid #dfe4ea; border-radius: 0 14px 14px 0; color: #0b62b0; font-weight: 800; }
+#fc .st-pop.kb { outline: 3px solid #f2c75c; }
+#fc .st-pop.done { pointer-events: none; animation: sp-out .7s forwards; }
+@keyframes sp-out { 0%, 45% { opacity: 1; } to { opacity: 0; scale: .88; } }
+#fc .st-pop.hit { background: #c9ecc0; }
+#fc .st-pop.miss { background: #f3b4b4; }
 #fc .st-prog { position: absolute; left: 20px; right: 20px; bottom: 14px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; }
 #fc .st-prog i { position: absolute; inset: 0; background: #f2c75c; transform-origin: left; animation: fc-grow 5.6s linear both; }
 @keyframes fc-grow { from { transform: scaleX(0); } }

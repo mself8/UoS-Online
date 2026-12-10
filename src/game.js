@@ -1206,13 +1206,13 @@ export class Game {
       case 'study': { // 열람실 06~24시 (중앙도서관 이용 안내, 좌석 발권기 kiosk.js 와 같게)
         const open = h >= 6;
         return { label: a.label, sub: open ? '2시간' : '열람실 06~24시', disabled: !open, onClick: async () => {
-          const r = await runStudy(this, P); // 열람실 안 (facility.js): 자리 → 2시간 동안 딴짓 거리 세 번 치우기
+          const r = await runStudy(this, P); // 열람실 안 (facility.js): 자리 → 2시간 동안 뜨는 알림 여섯 개 (딴짓은 치우고 중요한 알림은 확인)
           if (!r) return;
           const all = r.focus >= r.of;
           this.advance(120);
           (s.studyLog ||= []).push(this.day); if (s.studyLog.length > 20) s.studyLog.shift(); // 시험 준비 (exam.js prepOf: 시험 전 7일 공부 횟수)
           const burst = Math.random() < 0.15;
-          this.gainXP(this.boost((burst ? 70 : 35) + (s.inv.pen ? 10 : 0) + (this.kiosk.seat() ? 10 : 0) + (all ? 10 : 0))); // 발권한 내 자리가 있으면 +10, 딴짓 거리를 다 치우면 +10
+          this.gainXP(this.boost((burst ? 70 : 35) + (s.inv.pen ? 10 : 0) + (this.kiosk.seat() ? 10 : 0) + (all ? 10 : 0))); // 발권한 내 자리가 있으면 +10, 알림을 다 맞게 처리하면 +10
           this.toast(burst ? '집중력 폭발! 경험치 두 배' : all ? '딴짓 하나 없이 두 시간 집중! 경험치 +10' : '두 시간 동안 공부했다.', burst || all ? 'gold' : '');
           this.emit('study', 1); this.emit('action', { type: 'study', place: P.id }); this.refreshHUD(); this.save();
         } };
