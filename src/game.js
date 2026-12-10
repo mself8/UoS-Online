@@ -26,6 +26,7 @@ import { JJAJANG, runJjajang } from './story_jjajang.js';
 import { dozes, doze } from './story_advise.js';
 import { roomsAction } from './story_club.js';
 import { runHawk, runFish, looTick } from './campus_fun.js';
+import { runJjak } from './story_jjak.js';
 import { Router, RouteLine, ROUTE_FILL, WALK_SPEED } from './route.js';
 import { openChangelog } from './changelog.js';
 import { Fun, festDate } from './events.js';
@@ -1782,7 +1783,7 @@ export class Game {
   sideDest(q) {
     const s = this.s, p = this.player.pos;
     let P = null;
-    if (q.target?.startsWith('place:')) P = this.placeById[q.target.slice(6)];
+    if (q.target?.startsWith('place:') || q.target === 'deptb') P = this.sidePlace(q);
     else if (q.id === 'cc' && s.cc?.want && !s.cc.end) P = this.placeById[CC_STEPS[s.cc.seen]?.place]; // 씨씨: 약속이 잡혔으면 만날 곳 (QA 2026-12-09: 길 안내가 없어 만날 곳을 개인 메시지로만 알았다)
     else if (q.id === 'idplus') P = this.placeById[s.flags.idFood == null ? 'sc' : 'hq']; // 학생증 강화: 안 한 곳부터
     else if (q.target === 'dept') P = this.profs?.depts.find((D) => D.dept === this.deptName())?.P; // 학업설계상담: 우리 학과 건물 (교수님이 평일 낮에 그 둘레를 걷는다)
@@ -1821,12 +1822,18 @@ export class Game {
     const P = q.target?.startsWith('place:') && this.placeById[q.target.slice(6)];
     this.sideLatch = null;
   }
+  // 서브 퀘스트가 기다리는 장소: 'place:<id>', 또는 'deptb' = 우리 학과 건물 (짝선짝후). 자유전공학부는 학과 건물이 없어 자유융합대학 행정실이 있는 창공관 (data/floors.json)
+  sidePlace(q) {
+    if (q?.target?.startsWith('place:')) return this.placeById[q.target.slice(6)];
+    if (q?.target === 'deptb') return this.profs?.depts.find((D) => D.dept === this.deptName())?.P || this.placeById.changgong;
+    return null;
+  }
   // 수락한 서브 퀘스트 장소에 들어서면 그 장면을 바로 시작한다. 시각·요일 조건 없이
   // (사용자 2026-12-07 "퀘스트 수락하면 가게 앞으로 가면 다 카메라 시점 변하면서 그에 맞는 화면 연출", "시간 조건 있는 것들 걍 없애줘").
   // 번개 퀘스트는 그 자리에서 동기들을 부른다 (단톡방에 오는 번개는 따로 그대로)
   //   update 가 0.25초마다 본다: 그 장소 안에 있고 다른 장면·창이 없으면 한 번 시작 (나갔다 다시 오면 또). 시작했으면 true
   sideTick() {
-    const q = SIDE_QUESTS.find((o) => o.id === this.s.sideOn), P = q?.target?.startsWith('place:') && this.placeById[q.target.slice(6)];
+    const q = SIDE_QUESTS.find((o) => o.id === this.s.sideOn), P = this.sidePlace(q);
     if (!P || !this.zoneOf.get(P.id)) { this.sideLatch = null; return false; }
     if (this.sideLatch !== P.id && this.sideArrive(P)) { this.sideLatch = P.id; return true; }
     return false;
@@ -1894,12 +1901,13 @@ export class Game {
   }
   sideArrive(P) {
     const s = this.s, q = SIDE_QUESTS.find((o) => o.id === s.sideOn);
-    if (!q || s.side?.[q.id] != null || q.target !== `place:${P.id}` || this.cineOpen || this.modalOpen || this.mapOpen || this.story.busy || this.chat.busy || this.chat.on || this.photo.on) return false;
+    if (!q || s.side?.[q.id] != null || this.sidePlace(q) !== P || this.cineOpen || this.modalOpen || this.mapOpen || this.story.busy || this.chat.busy || this.chat.on || this.photo.on) return false;
     if (!s.chat) this.chat.join(true); // 동기와 함께하는 장면은 단톡방이 있어야
     const kind = q.goal.did?.startsWith('meet_') ? q.goal.did.slice(5) : null;
     if (kind) { this.chat.meet(kind); return true; }
     if (q.id === 'starlight') { this.starlightScene(); return true; }
     if (q.id === 'dungeon') { startDungeon(this); return true; }
+    if (q.id === 'jjakseon' || q.id === 'jjakhoo') { runJjak(this, P, q.id === 'jjakhoo'); return true; } // 짝선짝후 (story_jjak.js, 사용자 2026-12-10)
     const a = P.actions.find((o) => o.type === SIDE_ACT[q.id]);
     if (!a) return true;
     const b = this.actionButton(P, a);

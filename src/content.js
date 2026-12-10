@@ -749,6 +749,9 @@ export const SIDE_QUESTS = [
   { id: 'army', title: '군대와 복학', desc: '방학에 입대 → 복학 → 학생예비군 훈련까지', goal: { test: (g) => !!g.s.army?.drill?.done }, reward: { xp: 100 } },
   // 과팅 (아이디어.md "과팅(시대팅)", 사용자 2026-12-10, meetup.js MEETS.gwating): 수락하면 동기가 시대팅 매칭 소식을 보내고, 정문 청량회관에 가면 4:4 과팅
   { id: 'gwating', title: '시대팅 과팅', desc: '수락하고 정문 청량회관에 가면 시대팅에서 매칭된 다른 과와 4:4 과팅 · 이상형 질문 고르기', goal: { did: 'meet_gwating' }, target: 'place:food_n1050979600', now: (g) => inv(g, 'gwating'), reward: { xp: 20 } },
+  // 짝선짝후 (아이디어.md "짝선짝후", 사용자 2026-12-10, story_jjak.js): 우리 학과 건물(target 'deptb', game.sidePlace) 앞에 가면 바로. 짝후배는 2학년 1학기부터
+  { id: 'jjakseon', title: '짝선배 찾기', desc: '우리 학과 건물 앞에 가면 짝선배가 남긴 힌트 쪽지 · 힌트로 짝선배를 찾으면 간식과 꿀팁 하나', goal: { action: 'jjakseon' }, target: 'deptb', reward: { xp: 20 } },
+  { id: 'jjakhoo', title: '짝후배 맞이하기', desc: '2학년이 되면 · 우리 학과 건물 앞에서 새내기 짝후배를 만나 간식과 꿀팁을 건네요', goal: { action: 'jjakhoo' }, target: 'deptb', reward: { xp: 20 } },
 ];
 
 export const WISHES = [

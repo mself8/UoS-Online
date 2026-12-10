@@ -228,6 +228,9 @@ export class Chat {
     if (d === 4) this.queue(base + 21 * 60, 'senior', '온라인 강의랑 과제는 uclass에 올라와! 폰에는 코스모스 앱 깔고 학교를 서울시립대학교로 고르면 돼 📱', { dm: true, keep: true });
     // 시험 기간 과방 밤샘 (story_club.js, 사용자 2026-12-09 '시험 기간 과방 밤샘'): 시험 주간 첫날 저녁 동기가 같이 밤샐 사람을 찾는다
     if (examWeek(d) && !examWeek(d - 1)) this.queue(base + 19 * 60 + 40, this.friend(), '오늘 과방에서 밤샐 사람~ 시험 기간이라 과방 24시간 열려 있대 ☕ (학생회관 🚪 과방·동아리방)', { keep: true });
+    // 짝선짝후 (story_jjak.js, 사용자 2026-12-10 "넣어줘"): 1학년 1학기 첫 주에 방장이 매칭 소식, 2학년 1학기엔 거꾸로 짝후배. 만나는 건 서브 퀘스트로
+    if (d === 3) this.queue(base + 12 * 60 + 10, 'dakyung', '📢 학생회에서 짝선짝후 매칭했대! 짝선배가 우리 과 건물에 힌트를 남겨 뒀대 ㅋㅋ (Q → 서브 퀘스트 \'짝선배 찾기\')', { keep: true });
+    if (d === 2 * TERM + 3) this.queue(base + 12 * 60 + 10, 'dakyung', '📢 이번엔 우리가 짝선배다!! 짝후배 매칭 결과 나왔대. 우리 과 건물에서 새내기 짝후배 만나 봐 (Q → 서브 퀘스트 \'짝후배 맞이하기\')', { keep: true });
     if (d === 15) this.queue(base + 20 * 60 + 30, 'senior', '수업 따라가기 힘든 과목 있으면 튜터링도 알아봐! 그 과목 잘하는 선배가 몇 명 모아서 같이 봐 주는 거야. 모집 공고는 학교 공지에 올라와 (학생회관 📌 공지 게시판)', { dm: true, keep: true });
     if (T && !T.done && T.day === d) this.queue(base + 8 * 60 + 10, 'junseo', `오늘 ${T.course} 강의실 가서 우리 조 발표하자! 떨지 말고 하던 대로 💪`, { keep: true });
     const bk = bdayIs(g.s.birthday, d); // 내 생일 (새 게임에서 고름): 아침에 동기들 축하. 방학 중 생일은 개강 날에 늦게
