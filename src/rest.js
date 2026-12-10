@@ -140,7 +140,12 @@ const SIDAE_LAMPS = [[93.35, -195.95]];
 // 겹침을 피해 다섯 개만 1~2m 옮겼다: (-104.6, -128.8) 띠 안 0.4m → 띠 북쪽 가 밖 0.6m, (-78.4, -128.2)·(-55.3, -128.5) 띠 북쪽 보행로 위 → 보행로 북쪽 가 밖,
 // (106.1, -115.7)·(127.0, -115.6) 국제도시과학대학원 건물 안 → 북쪽 벽 앞 1m. 등 모양은 근거가 없어 캠퍼스 기본 등('globe')
 // 동문탑 갈림목 섬 모퉁이의 첫 등(-181.2, -135.6)은 교수님 쌍 둥근 등(ISLAND_TWIN_LAMP, 1.3m 옆)과 같은 등이라 세우지 않는다 (아래 return 에서 3m 안은 뺀다)
-const BLVD_LAMPS = [[-181.2, -135.6], [-163.4, -135.1], [-143.2, -134.2], [-126.2, -121.3], [-106.8, -119.8], [-104.6, -129.9], [-78.4, -129.8], [-74.5, -118.0],
+// 대학본부 계단 앞 동쪽 등은 동대문구청 VR 투어 360도 사진 2 (고해상도 동쪽 면) 자리로 옮겼다: OSM (-143.2, -134.2) → 동쪽 화단 돌벽 끝 너머 대로 북쪽 가 밖
+//   (사진: 방위 87.7°, 현수막 크기로 잰 거리 12m 남짓 → 사진 틀 (-140.4, -131.3), 돌벽과 같이 북쪽으로 1m 옮겨 대로 가 밖 0.5m)
+// 현수막 등 (BLVD_BANNERS): 같은 사진에서 흰 공 등 기둥 양옆 팔에 파란·흰 세로 현수막 두 장 (폭 0.65m, 높이 2m 남짓, 밑 1.3m 쯤), 길을 따라 걷는 쪽을 본다.
+//   두 번째 등은 방위 113°, 현수막이 첫 등의 0.44 배 → 28m 남짓 = OSM (-126.2, -121.3)
+const BLVD_BANNERS = [[-140.6, -132.9], [-126.2, -121.3]];
+const BLVD_LAMPS = [[-181.2, -135.6], [-163.4, -135.1], [-140.6, -132.9], [-126.2, -121.3], [-106.8, -119.8], [-104.6, -129.9], [-78.4, -129.8], [-74.5, -118.0],
   [-56.0, -130.5], [-51.8, -113.9], [-17.4, -115.9], [11.8, -116.6], [27.7, -127.3], [44.2, -127.8], [56.2, -128.4], [63.8, -114.6], [106.1, -118.6], [127.0, -117.6], [158.0, -115.9]];
 // 중앙로 가 피크닉 테이블 7개: OSM leisure=picnic_table, covered=no (12466874582, 12466899358, 12466882411, 12466901328, 12466908351, 12466871453, 12466694222).
 // 자주터 북쪽 셋, 학생회관 앞 잔디 북쪽 셋, 국제도시과학대학원 앞 하나. 모양은 퍼걸러 탁자(tableGeo)와 같게, 긴 쪽은 띠를 따라 (동서).
@@ -353,7 +358,7 @@ export function planRest(data) {
       trees.push({ sp: 'boxwood', x: x + (k - 0.5) * 0.12, z: z + (k - 0.5) * 0.1, s: 0.85 + k * 0.2 });
     }
   }
-  return { keep, trees, lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), ...BLVD_LAMPS.filter(([x, z]) => Math.hypot(x - ISLAND_TWIN_LAMP.x, z - ISLAND_TWIN_LAMP.z) > 3).map(([x, z]) => ({ x, z, type: 'globe' })), { ...ISLAND_TWIN_LAMP }], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
+  return { keep, trees, lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), ...BLVD_LAMPS.filter(([x, z]) => Math.hypot(x - ISLAND_TWIN_LAMP.x, z - ISLAND_TWIN_LAMP.z) > 3).map(([x, z]) => (BLVD_BANNERS.some(([bx, bz]) => bx === x && bz === z) ? { x, z, type: 'gbanner', ax: 1, az: 0 } : { x, z, type: 'globe' })), { ...ISLAND_TWIN_LAMP }], holes: [SIDAE_BED, ...SIDAE_WEST_BED].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {

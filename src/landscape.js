@@ -640,17 +640,25 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
 
   // 가로등
-  const mastLamps = P.lamps.filter((l) => l.type === 'mast'), globeLamps = P.lamps.filter((l) => l.type === 'globe'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard'), lanterns = P.lamps.filter((l) => l.type === 'lantern');
+  const mastLamps = P.lamps.filter((l) => l.type === 'mast'), globeLamps = P.lamps.filter((l) => l.type === 'globe' || l.type === 'gbanner'), tallLamps = P.lamps.filter((l) => l.type === 'tall' || l.type === 'alley'), bollards = P.lamps.filter((l) => l.type === 'bollard'), lanterns = P.lamps.filter((l) => l.type === 'lantern');
   const globePole = mergeGeometries([colored(cyl(0.16, 0.13, 0.6, 8), '#33373b'), colored(cyl(0.065, 0.055, 3.7, 8, 0.6), '#3a3e43'), colored(cyl(0.1, 0.12, 0.18, 8, 4.25), '#2c3034')]);
   const globeGeo = new THREE.SphereGeometry(0.27, 16, 10); globeGeo.translate(0, 4.68, 0);
   const tallPole = mergeGeometries([colored(cyl(0.13, 0.09, 7.5, 8), '#7d8288'), colored(box(0.08, 0.08, 1.6, 0, 7.4, 0.75), '#7d8288'), colored(box(0.32, 0.12, 0.6, 0, 7.36, 1.55), '#5e6267')]);
   const tallHead = new THREE.BoxGeometry(0.26, 0.04, 0.5); tallHead.translate(0, 7.29, 1.55);
   const lampMat = new THREE.MeshStandardMaterial({ color: '#f4f1ea', emissive: '#ffe2b0', emissiveIntensity: 0, roughness: 0.3 });
-  const ang = (l) => Math.atan2(l.ax || 0, l.az || 1);
+  const ang = (l) => Math.atan2(l.ax || 0, l.az ?? 1); // az 0 (동서를 보는 머리)도 그대로
   group.add(instanced(globePole, solid, globeLamps, terrain, opts));
   const globes = instanced(globeGeo, lampMat, globeLamps, terrain, opts); globes.castShadow = false; group.add(globes);
   group.add(instanced(tallPole, solid, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })));
   const heads = instanced(tallHead, lampMat, tallLamps, terrain, opts, (l) => ({ ...l, rot: ang(l), s: l.type === 'alley' ? 0.75 : 1 })); heads.castShadow = false; group.add(heads);
+  // 현수막 흰 공 등 ('gbanner', rest.js BLVD_BANNERS, 대학본부 계단 앞 대로): 흰 공 등에 팔 둘(1.3m, 3.4m), 그 사이 세로 현수막 두 장 (흰 것, 파란 것).
+  // 현수막 면은 지역 x 축을 따라 펼쳐 지역 z 쪽을 본다 (rot = atan2(ax, az): ax 1 이면 동서로 걷는 사람이 본다, 파란 것이 북쪽)
+  const bannerLamps = P.lamps.filter((l) => l.type === 'gbanner');
+  if (bannerLamps.length) {
+    const dark = '#2c3034', bn = mergeGeometries([colored(box(1.38, 0.035, 0.035, 0, 3.42, 0), dark), colored(box(1.38, 0.035, 0.035, 0, 1.3, 0), dark),
+      colored(box(0.62, 2.0, 0.012, -0.38, 2.36, 0), '#f3f5f8'), colored(box(0.62, 2.0, 0.012, 0.38, 2.36, 0), '#1f4f9a')]);
+    group.add(instanced(bn, solid, bannerLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
+  }
   // 깔때기 등 (lantern, 5.6m, rest.js 시대인재관 앞): 회색 기둥, 위가 넓은 거꾸로 선 깔때기 유리 머리 (밤에 빛남), 납작한 회색 뚜껑
   if (lanterns.length) {
     const lanPole = mergeGeometries([colored(cyl(0.12, 0.1, 0.4, 8), '#6d7277'), colored(cyl(0.065, 0.055, 4.75, 8, 0.4), '#7b8085'), colored(cyl(0.1, 0.07, 0.1, 8, 5.1), '#6d7277'), colored(cyl(0.44, 0.44, 0.06, 16, 5.55), '#6d7277')]);
@@ -721,7 +729,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
   const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const mid = (t) => t === 'globe' || t === 'bollard' || t === 'copper' || t === 'dgtwin', reach = (t) => (t === 'led' ? 0.8 : 1.5); // 빛 웅덩이 가운데: 머리가 기둥 위면 기둥 밑, 아니면 머리 쪽
+  const mid = (t) => t === 'globe' || t === 'gbanner' || t === 'bollard' || t === 'copper' || t === 'dgtwin', reach = (t) => (t === 'led' ? 0.8 : 1.5); // 빛 웅덩이 가운데: 머리가 기둥 위면 기둥 밑, 아니면 머리 쪽
   const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: mid(l.type) ? l.x : l.x + (l.ax || 0) * reach(l.type), z: mid(l.type) ? l.z : l.z + (l.az || 0) * reach(l.type), s: l.type === 'bollard' ? 3 : l.type === 'copper' ? 8 : l.type === 'globe' || l.type === 'lantern' || l.type === 'twin' ? 9 : l.type === 'led' ? 12 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
   for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' || l.type === 'lantern' ? 0.15 : l.type === 'mast' ? 0.3 : 0.25 });
