@@ -182,6 +182,10 @@ const MIRAE_PLAZA = {
 const JN_CORNER_TREES = [[-187.0, -132.8, 0.45, 0.9]];
 // 대로 서쪽 끝, 수치지형도 갈림목 남쪽 보도(…474)와 대로 포장 사이에 아무 포장도 안 깔려 풀 땅이 둥글게 보이던 틈 (사진 1 동쪽 면: 판석만)
 const BLVD_WEST_GAP = [[-184.3, -133.6], [-181.2, -133.6], [-180.2, -129.0], [-184.1, -128.8]];
+// 동문탑 갈림목에서 남서쪽(정문 쪽)으로 가는 길 양쪽 보도의 벽돌 화단 (사진 1 남서쪽 면 방위 218 ~ 257°: 연석 뒤 1.2 ~ 1.6m, 키 0.45m 남짓,
+// 안에 붉게 물든 관목). 길 폭 7m 연석 둘의 내려본 각으로 사진기 높이 1.5m 를 맞추고, 같은 세로줄의 연석 대 화단 밑 각 비로 길 가에서 떨어진 거리,
+// 화단 높이 0.45m 를 자로 앞뒤 끝을 잼. a → b: 길 쪽 가, side: 길에서 멀어지는 쪽 (1 남동, -1 북서). 그 너머로도 화단이 이어지나 먼 것은 길이를 못 잼
+const ROAD_PLANTERS = [{ a: [-196.26, -127.03], b: [-209.04, -119.18], side: 1 }, { a: [-205.82, -132.66], b: [-219.53, -124.24], side: -1 }];
 // 시선유도봉 줄: 같은 360도 사진 1 (동문탑 갈림목에서 서쪽): 미래관 앞 마당 동쪽 모퉁이부터 북쪽으로 미래관 동쪽 차도 서쪽 가를 따라
 // 흰 반사 띠 두 줄 두른 빨간 말뚝(무릎 남짓 0.8m)이 노란 연석 위에 촘촘히 늘어선다 (가까운 쪽 열 개 남짓, 횡단보도 지나 스무 개 남짓).
 // 자리: 게임 차도 서쪽 가장자리 (위에서 본 그림), 횡단보도(z -151 ~ -157.5) 앞은 비운다
@@ -905,6 +909,22 @@ export function buildRest(data, terrain, opts = {}) {
     }
     props.push({ x: fx, z: fz, r: 0.1, h: 3.2 });
   }
+  // 갈림목 남서쪽 길가 벽돌 화단 (ROAD_PLANTERS): 폭 1m, 2m 토막마다 땅을 따라, 위에 붉은 관목 덩이
+  { let sd = 11; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  for (const { a, b, side } of ROAD_PLANTERS) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, nx = uz * side, nz = -ux * side, w = 1.0, n = Math.max(1, Math.round(L / 2)), seg = L / n;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) * seg, x = a[0] + ux * t + nx * w / 2, z = a[1] + uz * t + nz * w / 2;
+      const y0 = Math.min(H(x - ux * seg / 2, z - uz * seg / 2), H(x + ux * seg / 2, z + uz * seg / 2)) - 0.15, top = H(x, z) + 0.45;
+      const g = new THREE.BoxGeometry(w, top - y0, seg + 0.01); g.rotateY(Math.atan2(ux, uz)); g.translate(x, (y0 + top) / 2, z); parts.push(colored(g, '#b8956a'));
+      for (let k = 0; k < 3; k++) {
+        const tt = t - seg / 2 + (k + 0.5) * seg / 3 + (rnd() - 0.5) * 0.2, sx = a[0] + ux * tt + nx * w / 2, sz = a[1] + uz * tt + nz * w / 2;
+        const r = 0.36 + rnd() * 0.1, sh = new THREE.IcosahedronGeometry(r, 1); sh.scale(1.3, 0.65, 1.2); sh.translate(sx, top + r * 0.3, sz);
+        parts.push(colored(sh, ['#6e3b3b', '#7d4b45', '#5c3533', '#86564a'][Math.floor(rnd() * 4)]));
+      }
+      props.push({ x, z, r: 0.6, h: 0.8 });
+    }
+  } }
   // 미래관 앞 마당 (MIRAE_PLAZA): 사발 화분(짙은 회색) 위 노란 국화 덩이, 노란 띠 두른 화강석 말뚝, 나무 밑 네모 쇠 틀
   {
     const M = MIRAE_PLAZA;
