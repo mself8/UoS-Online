@@ -28,6 +28,7 @@
   <div class="loading-box">
     <div class="logo">UoS<span>Online</span></div>
     <div class="loading-bar"><i id="loadbar"></i></div>
+    <div id="loadpct">0%</div>
     <p id="loadtext">캠퍼스 지도를 펼치는 중…</p>
   </div>
 </div>
@@ -39,6 +40,16 @@
   function stuck(why) { if (!window.__uosStarted) document.getElementById('loadtext').textContent = why + ask; }
   if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) stuck('이 브라우저에서는 게임을 열 수 없어요.');
   setTimeout(function () { stuck('게임이 시작되지 않았어요.'); }, 20000);
+  // 게임 코드(js 5MB 남짓)를 받는 동안에도 % 가 오르게: 받은 js 크기로 0 → 7% (그 뒤는 main.js 가 채운다)
+  var bar = document.getElementById('loadbar'), pct = document.getElementById('loadpct');
+  var codeTimer = setInterval(function () {
+    if (window.__uosStarted || !window.performance || !performance.getEntriesByType) { clearInterval(codeTimer); return; }
+    var got = 0, es = performance.getEntriesByType('resource');
+    for (var i = 0; i < es.length; i++) if (/\.js(\?|$)/.test(es[i].name)) got += es[i].decodedBodySize || 0;
+    var p = Math.round(7 * Math.min(1, got / 5.0e6));
+    if (pct) pct.textContent = p + '%';
+    if (bar) bar.style.width = p + '%';
+  }, 150);
 })();
 </script>
 

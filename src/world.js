@@ -2129,7 +2129,9 @@ export async function buildWorld(data, opts, progress) {
   data.areas.push({ t: 'area:mulch', pts: POND_SOUTH_BED.map((q) => q.slice()), campus: true });
   const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
   for (const G of RSP.grades || []) { const hs = G.pts.map(([x, z]) => terrain.heightAt(x, z)).sort((a, b) => a - b), n = hs.length; terrain.grade(G.pts, (hs[(n - 1) >> 1] + hs[n >> 1]) / 2, G.blend); } // 쉼터 데크 터 (rest.js): 모퉁이 높이 가운데 값
+  progress(0.32); await tick(); // 진행 % 는 걸리는 시간에 맞춰 나눔 (2026-12-11 잰 것: 옹벽 마당 고르기가 지형 단계의 대부분)
   const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
+  progress(0.5); await tick();
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
   siteHeights(data, terrain);
@@ -2139,7 +2141,7 @@ export async function buildWorld(data, opts, progress) {
   const MLP = planMusicLawn(MP, terrain, waters.find((w) => w.name === '하늘못')?.level ?? null); // 음악관 앞 잔디 계단과 하늘못 물가 나무 데크 자리 (단·데크 밑 땅 낮추기)
   const SKP = planSunken(data, terrain); // 시대융합관 앞 선큰 광장, 잔디 단 (앞마당 기울이기, 옛 길 빼기)
   const TRP = planTerraces(data, terrain); // 수치지형도 광장 계단 (아래쪽 땅 낮추기)
-  progress(0.35, '지형을 다지는 중…');
+  progress(0.53, '지형을 다지는 중…');
   await tick();
 
   // 지형 메시: 캠퍼스 둘레 사각형(core)은 촘촘한 바닥 그림, 나머지 넓힌 동네(outer)는 거친 그림.
@@ -2176,7 +2178,7 @@ export async function buildWorld(data, opts, progress) {
   garageHeights(GAR, terrain); // 지하 주차장 경사로 안 높이는 경사로 바닥 (지형 메시는 그 자리를 그리지 않는다)
   wellHeights(WLP, terrain); // 미래관 동쪽 선큰 마당 안 높이는 계단 단, 마당 바닥
 
-  progress(0.45, '건물을 세우는 중…');
+  progress(0.55, '건물을 세우는 중…');
   await tick();
   const SGP = planSigns(data); // 동네 가게 간판 자리 (가게 든 건물은 1층을 상가 외관으로)
   const B = buildBuildings(data, terrain, opts);
@@ -2213,7 +2215,7 @@ export async function buildWorld(data, opts, progress) {
   const EP = planEntrances(data, terrain, ((inC) => (x, z, r) => isBlocked(x, z, r) || inC(x, z))(courtAt(WLP))); // 웰니스센터 선큰 마당을 바라보는 벽에는 문을 두지 않는다
   const parkLots = data.areas.filter((a) => a.t === 'amenity=parking');
   data.roads.push(...entranceWalks(EP.list, EP.walk, isBlocked, (x, z) => parkLots.some((a) => pointInPoly(x, z, a.pts))));
-  progress(0.6, '길을 까는 중…');
+  progress(0.59, '길을 까는 중…');
   await tick();
 
   const G = paintGround(data, core, opts.groundSize);
@@ -2288,9 +2290,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES, ...STU_KEEP, ...MAP_BOARD_KEEP, ...BANNER_KEEP, ...BSP.keep, ...PLP.keep]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
+  progress(0.61); await tick(); // 길 짓기(buildPaths)가 이 단계의 절반 넘게 걸린다
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes, ...RSP.holes], deckAt: DK.at });
   paths.group.name = '길'; scene.add(paths.group);
+  progress(0.8); await tick();
   const TAC = buildTactile(paths.zebra || [], terrain, { walkOn: paths.walkOn, carOn: paths.carOn, snowU: SEASON_U.uSnow }, opts); // 횡단보도 진입부 점자블록
   TAC.group.name = '점자블록'; scene.add(TAC.group);
   const RBT = buildRoadBits(paths.zebra || [], data, terrain, { snowU: SEASON_U.uSnow }, opts); // 과속방지턱·볼라드 (OSM)
@@ -2339,10 +2343,12 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 대학본부 앞 큰 계단과 양옆 화단
   const HQ = buildHqPlaza(HQP, terrain, opts);
   HQ.group.name = '대학본부계단'; scene.add(HQ.group);
+  progress(0.83); await tick();
   for (const c of HQ.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 옹벽 마당과 계단 (levels.js)
   const LV = buildLevels(LVP, terrain, opts);
   LV.group.name = '마당과계단'; scene.add(LV.group);
+  progress(0.91); await tick();
   if (LV.groundSlabs?.length) { // 땅 그림 윗면 마당 (온실 단): 바닥 그림과 같은 uv (core 사각형), 지형 구멍 띠 위를 덮는다
     const g = mergeGeometries(LV.groundSlabs), P = g.attributes.position, uv = new Float32Array(P.count * 2);
     const ux = x0 + ci0 * step, uw = (ci1 - ci0) * step, vz = z0 + cj0 * step, vd = (cj1 - cj0) * step;
@@ -2406,7 +2412,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 달리는 차 (차도 그물, 오른쪽 차로)
   const TF = buildTraffic(data, { groundAt: (x, z) => groundAt(x, z) - RBT.carDrop(x, z), visibleAt: garageVisible(GAR), signals: paths.signals || [] }, opts); // 과속방지턱 위: roadbits.js
   TF.group.name = '달리는 차'; scene.add(TF.group);
-  progress(0.75, '나무를 심는 중…');
+  progress(0.93, '나무를 심는 중…');
   await tick();
 
   const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...POND_GARDEN_CHERRIES, ...POND_SOUTH_FORSYTHIA], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED, POND_SOUTH_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES, ...(RSP.noTree || [])], noBench: RSP.noBench, pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
@@ -2439,7 +2445,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     m.receiveShadow = opts.shadows; m.name = '물'; m.userData.noGroundCheck = true; // 물가는 일부러 땅에 묻는다
     scene.add(m);
   }
-  progress(0.9, '마무리하는 중…');
+  progress(0.96, '마무리하는 중…');
 
   // 장소 이름 (면)
   const areaLabels = [];
