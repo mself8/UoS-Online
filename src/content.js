@@ -684,15 +684,17 @@ export const MAIN_QUESTS = [
   { id: 'jeonnong', title: '전농체전 축구', desc: '학과 대항 체육대회! 대운동장에 가면 우리 과 축구팀으로 뛰어요',
     say: '⚽ 전농체전 한대! 우리 과 축구팀 대운동장으로 모여~ 응원도 환영 📣', goal: { action: 'jeonnong' }, target: 'place:field', reward: { xp: 40 } },
   { id: 'fest', title: '대동제 마지막 밤', desc: '대강당과 21세기관 사이, 자연과학관 앞 특설무대에서 초대 가수 공연을 봐요',
-    say: '🎤 대동제 마지막 밤! 자연과학관 앞 특설무대에 비와이 온대!! 같이 가자', goal: { action: 'fest' }, target: 'place:feststage', reward: { xp: 30 } },
+    say: '🎤 대동제 마지막 밤! 자연과학관 앞 특설무대에 프로미스나인 온대!! 같이 가자', goal: { action: 'fest' }, target: 'place:feststage', reward: { xp: 30 } },
   { id: 'troika', title: '트로이카', desc: '경희대·한국외대·서울시립대, 회기 세 학교의 행사! 회기역에 가면 시작해요',
     say: '🎉 트로이카다! 경희대·외대랑 회기역 앞 거리에서 같이 논대. 과잠 입고 회기역으로~', goal: { action: 'troika' }, target: 'place:hoegi', reward: { xp: 30 } },
   // 종강 (story_end.js): 마지막 기말고사 → 포털 성적 → 종강총회 (놓치면 다음 날 다시 부른다)
   { id: 'termend', title: '기말고사와 종강', desc: '16주차 기말고사를 보고, 포털에서 성적을 확인하고, 종강총회에 가요',
     goal: { parts: [['기말고사 보기', (g) => g.term > 0 || ttDone(g), 'college'], ['포털 성적 조회 (시간표 T)', (g) => g.term > 0 || g.s.did?.portal != null], ['종강총회 (단톡방 번개)', did('meet_jong'), 'jong']] }, target: 'parts', reward: { xp: 60 } },
   // 방학 (story_end.js openVacation) + 자취방 구하기 (story_room.js)
+  //   방학 단추는 1학기 안이면 시간표에, 날짜가 2학기로 넘어갔으면 가방 → 학교생활에 있다. 칸 글도 그에 맞춘다 (사용자 2026-12-10 "뭘 어떻게 하라는지 모르겠어")
   { id: 'vacation', title: '방학 보내기', desc: '방학에 할 일을 하나 이상 하고, 2학기에 살 자취방을 구해요',
-    goal: { parts: [['방학 활동 하나 (시간표 T → 🏖️ 방학 보내기: 을왕리·본가·계절학기·알바 중 하나)', (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (망우로8길 15)', (g) => !!g.s.home, 'myroom']] }, target: 'parts', reward: { xp: 50 } },
+    say: '종강 축하해!! 🏖️ 방학엔 뭐 할 거야? 오른쪽 아래 노랗게 깜빡이는 단추를 눌러 보면 을왕리·본가·계절학기·알바 중에 고를 수 있어. 2학기 자취방도 구해야지!',
+    goal: { parts: [[(g) => `방학 활동 하나 (${g.term > 0 ? '가방 → 📱 학교생활 → 🏖️ 지난 방학 돌아보기' : '시간표 T → 🏖️ 방학 보내기'})`, (g) => g.s.vac?.done?.length > 0], ['자취방 구하기 (망우로8길 15)', (g) => !!g.s.home, 'myroom']] }, target: 'parts', reward: { xp: 50 } },
   { id: 'sem2', title: '2학기 준비', desc: '자취방에서 첫 밤을 보내고, 2학기 수강신청과 졸업·진로를 알아봐요',
     goal: { parts: [['자취방에서 첫 밤 (망우로8길 15)', (g) => g.s.flags.living != null, 'myroom'], ['2학기 수강신청 (정문 앞 PC방, 9학점 이상)', (g) => g.s.tt.term >= 1 && ttCredits(g.s) >= g.catalog.rule.min, 'pcbang'],
       ['졸업사정 보기 (시간표 T)', did('audit')], ['복수전공·부전공·전과 알아보기 (가방 → 📱 학교생활)', did('major')], ['학생회관 대학일자리플러스센터', did('career'), 'sc']] }, target: 'parts', reward: { xp: 60 } },

@@ -1743,7 +1743,7 @@ export class Game {
   questParts(q) {
     const G = q?.goal;
     if (G?.tour) { const d = this.tourState(G); return G.tour.map((_, i) => ({ name: G.names[i], done: !!d[i], at: G.at?.[i] || null })); }
-    if (G?.parts) return G.parts.map(([name, f, at]) => ({ name, done: !!f(this), at: at || null }));
+    if (G?.parts) return G.parts.map(([name, f, at]) => ({ name: typeof name === 'function' ? name(this) : name, done: !!f(this), at: at || null })); // 이름이 함수면 지금 상태에 맞는 글 (방학 단추 위치)
     return null;
   }
   // 서브 퀘스트 (content.js SIDE_QUESTS): 아직 안 끝낸 것
