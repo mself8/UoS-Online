@@ -547,7 +547,7 @@ export class Game {
     this.s = {
       v: 2, name, sid, college: col.id, dept: dept.name,
       look: { shirt: col.color, pants: '#2d3440', hair: '#2e2420', hairStyle: 0, outer: 1, inner: '#f2f2f0', shoe: '#f2f2f0', bag: '#20262e' },
-      lv: 1, xp: 0, money: 1000000, // 시작 돈 100만 원 (사용자 2026-12-09: 보상이 경험치뿐이라 MT·술자리 뒤 돈이 금방 0이 됐다)
+      lv: 1, xp: 0, xv: 2, money: 1000000, // 시작 돈 100만 원 (사용자 2026-12-09: 보상이 경험치뿐이라 MT·술자리 뒤 돈이 금방 0이 됐다)
       credits: 0, gp: 0, gc: 0, t: 10 * 60, // 입학식(11시) 전 부스를 둘러보는 아침 10시에 시작
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
@@ -1742,7 +1742,7 @@ export class Game {
       need = this.xpNeed();
     }
   }
-  xpNeed() { return 100 + (this.s.lv - 1) * 50; }
+  xpNeed() { return 100; } // 한 레벨 = 경험치 100 (사용자 2026-12-10 "한 레벨 올리는 걸 100으로 통일하자"; 예전 100 + (레벨-1)×50 은 퀘스트 보상을 다 받아도 Lv.10)
   // 새 칭호 알림 (story.css #title-up, 사용자 2026-12-09 "칭호 받을 때 … 멋지게 화면을 구성해줘"): 가운데 빛살·금빛 이름, 3.4초 뒤 사라진다.
   //   장면 중이면 끝난 뒤에 띄운다. 조작은 막지 않는다
   titleUp(name, lv) {
@@ -2981,6 +2981,8 @@ function menuRows(cs) {
 // 옛 저장(v1: 수업 하나 = 3학점, 평점은 수업 수로 나눔)을 v2(학점 가중 평점, 시간표)로
 function migrate(s) {
   if ((s.v || 1) < 2) { s.gp = (s.gp || 0) * 3; s.gc = (s.gc || 0) * 3; s.v = 2; }
+  // 2026-12-10: 한 레벨 = 경험치 100 으로 통일 (xv 2). 예전 저장은 모은 경험치(예전 식으로 그 레벨까지 쓴 것 + 남은 것)로 레벨을 다시 센다
+  if ((s.xv || 1) < 2) { const lv = s.lv || 1, tot = 100 * (lv - 1) + 25 * (lv - 1) * (lv - 2) + (s.xp || 0); s.lv = 1 + Math.floor(tot / 100); s.xp = tot % 100; s.xv = 2; }
   // 2026-12: 본 퀘스트 1~5(선배 인사 ~ 첫 수업)를 이야기 퀘스트 '신입생 첫 주' 하나로 바꿨다 (story.js).
   // 그걸 다 마친 저장은 이야기를 끝낸 것으로, 중간이던 저장은 이야기 처음부터 (이미 받은 학생증, 담은 수업은 건너뛴다)
   if (!s.qv) {
