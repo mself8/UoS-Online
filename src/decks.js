@@ -16,8 +16,16 @@ const GIRDER = 1.2, WALL_H = 1.0, WALL_T = 0.3;
 // 판 폭을 항공사진으로 잰 다리 (가운데 기준 선 = 무리에서 가장 긴 차도, t 는 그 선의 진행 방향 오른쪽 +).
 // 청량리역고가도로교: V-World 항공사진을 서쪽 가는 차도 선(OSM, 노란 가운데선 위)을 따라 펴서 잰 단면.
 //   역 동쪽 (x -753 ~ -860): 북쪽 붉은 보도 바깥 가 +12, 남쪽 난간 -8.5. 역 앞 굽이 (x -950): 북쪽 보도 가 +11, 남쪽 역 건물 옥상 쪽 가 -10.
-//   두 차도와 북쪽 보도가 끊김 없는 판 하나 (폭 20.5m 남짓). 동쪽 가는 차도 선은 남쪽으로 6.5m
-const DECK_FIT = { 청량리역고가도로교: [-9.5, 12] };
+//   두 차도와 북쪽 보도가 끊김 없는 판 하나 (폭 20.5m 남짓). 동쪽 가는 차도 선은 남쪽으로 6.5m.
+//   서쪽 반 (호 길이 s 240 ~ 406, 역 앞 굽이 너머 왕산로 쪽으로 내려가는 토막): 북쪽 붉은 보도 +4 ~ +7.5 (바깥 가 +8), 남쪽 가 -10 남짓.
+//   그 사이 (s 140 ~ 200, 롯데 주차타워 옆)는 27m 옥상이 사진에서 판을 덮어 남쪽 가를 못 읽는다 (동쪽 반 폭을 그대로).
+//   [s, 남쪽 가, 북쪽 가] 점 사이를 곧게 잇는다. 남쪽 가는 동쪽 가는 차도(-6.5 ± 3)가 판 밖으로 나가지 않게 -9.5 보다 안쪽으로 두지 않는다
+const DECK_FIT = { 청량리역고가도로교: [[0, -9.5, 12], [210, -9.5, 12], [245, -10, 8], [406, -10, 8]] };
+const fitAt = (F, s) => { // F: [[s, lo, hi], ...] → [lo, hi]
+  if (s <= F[0][0]) return [F[0][1], F[0][2]];
+  for (let i = 1; i < F.length; i++) if (s <= F[i][0]) { const a = F[i - 1], b = F[i], u = (s - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }
+  return [F.at(-1)[1], F.at(-1)[2]];
+};
 const RAIL_CLEAR = 7.0, RAMP = 0.06; // 철길 위 판 윗면은 땅에서 7m (전차선 밑 5.5m + 거더), 끝으로 6% 경사
 
 // 꺾은선 위 가장 가까운 점: s (호 길이, 처음과 끝 조각은 밖으로 늘여 잰다), t (진행 방향 오른쪽 +)
@@ -87,15 +95,16 @@ export function planDecks(data, terrain) {
     const fit = DECK_FIT[main.name];
     for (const f of data.roads) {
       if (!f.br || f.area || CAR.test(f.t)) continue;
-      const Q = f.pts.map((p) => project(P, ...p)), inside = (q) => q.s > smin - 5 && q.s < smax + 5 && q.t > (fit ? fit[0] : tmin - 8) && q.t < (fit ? fit[1] : tmax + 8);
+      const Q = f.pts.map((p) => project(P, ...p)), inside = (q) => q.s > smin - 5 && q.s < smax + 5 && q.t > (fit ? fitAt(fit, q.s)[0] : tmin - 8) && q.t < (fit ? fitAt(fit, q.s)[1] : tmax + 8);
       // 잰 폭이 있는 판: 보도 꼭짓점 거의 모두(끝 하나쯤은 판 끝 밖 진입로)가 판 안이면 판에 넣는다
       if (fit ? Q.filter(inside).length < Q.length * 0.9 : !Q.every(inside)) continue;
       f.br = 0;
       for (const q of Q) { tmin = Math.min(tmin, q.t - 1.5); tmax = Math.max(tmax, q.t + 1.5); }
     }
     tmin -= SIDE; tmax += SIDE;
-    if (fit) [tmin, tmax] = fit;
+    if (fit) { tmin = Math.min(...fit.map((f) => f[1])); tmax = Math.max(...fit.map((f) => f[2])); } // 높이 격자는 가장 넓은 폭으로
     const D = { P, smin, smax, tmin, tmax, name: main.name || main.t };
+    D.lo = fit ? (s) => fitAt(fit, s)[0] : () => tmin; D.hi = fit ? (s) => fitAt(fit, s)[1] : () => tmax; // 이 자리 판 양쪽 가
     // 어깨 찾기: 가운데 줄 땅 높이, 3m 창으로 바깥 오르막이 0.1m/m 아래가 되는 곳 (40m 까지)
     const hc = (s0) => { const p = pointAt(P, s0); return terrain.heightAt(p.x, p.z); };
     let slo = smin, shi = smax;
@@ -212,7 +221,7 @@ export function buildDecks(decks, terrain, opts = {}) {
     const W = (s, t) => { const p = pointAt(D.P, s); return [p.x + p.nx * t, p.z + p.nz * t]; };
     // 판 테두리 (왼쪽 가를 따라 가고 오른쪽 가로 돌아온다)
     const m = Math.max(2, Math.ceil((D.smax - D.smin) / 2)), L = [], R = [];
-    for (let k = 0; k <= m; k++) { const s = D.smin + (D.smax - D.smin) * k / m; L.push(W(s, D.tmin)); R.push(W(s, D.tmax)); }
+    for (let k = 0; k <= m; k++) { const s = D.smin + (D.smax - D.smin) * k / m; L.push(W(s, D.lo(s))); R.push(W(s, D.hi(s))); }
     D.poly = [...L, ...R.reverse()];
     D.minx = Math.min(...D.poly.map((p) => p[0])); D.maxx = Math.max(...D.poly.map((p) => p[0]));
     D.minz = Math.min(...D.poly.map((p) => p[1])); D.maxz = Math.max(...D.poly.map((p) => p[1]));
@@ -239,7 +248,7 @@ export function buildDecks(decks, terrain, opts = {}) {
     for (const D of decks) {
       if (x < D.minx || x > D.maxx || z < D.minz || z > D.maxz) continue;
       const q = project(D.P, x, z);
-      if (q.s < D.smin || q.s > D.smax || q.t < D.tmin || q.t > D.tmax) continue;
+      if (q.s < D.smin || q.s > D.smax || q.t < D.lo(q.s) || q.t > D.hi(q.s)) continue;
       return vmesh(D, x, z);
     }
     return null;
@@ -256,13 +265,14 @@ export function buildDecks(decks, terrain, opts = {}) {
     for (let k = 0; k < D.m; k++) {
       const s0 = sAt(k), s1 = sAt(k + 1);
       // 판 아래 면 (밑에서 보이는 면)
-      const [lx0, lz0] = W(s0, D.tmin), [lx1, lz1] = W(s1, D.tmin), [rx0, rz0] = W(s0, D.tmax), [rx1, rz1] = W(s1, D.tmax);
-      const yl0 = hOf(D, s0, D.tmin) - D.girder, yl1 = hOf(D, s1, D.tmin) - D.girder, yr0 = hOf(D, s0, D.tmax) - D.girder, yr1 = hOf(D, s1, D.tmax) - D.girder;
+      const l0 = D.lo(s0), l1 = D.lo(s1), r0 = D.hi(s0), r1 = D.hi(s1);
+      const [lx0, lz0] = W(s0, l0), [lx1, lz1] = W(s1, l1), [rx0, rz0] = W(s0, r0), [rx1, rz1] = W(s1, r1);
+      const yl0 = hOf(D, s0, l0) - D.girder, yl1 = hOf(D, s1, l1) - D.girder, yr0 = hOf(D, s0, r0) - D.girder, yr1 = hOf(D, s1, r1) - D.girder;
       quad(under, [lx0, yl0, lz0], [rx0, yr0, rz0], [rx1, yr1, rz1], [lx1, yl1, lz1]);
       // 양옆: 거더 면 (판 아래 끝에서 난간벽 꼭대기까지)과 난간벽 안쪽 면, 꼭대기
-      for (const [t, sg] of [[D.tmin, -1], [D.tmax, 1]]) {
-        const ti = t - sg * WALL_T, [ax, az] = W(s0, t), [bx, bz] = W(s1, t), [cx, cz] = W(s0, ti), [dx, dz] = W(s1, ti);
-        const ya = hOf(D, s0, t), yb = hOf(D, s1, t);
+      for (const [t, u, sg] of [[l0, l1, -1], [r0, r1, 1]]) {
+        const [ax, az] = W(s0, t), [bx, bz] = W(s1, u), [cx, cz] = W(s0, t - sg * WALL_T), [dx, dz] = W(s1, u - sg * WALL_T);
+        const ya = hOf(D, s0, t), yb = hOf(D, s1, u);
         const out = sg > 0 ? [[bx, yb - D.girder, bz], [ax, ya - D.girder, az], [ax, ya + WALL_H, az], [bx, yb + WALL_H, bz]] : [[ax, ya - D.girder, az], [bx, yb - D.girder, bz], [bx, yb + WALL_H, bz], [ax, ya + WALL_H, az]];
         quad(concrete, ...out);
         const inn = sg > 0 ? [[cx, ya - 0.05, cz], [dx, yb - 0.05, dz], [dx, yb + WALL_H, dz], [cx, ya + WALL_H, cz]] : [[dx, yb - 0.05, dz], [cx, ya - 0.05, cz], [cx, ya + WALL_H, cz], [dx, yb + WALL_H, dz]];
@@ -280,7 +290,7 @@ export function buildDecks(decks, terrain, opts = {}) {
   const top = [];
   for (const D of decks) {
     const ns = Math.max(2, Math.ceil((D.smax - D.smin) / 1.5)), nt = Math.max(2, Math.ceil((D.tmax - D.tmin) / 1.5)), pos = [];
-    const vx = (k, l) => { const s = D.smin + (D.smax - D.smin) * k / ns, t = D.tmin + (D.tmax - D.tmin) * l / nt, p = pointAt(D.P, s), x = p.x + p.nx * t, z = p.z + p.nz * t; return [x, vmesh(D, x, z) - 0.01, z]; };
+    const vx = (k, l) => { const s = D.smin + (D.smax - D.smin) * k / ns, t = D.lo(s) + (D.hi(s) - D.lo(s)) * l / nt, p = pointAt(D.P, s), x = p.x + p.nx * t, z = p.z + p.nz * t; return [x, vmesh(D, x, z) - 0.01, z]; };
     for (let k = 0; k < ns; k++) for (let l = 0; l < nt; l++) {
       const a = vx(k, l), b = vx(k + 1, l), c = vx(k + 1, l + 1), d = vx(k, l + 1);
       pos.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -297,8 +307,8 @@ export function buildDecks(decks, terrain, opts = {}) {
     for (const D of decks) {
       if (x < D.minx || x > D.maxx || z < D.minz || z > D.maxz) continue;
       const q = project(D.P, x, z);
-      if (q.s < D.smin || q.s > D.smax || q.t < D.tmin - 1 || q.t > D.tmax + 1) continue;
-      return hOf(D, q.s, Math.min(D.tmax, Math.max(D.tmin, q.t))) - D.girder;
+      if (q.s < D.smin || q.s > D.smax || q.t < D.lo(q.s) - 1 || q.t > D.hi(q.s) + 1) continue;
+      return hOf(D, q.s, Math.min(D.hi(q.s), Math.max(D.lo(q.s), q.t))) - D.girder;
     }
     return null;
   };
