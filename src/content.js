@@ -334,7 +334,10 @@ export const PLACES = [
   // 아워에라 서울시립대본점 (셀프 사진관, 전농로36나길 4 · 네이버 플레이스 37.5849946, 127.0528810 → 게임 좌표). 네 컷은 photobooth.js
   { id: 'ourera', name: '아워에라 (시대네컷)', icon: '📸', point: [-584.0, -209.5], r: 7, sign: { cat: 'photo', name: '아워에라' }, actions: [{ type: 'photobooth', label: '📸 동기들과 시대네컷 찍기' }] },
   // 통학 역 (OSM 역 노드 옆 출입구 앞): 청량리역은 역사 북쪽 왕산로 쪽, 회기역은 캠퍼스 쪽 남쪽 출입구
-  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-958, 131], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
+  // 청량리역 점은 고가(청량리역고가도로교) 북쪽 가 붉은 벽돌 보도 (V-World 항공: x -958 에서 보도 z 121 ~ 124, 게임 보도 123.5 ~ 126.4).
+  // 서는 자리(spot)는 점 + (2, 2) = (-957, 124.8), 보도 한가운데.
+  // 예전 (-958,131) 은 서쪽으로 가는 고가 차도 한가운데라 등교 길이 차도 위에서 시작했다
+  { id: 'cheongnyangni', name: '청량리역', icon: '🚉', point: [-959, 122.8], r: 14, actions: [{ type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
   { id: 'hoegi', name: '회기역', icon: '🚉', point: [-85.5, -735], r: 12, /* 2번 출구 아래 (OSM 출구 -94,-735 · 빵샘제빵소 앞 횡단보도 건너 골목 끝, 사용자 2026-12-08) */ actions: [{ type: 'mt', label: '🎒 총MT 출발 (상봉역에서 경춘선 · 대성리 1박 2일)' }, { type: 'troika', label: '🎉 트로이카 (회기 세 학교 밤 행사)' }, { type: 'gohome', label: '🏠 집에 가기 (내일 아침 등교 길 고르기)' }] },
   // 따릉이 경주 출발 (사용자 2026-12-10 아이디어.md "자전거 경주" 넣어줘, bike_race.js): 정보기술관 따릉이 대여소 (campus.json pois '서울시립대 정보기술관'). 정류장 2m 안 F 는 그대로 따릉이 빌리기
   { id: 'bikerace', name: '정보기술관 따릉이 정류장', icon: '🚲', point: [64.35, 29.37], r: 6, actions: [{ type: 'bikerace', label: '🚲 동기와 따릉이 경주 (박물관 앞 정류장까지)' }] },
