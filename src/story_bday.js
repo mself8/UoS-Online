@@ -1,6 +1,6 @@
 // 생일 (docs/구현계획.md B '생일', 4단계 5월): 새 게임에서 고른 내 생일 날, 명석이가 단톡방에서 "저녁에 학생회관 앞에서 잠깐 보자"고 부른다 (chat.js).
 //   콜 → 저녁 7시 학생회관 앞에서 E → 깜깜한 과방 문을 연다 (1인칭) → 촛불 케이크가 다가온다 → 소원 빌기 → 촛불 끄기
-//   → 불이 켜지고 박수 → 눈물 (얼굴 가까이, 화면 살짝 번짐) → 단체 사진.
+//   → 불이 켜지고 박수 → 케이크에 얼굴 (생크림 화면, 얼굴에 크림) → 눈물 (얼굴 가까이, 화면 살짝 번짐) → 단체 사진.
 // 생일 노래는 가사 없이 자막 '(생일 축하 노래)'로만 쓴다
 import * as THREE from 'three';
 import { CAST } from './story_freshman.js';
@@ -122,11 +122,32 @@ export async function runBirthday(g, inv) {
   for (const ch of Object.values(crew)) ch.armL.rotation.x = ch.armR.rotation.x = -1.4;
   crew[A].armL.rotation.x = crew[A].armR.rotation.x = -1.2;
   await say([{ who: B, text: '와아아 👏👏👏' }, { who: C, text: `${s.name} 스무 살(?) 축하해 ㅋㅋㅋ` }]);
-  // 눈물: 내 얼굴 가까이, 화면이 살짝 번진다
+  // 케이크에 얼굴 (아이디어.md "생일 컨텐츠에 케이크 얼굴에 맞기", 사용자 2026-12-10): B 가 몰래 뒤로 와서 머리를 꾹 민다
+  //   → 1인칭 눈이 케이크로 훅 → 화면이 생크림으로 덮였다 걷힘 → 내 얼굴에 크림이 끝까지(단체 사진까지) 남는다
+  await say([{ who: A, text: '자, 케이크 냄새 한번 맡아 봐 ㅋㅋ' }, { who: 'me', text: '(…다들 왜 웃지?)' }]);
+  const b0 = crew[B].root.position.clone(), b1 = V(-0.45, 0, RZ - 0.05);
+  await D.tween(1000, (k) => { crew[B].root.position.lerpVectors(b0, b1, k); crew[B].root.position.y = Math.abs(Math.sin(k * 12)) * 0.03; });
+  await say([{ who: B, text: '하나, 둘, 셋!' }]);
+  await D.moveEye(W(V(0, 1.32, RZ - 1.12)), { pitch: -1.1, ms: 260 });
+  D.shake(0.2);
+  const CREAM = 'radial-gradient(circle at 34% 40%, #ff8fab 0 3%, transparent 4%), radial-gradient(circle at 50% 52%, #fffdf8 40%, #efe3cc)'; // 생크림 (딸기 한 점)
+  await D.fade(true, { color: CREAM, ms: 80 });
+  // 크림에 덮인 동안 3인칭으로: 내 얼굴 가까이
   fp.look = false; D.fp = null;
   const me = person(s.look, { x: 0, z: RZ - 0.4, bag: null }); faceTo(me, 0, -RZ); R.group.add(me.root);
+  const cream = Boxes(); // 얼굴(몸 메시의 머리, 앞은 +z)에 묻은 크림 덩이
+  for (const [x, y, z, r, sx, sy, sz] of [[0, 1.61, 0.165, 0.1, 1.1, 0.8, 0.45], [-0.1, 1.64, 0.14, 0.06, 1, 1, 0.6], [0.1, 1.64, 0.14, 0.06, 1, 1, 0.6], [0.04, 1.76, 0.15, 0.045, 1, 1, 0.6], [0, 1.67, 0.2, 0.035, 1, 1, 1], [0.02, 1.5, 0.15, 0.04, 1, 1.3, 0.6]])
+    cream.add(new THREE.SphereGeometry(r, 12, 8).scale(sx, sy, sz).translate(x, y, z), '#fffaf0');
+  cream.add(new THREE.SphereGeometry(0.022, 8, 6).translate(0.12, 1.6, 0.17), '#e5484d'); // 볼에 붙은 딸기
+  me.body.add(cream.mesh(lam({ vertexColors: true })));
+  faceTo(crew[B], 0, 0); K.cake.scale.y = 0.7; // 케이크엔 얼굴 자국
   const face = W(V(0, 1.55, RZ - 0.4));
   D.frame(W(V(0.18, 1.6, RZ - 0.95)), face);
+  await D.caption('(퍽!)', { ms: 900 });
+  D.shake(0);
+  await D.fade(false, { color: CREAM, ms: 1400 });
+  await say([{ who: C, text: 'ㅋㅋㅋㅋㅋ 얼굴 봐 진짜 ㅋㅋㅋ' }, { who: B, text: '생크림 팩 서비스야~ 피부 좋아진대 ㅋㅋ' }, { who: 'me', text: '(코에 생크림이 들어갔다…)' }]);
+  // 눈물: 크림 묻은 얼굴 그대로, 화면이 살짝 번진다
   D.blur(1.4);
   await say([{ who: 'me', text: '(…눈물이 핑 돈다)' }, { who: 'me', text: '고마워, 진짜로.' }, { who: B, text: '야 우는 거야?? ㅋㅋㅋ 사진 찍자 사진!' }]);
   D.blur(0);
