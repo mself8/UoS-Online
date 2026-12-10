@@ -387,6 +387,7 @@ function paintGround(data, rect, size) {
     }
   }
   g.lineCap = gm.lineCap = 'round';
+  for (const a of areas) if (a.t === 'area:mulch' && a.overPaths) mulch(a); // 넓은 보행로 띠 가장자리를 파낸 화단 (rest.js WALK_NORTH_BED): 보행로 칠 위에
   // 5) 정문 안쪽 원형 화단
   {
     const gc = LANDMARKS.gateCircle, pts = [];
