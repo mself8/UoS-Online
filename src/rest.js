@@ -1158,6 +1158,40 @@ export function buildRest(data, terrain, opts = {}) {
       const P = [[F.x0, F.z0], [F.x1, F.z0], [F.x1, F.z1], [F.x0, F.z1]];
       colliders.push({ pts: P, minx: F.x0, maxx: F.x1, minz: F.z0, maxz: F.z1, top: Math.max(...P.map((q) => H(...q))) + fh, name: '철망 울' });
     }
+    // 짚 울타리 (IMG_6849·6850): 기념비 잔디밭의 산책로 쪽 가(동쪽, 벽돌 광장 서쪽 가에서 잔디 쪽 0.15m)와 데크 뒤 북쪽 가를 두르는
+    //   무릎 높이(0.4m) 볏짚 거적. 잔디 땅을 따라 세우고, 2m 토막마다 얇은 소품 충돌 (걸어서는 못 지나가고 점프로 넘는다, 길찾기 그물은 그대로)
+    {
+      const line = [[-6.0, -145.5], [10.95, -146.05], [11.45, -135.5], [11.65, -132.6], [11.85, -128.0]]; // 북쪽 가 서쪽 끝 → 북동 모퉁이 → 동쪽 가 남쪽 끝
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+      const x2 = c.getContext('2d');
+      x2.fillStyle = '#cbb06c'; x2.fillRect(0, 0, 256, 64);
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let k = 0; k < 420; k++) { x2.fillStyle = ['#e0c784', '#bf9f5b', '#d6bb76', '#a98b4a', '#ead49a'][k % 5]; x2.fillRect(rnd() * 256, rnd() * 4, 1 + rnd() * 1.5, 58 + rnd() * 6); } // 세로 짚 올
+      x2.fillStyle = 'rgba(120,95,50,0.45)'; x2.fillRect(0, 0, 256, 3); // 위 끝 (잘린 짚 끝)
+      for (const y of [22, 44]) { x2.fillStyle = '#7a6440'; x2.fillRect(0, y, 256, 2); } // 엮은 새끼줄 두 줄
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 4;
+      const pos = [], uv = [], idx = [];
+      let run = 0;
+      for (let i = 1; i < line.length; i++) {
+        const [ax, az] = line[i - 1], [bx, bz] = line[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 0.4));
+        for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+          const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n, y = H(x, z), u = (run + L * k / n) / 0.6, b = pos.length / 3;
+          pos.push(x, y - 0.05, z, x, y + 0.4, z); uv.push(u, 0, u, 1);
+          if (b) idx.push(b - 2, b, b - 1, b - 1, b, b + 1);
+        }
+        run += L;
+        // 충돌: 2m 토막 (얇은 띠, 소품)
+        const m = Math.max(1, Math.round(L / 2)), nx = -(bz - az) / L * 0.06, nz = (bx - ax) / L * 0.06;
+        for (let k = 0; k < m; k++) {
+          const p0 = [ax + (bx - ax) * k / m, az + (bz - az) * k / m], p1 = [ax + (bx - ax) * (k + 1) / m, az + (bz - az) * (k + 1) / m];
+          const pts = [[p0[0] - nx, p0[1] - nz], [p1[0] - nx, p1[1] - nz], [p1[0] + nx, p1[1] + nz], [p0[0] + nx, p0[1] + nz]];
+          colliders.push({ pts, minx: Math.min(...pts.map((q) => q[0])), maxx: Math.max(...pts.map((q) => q[0])), minz: Math.min(...pts.map((q) => q[1])), maxz: Math.max(...pts.map((q) => q[1])), top: Math.max(H(...p0), H(...p1)) + 0.4, prop: true, name: '짚 울타리' });
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, side: THREE.DoubleSide }), '짚 울타리');
+    }
   }
   if (parts.length) mesh(mergeGeometries(parts), solid, '쉼터시설'); // 선베드까지 넣은 뒤에 합친다
   return { group, props, colliders, update, seats, surfaces };
