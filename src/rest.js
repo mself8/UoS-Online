@@ -78,7 +78,9 @@ const ISLAND_FINGER = { at: [-181.0, -135.1], dirs: [[23, 2.85], [23, 2.55], [20
 const ISLAND_TREES = [[-172.7, -145.9, 'maple', 1.1], [-174.6, -142.4, 'maple', 1.0], [-169.4, -140.1, 'maple', 1.0], [-178.2, -140.2, 'zelkova', 1.15],
   [-173.6, -137.6, 'conifer', 0.9]];
 const ISLAND_NO_TREE = [[-181.5, -134.5], [-179.5, -142.5], [-175.5, -147.0], [-172.0, -149.5], [-166.0, -149.5], [-166.0, -133.0], [-178.5, -133.0]];
-const ISLAND_TWIN_LAMP = { x: -180.85, z: -134.35, type: 'twin', rot: Math.atan2(0.92, 0.39) + Math.PI / 2 };
+// 쌍 등 rot: 고친 사진기 (-188.4,-137.1) 에서 등 쪽 (0.94, 0.34). 가로대(지역 x)가 시선과 직각이라 사진처럼 등 둘이 옆으로 나란하고, 투광등(지역 -z)은 사진기 쪽을 본다.
+// (전에는 + π/2 를 더해 가로대가 시선과 나란해, 사진 자리에서 등 둘이 위아래로 겹쳐 보였다)
+const ISLAND_TWIN_LAMP = { x: -180.85, z: -134.35, type: 'twin', rot: Math.atan2(0.94, 0.34) };
 // 꺾은선을 오른쪽(진행 방향 기준, 섬 쪽)으로 d 만큼 민 선
 const offsetLine = (P, d) => P.map((p, i) => {
   const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], q = i === 0 ? P[0] : a, r = i === P.length - 1 ? P[i] : b;
@@ -925,7 +927,7 @@ export function buildRest(data, terrain, opts = {}) {
     parts.push(colored(new THREE.BoxGeometry(0.15, 0.06, 0.15).translate(fx, fy + 3.23, fz), '#8f8a7e'));
     for (const [deg, hy] of F.dirs) {
       const r = deg * Math.PI / 180, dx = Math.sin(r), dz = -Math.cos(r), g = new THREE.BoxGeometry(0.03, 0.2, 0.95);
-      g.rotateY(Math.atan2(dx, dz)); g.translate(fx + dx * 0.52, fy + hy, fz + dz * 0.52); parts.push(colored(g, '#8c8c86'));
+      g.rotateY(Math.atan2(dx, dz)); g.translate(fx + dx * 0.52, fy + hy, fz + dz * 0.52); parts.push(colored(g, '#cfcdc6')); // 판: 사진 1 에서 흰빛 도는 밝은 회색
     }
     props.push({ x: fx, z: fz, r: 0.1, h: 3.2 });
   }
