@@ -42,6 +42,9 @@ export const HQ_PLAZA = {
     { side: 1, pts: [[-157.1, -138.9], [-157.0, -135.2], [-157.1, -133.6], [-157.5, -132.6], [-158.2, -132.05], [-159.3, -131.9], [-162.0, -131.9]] },
     { side: -1, pts: [[-149.6, -139.2], [-149.5, -136.0], [-149.2, -135.0], [-148.6, -133.6], [-147.9, -132.7], [-146.9, -132.1], [-143.6, -132.1]] },
   ],
+  // 넓은 단 옆 난간 끝 기둥 (사진 2 고해상도 북쪽 면): 난간이 넓은 단 끝을 따라 내려와 발치 돌벽 안쪽 면 앞 땅에 선 기둥에서 끝난다.
+  // 기둥 밑동 방위·내려본 각으로 서쪽 z -137.4, 동쪽 z -138.2. x 는 돌벽 안쪽 면 (위) 에서 10cm 안
+  railFoot: [[-156.95, -137.4], [-149.7, -138.2]],
   // 보도 남쪽 끝 계단 (사용자 2026-12-06: 항공샷에 맞게): V-World 항공사진은 북쪽 길 횡단보도(줄무늬 x -194 ~ -188.3, z -156.5 ~ -152)의
   // 동쪽 끝이 옹벽 위 보도 남쪽 끝 벽돌 자리(x -189 ~ -184, z -157 ~ -152)에 닿고, 2011년 동문탑 사진에도 탑 왼쪽에 붉은 벽돌 계단이 보인다.
   // 보도(광장 높이)에서 서쪽으로 내려가 횡단보도(차도 높이)에 닿는 계단. 단 높이는 그 밑 땅보다 조금 위 (땅이 동쪽으로 오르는 비탈)
@@ -160,7 +163,9 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
   if (!G) return { group, surfaces, colliders, props };
   const { P, e } = G, H = (x, z) => terrain.heightAt(x, z), prof = profile(P);
-  const stone = [], wall = [], hedge = [], pots = [];
+  const stone = [], wall = [], hedge = [], pots = [], bush = [];
+  const BUSH_TONES = ['#6f8a3a', '#56722f', '#41602c', '#7f9445', '#4b6a36'];
+  const tint = (g, hex) => { const col = new THREE.Color(hex), n = g.attributes.position.count, arr = new Float32Array(n * 3); for (let t = 0; t < n; t++) { arr[t * 3] = col.r; arr[t * 3 + 1] = col.g; arr[t * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); if (g.attributes.normal) g.deleteAttribute('normal'); return g; };
   const m4 = new THREE.Matrix4(), X = new THREE.Vector3(e.tx, 0, e.tz), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(e.nx, 0, e.nz);
   m4.makeBasis(X, Y, Z).setPosition(e.x, 0, e.z);
   // 상자: 계단 좌표 u0..u1, v0..v1, 높이 y0..y1
@@ -219,6 +224,14 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       const bg = new THREE.BoxGeometry(bed, top - lo + 0.35, len + 0.2); bg.rotateY(rot); bg.translate(mx + nx * (th / 2 + bed / 2), (top - 0.05 + lo - 0.4) / 2, mz + nz * (th / 2 + bed / 2)); hedge.push(bg);
       const c = [[p[0], p[1]], [q[0], q[1]], [q[0] + nx * (th + bed), q[1] + nz * (th + bed)], [p[0] + nx * (th + bed), p[1] + nz * (th + bed)]];
       colliders.push({ pts: c, minx: Math.min(...c.map((r) => r[0])), maxx: Math.max(...c.map((r) => r[0])), minz: Math.min(...c.map((r) => r[1])), maxz: Math.max(...c.map((r) => r[1])), top: top + 0.3 });
+      // 화단 위 관목 덩이 (사진 2 고해상도 서쪽·동쪽 면: 벽 위 화단에 무릎 ~ 허리 높이 관목이 빽빽하고 빛이 섞임 — 연두, 올리브, 짙은 초록). 두 줄, 0.75m 마다
+      const n = Math.max(1, Math.round(len / 0.75));
+      for (let k = 0; k < n; k++) for (const [row, off] of [[0, th + 0.45], [1, th + 1.15]]) {
+        const rr = ((Math.sin((i * 31 + k * 7 + row * 3 + Q.length) * 12.9898) * 43758.5453) % 1 + 1) % 1, r = 0.36 + rr * 0.2, a = (k + 0.5 + (row ? 0.35 : 0) - 0.15 + rr * 0.3) / n;
+        const x = p[0] + dx * Math.min(1, a) + nx * off, z = p[1] + dz * Math.min(1, a) + nz * off;
+        const gb = new THREE.IcosahedronGeometry(r, 1); gb.scale(1, 0.72, 1); gb.translate(x, top - 0.05 + r * 0.42, z);
+        bush.push(tint(gb, BUSH_TONES[Math.floor(rr * 997) % BUSH_TONES.length]));
+      }
     }
   }
   // 서쪽 옹벽 위 보도: 광장 높이 판 하나 (옹벽 쪽 콘크리트 띠 + 주차장 쪽 벽돌 띠). 옹벽 쪽과 북쪽 끝(계단 밖)에는 얇은 벽을 두어
@@ -298,7 +311,7 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   const rails = [], up = new THREE.Vector3(0, 1, 0);
   const bar = (p, q, r) => { const d = new THREE.Vector3().subVectors(q, p), len = d.length(); const g = new THREE.CylinderGeometry(r, r, len, 6); g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize())); g.translate(p.x, p.y, p.z); rails.push(g); };
   {
-    // 사진: 난간은 넓은 3단 위 층계참에서 시작해 꼭대기까지 (넓은 단 옆에는 없다). 단 앞턱 선을 따라 비탈, 층계참에서는 수평
+    // 사진: 난간은 꼭대기에서 좁은 단 양옆을 따라 내려온다. 단 앞턱 선을 따라 비탈, 층계참에서는 수평
     const fl = P.flights.filter((f) => !f.wide), r = (P.level - P.foot) / R.length, keysV = [], keysY = [];
     let y0 = P.level, cnt = 0;
     keysV.push(fl[0].v - 0.35); keysY.push(y0);
@@ -311,6 +324,18 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       for (const dy of [0.9, 0.45]) for (let i = 0; i + 1 < keysV.length; i++) if (keysV[i + 1] - keysV[i] > 1e-6) bar(pt(u, keysV[i], dy), pt(u, keysV[i + 1], dy), dy > 0.5 ? 0.025 : 0.016);
       const nPost = Math.max(2, Math.round((vb - va) / 1.5));
       for (let k = 0; k <= nPost; k++) { const v = va + (vb - va) * k / nPost; bar(pt(u, v, 0), pt(u, v, 0.9), 0.02); }
+    }
+    // 아래쪽 (사진 2 고해상도 북쪽 면, 예전 저해상도로는 못 봤다): 좁은 단 난간이 깊은 층계참 옆 돌벽 위로 비스듬히 벌어져 넓은 3단 끝을 따라 내려오고,
+    // 발치 돌벽 안쪽 면 앞으로 조금 더 가서 땅에 선 기둥에서 끝난다. 가로대 둘, 꺾이는 곳마다 기둥
+    const wf = P.flights.find((f) => f.wide);
+    if (wf && P.railFoot) {
+      const yL = P.level - r * (R.length - wf.n), vEnd = wf.v + wf.n * P.tread;
+      const at = (u, v, y) => { const [x, z] = W2(e, u, v); return new THREE.Vector3(x, y + L, z); };
+      [[-1, wf.wide[0] + 0.12, P.railFoot[0]], [1, wf.wide[1] - 0.12, P.railFoot[1]]].forEach(([sd, uw, [fx, fz]]) => {
+        const pts = [at(sd * (hw - 0.12), vb, yL), at(uw, wf.v - 0.05, yL), at(uw, vEnd, P.foot), new THREE.Vector3(fx, H(fx, fz) + 0.1 + L, fz)];
+        for (const dy of [0.9, 0.45]) for (let i = 0; i + 1 < pts.length; i++) bar(pts[i].clone().setY(pts[i].y + dy), pts[i + 1].clone().setY(pts[i + 1].y + dy), dy > 0.5 ? 0.025 : 0.016);
+        for (const p of pts.slice(1)) bar(p.clone().setY(p.y - 0.15), p.clone().setY(p.y + 0.9), 0.02);
+      });
     }
   }
   const add = (list, mat, name) => {
@@ -325,6 +350,10 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   add(brick, new THREE.MeshStandardMaterial({ color: '#ad6f5c', roughness: 0.9 }), '서쪽 보도 벽돌');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }), '철쭉');
   add(pots, new THREE.MeshStandardMaterial({ color: '#4d4d4b', roughness: 0.6 }), '화분');
+  if (bush.length) { // 화단 관목: 꼭짓점 빛, 면마다 그늘 (flat)
+    const m = new THREE.Mesh(mergeGeometries(bush.map((g) => (g.index ? g.toNonIndexed() : g))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
+    m.geometry.computeVertexNormals(); m.name = '발치 화단 관목'; m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows; group.add(m);
+  }
   add(rails, new THREE.MeshStandardMaterial({ color: '#c9cdd0', metalness: 0.5, roughness: 0.35 }), '계단 난간');
   return { group, surfaces, colliders, props };
 }

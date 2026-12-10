@@ -14,7 +14,7 @@ function rng(seed) {
 
 // ---------------------------------------------------------------- 잎 그림 (4 x 3 칸, 계절마다 다시 그린다)
 const CELL = 256, COLS = 4, ROWS = 3;
-const CELLS = { zelkova: 0, ginkgo: 1, cherry: 2, oak: 3, pine: 4, meta: 5, boxwood: 6, azalea: 7, forsythia: 8, willow: 9 };
+const CELLS = { zelkova: 0, ginkgo: 1, cherry: 2, oak: 3, pine: 4, meta: 5, boxwood: 6, azalea: 7, forsythia: 8, willow: 9, maple: 10 };
 
 function hsl(h, s, l) { return `hsl(${h},${s}%,${l}%)`; }
 
@@ -230,6 +230,22 @@ function makeAtlas() {
         }
       }
     });
+    // 단풍나무 (대학본부 계단 둘레, 동대문구청 VR 투어 2023 가을 360도 사진): 손바닥 잎. 벚꽃 무렵 붉은 새잎이 성기게, 봄·여름 초록, 가을 진홍.
+    // (난수 순서를 지키려고 맨 끝에 칠한다: 앞 칸 그림이 바뀌지 않게)
+    {
+      const k = CELLS.maple;
+      if (bare || S === 'late') twigs(k, [14, 12, 24], { n: 11 });
+      const col = {
+        blossom: (lit) => hsl(352 + r() * 16, 42 + r() * 12, (34 + r() * 8) * lit),
+        spring: (lit) => hsl(82 + r() * 14, 48 + r() * 10, (36 + r() * 10) * lit),
+        summer: (lit) => hsl(96 + r() * 12, 38 + r() * 10, (26 + r() * 10) * lit),
+        autumn: (lit) => (r() < 0.6 ? hsl(354 + r() * 18, 58 + r() * 10, (29 + r() * 9) * lit) : hsl(22 + r() * 14, 60, (36 + r() * 8) * lit)),
+        foliage: (lit) => hsl(350 + r() * 14, 60 + r() * 12, (27 + r() * 10) * lit),
+        late: () => hsl(356 + r() * 14, 48, 28 + r() * 8),
+      }[S];
+      const palm = (R) => { g.beginPath(); for (let p = 0; p < 10; p++) { const a = -Math.PI / 2 + p * Math.PI / 5, q = p % 2 ? R * 0.42 : R; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fill(); };
+      if (col) cluster(k, 1250, (lit) => { g.fillStyle = col(lit); palm(6 + r() * 2.5); }, 0.78, { late: 0.25, blossom: 0.55 }[S] ?? 1);
+    }
     tex.needsUpdate = true;
   };
   return { tex, paint };
@@ -464,6 +480,14 @@ function makeSpecies(low) {
     ];
     S.wcherry = { cell: 'cherry', blobs, bark: '#4e403a', wood: [[[0, 0, 0], [0.15, 2.6, 0], 0.26, 0.2], ...forks([0.15, 2.6, 0], 5, 2.4, 2.6, 0.12, 9)] };
   }
+  // 단풍나무: 낮게 여러 갈래로 갈라져 둥글고 넓게 퍼짐 (키 5m 남짓). 맨 끝에 두어 앞 수종의 수관 씨앗이 그대로
+  {
+    const blobs = [
+      { c: [0, 3.5, 0], r: [2.8, 1.5, 2.8], n: 34 * K, s: [1.2, 2.0] },
+      { c: [0.7, 4.3, -0.5], r: [1.8, 1.1, 1.8], n: 12 * K, s: [1.1, 1.7] },
+    ];
+    S.maple = { cell: 'maple', blobs, bark: '#5b4d45', wood: [[[0, 0, 0], [0.1, 1.2, 0], 0.18, 0.14], ...forks([0.1, 1.2, 0], 4, 2.2, 1.9, 0.09, 11)] };
+  }
   let seed = 100;
   for (const [k, sp] of Object.entries(S)) {
     sp.crown = crownGeometry(sp.cell, sp.blobs, seed++);
@@ -629,4 +653,4 @@ export function buildTreeMeshes(plan, terrain, opts) {
   return { group, time, count: plan.length, setSeason };
 }
 
-export const SPECIES_R = { willow: 4.4, wcherry: 3.4, zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, forsythia: 1.3, juniper: 0.9 };
+export const SPECIES_R = { maple: 2.9, willow: 4.4, wcherry: 3.4, zelkova: 4.2, ginkgo: 2.6, cherry: 3.6, oak: 3.4, pine: 2.4, meta: 2.6, conifer: 2.3, boxwood: 0.8, azalea: 1.1, forsythia: 1.3, juniper: 0.9 };
