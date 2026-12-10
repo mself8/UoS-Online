@@ -199,6 +199,25 @@ export function buildPond(water, terrain, opts) {
   const fl = new THREE.CylinderGeometry(0.5, 0.56, 0.16, 20);
   const flMat = new THREE.MeshStandardMaterial({ color: '#f2f1ec', roughness: 0.5 });
   for (const [x, z] of FLOATS) { const m = new THREE.Mesh(fl, flMat); m.position.set(x, L + 0.03, z); m.castShadow = opts.shadows; group.add(m); }
+  // 남쪽 원반은 분수: 학교 웹진 '서울인세계인' 캠퍼스 투어 하늘못 사진(철쭉 철, 섬 남쪽에서 다리 쪽을 봄)에서 다리 앞 물 한가운데 원반에서
+  // 물줄기가 원반 지름의 2.3배 남짓(약 2.4m) 솟아 종 모양으로 퍼져 내린다 (아래 폭 약 3m). 가운데 물기둥 + 퍼지는 물막 + 물 위 물보라 고리
+  {
+    const [x, z] = FLOATS[0], wm = new THREE.MeshStandardMaterial({ color: '#eef6f8', transparent: true, opacity: 0.5, roughness: 0.2, depthWrite: false, side: THREE.DoubleSide });
+    const jet = new THREE.CylinderGeometry(0.05, 0.1, 2.4, 10, 1, true); jet.translate(x, L + 0.1 + 1.2, z);
+    const prof = [[0.08, 2.5], [0.4, 2.42], [0.8, 2.15], [1.15, 1.65], [1.4, 1.0], [1.55, 0.35], [1.6, 0.05]].map(([r, y]) => new THREE.Vector2(r, y));
+    const bell = new THREE.LatheGeometry(prof, 24); bell.translate(x, L, z);
+    const bm = wm.clone(); bm.opacity = 0.1;
+    const ring = new THREE.RingGeometry(0.6, 1.8, 28); ring.rotateX(-Math.PI / 2); ring.translate(x, L + 0.04, z);
+    const rm = wm.clone(); rm.opacity = 0.35;
+    const arcs = []; // 꼭대기에서 바깥으로 휘어 떨어지는 가는 물줄기들
+    for (let i = 0; i < 20; i++) {
+      const t = (i / 20) * Math.PI * 2 + 0.13 * (i % 3), R = 1.35 + 0.25 * ((i * 7) % 5) / 4, dx = Math.cos(t), dz = Math.sin(t);
+      const pts = [0, 0.25, 0.5, 0.75, 1].map((u) => new THREE.Vector3(x + dx * R * u, L + 2.45 + 0.25 * Math.sin(u * Math.PI * 0.6) - 2.45 * u * u, z + dz * R * u));
+      arcs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.035, 5, false));
+    }
+    const am = wm.clone(); am.opacity = 0.55;
+    for (const [g, m] of [[jet, wm], [bell, bm], [ring, rm], [mergeGeometries(arcs), am]]) { const o = new THREE.Mesh(g, m); o.name = '하늘못분수'; o.userData.noGroundCheck = true; group.add(o); }
+  }
   // 섬 흙 (철쭉 밑)
   const shape = new THREE.Shape(isl.map(([x, z]) => new THREE.Vector2(x, -z)));
   const top = new THREE.ShapeGeometry(shape); top.rotateX(-Math.PI / 2); top.translate(0, L + ISLAND.top - 0.04, 0);

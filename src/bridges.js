@@ -97,7 +97,8 @@ function distPoly(x, z, pts) {
   }
   return d;
 }
-// 물 위 판석 (가운데, 크기, 돌림)
+// 물 위 갈대 덩이 (가운데, 크기, 돌림). Esri 항공사진의 밝은 네모 둘을 흰 판석으로 두었으나, V-World 항공사진에는 그 자리가 어두운 물이고
+// 학교 웹진 캠퍼스 투어 하늘못 사진(철쭉 철)은 분수 앞 물에 흰 판 없이 낮은 풀 덩이(갈대)만 떠 있다 → 같은 자리에 갈대 덩이 (마르면 밝게 보임)
 const SLABS = [{ x: 182.6, z: -121.6, w: 2.6, d: 3.6, rot: -0.1 }, { x: 183.2, z: -117.4, w: 2.4, d: 3.0, rot: -0.1 }];
 
 export function buildBridges(data, terrain, waters, opts) {
@@ -297,12 +298,20 @@ export function buildBridges(data, terrain, waters, opts) {
     }
     flush();
   }
-  // 물 위 흰 판석
-  const slab = [];
+  // 물 위 갈대 덩이: 네모 안(가장자리는 성기게)에 빽빽한 잎 다발, 키 0.4 ~ 0.75m
+  const slab = [], slabCol = [];
   const pondL = pond[0]?.level;
-  if (pondL !== undefined) for (const S of SLABS) {
-    const g = new THREE.BoxGeometry(S.w, 0.4, S.d); g.rotateY(S.rot); g.translate(S.x, pondL + 0.12 - 0.2 + 0.05, S.z); slab.push(g);
-  }
+  if (pondL !== undefined) { let sd = 4242; const rr = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (const S of SLABS) {
+      const c = Math.cos(S.rot), sn = Math.sin(S.rot), n = Math.round(S.w * S.d * 45);
+      for (let i = 0; i < n; i++) {
+        const u = (rr() - 0.5) * S.w, v = (rr() - 0.5) * S.d, edge = Math.max(Math.abs(u) / (S.w / 2), Math.abs(v) / (S.d / 2));
+        if (edge > 0.75 && rr() < 0.6) continue;
+        const h = (0.4 + rr() * 0.35) * (1 - 0.35 * edge), g = new THREE.ConeGeometry(0.06, h, 3);
+        g.translate(0, h / 2, 0); g.rotateZ((rr() - 0.5) * 0.5); g.rotateX((rr() - 0.5) * 0.5);
+        g.translate(S.x + u * c + v * sn, pondL - 0.05, S.z - u * sn + v * c); slab.push(g); slabCol.push(rr() < 0.25 ? '#a39a62' : rr() < 0.5 ? '#6f8240' : '#5d7436');
+      }
+    } }
 
   const add = (list, mat, cast = true) => {
     if (!list.length) return;
@@ -317,6 +326,10 @@ export function buildBridges(data, terrain, waters, opts) {
   add(under, new THREE.MeshStandardMaterial({ color: '#4a3526', roughness: 0.9 }), false);
   add(metalR, new THREE.MeshStandardMaterial({ color: '#efefec', roughness: 0.45, metalness: 0.2 }));
   add(piers, new THREE.MeshStandardMaterial({ color: '#bdb9b1', roughness: 0.9 }));
-  add(slab, new THREE.MeshStandardMaterial({ color: '#e6e3dc', roughness: 0.8 }));
+  if (slab.length) { // 갈대 잎: 다발마다 색 (꼭짓점 색)
+    const col = new THREE.Color();
+    slab.forEach((g, i) => { col.set(slabCol[i]); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) { a[k * 3] = col.r; a[k * 3 + 1] = col.g; a[k * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); });
+    add(slab, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), false);
+  }
   return { group, surfaces, walls };
 }
