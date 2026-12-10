@@ -9,7 +9,7 @@ export const COST = {
   service: 1.15, residential: 1.15, unclassified: 1.15, tertiary: 1.2, secondary: 1.25, secondary_link: 1.25,
   // big: 큰길 차도(secondary·tertiary) 선 위를 걷는 비용. 0 이면 차도 선은 길망에 넣지 않는다 → 그 옆 인도로 걷고 횡단보도(OSM 건널목 길)로 건넌다.
   //   (회기역 → 학교 길이 망우로 왕복 6차로를 횡단보도 없는 x -110 에서 비스듬히 건넜다. 항공사진 횡단보도는 x -52. 빼도 갈 수 있는 곳은 그대로:
-  //   출입구·바깥 점 72곳 사이 666 길 중 못 가는 길 0, 전체 길이 +0.5%, 따릉이 대여소 사이 156 길 그대로). 위 tertiary·secondary 값은 길 이름 찾기(twin.js)에 쓴다
+  //   출입구·바깥 점 72곳 사이 666 길 중 못 가는 길 0, 전체 길이 +1.6% (아래 onBig 까지), 따릉이 대여소 사이 156 길 그대로). 위 tertiary·secondary 값은 길 이름 찾기(twin.js)에 쓴다
   big: 0,
 };
 const BIG_ROAD = new Set(['secondary', 'secondary_link', 'tertiary', 'tertiary_link']);
@@ -167,12 +167,27 @@ export class Router {
       }
       return true;
     };
+    // 큰길 차도 위 점 (cost.big 0 일 때): 차도 한가운데까지 들어온 골목 끝 같은 점. 지름길로 잇지 않는다
+    //   (청량리역 → 정문 길이 전농로31길 끝(정문 앞 오거리 한가운데)에서 건너편 서울시립대로 갈래 끝으로 건너뛰어 횡단보도 없이 오거리를 가로질렀다)
+    const onBig = new Uint8Array(X.length);
+    if (cost.big === 0) for (const r of data.roads) {
+      if (!BIG_ROAD.has(r.t) || r.area || r.pts.length < 2) continue;
+      const hw = (r.w || 7) / 2 - 0.5;
+      for (let s = 1; s < r.pts.length; s++) {
+        const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+        for (const [, i] of near((ax + bx) / 2, (az + bz) / 2, Math.sqrt(LL) / 2 + hw)) {
+          const t = Math.max(0, Math.min(1, ((X[i] - ax) * ex + (Z[i] - az) * ez) / LL));
+          if (Math.hypot(X[i] - ax - ex * t, Z[i] - az - ez * t) < hw) onBig[i] = 1;
+        }
+      }
+    }
     const N0 = X.length;
     if (cost.steps) for (let i = 0; i < N0; i++) {
       let k = 0;
+      if (onBig[i]) continue;
       for (const [d, j] of near(X[i], Z[i], 12)) {
         if (k >= 6) break;
-        if (j === i || d < 0.01 || deck.has(i) || deck.has(j)) continue;
+        if (j === i || d < 0.01 || deck.has(i) || deck.has(j) || onBig[j]) continue;
         if (adj[i].some(([q]) => q === j)) { k++; continue; }
         if (!open(X[i], Z[i], X[j], Z[j])) continue;
         link(i, j, 1.25); k++;
@@ -180,9 +195,9 @@ export class Router {
     }
     // 끊긴 끝점(이웃 하나)은 5m 안의 다른 길 점에 잇는다 (OSM 에서 살짝 떨어진 이음매)
     for (let i = 0; i < X.length; i++) {
-      if (adj[i].length !== 1) continue;
+      if (adj[i].length !== 1 || onBig[i]) continue;
       for (const [d, j] of near(X[i], Z[i], 5)) {
-        if (j === i || adj[i].some(([k]) => k === j) || d < 0.01) continue;
+        if (j === i || adj[i].some(([k]) => k === j) || d < 0.01 || onBig[j]) continue;
         if (!clear(X[i], Z[i], X[j], Z[j]) || Math.abs(nodeY(i) - nodeY(j)) > 0.6) continue; // 높이가 다르면 잇지 않는다 (법학관 구름다리 끝 = 2층 문을 3.5m 밑 길에 이었다, 사용자 2026-12-09)
         link(i, j, 1.1); break;
       }
