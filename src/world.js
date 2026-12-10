@@ -1049,11 +1049,12 @@ function buildBuildings(data, terrain, opts) {
     bands.push([base, base + fh, 0, RV]);
     let f1 = 1;
     if (S.ground2 && n >= 3) { bands.push([base + fh, base + 2 * fh, ROWS.typ[0], ROWS.typ[0] + RV]); f1 = 2; }
-    for (let f = f1; f <= n - 2; f += per) {
-      const cnt = Math.min(per, n - 1 - f);
+    const nTop = S.topFloors === 2 && n >= 3 ? 2 : 1; // S.topFloors: 꼭대기 층 줄을 맨 위 두 층에 (대학본부 유리 상자)
+    for (let f = f1; f <= n - 1 - nTop; f += per) {
+      const cnt = Math.min(per, n - nTop - f);
       bands.push([base + f * fh, base + (f + cnt) * fh, t0, t0 + cnt * RV]);
     }
-    if (n >= 2) bands.push([base + (n - 1) * fh, base + n * fh, ROWS.top[0], ROWS.top[1]]);
+    if (n >= 2) for (let k = nTop; k >= 1; k--) bands.push([base + (n - k) * fh, base + (n - k + 1) * fh, ROWS.top[0], ROWS.top[1]]);
     if (paraH > 0) bands.push([top - paraH, top, ROWS.para[0], ROWS.para[1]]);
     // 뜬 조각(b.lift 층을 비움): 그 높이 아래 띠는 버리고 걸친 띠는 자른다
     const liftY = b.lift ? base + b.lift * fh : null;

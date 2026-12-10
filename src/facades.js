@@ -35,6 +35,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   boards    노출 콘크리트 거푸집 세로 무늬
   grooves   거푸집 판 사이 세로 홈 간격(px, 128px = 한 칸)
   groundCap 1층 위 끝 난간 띠 색 (1층 위 테라스의 돌 난간)
+  topFloors 2 이면 맨 위 두 층을 꼭대기 층 줄로 (world.js)
   topFloor  맨 위층만 바꿀 항목 { wall, mat, win, winW, winH, split, ledge(창 밑 내민 선반 색), awning(창 위 천 차양 색) }
   parapetMat 난간 재료   coping 난간 위 금속 덮개 색   piersTop 세로 날개(piers)를 난간까지
   ground2   1층 위 둘째 층도 1층 벽(groundWall, groundMat)으로. 값은 그 층의 창 모양 (예: 'round'). 보통 층은 3층씩 되풀이
@@ -79,8 +80,9 @@ export const FACADES = {
   redbrickHQ: {
     wall: '#ab573d', mat: 'brick', joint: '#c9a896', win: 'punched', winW: 0.62, winH: 0.54, split: 2,
     glass: ['#35597a', '#a9c3d8'], frame: '#4d5a66', surround: '#93492f', sill: null, ground: 'arcade', groundFrame: '#55585a',
-    top: 'glass', topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#93abbb', parapetMat: 'plain', coping: '#7d8a94', roof: '#8e7a5c', ac: 0, tint: 0.02,
+    top: 'glass', topFloors: 2, topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#93abbb', parapetMat: 'plain', coping: '#7d8a94', roof: '#8e7a5c', ac: 0, tint: 0.02,
     // 난간: 계단 앞·동문탑 갈림목 360도 사진(2023)과 뉴스레터 87호 사진에서 유리 상자가 지붕 끝까지 올라가 위에 가는 회색 테만 있다 (벽돌 띠 없음)
+    // topFloors 2: 같은 사진들에서 1층 위 벽돌 창 줄은 다섯, 그 위 유리 상자는 유리 두 줄(벽돌 층 두 개 높이 남짓) = 8층 가운데 7 ~ 8층이 유리
   },
 
   // 100주년 기념관 가동: 창이 거의 없는 붉은 벽돌 상자
