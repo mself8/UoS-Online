@@ -42,6 +42,9 @@ export const HQ_PLAZA = {
     { side: 1, pts: [[-157.1, -138.9], [-157.0, -135.2], [-157.1, -133.6], [-157.5, -132.6], [-158.2, -132.05], [-159.3, -131.9], [-162.0, -131.9]] },
     { side: -1, pts: [[-149.6, -139.2], [-149.5, -136.0], [-149.2, -135.0], [-148.6, -133.6], [-147.9, -132.7], [-146.9, -132.1], [-143.6, -132.1]] },
   ],
+  // 넓은 단 옆 난간 끝 기둥 (사진 2 고해상도 북쪽 면): 난간이 넓은 단 끝을 따라 내려와 발치 돌벽 안쪽 면 앞 땅에 선 기둥에서 끝난다.
+  // 기둥 밑동 방위·내려본 각으로 서쪽 z -137.4, 동쪽 z -138.2. x 는 돌벽 안쪽 면 (위) 에서 10cm 안
+  railFoot: [[-156.95, -137.4], [-149.7, -138.2]],
   // 보도 남쪽 끝 계단 (사용자 2026-12-06: 항공샷에 맞게): V-World 항공사진은 북쪽 길 횡단보도(줄무늬 x -194 ~ -188.3, z -156.5 ~ -152)의
   // 동쪽 끝이 옹벽 위 보도 남쪽 끝 벽돌 자리(x -189 ~ -184, z -157 ~ -152)에 닿고, 2011년 동문탑 사진에도 탑 왼쪽에 붉은 벽돌 계단이 보인다.
   // 보도(광장 높이)에서 서쪽으로 내려가 횡단보도(차도 높이)에 닿는 계단. 단 높이는 그 밑 땅보다 조금 위 (땅이 동쪽으로 오르는 비탈)
@@ -308,7 +311,7 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   const rails = [], up = new THREE.Vector3(0, 1, 0);
   const bar = (p, q, r) => { const d = new THREE.Vector3().subVectors(q, p), len = d.length(); const g = new THREE.CylinderGeometry(r, r, len, 6); g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize())); g.translate(p.x, p.y, p.z); rails.push(g); };
   {
-    // 사진: 난간은 넓은 3단 위 층계참에서 시작해 꼭대기까지 (넓은 단 옆에는 없다). 단 앞턱 선을 따라 비탈, 층계참에서는 수평
+    // 사진: 난간은 꼭대기에서 좁은 단 양옆을 따라 내려온다. 단 앞턱 선을 따라 비탈, 층계참에서는 수평
     const fl = P.flights.filter((f) => !f.wide), r = (P.level - P.foot) / R.length, keysV = [], keysY = [];
     let y0 = P.level, cnt = 0;
     keysV.push(fl[0].v - 0.35); keysY.push(y0);
@@ -321,6 +324,18 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       for (const dy of [0.9, 0.45]) for (let i = 0; i + 1 < keysV.length; i++) if (keysV[i + 1] - keysV[i] > 1e-6) bar(pt(u, keysV[i], dy), pt(u, keysV[i + 1], dy), dy > 0.5 ? 0.025 : 0.016);
       const nPost = Math.max(2, Math.round((vb - va) / 1.5));
       for (let k = 0; k <= nPost; k++) { const v = va + (vb - va) * k / nPost; bar(pt(u, v, 0), pt(u, v, 0.9), 0.02); }
+    }
+    // 아래쪽 (사진 2 고해상도 북쪽 면, 예전 저해상도로는 못 봤다): 좁은 단 난간이 깊은 층계참 옆 돌벽 위로 비스듬히 벌어져 넓은 3단 끝을 따라 내려오고,
+    // 발치 돌벽 안쪽 면 앞으로 조금 더 가서 땅에 선 기둥에서 끝난다. 가로대 둘, 꺾이는 곳마다 기둥
+    const wf = P.flights.find((f) => f.wide);
+    if (wf && P.railFoot) {
+      const yL = P.level - r * (R.length - wf.n), vEnd = wf.v + wf.n * P.tread;
+      const at = (u, v, y) => { const [x, z] = W2(e, u, v); return new THREE.Vector3(x, y + L, z); };
+      [[-1, wf.wide[0] + 0.12, P.railFoot[0]], [1, wf.wide[1] - 0.12, P.railFoot[1]]].forEach(([sd, uw, [fx, fz]]) => {
+        const pts = [at(sd * (hw - 0.12), vb, yL), at(uw, wf.v - 0.05, yL), at(uw, vEnd, P.foot), new THREE.Vector3(fx, H(fx, fz) + 0.1 + L, fz)];
+        for (const dy of [0.9, 0.45]) for (let i = 0; i + 1 < pts.length; i++) bar(pts[i].clone().setY(pts[i].y + dy), pts[i + 1].clone().setY(pts[i + 1].y + dy), dy > 0.5 ? 0.025 : 0.016);
+        for (const p of pts.slice(1)) bar(p.clone().setY(p.y - 0.15), p.clone().setY(p.y + 0.9), 0.02);
+      });
     }
   }
   const add = (list, mat, name) => {
