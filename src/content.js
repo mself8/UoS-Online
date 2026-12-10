@@ -293,7 +293,7 @@ export const PLACES = [
   ] },
   { id: 'wellness', name: '웰니스센터', icon: '🏋️', b: '웰니스센터', actions: [{ type: 'exercise', label: '운동하기' }, { type: 'lecture', subject: 'sport' }] },
   { id: 'field', name: '운동장', icon: '⚽', area: '운동장', campus: true, stamp: true, actions: [{ type: 'exercise', label: '트랙 달리기' }, { type: 'jeonnong', label: '⚽ 전농체전 학과 대항 축구' }] },
-  { id: 'pond', name: '하늘못', icon: '🌊', area: '하늘못', stamp: true, actions: [{ type: 'wish', label: '동전 던지고 소원 빌기' }, { type: 'fish', label: '🐟 잉어 잡기' }] }, // fish: campus_fun.js (사용자 2026-12-09)
+  { id: 'pond', name: '하늘못', icon: '🌊', area: '하늘못', stamp: true, actions: [{ type: 'wish', label: '동전 던지고 소원 빌기' }, { type: 'fish', label: '🐟 잉어 잡기' }, { type: 'swim', label: '🏊 수영하기' }] }, // fish: campus_fun.js (사용자 2026-12-09), swim: campus_fun.js (사용자 2026-12-10)
   { id: 'jajuteo', name: '자주터', icon: '🌳', area: '자주터', stamp: true, actions: [{ type: 'rest', label: '벤치에 앉아 쉬기' }] },
   { id: 'peak', name: '배봉산 정상', icon: '⛰️', poi: { cat: 'peak' }, r: 18, stamp: true, actions: [{ type: 'view', label: '서울 내려다보기' }] },
   { id: 'cvs', name: '편의점', icon: '🏪', poi: { cat: 'convenience', name: '편의점', campus: true }, r: 9, actions: [{ type: 'shop', label: '편의점 들르기', shop: 'cvs' }] },
@@ -727,6 +727,10 @@ export const bungeoSeason = (g) => ['late', 'winter', 'early'].includes(seasonSt
 export const SIDE_QUESTS = [
   // 혼자 언제든
   { id: 'q6', title: '하늘못의 소원', desc: '하늘못에서 동전을 던지고 소원을 빌어 보세요', goal: { action: 'wish' }, target: 'place:pond', reward: { xp: 30 } },
+  // 하늘못(배봉탕) 잉어 잡기·수영 (사용자 2026-12-10 "배봉탕에서 수영하기, 낚시하기 퀘스트도 넣어줘 (다만 주의문구를 띄어주는데 현실에서는 하면 안된다라는 경고 메세지도 같이)").
+  //   장면 맨 앞에 현실에서는 하면 안 된다는 경고 카드 (campus_fun.js pondWarn)
+  { id: 'fish', title: '배봉탕에서 잉어 잡기', desc: '하늘못(배봉탕) 물가에서 손으로 잉어 잡기에 도전해요. 잡으면 바로 놓아줘요 · 게임에서만! 현실에서는 하면 안 돼요', goal: { action: 'fish' }, target: 'place:pond', reward: { xp: 20 } },
+  { id: 'swim', title: '배봉탕에서 수영하기', desc: '하늘못(배봉탕)에 뛰어들어 물 가운데까지 갔다 와요. 손이 물에 닿을 때 Space · 게임에서만! 현실에서는 하면 안 돼요', goal: { action: 'swim' }, target: 'place:pond', reward: { xp: 20 } },
   { id: 'q7', title: '배봉산 정상', desc: '캠퍼스 옆 배봉산 정상에 올라 서울을 내려다봐요', goal: { action: 'view' }, target: 'place:peak', reward: { xp: 60 } },
   { id: 'q8', title: '캠퍼스 도장 여행', desc: '명소 도장 10개를 모으세요', goal: { stamps: 10 }, target: 'stamp', reward: { xp: 100 } },
   { id: 'food', title: '맛집 수첩 10곳', desc: '동네 맛집 10곳에서 먹어 맛집 수첩을 채워요', goal: { test: (g) => Object.keys(g.s.food || {}).length >= 10 }, reward: { xp: 60 } },

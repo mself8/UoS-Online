@@ -25,7 +25,7 @@ import { drillAction } from './story_army.js';
 import { JJAJANG, runJjajang } from './story_jjajang.js';
 import { dozes, doze } from './story_advise.js';
 import { roomsAction } from './story_club.js';
-import { runHawk, runFish, looTick } from './campus_fun.js';
+import { runHawk, runFish, runSwim, looTick } from './campus_fun.js';
 import { runJjak } from './story_jjak.js';
 import { runNight } from './story_night.js';
 import { hiddenTick } from './baebong_hidden.js';
@@ -90,7 +90,7 @@ export function hasSave() {
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
 const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', clubact: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong', bungeo: 'bungeo', bikerace: 'bikerace', cafe5: 'food' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10). 카페 맛집은 그 카페 메뉴판
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', clubact: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong', bungeo: 'bungeo', bikerace: 'bikerace', cafe5: 'food', fish: 'fish', swim: 'swim' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10). 카페 맛집은 그 카페 메뉴판, 하늘못 잉어 잡기·수영 (사용자 2026-12-10)
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -1497,6 +1497,7 @@ export class Game {
       }
       case 'hawk': return { label: a.label, sub: s.flags.hawk == null ? '서울시립대 상징 장산곶매 · 경험치 +15' : '다시 날아오를까?', disabled: this.cineOpen, onClick: () => runHawk(this) }; // 이루매 벽화 (campus_fun.js)
       case 'fish': return { label: a.label, sub: s.flags.fishDay === this.day ? '오늘은 이미 잡아 봤어요 · 잡으면 바로 놓아줘요' : '손으로 잡았다가 바로 놓아주기 · 경험치 +10', disabled: this.cineOpen, onClick: () => runFish(this) }; // 하늘못 잉어 (campus_fun.js)
+      case 'swim': return { label: a.label, sub: '물 가운데까지 갔다 오기 · 현실에서는 하면 안 돼요', disabled: this.cineOpen, onClick: () => runSwim(this) }; // 하늘못 수영 (campus_fun.js, 사용자 2026-12-10)
       case 'wish': // 소원을 고르고 동전 던지는 장면 (story_wish.js, 사용자 2026-12-09). 흰 원반에 올리면 경험치 +5 (B1)
         return { label: a.label, sub: won(100), disabled: s.money < 100 || this.cineOpen, onClick: async () => {
           const w = await chooseWish(this);
