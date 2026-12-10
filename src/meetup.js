@@ -9,6 +9,7 @@ import { makeCharacter } from './player.js';
 import { randomLook } from './figure.js';
 import { CAST } from './story_freshman.js';
 import { FOOD_SPOTS } from './food_spots.js';
+import { COLLEGES } from './content.js';
 import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
 import { takePhoto } from './photo.js';
 import { wait } from './cine.js';
@@ -53,10 +54,21 @@ MEETS.hof = { ...MEETS.gongsa, name: '학생회 일일호프 (공사판)', short
 MEETS.jujeom = { place: 'field', name: '우리 과 주점 (운동장 천막)', short: '과 주점', icon: '🏮', hour: 18.5, cost: 8000, table: 'booth', drink: '막걸리', special: true, sub: '대동제 학과 주점',
   ask: ['🏮 대동제 우리 과 주점 열었어!! 운동장 쪽 천막이야. 학생회 선배들이 파전 부친대 ㅋㅋ 다들 와!'],
   hello: (A, B) => [{ who: A, text: '왔어? 여기가 우리 과 천막! 파전 방금 나왔어.' }, { who: B, text: '축제 주점은 역시 밖에서 먹어야 제맛이지. 무대 소리 들려?' }] };
+// 과팅 (아이디어.md "과팅(시대팅)", 사용자 2026-12-10 "넣어줘"): 시대팅에서 다른 과와 4:4 과팅이 매칭돼 정문 청량회관(요리주점)에서 만난다.
+//   앱은 '매칭됐다'까지만 쓴다. 두 테이블을 붙여 마주 앉고 (blind), 대화·술게임 대신 이상형 질문 고르기 (idealGame). 술은 다른 번개처럼 골라서.
+//   한 사람 계산은 메뉴 값으로 어림잡은 게임 값. 서브 퀘스트로만 온다 (special)
+MEETS.gwating = { spot: 'n1050979600', name: '시대팅 과팅 (청량회관)', short: '과팅', icon: '💘', hour: 19, cost: 15000, table: 'beer', drink: '생맥주', special: true, sub: '시대팅 과팅', blind: true,
+  cheers: '다들 잔 들어요! 오늘 만남을 위하여!',
+  ask: ['시대팅에서 과팅 매칭됐어!! 4:4라서 우리 넷 나가면 돼 ㅋㅋ'],
+  hello: (A, B, other) => { const [S0, S1] = BLIND_NAMES; return [{ who: A, text: `시대팅에서 매칭된 ${other} 분들이야. 인사하자!` },
+    { who: S0, text: `안녕하세요! ${other} ${S0}${josa(S0, '이에요', '예요')} ㅎㅎ` }, { who: S1, text: `저는 ${S1}${josa(S1, '이에요', '예요')}. 반가워요!` }, { who: B, text: '(작게) 야 나 떨려 ㅋㅋㅋ' }]; } };
 export const placeOf = (m) => m.place || `food_${m.spot}`;
 
 // 둘러앉는 자리 (테이블 가운데가 원점, 앞쪽 +z). 0 = 나
 const SEATS = [[-0.42, 0.72, Math.PI], [-0.42, -0.72, 0], [0.42, -0.72, 0], [0.42, 0.72, Math.PI]];
+// 과팅 자리: 붙인 두 테이블(가운데 x = ±0.65)의 의자 여덟. 앞 넷 = 나(둘째 자리)와 동기 셋, 뒤 넷 = 상대 과 (BLIND_NAMES 차례, 첫째가 내 맞은편)
+const BLIND = [[-0.23, 0.72, Math.PI], [-1.07, 0.72, Math.PI], [0.23, 0.72, Math.PI], [1.07, 0.72, Math.PI], [-0.23, -0.72, 0], [-1.07, -0.72, 0], [0.23, -0.72, 0], [1.07, -0.72, 0]];
+const BLIND_NAMES = ['하은', '지호', '서윤', '도현']; // 상대 과 넷 (지어낸 이름, 성 없이)
 const TOP = 0.72; // 테이블 윗면
 
 // ------------------------------------------------------------ 세트
@@ -145,7 +157,7 @@ function buildRoom(m, people, dept) {
   grp.name = `${m.name} (번개 세트)`;
   const B = Boxes(), lam = (o) => new THREE.MeshLambertMaterial(o);
   const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); grp.add(o); return o; };
-  const RX = 3.4, RZ = 2.6, H = 2.75, booth = m.table === 'booth';
+  const RX = 3.4, RZ = 2.6, H = 2.75, booth = m.table === 'booth', seats = m.blind ? BLIND : SEATS;
   const floor = booth ? '#5d5a54' : m.table === 'grill' ? '#8a8580' : '#7a5c42', wall = '#efe4d2';
   // 방: 바닥, 벽 넷, 어두운 천장, 벽 아래 나무 판
   B.box(RX * 2, 0.1, RZ * 2, 0, -0.05, 0, floor);
@@ -169,8 +181,8 @@ function buildRoom(m, people, dept) {
     }
   };
   const tableTop = m.table === 'grill' ? '#9aa0a6' : m.table === 'pajeon' ? '#a87a4c' : booth ? '#dfe3e6' : '#6b4a33';
-  table(0, 0, tableTop);
-  table(2.15, -1.35, tableTop);
+  if (m.blind) { table(-0.65, 0, tableTop); table(0.65, 0, tableTop); } // 과팅: 두 테이블을 붙여 한 줄
+  else { table(0, 0, tableTop); table(2.15, -1.35, tableTop); }
   const room = B.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
   grp.add(room);
   // 뒷벽 메뉴판, 옆벽 창(밤거리). 천막은 뒤쪽 기둥 사이에 차림표 현수막, 둘레에 밤 축제 불빛과 줄 전구
@@ -250,9 +262,10 @@ function buildRoom(m, people, dept) {
     glasses(P, '#f4efe2', 0.03, 0.06);
   } else {
     // 500cc 잔, 감자튀김 바구니, 피처
-    for (const [x, z] of SEATS) {
-      P.add(new THREE.CylinderGeometry(0.045, 0.042, 0.15, 14).translate(x * 0.8, TOP + 0.075, z * 0.42), '#e0a030');
-      P.add(new THREE.CylinderGeometry(0.047, 0.047, 0.03, 14).translate(x * 0.8, TOP + 0.165, z * 0.42), '#fbf6ea');
+    for (const [x, z] of seats) {
+      const gx = m.blind ? x : x * 0.8; // 과팅은 한 사람 앞에 한 잔
+      P.add(new THREE.CylinderGeometry(0.045, 0.042, 0.15, 14).translate(gx, TOP + 0.075, z * 0.42), '#e0a030');
+      P.add(new THREE.CylinderGeometry(0.047, 0.047, 0.03, 14).translate(gx, TOP + 0.165, z * 0.42), '#fbf6ea');
     }
     P.box(0.3, 0.07, 0.2, 0, TOP + 0.035, 0, '#d9d2c3');
     for (let i = 0; i < 16; i++) P.box(0.018, 0.018, 0.13, -0.11 + (i % 8) * 0.03, TOP + 0.08 + Math.floor(i / 8) * 0.02, -0.03 + (i % 3) * 0.03, '#f2c14e', 0.3 * ((i % 5) - 2));
@@ -263,7 +276,7 @@ function buildRoom(m, people, dept) {
   // 사람: 나와 동기 셋 (앉음), 다른 테이블 손님 둘
   const heads = {}, chars = {};
   people.forEach((p, i) => {
-    const [x, z, ry] = SEATS[i];
+    const [x, z, ry] = seats[i];
     const ch = makeCharacter({ ...p.look, bag: null, shadows: false });
     ch.root.position.set(x, SIT_DROP, z * 1.05); ch.root.rotation.y = ry; sit(ch);
     ch.armL.rotation.x = ch.armR.rotation.x = -0.9; // 테이블 위에 손
@@ -272,7 +285,15 @@ function buildRoom(m, people, dept) {
   });
   let seed = 7;
   const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 2; i++) {
+  if (m.blind) BLIND_NAMES.forEach((id, i) => { // 과팅 상대 과 넷: 맞은편 줄 (생김새는 매번 다르게). 말할 때 카메라가 비추게 머리 자리도 적는다
+    const [x, z, ry] = BLIND[i + 4];
+    const ch = makeCharacter({ ...randomLook(Math.random), bag: null, shadows: false });
+    ch.root.position.set(x, SIT_DROP, z * 1.05); ch.root.rotation.y = ry; sit(ch);
+    ch.armL.rotation.x = ch.armR.rotation.x = -0.9;
+    grp.add(ch.root);
+    heads[id] = V(x, 1.22, z * 1.05); chars[id] = ch;
+  });
+  else for (let i = 0; i < 2; i++) {
     const [x, z, ry] = SEATS[i + 1];
     const ch = makeCharacter({ ...randomLook(r), bag: null, shadows: false });
     ch.root.position.set(2.15 + x, SIT_DROP, -1.35 + z * 1.05); ch.root.rotation.y = ry; sit(ch);
@@ -602,6 +623,30 @@ async function raffle(G) {
   await say([{ who: 'me', text: `어?! 저 ${no}번이요!` }, { who: A, text: `대박!! ${prize} 당첨 ㅋㅋㅋ` }]);
   g.gainXP(10); g.toast(`🎁 경품 당첨: ${prize}! 경험치 +10`, 'gold');
 }
+// 과팅 아이스브레이킹: 이상형 질문 고르기 (MEETS.gwating). 두 판 동안 내가 질문 카드를 고르면 상대 과가 답하고, 맞은편 사람이 같은 질문을 돌려준다.
+//   내 답이 맞은편 사람 답과 같으면 '통했다'. 벌칙·벌주 없이 가볍게 끝난다 (통했으면 인스타 맞팔)
+const IDEAL = [
+  { q: '이상형 키워드 하나만 말해 주세요!', a: ['웃는 게 예쁜 사람', '대화가 잘 통하는 사람', '자기 일 열심히 하는 사람', '밥 잘 먹는 사람'] },
+  { q: '연락은 자주가 좋아요, 가끔이 좋아요?', a: ['자주! 하루 종일 톡', '가끔이어도 꾸준히', '톡보다 전화 한 통'] },
+  { q: '첫 데이트는 어디가 좋아요?', a: ['한강 산책', '맛집 탐방', '전시회나 영화', '조용한 카페'] },
+  { q: '주말엔 주로 뭐 해요?', a: ['집에서 푹 쉬어요', '친구들 만나요', '운동해요', '알바해요'] },
+];
+async function idealGame(G) {
+  const { g, say, choose, who } = G, [A, B, C] = who, [S0, S1] = BLIND_NAMES, cards = IDEAL.slice().sort(() => Math.random() - 0.5);
+  await say([{ who: A, text: '다들 어색하죠 ㅋㅋ 질문 카드 골라서 돌아가며 답하기 해요!' }, { who: S0, text: '좋아요! 먼저 하나 골라 주세요~' }]);
+  let same = 0;
+  for (let r = 0; r < 2; r++) {
+    const c = (await choose(cards.slice(r * 2, r * 2 + 2).map((o) => ({ label: `🃏 ${o.q}`, c: o })))).c;
+    const a0 = pick(c.a), a1 = pick(c.a.filter((x) => x !== a0));
+    await say([{ who: 'me', text: c.q }, { who: S1, text: `음… 저는 ${a1}!` }, { who: S0, text: `저는 ${a0}! 그쪽은요?` }]);
+    const o = await choose(c.a.map((x) => ({ label: x, x })));
+    if (o.x === a0) { same++; await say([{ who: S0, text: '헐 저랑 똑같다! 통했네요 ㅋㅋ' }, { who: B, text: '오~~ 벌써 통했대 ㅋㅋㅋ' }]); }
+    else await say([{ who: S0, text: `오, ${o.x}! 그것도 좋다 ㅎㅎ` }]);
+  }
+  if (same) { await say([{ who: S0, text: same > 1 ? '두 번이나 통했네요 ㅋㅋ 우리 인스타 맞팔해요!' : '오늘 재밌었어요! 인스타 맞팔해요 ㅎㅎ' }]); g.toast(`📱 ${S0}${josa(S0, '이와', '와')} 인스타 맞팔!`); }
+  else await say([{ who: S1, text: '다들 취향이 다 달라서 더 재밌었어요 ㅋㅋ' }]);
+  await say([{ who: C, text: '다음엔 다 같이 학식 먹어요! 우리가 살게요 ㅋㅋ' }]);
+}
 
 export async function runMeetup(g, inv) {
   if (!$('mt-game')) $('story').insertAdjacentHTML('beforeend', '<div id="mt-game" class="hidden"></div><div id="mt-meter" class="hidden"><i></i><span>🍶 주량</span></div>');
@@ -625,6 +670,7 @@ export async function runMeetup(g, inv) {
     return o;
   };
   const t0 = s.t;
+  const other = m.blind ? pick(COLLEGES.flatMap((c) => c.depts.map((d) => d.name)).filter((n) => n !== g.deptName())) : null; // 과팅 상대 과
   D.begin({ hour: 12.5 });
   await D.fade(true);
   const R = buildRoom(m, people, g.deptName());
@@ -635,9 +681,11 @@ export async function runMeetup(g, inv) {
   // 카메라: 아무도 말하지 않으면 테이블을 천천히 돌고, 말하는 사람이 있으면 테이블 건너편에서 그 사람을 비춘다
   let focus = null, photo = false, first = true;
   const cp = V(0, 0, 0), cl = V(0, 0, 0), tp = V(0, 0, 0), tl = V(0, 0, 0), C0 = O.clone().add(V(0, 0.9, 0));
+  const PH = m.blind ? V(3.0, 2.1, 0) : V(2.05, 1.45, 0.25); // 단체 사진 사진기 자리 (과팅은 긴 테이블 끝에서 여덟 명을)
   D.shot((dt, t) => {
     const h = focus && R.heads[focus];
-    if (photo) { tp.copy(O).add(V(2.05, 1.45, 0.25)); tl.copy(O).add(V(0, 1.0, 0)); }
+    if (photo) { tp.copy(O).add(PH); tl.copy(O).add(V(0, 1.0, 0)); }
+    else if (h && m.blind) { tp.copy(O).add(V(h.x * 0.5, 1.75, -Math.sign(h.z) * 1.75)); tl.copy(O).add(h); } // 과팅: 맞은편 줄 머리 너머에서
     else if (h) {
       const d = V(h.x, 0, h.z).normalize();
       tp.copy(O).add(V(-d.x * 1.25 + d.z * 0.35, 1.42, -d.z * 1.25 - d.x * 0.35)); tl.copy(O).add(h).add(V(0, -0.05, 0));
@@ -650,9 +698,9 @@ export async function runMeetup(g, inv) {
   let tt = 0;
   D.tick = (dt) => { tt += dt; for (const [id, ch] of Object.entries(R.chars)) if (id !== 'me') ch.root.rotation.z = Math.sin(tt * 1.3 + id.length) * 0.015; };
   await D.fade(false, { ms: 1200 });
-  await D.caption(m.name, { sub: `${g.timeText()} · ${m.sub || '동기 번개'}`, ms: 2200 });
+  await D.caption(m.name, { sub: `${g.timeText()} · ${m.sub || '동기 번개'}${other ? ` · ${other}` : ''}`, ms: 2200 });
 
-  const hello = m.hello ? m.hello(A, B) : {
+  const hello = m.hello ? m.hello(A, B, other) : {
     grill: [{ who: A, text: '왔다! 여기 앉아. 고기 방금 올렸어.' }, { who: B, text: '여기 통삼겹 진짜 두껍다. 잘 구워야 돼.' }],
     pajeon: [{ who: A, text: '왔어? 파전 방금 나왔어!' }, { who: B, text: '회기 파전골목은 막걸리랑 같이 먹어야 제맛이래.' },
       { who: C, text: '여기 골목은 1960년대부터 대학생들한테 크고 싼 파전을 팔던 데래. 그래서 이렇게 크대!' }], // 나무위키 '회기역' 주변 (2026-12-09)
@@ -676,16 +724,15 @@ export async function runMeetup(g, inv) {
   await say([{ who: A, text: `자, ${m.drink} 한 잔씩 받아!` }]);
   const drinking = (await choose([{ label: `${m.drink} 받기`, drink: true }, { label: '나는 음료수로 할게' }])).drink;
   if (drinking) { v = 22; meter(D, v); } else await say([{ who: A, text: '오케이, 사이다 한 병 추가요!' }]);
-  await say([{ who: A, text: '다들 잔 들어! 우리 과를 위하여!' }]);
+  await say([{ who: A, text: m.cheers || '다들 잔 들어! 우리 과를 위하여!' }]);
   focus = null;
   const hit = await clink(g.input.isTouch);
   await say([hit ? { who: B, text: '위하여~!! 타이밍 완벽했다.' } : { who: C, text: 'ㅋㅋㅋ 혼자 늦었어. 다시, 위하여!' }]);
   if (hit) st.bond({ [A]: 1 });
 
-  // 대화 고르기
+  // 대화 고르기 (과팅은 아래 이상형 질문 고르기로 대신한다)
   const T = TOPICS[(s.chat?.n || 0) % TOPICS.length];
-  await say(T.ask(A, B));
-  await choose(T.opts(A, B));
+  if (!m.blind) { await say(T.ask(A, B)); await choose(T.opts(A, B)); }
 
   // 술게임 (주량 막대): 모든 술자리에서 넷 가운데 하나 (drinkGame. 사용자 2026-12-10 19·파전·봉구비어에도 넣기로).
   //   봉구비어에서 술을 마시면 반은 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서").
@@ -693,7 +740,8 @@ export async function runMeetup(g, inv) {
   let out = false;
   const G = { g, D, say, choose, who: inv.who, me: s.name, drinking, drinkName: m.drink };
   const ppmQuest = inv.kind === 'bonggu' && s.sideOn === 'bonggu' && s.side?.bonggu == null;
-  if (m.table === 'beer' && drinking && (ppmQuest || Math.random() < 0.5)) ({ v, out } = await ppm(G, v));
+  if (m.blind) await idealGame(G); // 과팅: 술게임 없이 이상형 질문 고르기
+  else if (m.table === 'beer' && drinking && (ppmQuest || Math.random() < 0.5)) ({ v, out } = await ppm(G, v));
   else ({ v, out } = await drinkGame(G, v));
 
   if (m.raffle && !out) await raffle(G);
@@ -714,10 +762,10 @@ export async function runMeetup(g, inv) {
     photo = true;
     for (const [id, ch] of Object.entries(R.chars)) {
       const h = R.heads[id];
-      ch.root.rotation.y = Math.atan2(2.05 - h.x, 0.25 - h.z); // 사진기 쪽으로 몸을 돌린다
+      ch.root.rotation.y = Math.atan2(PH.x - h.x, PH.z - h.z); // 사진기 쪽으로 몸을 돌린다
     }
     await wait(1600);
-    await takePhoto(g, `${m.short} 번개 · ${names}`);
+    await takePhoto(g, other ? `${m.short} · ${g.deptName()} × ${other}` : `${m.short} 번개 · ${names}`);
     photo = false;
   }
 

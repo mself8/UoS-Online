@@ -747,6 +747,8 @@ export const SIDE_QUESTS = [
   { id: 'jobs', title: '첫 알바', desc: 'GS25 휘경럭키점이나 학생회관 서점에서 아르바이트', goal: { test: (g) => !!g.s.flags.conv || g.s.did?.job != null }, target: 'place:gs25', reward: { xp: 20 } },
   { id: 'dorm', title: '생활관 생활', desc: '생활관(기숙사)에 들어가 살아 보기 · 외박 신청을 잊으면 벌점', goal: { test: (g) => !!g.s.dorm }, target: 'place:dorm', reward: { xp: 20 } },
   { id: 'army', title: '군대와 복학', desc: '방학에 입대 → 복학 → 학생예비군 훈련까지', goal: { test: (g) => !!g.s.army?.drill?.done }, reward: { xp: 100 } },
+  // 과팅 (아이디어.md "과팅(시대팅)", 사용자 2026-12-10, meetup.js MEETS.gwating): 수락하면 동기가 시대팅 매칭 소식을 보내고, 정문 청량회관에 가면 4:4 과팅
+  { id: 'gwating', title: '시대팅 과팅', desc: '수락하고 정문 청량회관에 가면 시대팅에서 매칭된 다른 과와 4:4 과팅 · 이상형 질문 고르기', goal: { did: 'meet_gwating' }, target: 'place:food_n1050979600', now: (g) => inv(g, 'gwating'), reward: { xp: 20 } },
 ];
 
 export const WISHES = [
