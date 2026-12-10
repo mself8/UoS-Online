@@ -37,6 +37,7 @@ import { buildParasols } from './parasols.js';
 import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { buildEscalators } from './escalator.js';
+import { buildAlleyGates } from './alleygate.js';
 import { cutRoads } from './roadcut.js';
 import { buildTactile } from './tactile.js';
 import { buildRoadBits } from './roadbits.js';
@@ -2209,6 +2210,10 @@ export async function buildWorld(data, opts, progress) {
   const ES = buildEscalators(terrain, opts);
   ES.group.name = '회기역 출구'; scene.add(ES.group);
   for (const c of ES.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 회기역 파전골목 들머리 문 (alleygate.js)
+  const AG = buildAlleyGates(terrain, opts);
+  AG.group.name = '골목 문'; scene.add(AG.group);
+  for (const c of AG.colliders) { B.colliders.push(c); grid.add(c, c); }
   const isBlocked = (x, z, pad = 0) => {
     for (const c of grid.query(x, z, pad)) {
       if (x < c.minx - pad || x > c.maxx + pad || z < c.minz - pad || z > c.maxz + pad) continue;
