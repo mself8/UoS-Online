@@ -79,7 +79,8 @@ export const FACADES = {
   redbrickHQ: {
     wall: '#ab573d', mat: 'brick', joint: '#c9a896', win: 'punched', winW: 0.62, winH: 0.54, split: 2,
     glass: ['#35597a', '#a9c3d8'], frame: '#4d5a66', surround: '#93492f', sill: null, ground: 'arcade', groundFrame: '#55585a',
-    top: 'glass', topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#ab573d', roof: '#8e7a5c', ac: 0, tint: 0.02,
+    top: 'glass', topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#93abbb', parapetMat: 'plain', coping: '#7d8a94', roof: '#8e7a5c', ac: 0, tint: 0.02,
+    // 난간: 계단 앞·동문탑 갈림목 360도 사진(2023)과 뉴스레터 87호 사진에서 유리 상자가 지붕 끝까지 올라가 위에 가는 회색 테만 있다 (벽돌 띠 없음)
   },
 
   // 100주년 기념관 가동: 창이 거의 없는 붉은 벽돌 상자
