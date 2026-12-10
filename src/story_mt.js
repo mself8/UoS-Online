@@ -17,7 +17,8 @@ import { randomLook } from './figure.js';
 import { CAST } from './story_freshman.js';
 import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
 import { takePhoto } from './photo.js';
-import { gauge, press } from './meetup.js';
+import { press } from './meetup.js';
+import { grill } from './eat_games.js';
 import { wait } from './cine.js';
 
 const $ = (id) => document.getElementById(id);
@@ -443,20 +444,11 @@ export async function runMT(g) {
     { who: 'senior', text: `${s.name}, 집게 잡아 볼래? 노릇해지면 뒤집으면 돼.` },
   ]);
   S.fix = [world(R3, V(R3.grill.x + 0.9, 2.3, R3.grill.z + 1.3)), world(R3, V(R3.grill.x, 1.0, R3.grill.z))]; // 선배들 반대쪽 위에서 불판을 내려다본다
-  const raw = new THREE.Color('#e9a3a0'), gold = new THREE.Color('#b0703a'), char = new THREE.Color('#33231a');
-  let good = 0;
-  for (let i = 0; i < 3; i++) {
-    const piece = R3.meat[i];
-    const p = await gauge({ title: `목살 뒤집기 ${i + 1}/3`, hint: g.input.isTouch ? '노릇할 때 화면을 누르세요' : '노릇할 때 Space · Enter', ms: 2200,
-      zone: [0.55, 0.78], left: '생고기', mid: '노릇', right: '탐', onMove: (v) => piece.material.color.copy(v < 0.66 ? raw.clone().lerp(gold, v / 0.66) : gold.clone().lerp(char, Math.min(1, (v - 0.66) / 0.39))) });
-    const ok = p >= 0.55 && p <= 0.78;
-    if (ok) good++;
-    piece.material.color.copy(ok ? gold : p < 0.55 ? raw.clone().lerp(gold, 0.4) : char);
-    g.toast(ok ? '🥩 딱 좋게 구웠다!' : p < 0.55 ? '🥩 아직 덜 익었어요' : '🔥 조금 탔어요…', ok ? 'good' : '');
-    await wait(450);
-  }
+  // 불판 여러 점 굽기 (eat_games.js grill, 제안서 A1): 목살 세 점이 따로 익는다. 노릇할 때 뒤집고, 두 면 다 노릇하면 접시로
+  const cook = await grill($('mt-game'), { n: R3.meat.length, title: '목살 굽기', touch: g.input.isTouch, panel: true, onColor: (i, c) => R3.meat[i].material.color.set(c) });
+  const good = cook.good >= cook.n - 1;
   S.fix = null;
-  await say([good >= 2 ? { who: SR, text: '오, 새내기가 고기를 좀 굽네? 올해 고기 담당 확정!' } : { who: SR, text: 'ㅋㅋ 괜찮아, 원래 첫 판은 다 태워.' }]);
+  await say([good ? { who: SR, text: '오, 새내기가 고기를 좀 굽네? 올해 고기 담당 확정!' } : { who: SR, text: 'ㅋㅋ 괜찮아, 원래 첫 판은 다 태워.' }]);
   // 술 권하기: 거절해도 된다
   await say([{ who: SR, text: '자, 새내기! 환영의 의미로 원샷 한번 가자~' }]);
   const o = await choose([{ label: '원샷!', shot: true }, { label: '저는 천천히 마실게요' }, { label: '음료수로 할게요' }]);

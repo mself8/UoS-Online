@@ -12,6 +12,7 @@ import { FOOD_SPOTS } from './food_spots.js';
 import { Boxes, canvasTex, sit, SIT_DROP } from './set_hall.js';
 import { takePhoto } from './photo.js';
 import { wait } from './cine.js';
+import { grill } from './eat_games.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -660,23 +661,14 @@ export async function runMeetup(g, inv) {
   }[m.table];
   await say(hello);
 
-  // (19) 고기 뒤집기: 노릇해질 때 누른다
+  // (19·종강총회) 불판 여러 점 굽기 (eat_games.js grill, 제안서 A1): 네 점이 따로 익는다. 노릇할 때 뒤집고, 두 면 다 노릇하면 접시로
   if (m.table === 'grill') {
     await say([{ who: C, text: '고기 굽는 건 너한테 맡긴다. 노릇해지면 바로 뒤집어!' }]);
-    const raw = new THREE.Color('#e9a3a0'), gold = new THREE.Color('#b0703a'), coal = new THREE.Color('#33231a');
-    let good = 0;
-    for (let i = 0; i < 3; i++) {
-      const piece = R.meat[i];
-      const p = await gauge({ title: `고기 뒤집기 ${i + 1}/3`, hint: g.input.isTouch ? '노릇할 때 화면을 누르세요' : '노릇할 때 Space · Enter', ms: 2300,
-        zone: [0.55, 0.78], left: '생고기', mid: '노릇', right: '탐', onMove: (v) => piece.material.color.copy(v < 0.66 ? raw.clone().lerp(gold, v / 0.66) : gold.clone().lerp(coal, Math.min(1, (v - 0.66) / 0.39))) });
-      const ok = p >= 0.55 && p <= 0.78;
-      if (ok) good++;
-      piece.material.color.copy(ok ? gold : p < 0.55 ? raw.clone().lerp(gold, 0.4) : coal);
-      g.toast(ok ? '🥩 딱 좋게 구웠다!' : p < 0.55 ? '🥩 아직 덜 익었어요' : '🔥 조금 탔어요…', ok ? 'good' : '');
-      await wait(500);
-    }
-    await say([good >= 2 ? { who: B, text: '와, 굽는 거 장인인데? 고기 담당 확정!' } : { who: B, text: 'ㅋㅋㅋ 괜찮아, 탄 건 내가 먹을게.' }]);
-    if (good >= 2) st.bond({ [B]: 1 });
+    focus = null; // 테이블을 돌며 불판 위 고기가 보이게
+    const r = await grill($('mt-game'), { n: R.meat.length, title: '고기 굽기', touch: g.input.isTouch, panel: true, onColor: (i, c) => R.meat[i].material.color.set(c) });
+    const good = r.good >= r.n - 1;
+    await say([good ? { who: B, text: '와, 굽는 거 장인인데? 고기 담당 확정!' } : { who: B, text: 'ㅋㅋㅋ 괜찮아, 탄 건 내가 먹을게.' }]);
+    if (good) st.bond({ [B]: 1 });
   }
 
   // 잔 받기
