@@ -2127,6 +2127,7 @@ export async function buildWorld(data, opts, progress) {
   data.areas.push({ t: 'area:mulch', pts: POND_GARDEN_BED.map((q) => q.slice()), campus: true });
   data.areas.push({ t: 'area:mulch', pts: POND_SOUTH_BED.map((q) => q.slice()), campus: true });
   const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
+  for (const G of RSP.grades || []) { const hs = G.pts.map(([x, z]) => terrain.heightAt(x, z)).sort((a, b) => a - b), n = hs.length; terrain.grade(G.pts, (hs[(n - 1) >> 1] + hs[n >> 1]) / 2, G.blend); } // 쉼터 데크 터 (rest.js): 모퉁이 높이 가운데 값
   const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
@@ -2386,7 +2387,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   for (const c of RB.colliders) { B.colliders.push(c); grid.add(c, c); }
   // 걸을 수 있는 면 (출입구 단과 계단, 다리, 잔디 계단)
   const surf = new Grid(12);
-  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...ES.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces, ...SH.surfaces, ...RBT.surfaces]) surf.add(sf, sf);
+  for (const sf of [...E.surfaces, ...SD.surfaces, ...BR.surfaces, ...DK.surfaces, ...K.surfaces, ...ML.surfaces, ...SK.surfaces, ...TR.surfaces, ...OS.surfaces, ...ES.surfaces, ...HQ.surfaces, ...FT.surfaces, ...LV.surfaces, ...SH.surfaces, ...RBT.surfaces, ...(RS.surfaces || [])]) surf.add(sf, sf);
   // yRef: 지금 발 높이 (플레이어). 밑으로 길이 지나는 다리 판(over)은 발보다 1m 넘게 위면 딛지 않는다 — 판 밑 길을 걷는다.
   // yRef 없이 부르면(차, 사람 무리, 소품) over 판은 보지 않는다
   const groundAt = (x, z, yRef) => {
@@ -2407,7 +2408,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.75, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...POND_GARDEN_CHERRIES, ...POND_SOUTH_FORSYTHIA], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED, POND_SOUTH_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES, ...(RSP.noTree || [])], pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...POND_GARDEN_CHERRIES, ...POND_SOUTH_FORSYTHIA], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED, POND_SOUTH_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES, ...(RSP.noTree || [])], noBench: RSP.noBench, pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
   L.group.name = '조경'; scene.add(L.group);
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다
@@ -2421,7 +2422,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 가로등, 안내판, 상징물은 작은 네모 충돌체: 부딪히되 낮으면 카메라를 당기지 않는다
   for (const p of [...L.colliders, ...E.colliders, ...K.colliders, ...V.colliders, ...SD.colliders, ...ML.colliders, ...(MU.userData.colliders || []), ...SK.props, ...GT.colliders, ...HQ.props, ...RS.props, ...SH.props, ...BN.props, ...SIG.colliders, ...RBT.props, ...MB.props, ...BS.props, ...PL.props]) {
     const r = p.r, pts = [[p.x - r, p.z - r], [p.x + r, p.z - r], [p.x + r, p.z + r], [p.x - r, p.z + r]];
-    const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true };
+    // noJump: 높이(h)를 안 적었거나(카메라를 당기지 않게 낮게 둔 가로등 등) 가는 기둥은 실제로 더 높아 점프로 넘지 못한다 (player.js jumpTop)
+    const c = { pts, minx: p.x - r, maxx: p.x + r, minz: p.z - r, maxz: p.z + r, top: terrain.heightAt(p.x, p.z) + (p.h ?? 0.3), prop: true, noJump: p.h == null || r <= 0.2 };
     B.colliders.push(c); grid.add(c, c);
   }
 

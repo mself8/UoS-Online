@@ -502,7 +502,7 @@ function plan(data, terrain, isBlocked, opts) {
       for (const s of along(rd.pts, 4, 2)) for (const side of [-1, 1]) {
         let x = 0, z = 0, off = w / 2 + 0.7;
         for (; off < w / 2 + 5; off += 0.5) { x = s.x + s.nx * off * side; z = s.z + s.nz * off * side; if (!mask.on(x, z, 0.4, true)) break; }
-        if (off >= w / 2 + 5 || !zones.some((P) => pointInPoly(x, z, P)) || nearPergola(x, z)) continue;
+        if (off >= w / 2 + 5 || !zones.some((P) => pointInPoly(x, z, P)) || nearPergola(x, z) || (opts.noBench || []).some((P) => pointInPoly(x, z, P))) continue; // noBench: 선베드 앞 (rest.js)
         if (mine.some((b) => Math.hypot(b.x - x, b.z - z) < 8) || !freeSpot(x, z, 0.2, 1)) continue;
         const b = { x, z, rot: Math.atan2(s.nx * side, s.nz * side) };
         mine.push(b); benches.push(b); sp.add(x, z, 1);

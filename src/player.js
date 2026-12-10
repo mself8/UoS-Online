@@ -59,6 +59,9 @@ function addXray(ch) {
 export const RIDE_LIFT = 0.2; // 따릉이 안장 높이만큼 몸을 올린다
 // 걷기·달리기·자전거·자전거 Shift 빠르기 (m/s). 사용자 2026-12-09 "1.3배 더 빠르게": 4.6·8·11·16 의 1.3배
 const SPEED = { walk: 4.6 * 1.3, run: 8 * 1.3, bike: 11 * 1.3, bikeRun: 16 * 1.3 };
+// 점프 (사용자 2026-12-10 "점프했을 때 지형지물이나 여러가지를 넘을 수 있게, 물론 점프가 더 높아야겠지"):
+//   v 위 속도 (중력 20 에 정점 약 1.6m, 예전 6.2 는 1m), clear: 둘레 높은 쪽 땅에서 윗면까지 이만큼 이하인 물체만 넘거나 올라선다, drop: 3m 안 가장 낮은 땅에서 윗면까지 한계
+const JUMP = { v: 8.2, clear: 1.5, drop: 2.2 };
 
 export function animateWalk(ch, speed, dt, seated = false) {
   if (seated) { // 페달 밟기
@@ -284,7 +287,8 @@ export class Player {
     const s = this.seat;
     if (!s) return;
     this.seat = null;
-    this.pos.x = s.x - Math.sin(s.rot) * 0.75; this.pos.z = s.z - Math.cos(s.rot) * 0.75; // 앉는 쪽 앞으로 일어선다
+    const k = s.kind === 'chair' ? -0.6 : 0.75; // 앉는 쪽 앞으로 일어선다. 탁자 의자는 앞이 탁자라 뒤로
+    this.pos.x = s.x - Math.sin(s.rot) * k; this.pos.z = s.z - Math.cos(s.rot) * k;
     this.pos.y = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, s.y + 0.5) : s.y;
   }
   update(dt, input, camYaw) {
@@ -329,8 +333,9 @@ export class Player {
     this.running = run && this.speed > 5 && !this.riding;
 
     // 점프와 중력
-    const gy = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, this.pos.y) : t.heightAt(this.pos.x, this.pos.z); // 출입구 단과 계단 위도 딛는다 (발 높이: 다리 판 밑 길에서는 판으로 올라가지 않게)
-    if (input.enabled && input.consume(' ') && this.onGround && !this.riding) { this.vy = 6.2; this.onGround = false; }
+    let gy = this.world.groundAt ? this.world.groundAt(this.pos.x, this.pos.z, this.pos.y) : t.heightAt(this.pos.x, this.pos.z); // 출입구 단과 계단 위도 딛는다 (발 높이: 다리 판 밑 길에서는 판으로 올라가지 않게)
+    gy = Math.max(gy, this.standTop()); // 점프로 올라선 낮은 물체 윗면 (벤치, 화단, 담, 차 지붕 …)
+    if (input.enabled && input.consume(' ') && this.onGround && !this.riding) { this.vy = JUMP.v; this.onGround = false; }
     this.vy -= 20 * dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= gy) { this.pos.y = gy; this.vy = 0; this.onGround = true; }
@@ -370,6 +375,41 @@ export class Player {
     this.obj.rotation.y = this.heading;
   }
   // 건물, 연못과 겹치면 밀어낸다
+  // 점프로 넘거나 올라설 수 있는 물체의 윗면 높이 (아니면 Infinity). 물체마다 한 번 재서 c.jumpTop 에 둔다.
+  //   둘레 땅(변을 따라 2m 마다, 바깥 0.6m)의 가장 높은 곳에서 윗면까지 JUMP.clear 이하이고(그쪽에서 넘을 수 있다), 바깥 0.6·1.5·3m의
+  //   가장 낮은 땅에서 윗면까지 JUMP.drop 이하일 때만 (비탈은 괜찮고, 채광정·선큰·높은 계단 난간 너머 깊은 구덩이로 떨어져 갇히지 않게). 물, 머리 위 판 난간, 높이를 모르는 가는 기둥(world.js noJump)은 늘 막는다
+  jumpTop(c) {
+    if (c.jumpTop !== undefined) return c.jumpTop;
+    let lo = Infinity, hi = -Infinity;
+    const P = c.pts, W = this.world, g = (x, z) => (W.groundAt ? W.groundAt(x, z) : W.terrain.heightAt(x, z));
+    const cx = (c.minx + c.maxx) / 2, cz = (c.minz + c.maxz) / 2, under = W.groundAt ? W.groundAt(cx, cz, Infinity) : W.terrain.heightAt(cx, cz); // 다리 판까지 친 바닥
+    if (!c.water && c.bottom === undefined && !c.noJump && P?.length > 2 && c.top - under >= 0.1) { // 윗면이 바닥에 묻힌 것(다리 위 기둥 등 높이를 땅에서 잰 것)은 늘 막는다
+      for (let i = 0; i < P.length; i++) {
+        const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length], L = Math.hypot(bx - ax, bz - az);
+        if (L < 1e-6) continue;
+        let nx = (bz - az) / L, nz = -(bx - ax) / L;
+        if (pointInPoly((ax + bx) / 2 + nx * 0.05, (az + bz) / 2 + nz * 0.05, P)) { nx = -nx; nz = -nz; } // 바깥쪽
+        const n = Math.max(1, Math.round(L / 2));
+        for (let k = 0; k <= n; k++) {
+          const f = k / n, x = ax + (bx - ax) * f, z = az + (bz - az) * f, y = g(x + nx * 0.6, z + nz * 0.6);
+          hi = Math.max(hi, y);
+          lo = Math.min(lo, y, g(x + nx * 1.5, z + nz * 1.5), g(x + nx * 3, z + nz * 3));
+        }
+      }
+    }
+    return (c.jumpTop = lo < Infinity && c.top - hi <= JUMP.clear && c.top - lo <= JUMP.drop ? c.top : Infinity);
+  }
+  // 발밑의 넘을 수 있는 물체 윗면 중 가장 높은 것 (발이 그 윗면 높이거나 위에 있을 때만)
+  standTop() {
+    const { x, y, z } = this.pos;
+    let top = -Infinity;
+    for (const c of this.world.grid.query(x, z, 0.5)) {
+      if (x < c.minx || x > c.maxx || z < c.minz || z > c.maxz) continue;
+      const t = this.jumpTop(c);
+      if (t > top && y >= t - 0.05 && pointInPoly(x, z, c.pts)) top = t;
+    }
+    return top;
+  }
   resolve() {
     const r = this.radius;
     for (let it = 0; it < 3; it++) {
@@ -378,6 +418,7 @@ export class Player {
         const { x, z } = this.pos;
         if (x < c.minx - r || x > c.maxx + r || z < c.minz - r || z > c.maxz + r) continue;
         if (c.bottom !== undefined && this.pos.y + 1.6 < c.bottom) continue; // 머리 위 다리 판 난간 벽 (판 밑을 지난다)
+        if (this.pos.y >= this.jumpTop(c) - 0.02) continue; // 발이 낮은 물체 윗면보다 높다: 점프로 넘거나 그 위에 서 있다
         if (c.water && this.world.groundAt && this.world.groundAt(x, z) > c.level + 0.3) continue; // 다리 위 (수면보다 높은 판)
         const inside = pointInPoly(x, z, c.pts);
         const cp = closestOnPoly(x, z, c.pts);

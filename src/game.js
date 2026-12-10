@@ -806,7 +806,7 @@ export class Game {
     if (bill) offer(1.5, 2, bill);
     if (!this.player.seat && !this.player.riding) for (const st of this.world.seats || []) { // 벤치 앉기, 선베드 눕기 (장소보다 가까울 때)
       const d = Math.hypot(st.x - x, st.z - z);
-      if (d < 1.3) offer(d * 0.9, 1.3, { kind: 'seat', ref: st, text: st.kind === 'lounger' ? '선베드에 눕기' : '벤치에 앉기' });
+      if (d < 1.3) offer(d * 0.9, 1.3, { kind: 'seat', ref: st, text: st.kind === 'lounger' ? '선베드에 눕기' : st.kind === 'chair' ? '의자에 앉기' : '벤치에 앉기' });
     }
     this.current = cur;
     const pr = $('prompt');
