@@ -54,7 +54,8 @@ import { Bgm } from './bgm.js';
 import { sfx } from './sfx.js';
 import { Ambience } from './ambience.js';
 import { Chatter } from './chatter.js';
-import { CAST } from './story_freshman.js';
+import { CAST, greetProf } from './story_freshman.js';
+import { runGreet } from './story_greet.js';
 import { MEETS, placeOf } from './meetup.js';
 import { SPAWN } from './story_ceremony.js';
 import { PeakView } from './seoulview.js';
@@ -541,7 +542,7 @@ export class Game {
       credits: 0, gp: 0, gc: 0, t: 10 * 60, // 입학식(11시) 전 부스를 둘러보는 아침 10시에 시작
       stamps: {}, quest: 0, inv: {}, cats: {}, daily: { day: -1, tasks: [], visited: [] }, flags: {},
       pos: null, riding: false, stats: { walk: 0, bike: 0, lectures: 0, meals: 0 }, graduated: false,
-      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 6, side: {}, bonds: {},
+      tt: { term: 0, list: [], prev: null, hist: [] }, qv: 7, side: {}, bonds: {},
     };
     this.player.setLook(this.s.look);
     this.player.place(SPAWN[0], SPAWN[1], SPAWN[2]); // 대강당 앞 광장 (프롤로그 입학식, story_ceremony.js)
@@ -584,12 +585,15 @@ export class Game {
       setTimeout(() => this.toast('정문 앞 선배에게 가서 F를 눌러 말을 걸어 보세요'), 1400);
     }
   }
-  // 내 학과 단추를 그 건물에 둔다 (게임을 시작할 때마다. 다른 학과로 새로 입학하면 옛 단추는 지운다): 우리 학과 사무실 (errands.js, 사용자 2026-12-10).
+  // 내 학과 단추를 그 건물에 둔다 (게임을 시작할 때마다. 다른 학과로 새로 입학하면 옛 단추는 지운다): 우리 학과 사무실 (errands.js, 사용자 2026-12-10),
+  //   1장 '학과 교수님께 인사' (story_freshman.js greetProf, 사용자 2026-12-10 "웅 그렇게 해줘"): 1장을 마치기 전, 아직 인사 안 했을 때만. 인사하면 다시 불러 치운다.
   //   장소의 actions 는 content.js PLACES 와 같은 배열이라 고치지 않고 새 배열로 바꾼다. card: 그 건물 F 창에 같이 보일 카드 (placeMenu)
   deptButtons() {
-    const o = officeOf(this), add = (P, a) => { if (P) P.actions = [...P.actions, { ...a, dept: true }]; };
+    const s = this.s, o = officeOf(this), add = (P, a) => { if (P) P.actions = [...P.actions, { ...a, dept: true }]; };
     for (const P of this.places) if (P.actions.some((a) => a.dept)) P.actions = P.actions.filter((a) => !a.dept);
     add(this.placeById[o.place], { type: 'deptoffice', label: `📁 ${o.dept} 사무실`, card: o.key });
+    const G = s.did?.greetprof == null && s.quest <= MAIN_QUESTS.findIndex((q) => q.goal.story === 'freshman') && greetProf(this);
+    if (G) add(G.P, { type: 'greetprof', label: `👋 ${G.n.name} 교수님께 인사드리기` });
   }
 
   // 처음 화면으로 (⚙️ 메뉴, 사용자 2026-12-04: "RPG 모드에서 메인화면으로 돌아갈 수 있는 기능"): 저장하고 게임을 멈춘 뒤
@@ -1247,6 +1251,14 @@ export class Game {
         return { label: a.label, sub: open ? '편지 ₩500 · 등기 ₩2,900 · 소포 ₩2,700부터' : '평일 09:00~18:00에 열어요', disabled: !open, keep: true, onClick: () => openPost(this) };
       }
       case 'deptoffice': return officeAction(this, P, a); // 우리 학과 사무실 (errands.js, 사용자 2026-12-10): 학과마다 다른 건물 (deptButtons)
+      case 'greetprof': { // 1장 '학과 교수님께 인사' (사용자 2026-12-10 "웅 그렇게 해줘"): 교수님 연구실 장면 (story_greet.js). 시간 조건 없이 (주 퀘스트는 놓침 없이)
+        const G = greetProf(this);
+        return { label: a.label, sub: `${G.where} 연구실 · 첫인사`, disabled: this.cineOpen, onClick: async () => {
+          if (!(await runGreet(this, G.n, G.where))) return;
+          this.emit('action', { type: 'greetprof', place: P.id }); // 이야기 단계가 끝난다 (s.did.greetprof 도 적힌다)
+          this.deptButtons(); this.refreshHUD(); this.save();
+        } };
+      }
       case 'scholar': { // 학생서비스센터 장학 창구: 평일 09~18시, 증명서를 뗀 뒤
         const open = this.mainTurn('scholar') || (this.weekday < 5 && h >= 9 && h < 18);
         return { label: a.label, sub: !open ? '평일 09:00~18:00에 열어요' : s.flags.cert ? '외부 장학 신청서 내기 · 10분' : '먼저 무인 증명서 발급기에서 재학증명서를 떼 오세요',
@@ -2002,6 +2014,7 @@ export class Game {
     }
     if (q.target.startsWith('npc:')) { const pp = this.people.list.find((o) => o.id === q.target.slice(4)); return pp ? [pp.x, pp.z] : null; }
     if (q.target.startsWith('place:')) { const P = this.placeById[q.target.slice(6)]; return P ? P.spot : null; }
+    if (q.target === 'prof') return greetProf(this).P?.spot || null; // 1장 '학과 교수님께 인사': 교수님 연구실 건물 (story_freshman.js)
     const nearest = (list) => list.sort((a, b) => Math.hypot(a.spot[0] - p.x, a.spot[1] - p.z) - Math.hypot(b.spot[0] - p.x, b.spot[1] - p.z))[0]?.spot || null;
     if (q.target === 'college') {
       const nc = this.nextClass(), P = nc && this.placeOfBuilding(nc.e.b);
@@ -2959,6 +2972,9 @@ function migrate(s) {
     if (Math.floor(s.t / 1440 / 112) > 0) { const D = (s.did ||= {}); D.portal ??= 0; D.meet_jong ??= 0; } // 첫 학기를 이미 마친 저장: 종강은 한 것으로
     s.qv = 6;
   }
+  // 2026-12-10: 1장 '첫 수강신청'(3번째) 다음에 '학과 교수님께 인사'를 끼웠다 (사용자 "웅 그렇게 해줘"). 그 뒤 단계(첫 수업~하늘못)에 있던 1장 저장은
+  //   한 칸 밀어 하던 단계를 그대로 잇는다 (인사 단계는 건너뛴다. 그 건물 F 창 단추로 따로 인사할 수 있다)
+  if (s.qv < 7) { if (s.story?.ch === 'freshman' && !s.story.done && s.story.step >= 3) s.story.step += 1; s.qv = 7; }
   s.tt ||= { term: Math.floor(Math.floor(s.t / 1440) / TERM_DAYS), list: [], prev: null, hist: [] };
   return s;
 }

@@ -45,8 +45,8 @@ export function adviseOpen(g, n, profs) {
   return n.dept === mine || !profs.depts.some((D) => D.dept === mine);
 }
 
-// 세트: 교수님 연구실 (문은 +z). 책장 둘, 책상(모니터·서류), 마주 앉는 의자, 창
-function office(n) {
+// 세트: 교수님 연구실 (문은 +z). 책장 둘, 책상(모니터·서류), 마주 앉는 의자, 창. 1장 교수님 인사 장면(story_greet.js)도 쓴다
+export function office(n) {
   const grp = new THREE.Group(); grp.name = '교수님 연구실 (학업설계상담 세트)';
   const B = Boxes(), RX = 2.3, RZ = 2.1, H = 2.7;
   B.box(RX * 2, 0.1, RZ * 2, 0, -0.05, 0, '#a89b8a');

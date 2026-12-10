@@ -200,7 +200,7 @@ export class Story {
     if (step.cine && !quiet) await step.cine(this.ctx(), this); // 단계 연출 (사진 찍기, 입학식 …)
     if (step.after && !quiet) await this.play(step.after);
     if (step.bond) this.bond(step.bond);
-    if (step.learn) this.st.learned.push(step.learn.text);
+    if (step.learn) this.st.learned.push(this.text(step.learn.text)); // 학과마다 다른 글은 (ctx) => 문자열 (1장 교수님 인사)
     if (step.reward?.xp) this.g.gainXP(step.reward.xp);
     step.done?.(this.ctx());
     this.st.step++;
@@ -397,7 +397,7 @@ export class Story {
     if (!t) return null;
     if (Array.isArray(t)) return t; // 좌표 [x, z]
     if (t.startsWith('npc:')) { const a = this.actors.get(t.slice(4)); return a && a.x < 1e8 ? [a.x, a.z] : null; }
-    return t; // 'place:…', 'college' 는 game.targetPos 가 푼다
+    return t; // 'place:…', 'college', 'prof' 는 game.targetPos 가 푼다
   }
 
   async titleCard() {
@@ -422,7 +422,7 @@ export class Story {
     if (this.ff) return;
     const el = $('st-done');
     const n = this.ch.steps.indexOf(step) + 1;
-    el.innerHTML = `<small>단계 완료 · ${n}/${this.ch.steps.length}</small><b>${esc(step.title)}</b>${step.learn ? `<p><span>알게 된 것</span>${esc(step.learn.text)}</p>` : ''}`;
+    el.innerHTML = `<small>단계 완료 · ${n}/${this.ch.steps.length}</small><b>${esc(step.title)}</b>${step.learn ? `<p><span>알게 된 것</span>${esc(this.text(step.learn.text))}</p>` : ''}`;
     el.classList.remove('hidden', 'out');
     await wait(step.learn ? 5600 : 4200); // 사용자 2026-12-08 "지금보다 한 2초 더 유지" (예전 3.6초·2.2초)
     el.classList.add('out');

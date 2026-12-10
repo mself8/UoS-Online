@@ -3,12 +3,12 @@
 // 단계 항목
 //   title  완료 화면에 나오는 단계 이름          goal   목표 한 줄 ([ ] 안은 강조)
 //   cast   이 단계에 인물을 세울 곳 (장소 id, 'college' = 방금 수업 들은 건물)
-//   target 목표 빛기둥 ('npc:인물', 'place:장소', 'college')
+//   target 목표 빛기둥 ('npc:인물', 'place:장소', 'college', 'prof' = 인사드릴 우리 학과 교수님 연구실 건물)
 //   on     끝나는 조건 { talk: 인물 } 또는 { action, place } (game.emit('action') 과 같은 이름)
 //   talk   인물에게 말을 걸면 나오는 대사, idle 은 그 밖에 말을 걸 때 한 줄
 //   after  조건을 채운 뒤 나오는 대사         learn  완료 화면과 장 끝에 모아 보여 주는 '알게 된 것'
 //   phone  단계를 시작할 때 오는 메시지       already 이미 해 둔 일이면 true (예: 수강신청을 먼저 했다)
-// 대사 { who, text } 의 who 는 CAST 의 id 또는 'me'(플레이어). text 는 문자열이나 (ctx) => 문자열.
+// 대사 { who, text } 의 who 는 CAST 의 id 또는 'me'(플레이어). text 는 문자열이나 (ctx) => 문자열 (goal, phone·learn 의 text 도).
 // { choice: [{ label, lines, set }] } 는 고르기, set 은 이야기 기록(flags)에 남긴다.
 //
 // 학교 정보 출처 (2026-12-06 조사)
@@ -23,7 +23,23 @@
 //   하늘못 별명 '배봉탕': 한국경제 생글생글 2012-02 / 하늘못 수양벚나무: 서울시 미디어허브 archives/2017720 (2026-04)
 
 import { ttCredits } from './content.js';
+import { PROF_DEPTS } from './professors_data.js';
 const SC = 'sc'; // 학생회관
+
+// '학과 교수님께 인사' 단계의 교수님 (사용자 2026-12-10 "웅 그렇게 해줘"): 우리 학과 명단(professors_data.js)에서 학과 건물에 연구실이 있는 첫 분,
+//   없으면 연구실이 적힌 첫 분. 길 안내는 연구실이 있는 건물 (연구실에 건물 이름이 없으면 학과 건물, 예: 생명과학과 '2-217호' = 시대융합관).
+//   자유전공학부는 전임 교수 명단이 없어 학부 대학혁신전문교수 채민정 교수님 (창공관 221호, libe.uos.ac.kr/about/faculty 2026-12-10).
+//   { n: { name, room, dept }, P: 장소, where: 건물 이름까지 붙인 연구실 }. 학과가 같으면 다시 찾지 않는다 (HUD·노란 원이 자주 부른다)
+const LIBE_PROF = { name: '채민정', room: '창공관 221호', dept: '자유전공학부' };
+export function greetProf(g) {
+  const dept = g.deptName();
+  if (greetProf.c?.dept === dept) return greetProf.c;
+  const D = PROF_DEPTS[dept], key = (t) => t.replace(/\s/g, ''), home = g.placeById[D?.b || 'changgong'];
+  const bld = (room) => g.places.find((P) => P.b && key(room).startsWith(key(P.name)));
+  const L = D ? D.list.filter((o) => o[2]).map(([name, , room]) => ({ name, room, dept })) : [LIBE_PROF];
+  const n = L.find((o) => bld(o.room) === home) || L[0], P = bld(n.room) || home, room = n.room.split(',')[0]; // '배봉관 6302호, 도시형태연구실(…)' 은 앞만
+  return (greetProf.c = { dept, n, P, where: key(room).startsWith(key(P.name)) ? room : `${P.name} ${room}` });
+}
 
 // 학생식당이 지금 열었는지, 아니면 언제 여는지 (식단표 자료)
 function mealHint({ g }) {
@@ -121,6 +137,19 @@ export const CHAPTER = {
       already: ({ g, s }) => ttCredits(s) >= g.catalog.rule.min,
       phone: { from: 'senior', text: '수강신청 했어? 정문 앞 레드포스 PC방에서 해. 한 학기 17학점이 기본이고 9~20학점까지 담을 수 있어. 1학년은 글쓰기 과목이 필수니까 꼭 넣고! 장바구니에 담아 두고 정각에 광클, 모르겠으면 "추천 시간표" 눌러. 시간표는 T 누르면 볼 수 있어', ms: 15000 },
       learn: { text: '한 학기 17학점이 기본이고 9~20학점까지 신청할 수 있어요. 직전 학기 평점이 3.50 이상이면 3학점을 더 담을 수 있고, 1학년은 글쓰기 과목이 필수예요.' },
+    },
+    {
+      // 학과 교수님께 인사 (사용자 2026-12-10 "웅 그렇게 해줘"): 수강신청 뒤 첫 수업 전에 우리 학과 교수님 연구실에 찾아간다 (greetProf).
+      //   그 건물 F 창 '👋 교수님께 인사드리기' 단추 → 연구실 장면 (story_greet.js). 먼저 인사했으면 바로 넘어간다.
+      //   이 단계를 끼우면서 옛 저장의 뒤 단계 번호를 한 칸 민다 (game.js migrate qv 7)
+      id: 'prof', title: '학과 교수님께 인사',
+      goal: ({ g }) => { const { n, where } = greetProf(g); return `[${where}] 연구실에서 [${n.name} 교수님]께 인사드리세요`; },
+      target: 'prof', on: { action: 'greetprof' }, reward: { xp: 20 },
+      already: ({ s }) => s.did?.greetprof != null,
+      phone: { from: 'senior', ms: 12000, text: ({ g, dept }) => { const { n, where } = greetProf(g); return `수강신청 끝났지? 첫 수업 전에 ${dept} 교수님께 인사드려 봐. ${n.name} 교수님 연구실이 ${where}래. 그 건물 앞에서 F 누르면 돼`; } },
+      learn: { text: ({ dept }) => (dept === '자유전공학부'
+        ? '자유전공학부는 전공필수 과목인 전공탐색및설계에서 여러 학과 교수님과 함께 전공을 탐색해요.'
+        : '1학년은 1학기와 2학기에 한 번씩 학과 교수님께 학업설계상담을 받아요. 패스·논패스예요.') },
     },
     {
       id: 'class', title: '첫 수업',
