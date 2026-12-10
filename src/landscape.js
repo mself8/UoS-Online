@@ -39,6 +39,23 @@ function pointInPoly(x, z, pts) {
   }
   return inside;
 }
+// 같은 안팎 검사를 꼭짓점 많은 다각형에 여러 번 할 때: z 2m 띠마다 그 띠에 걸친 변만 본다 (pointInPoly 와 같은 식이라 답이 같다).
+// 캠퍼스 경계(꼭짓점 340개 남짓)를 나무 자리마다 다 돌아 불러오기가 0.6초 남짓 걸렸다
+function polyTester(P) {
+  let mz = Infinity, Mz = -Infinity;
+  for (const p of P) { mz = Math.min(mz, p[1]); Mz = Math.max(Mz, p[1]); }
+  const B = 2, nb = Math.max(1, Math.floor((Mz - mz) / B) + 1), bands = Array.from({ length: nb }, () => []);
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = Math.min(P[i][1], P[j][1]), b = Math.max(P[i][1], P[j][1]);
+    for (let k = Math.max(0, Math.floor((a - mz) / B)); k <= Math.min(nb - 1, Math.floor((b - mz) / B)); k++) bands[k].push([P[i][0], P[i][1], P[j][0], P[j][1]]);
+  }
+  return (x, z) => {
+    if (!(z >= mz && z <= Mz)) return false;
+    let inside = false;
+    for (const [xi, zi, xj, zj] of bands[Math.min(nb - 1, Math.floor((z - mz) / B))]) if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    return inside;
+  };
+}
 // 학생회관 앞 잔디 (옛 농구장 자리, 2022 쉼터): 둘레 보행로 선(북 z -97, 동 x 14, 남 z -67.5, 서 x -24.5) 안쪽. 벤치 자리 (6-0)
 const STU_FRONT_LAWN = [[-23.0, -99.0], [13.0, -95.5], [13.0, -67.5], [-22.5, -68.5]];
 function polyArea(pts) {
@@ -168,7 +185,7 @@ function plan(data, terrain, isBlocked, opts) {
   for (const p of opts.keepOut || []) mask.fillPoly(p); // 음악관 앞 잔디 계단 등
   { const g = opts.gapCells || []; for (let k = 0; k + 1 < g.length; k += 2) mask.disc(g[k], g[k + 1], 0.5, mask.s); } // 잔디 틈을 메운 포장 (관목은 피하고 가로수, 가로등은 설 수 있다)
   const sp = new Spacing();
-  const inCampus = (x, z) => pointInPoly(x, z, data.campus);
+  const inCampus = polyTester(data.campus);
   const inWorld = (x, z) => x > terrain.x0 + 3 && z > terrain.z0 + 3 && x < terrain.x0 + terrain.w - 3 && z < terrain.z0 + terrain.d - 3;
   const lamps = [], trees = [], shrubs = [], benches = [], signs = [];
   const L = LANDMARKS;

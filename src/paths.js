@@ -1326,9 +1326,15 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
       const [ax, az] = pts[s - 1], [bx, bz] = pts[s], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - bx0) / R)), i1 = Math.min(NX - 1, Math.floor((Math.max(ax, bx) + r - bx0) / R));
       const j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - bz0) / R)), j1 = Math.min(NZ - 1, Math.floor((Math.max(az, bz) + r - bz0) / R));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = cx(i), z = cz(j), t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
-        if ((x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2 <= r * r) T[j * NX + i] = v;
+      // 줄마다 선에서 r 안인 띠가 걸친 x 구간만 (길고 비스듬한 토막이 bbox 네모를 다 돌지 않게. 띠 밖 칸은 아래 거리 검사에서 어차피 빠진다)
+      const hw = Math.abs(ez) > 1e-6 ? Math.abs(r * Math.sqrt(LL) / ez) : 0;
+      for (let j = j0; j <= j1; j++) {
+        let ia = i0, ib = i1;
+        if (hw) { const xc = ax + (cz(j) - az) * ex / ez; ia = Math.max(i0, Math.floor((xc - hw - bx0) / R - 0.5) - 1); ib = Math.min(i1, Math.ceil((xc + hw - bx0) / R - 0.5) + 1); }
+        for (let i = ia; i <= ib; i++) {
+          const x = cx(i), z = cz(j), t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+          if ((x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2 <= r * r) T[j * NX + i] = v;
+        }
       }
     }
   };
