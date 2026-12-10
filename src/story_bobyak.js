@@ -41,7 +41,7 @@ export const CHAPTER = {
       goal: '수첩에 적힌 다른 [맛집]에서 밥을 먹어 보세요 (지도 M 의 음식 아이콘 아무 곳)',
       target: 'food', on: { action: 'food' }, reward: { xp: 20 },
       already: ({ s }) => Object.keys(s.food || {}).length >= 2,
-      learn: { text: '맛집 수첩은 도장판(B)에서 볼 수 있어요. 지도(M)에는 음식 아이콘으로 나오고, 다 채우면 칭호를 받아요.' },
+      learn: { text: '맛집 수첩은 도장판(B)에서 볼 수 있어요. 지도(M)에는 음식 아이콘으로 나오고, 다 채우면 업적 "시립대 미식가"를 받아요.' },
     },
   ],
 };

@@ -753,7 +753,7 @@ export class Fun {
       } });
     } else if (e.key === 'clubfair') {
       const mine = this.club(), B = CLUB_BRANCHES.find((b) => b.id === branch);
-      body += `<p class="muted small">시립대 중앙동아리 ${CLUBS.length}곳이 분과마다 천막을 냈어요. 한 곳에 들면 혜택이 있어요 (다음 학기 박람회 때 바꿀 수 있어요).${mine ? ` 지금: ${mine.icon} ${esc(mine.name)}` : ''}</p>`;
+      body += `<p class="muted small">시립대 중앙동아리 ${CLUBS.length}곳이 분과마다 천막을 냈어요. 한 곳에 들면 혜택이 있어요 (언제든 다시 와서 바꿀 수 있어요).${mine ? ` 지금: ${mine.icon} ${esc(mine.name)}` : ''}</p>`;
       if (!B) btns.push(...CLUB_BRANCHES.map((b) => ({ label: `${b.icon} ${b.name} · ${CLUBS.filter((c) => c.branch === b.id).length}곳`, sub: CLUB_PERKS[b.buff], keep: true, onClick: () => this.eventMenu(b.id) })));
       else {
         body += `<p class="small"><b>${B.icon} ${B.name}</b> · 혜택: ${esc(CLUB_PERKS[B.buff])}</p>`;

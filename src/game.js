@@ -80,7 +80,7 @@ export function hasSave() {
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
 const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms' };
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -660,7 +660,7 @@ export class Game {
     if (this.photo.on) this.photo.keys(); // 사진기: 찍기·나가기
     else if (this.chat.on) this.chat.keys(); // 단톡방: 닫기, 번개 콜
     else if (!win) {
-      if (this.s.name === '개발자' && k('enter')) { this.devQueued = true; if (this.story.busy) this.story.ff = true; } // 개발자 모드: 엔터 = 지금 주 퀘스트 건너뛰기 (E 는 그대로 상호작용)
+      if (this.s.name === '개발자' && k('enter')) { this.devQueued = true; if (this.story.busy) this.story.ff = true; } // 개발자 모드: 엔터 = 지금 주 퀘스트 건너뛰기
       if (k('f')) this.interact(); // 상호작용은 F 만 (배틀그라운드식, 사용자 2026-12-07)
       if (k('tap')) this.hand();
       if (k('c', 'ㅊ')) this.photo.open();
@@ -1332,7 +1332,7 @@ export class Game {
       }
       case 'food': { // 동네 맛집 메뉴 하나 (맛집 수첩)
         const f = FOOD_SPOTS.find((o) => o.id === a.spot), m = f.menu.find((o) => o.name === a.dish);
-        const H = FOOD_HOURS[f.type], shut = !shopOpen(H, h) && !this.mainTurn('food', P.id) && this.story?.step?.on?.action !== 'food'; // 영업시간 밖이면 닫힘. 주 퀘스트·이야기 단계 차례면 연다 (mainTurn 규칙)
+        const H = f.hours || FOOD_HOURS[f.type], shut = !shopOpen(H, h) && !this.mainTurn('food', P.id) && this.story?.step?.on?.action !== 'food'; // 영업시간 밖이면 닫힘. 주 퀘스트·이야기 단계 차례면 연다 (mainTurn 규칙)
         return { label: `${m.icon || f.icon} ${m.name}`, sub: `${won(m.price)} · ${shut ? `문 닫음 (${fmtH(H[0])}~${fmtH(H[1] % 24)})` : '들어가기'}`, disabled: shut || s.money < m.price, shut: shut && H, onClick: async () => {
           const r = await runDiner(this, P, f, a.dish); // 가게 안 (facility.js): 메뉴판 → 주문 → 가게 놀이 → 계산
           if (r) this.eatFood(a.spot, r.dish);
@@ -1813,6 +1813,7 @@ export class Game {
   acceptSide(q) {
     this.s.sideOn = q.id;
     this.toast(`📌 서브 퀘스트 수락: ${q.title}`);
+    if (q.id === 'dungeon') { startDungeon(this); return; } // 후문던전은 수락하면 바로 회기역으로 (아이디어.md, 학교생활 앱·후문 F 단추와 같게)
     const d = this.sideDest(q);
     if (d) this.setDest(d); else this.refreshHUD();
     const kind = q.goal.did?.startsWith('meet_') ? q.goal.did.slice(5) : null; // 번개 퀘스트: 동기가 바로 휴대폰으로 연락 (chat.questInvite)
@@ -2366,7 +2367,7 @@ export class Game {
     if (view === 'grid') {
       html += gridHTML(list, { wd: this.weekday, m: Math.floor(this.minuteOfDay) });
       html += list.length ? `<div class="tt-list">${list.map((e) => `<div class="tt-item ${e.done ? 'done' : ''}"><div><b>${esc(e.name)}</b> <span class="tag ${/필/.test(e.kind) ? 'req' : ''}">${esc(e.kind)}</span> ${e.cr}학점<br><small>${daysText(e)} · ${esc(e.b)} ${esc(e.room)}</small></div>`
-        + `<div class="tt-side">${e.done ? `<span class="grade-s">${e.grade}</span>` : `<small>출석 ${e.att}/${heldOf(e, this.day, Math.floor(this.minuteOfDay))}${e.mid != null ? ` · 중간 ${e.mid}` : ''}</small>${pc ? `<button class="mini" data-drop="${e.key}">` : ''}취소</button>`}</div></div>`).join('')}</div>`
+        + `<div class="tt-side">${e.done ? `<span class="grade-s">${e.grade}</span>` : `<small>출석 ${e.att}/${heldOf(e, this.day, Math.floor(this.minuteOfDay))}${e.mid != null ? ` · 중간 ${e.mid}` : ''}</small>${pc ? `<button class="mini" data-drop="${e.key}">취소</button>` : ''}`}</div></div>`).join('')}</div>`
         : `<p class="muted" style="margin-top:10px">${pc ? '아직 담은 과목이 없어요. 수강신청 탭에서 과목을 담거나, 아래 추천 시간표 버튼을 눌러 보세요.' : '아직 신청한 과목이 없어요. 정문 앞 레드포스 PC방에서 수강신청을 해요.'}</p>`;
       if (!pc && list.length) html += PCNOTE;
       html += '<p class="muted small">교과목명, 학점, 개설 학년과 학기는 2026 대학요람 그대로이고 요일, 시각, 강의실은 게임이 정한 가상 배정이에요. 8주차 중간고사, 16주차 기말고사는 그 과목 수업 시간에 그 강의실에서 봐요. 성적은 기말고사 뒤에 나와요 (출석 20, 수업 퀴즈 10, 중간 35, 기말 35. 출석이 3/4 미만이면 F).</p>';

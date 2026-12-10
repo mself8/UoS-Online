@@ -235,7 +235,7 @@ export const PLACE_KNOW = {
 };
 
 // 끝낸 퀘스트(주·서브 id) → 카드
-export const QUEST_CARDS ={ club: 'jajuteo', jeonnong: 'field', fest: 'hall', q6: 'pond', jjajang: 'lawn', gym: 'wellness', volley: 'centennial', dorm: 'dorm', laptop: 'ithelp' };
+export const QUEST_CARDS ={ club: 'jajuteo', jeonnong: 'field', fest: 'natb', /* 대동제 무대는 자연과학관 앞 (사용자 2026-12-09) */ q6: 'pond', jjajang: 'lawn', gym: 'wellness', volley: 'centennial', dorm: 'dorm', laptop: 'ithelp' };
 // 끝낸 투어 칸(행동 종류, content.js goal.tour) → 카드
 export const TOUR_CARDS = { libseat: 'libseat', print: 'print', cafe: 'irum', clinic: 'clinic', lounge: 'lounge', cert: 'cert', post: 'post', scholar: 'scholar', nscholar: 'nscholar', bill: 'bill', teammeet: 'studyroom' };
 

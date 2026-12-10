@@ -218,7 +218,7 @@ export const FOOD_SPOTS = [
   { id: 'n1189862594', type: 'bar', name: '봉구비어 서울시립대점', kind: '맥주·호프', area: '정문 쪽', icon: '🍺', poi: '압구정봉구비어', cat: 'restaurant',
     menu: [{ name: '맥주', price: 12000, est: true }, { name: '뿅맥', icon: '🍺', price: 5000, est: true }] },
   // 공사판: 정문 앞 술집 (네이버 플레이스 37021094, 2026-12-06 조사). 매일 17:30~03:00, 지하 1층. 번개 모임 '공사판' (meetup.js)
-  { id: 'n37021094', type: 'bar', name: '이팔사팔공사팔 (공사판)', kind: '맥주·호프', area: '정문 쪽', icon: '🍲', poi: '이팔사팔공사팔(2842048)', cat: 'restaurant',
+  { id: 'n37021094', type: 'bar', name: '이팔사팔공사팔 (공사판)', kind: '맥주·호프', area: '정문 쪽', icon: '🍲', poi: '이팔사팔공사팔(2842048)', cat: 'restaurant', hours: [17.5, 27], // 위 조사 시간 (game.js 가 종류별 기본값보다 먼저 쓴다)
     menu: [{ name: '닭백숙', icon: '🍲', price: 15000 }, { name: '번데기탕', icon: '🥣', price: 4000 }, { name: '어묵탕', icon: '🍢', price: 5000 }] },
   { id: 'n916488048', type: 'bar', name: '간데메소주집', kind: '포장마차', area: '정문 쪽', icon: '🏮', poi: '간데메소주집', cat: 'restaurant',
     menu: [{ name: '옛날소세지', price: 9000 }, { name: '김치전', price: 9000 }] },

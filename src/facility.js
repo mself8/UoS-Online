@@ -100,7 +100,8 @@ function pay(S, total, { what = '', by = '카드' } = {}) {
 const letter = (c) => (/^([A-Z])\s*코너/.exec(c) || [])[1] || c.slice(0, 1);
 
 // ------------------------------------------------------------------ 학생식당 (식권 발매기 → 배식구 → 자리)
-const CAF_PHOTO = { sc1: '학생회관', sc2: '학생회관', irum: '100주년 기념관' };
+// 식당 안 사진 (사용자 2026-12-09 "학식 바탕에 실제 사진", 감사 2026-12-10). 자연과학관 식당은 안 사진이 없어 바탕 없이
+const CAF_PHOTO = { sc1: ['data/places/cafeteria.jpg', '학생식당 · 서울시립대학교'], sc2: ['data/places/ankan.jpg', '아느칸 · 네이버 블로그 honestbread'], irum: ['data/places/irumlounge.jpg', '이룸라운지 · 서울시립대학교'] };
 export async function runCafeteria(g, P, r) {
   const s = g.s, st = g.dining.status(r, g.day, g.hour);
   const corners = [];
@@ -108,8 +109,8 @@ export async function runCafeteria(g, P, r) {
   const all = [...new Set(MEALS.flatMap((m) => (st.day?.meals[m] || []).map((c) => c.c)))].sort();
   const later = (name) => { for (const m of MEALS) for (const c of st.day?.meals[m] || []) if (c.c === name && c.t && c.t[0] > g.hour) return `${m} ${fmtH(c.t[0])}부터`; return '오늘은 끝'; };
   const meal = st.open[0]?.meal;
-  const photo = { sc1: 'data/places/studenthall.jpg', sc2: 'data/places/studenthall.jpg', irum: 'data/places/centennial.jpg' }[r.id];
-  const res = await openScene(g, { title: `🍚 ${r.name}`, theme: 'caf', photo, credit: photo ? `바탕 사진: ${CAF_PHOTO[r.id]} · 서울시립대학교` : '' }, (S) => {
+  const [photo, credit] = CAF_PHOTO[r.id] || [];
+  const res = await openScene(g, { title: `🍚 ${r.name}`, theme: 'caf', photo, credit: photo ? `바탕 사진: ${credit}` : '' }, (S) => {
     let pick = null, sel = 0;
     const N = 4; // 코너 → 발매기 → 결제 → 배식구 (자리에 앉으면 haksik.js 장면)
     const boards = () => {

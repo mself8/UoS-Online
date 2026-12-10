@@ -1,5 +1,5 @@
 // 번개 모임 자리 (docs/구현계획.md 1-3 '모임 자리 — 테이블 장면', 2-B '19 삼겹살·파전 골목·봉구비어').
-// 단톡방(chat.js)에서 '콜!' 한 번개 시간에 그 가게 앞에서 E → 가게 안 작은 세트(cine.js setPiece)에서 동기들과 둘러앉는다.
+// 단톡방(chat.js)에서 '콜!' 한 번개 시간에 그 가게 앞에 가면 → 가게 안 작은 세트(cine.js setPiece)에서 동기들과 둘러앉는다.
 // 흐름: 가게 이름 자막 → 테이블을 천천히 도는 카메라, 말하는 사람 비추기 → (19) 고기 뒤집기 → 잔 받기(술·음료 고르기) → 건배 타이밍
 //   → 대화 고르기 → 술게임(주량 막대) → 단체 사진 → 계산(N빵) → 가게 앞으로, 두 시간 뒤.
 //   주량 막대가 차면 화면이 흔들리고 흐려지다 눈이 감기듯 암전 → 다음 날 아침 기숙사 (단톡방에 "어제 기억나?"와 흐릿한 사진)
@@ -688,10 +688,12 @@ export async function runMeetup(g, inv) {
   await choose(T.opts(A, B));
 
   // 술게임 (주량 막대): 모든 술자리에서 넷 가운데 하나 (drinkGame. 사용자 2026-12-10 19·파전·봉구비어에도 넣기로).
-  //   봉구비어에서 술을 마시면 반은 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서")
+  //   봉구비어에서 술을 마시면 반은 뿅맥 단계 고르기 (사용자 2026-12-07 "지금은 타이밍 맞추는 거밖에 없어서").
+  //   서브 퀘스트 '봉구비어 뿅맥'으로 온 날은 퀘스트 이름대로 늘 뿅맥 (감사 2026-12-10)
   let out = false;
   const G = { g, D, say, choose, who: inv.who, me: s.name, drinking, drinkName: m.drink };
-  if (m.table === 'beer' && drinking && Math.random() < 0.5) ({ v, out } = await ppm(G, v));
+  const ppmQuest = inv.kind === 'bonggu' && s.sideOn === 'bonggu' && s.side?.bonggu == null;
+  if (m.table === 'beer' && drinking && (ppmQuest || Math.random() < 0.5)) ({ v, out } = await ppm(G, v));
   else ({ v, out } = await drinkGame(G, v));
 
   if (m.raffle && !out) await raffle(G);
