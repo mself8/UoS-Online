@@ -55,12 +55,14 @@ export function gradeOfCourse(e, held) {
   if (attRate(e, held) < 0.75) return { total, grade: 'F', pts: 0, why: '출석 미달' };
   return { total, ...gradeOfTotal(total), why: '' };
 }
-// 시험 준비 정도 (0~1)
+// 정송윤 선배가 물려준 그 과목 교재가 가방에 있나 (서브 퀘스트 '선배한테 교재 받기', story_book.js)
+const hasBook = (s, e) => !!s.inv.oldbook && s.flags.book?.code === e.code;
+// 시험 준비 정도 (0~1). 물려받은 교재가 그 과목이면 +10% (사용자 2026-12-10 아이디어 "선배한테 강의 교재 혹은 책 받기")
 export function prepOf(g, e, held) {
   const s = g.s, day = g.day;
   const studied = (s.studyLog || []).filter((d) => d >= day - 7 && d <= day).length;
   const night = s.allnight === day ? 0.25 : 0;
-  return Math.min(1, 0.5 * attRate(e, held) + 0.5 * Math.min(1, studied / 3) + night);
+  return Math.min(1, 0.5 * attRate(e, held) + 0.5 * Math.min(1, studied / 3) + night + (hasBook(s, e) ? 0.1 : 0));
 }
 
 // ------------------------------------------------------------ 강의실 세트
@@ -269,7 +271,7 @@ export async function runExam(g, e, x, kind) {
   fp.look = true;
   await say([{ who: '교수님', text: '시간 다 됐습니다. 펜 내려놓고 답안지 뒤에서 앞으로 걷어 주세요.' },
     { who: 'me', text: right >= 4 ? '(생각보다 잘 본 것 같다!)' : right >= 2 ? '(반은 맞은 것 같은데…)' : '(망했다… 다음엔 꼭 공부해야지)' }]);
-  await D.caption(`${K.name} ${score}점`, { sub: `문제 ${right}/${QN} 정답 · 준비 ${Math.round(prep * 100)}%${s.allnight === g.day ? ' (밤샘 보너스)' : ''}`, ms: 2400 });
+  await D.caption(`${K.name} ${score}점`, { sub: `문제 ${right}/${QN} 정답 · 준비 ${Math.round(prep * 100)}%${s.allnight === g.day ? ' (밤샘 보너스)' : ''}${hasBook(s, e) ? ' (물려받은 교재)' : ''}`, ms: 2400 });
   await D.fade(true, { ms: 500 });
   D.end();
   g.advance(Math.max(30, x.s + x.dur - Math.floor(g.minuteOfDay)));

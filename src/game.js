@@ -66,9 +66,10 @@ import { checkAchievements, currentTitle, achievementsHTML, LEVEL_TITLES } from 
 import { profile, title as personTitle, KIND_LABEL } from './population.js';
 import { runTrace, traceOpen } from './story_trace.js';
 import { runFestPrep } from './story_festprep.js';
+import { runBook } from './story_book.js';
 import {
   COLLEGES, deptOf, SUBJECTS, QUIZ, PLACES, SHOPS, ITEMS, CATS, PEOPLE, MAIN_QUESTS, SIDE_QUESTS,
-  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, FOOD_HOURS, shopOpen, signPoi, ttCredits, bungeoSeason,
+  WISHES, SHOWS, MUSEUM_FACTS, VIEW_LINES, FOOD_SPOTS, FOOD_TYPES, FOOD_HOURS, shopOpen, signPoi, ttCredits, bungeoSeason, CAFES, cafeCount,
 } from './content.js';
 
 const SAVE_KEY = 'uos-online-save-v1';
@@ -89,7 +90,7 @@ export function hasSave() {
 // 서브 퀘스트 → 그 장소에 들어서면 바로 하는 행동 (game.sideArrive)
 // 주 퀘스트 parts 가운데 장소 행동으로 하는 칸: 행동 → [퀘스트 id, 칸 번호] (mainTurn)
 const MAIN_PART_ACT = { gohome: ['sem2', 0], career: ['sem2', 4], sugang: ['sem2', 1], audit: ['sem2', 2], major: ['sem2', 3], portal: ['termend', 1], vacation: ['vacation', 0], myroom: [['vacation', 1], ['sem2', 0]] }; // 메뉴로 하는 칸도 (사용자 2026-12-09 깜빡임 점검). 자취방 단추는 방학 '자취방 구하기'와 2학기 '첫 밤' 두 칸
-const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong', bungeo: 'bungeo', bikerace: 'bikerace' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10)
+const SIDE_ACT = { q6: 'wish', q7: 'view', gym: 'exercise', jjajang: 'jjajang', pool: 'pool', booth: 'photobooth', volley: 'volley', jobs: 'convjob', dorm: 'dormlife', laptop: 'ithelp', clubroom: 'rooms', council: 'rooms', tennis: 'tennis', bball: 'freethrow', kagong: 'kagong', bungeo: 'bungeo', bikerace: 'bikerace', cafe5: 'food' }; // 서브 퀘스트 → 도착하면 바로 하는 행동 (테니스·자유투도, 감사 2026-12-10). 카페 맛집은 그 카페 메뉴판
 // 고양이를 쓰다듬으면 머리 위로 떠오르는 하트 (사용자 2026-12-07 "고양이 쓰다듬으면 하트가 나오게")
 let heartTex = null;
 function heartTexture() {
@@ -1068,6 +1069,10 @@ export class Game {
     if (first) s.food[id] = this.day + 1;
     this.toast(`${m.icon || f.icon} ${m.name} ${f.type === 'bar' ? '짠!' : '냠냠!'}${treat ? ' (선배가 샀다)' : ''}`);
     if (first) { this.gainXP(15); setTimeout(() => this.toast(`📒 맛집 수첩에 ${f.name} 적음 (${Object.keys(s.food).length}/${FOOD_SPOTS.length}) · 경험치 +15`, 'gold'), 900); }
+    // 서브 퀘스트 '카페 맛집 5곳' (사용자 2026-12-10 아이디어 "카페 맛집 찾기"): 새 카페를 적으면 다음 카페로 길 안내, 다섯 곳째면 동기가 단톡방에 한마디
+    const nc = first && CAFES.has(id) ? cafeCount(s) : 0;
+    if (nc === 5 && s.side?.cafe5 == null && s.chat) this.chat.queue(s.t + 2, this.chat.friend(), '요즘 동네 카페 도는 중이라며? 다음엔 나도 데려가 ☕');
+    else if (nc && nc < 5 && s.sideOn === 'cafe5') { const d = this.sideDest(SIDE_QUESTS.find((o) => o.id === 'cafe5')); if (d) this.setDest(d); }
     this.emit('eat', 1); this.emit('food', 1); this.emit('action', { type: 'food', place: `food_${id}` });
     this.save();
   }
@@ -1858,12 +1863,16 @@ export class Game {
     if (q?.goal?.parts) return this.placeById[this.questParts(q).find((o) => !o.done)?.at] || null;
     if (q?.target?.startsWith('place:')) return this.placeById[q.target.slice(6)] || null;
     if (q?.target === 'deptb') return this.profs?.depts.find((D) => D.dept === this.deptName())?.P || this.placeById.changgong;
+    if (q?.target === 'cafe') { // 카페 맛집 5곳 (사용자 2026-12-10 아이디어 "카페 맛집 찾기"): 맛집 수첩에 아직 안 적은 가장 가까운 카페
+      const p = this.player.pos, d = (o) => Math.hypot(o.spot[0] - p.x, o.spot[1] - p.z);
+      return this.places.filter((o) => CAFES.has(o.food) && !this.s.food?.[o.food]).sort((a, b) => d(a) - d(b))[0] || null;
+    }
     return null;
   }
   sideDest(q) {
     const s = this.s, p = this.player.pos;
     let P = null;
-    if (q.goal?.parts || q.target?.startsWith('place:') || q.target === 'deptb') P = this.sidePlace(q);
+    if (q.goal?.parts || q.target?.startsWith('place:') || q.target === 'deptb' || q.target === 'cafe') P = this.sidePlace(q);
     else if (q.id === 'cc' && s.cc?.want && !s.cc.end) P = this.placeById[CC_STEPS[s.cc.seen]?.place]; // 씨씨: 약속이 잡혔으면 만날 곳 (QA 2026-12-09: 길 안내가 없어 만날 곳을 개인 메시지로만 알았다)
     else if (q.id === 'idplus') P = this.placeById[s.flags.idFood == null ? 'sc' : 'hq']; // 학생증 강화: 안 한 곳부터
     else if (q.target === 'dept') P = this.profs?.depts.find((D) => D.dept === this.deptName())?.P; // 학업설계상담: 우리 학과 건물 (교수님이 평일 낮에 그 둘레를 걷는다)
@@ -1988,6 +1997,7 @@ export class Game {
     if (q.id === 'deptnight') { runNight(this); return true; } // ○○인의 밤 (story_night.js, 사용자 2026-12-10)
     if (q.id === 'trace1918') { runTrace(this); return true; } // 1918년의 흔적: 지금 칸의 장소에서 그 장면 (story_trace.js)
     if (q.id === 'festprep') { runFestPrep(this); return true; } // 대동제 준비 (story_festprep.js)
+    if (q.id === 'oldbook') { runBook(this, P); return true; } // 선배한테 교재 받기: 중앙도서관 앞에서 정송윤 선배 (story_book.js, 사용자 2026-12-10)
     const a = P.actions.find((o) => o.type === SIDE_ACT[q.id]);
     if (!a) return true;
     const b = this.actionButton(P, a);
@@ -2527,7 +2537,8 @@ export class Game {
     ].concat(rows.map(([id, n]) => {
       const it = ITEMS[id] || { name: id, icon: '📦' };
       const u = it.use, hugged = u?.daily && s.fun?.hug === this.day;
-      const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : it.loan && s.flags.itLoan ? `반납일 ${dateOfDay(s.flags.itLoan.due).month}월 ${dateOfDay(s.flags.itLoan.due).date}일 · 학생회관 2층 IT Help Center` : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
+      const sub = it.lost ? '대학본부 분실물 센터에 맡겨 주세요' : it.loan && s.flags.itLoan ? `반납일 ${dateOfDay(s.flags.itLoan.due).month}월 ${dateOfDay(s.flags.itLoan.due).date}일 · 학생회관 2층 IT Help Center`
+        : it.book && s.flags.book ? `${s.flags.book.name} · 정송윤 선배가 물려줌 · 이 과목 시험 준비 +10%` : !u ? '' : u.daily ? (hugged ? '오늘은 이미 썼어요' : '하루 한 번') : u.focus ? '먹기 (다음 공부, 수업 경험치 1.5배)' : '사용하기';
       if (id === 'idcard') return { label: `${it.icon} ${it.name}`, sub: '눌러서 보기', keep: true, onClick: () => showIdCard(this) }; // 학생증 그림 (idcard.js)
       return { label: `${it.icon} ${it.name} × ${n}`, sub, disabled: !u || hugged, keep: true, onClick: () => this.useItem(id) };
     })));

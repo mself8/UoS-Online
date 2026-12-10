@@ -392,6 +392,7 @@ export const ITEMS = {
   idcard: { name: '학생증', icon: '🪪' },
   laptop: { name: '대여 노트북', icon: '💻', loan: true }, // IT Help Center 에서 30일 (s.flags.itLoan)
   tablet: { name: '대여 태블릿', icon: '📱', loan: true },
+  oldbook: { name: '물려받은 교재', icon: '📘', book: true }, // 정송윤 선배가 물려준 교재 (story_book.js). 과목은 s.flags.book, 그 과목 시험 준비 +10% (exam.js prepOf)
   // 주운 물건: 대학본부에 맡기면 사례 (분실물)
   lost_wallet: { name: '주운 지갑', icon: '👛', lost: true },
   lost_buds: { name: '주운 무선 이어폰', icon: '🎧', lost: true },
@@ -635,6 +636,9 @@ export const FOOD_TYPES = { food: '음식점', cafe: '카페', bar: '술집' };
 //   가게마다 실제 시간을 모아 두지 않아 종류별 기본값 [여는 시각, 닫는 시각]. 26 = 다음 날 새벽 2시
 export const FOOD_HOURS = { food: [10, 22], cafe: [9, 22], bar: [17, 26] };
 export const shopOpen = ([o, c], h) => (h >= o && h < c) || h + 24 < c;
+// 맛집 수첩(s.food)에 적은 카페 수: 서브 퀘스트 '카페 맛집 5곳' (사용자 2026-12-10 아이디어 "카페 맛집 찾기"). 음식점·술집은 세지 않는다
+export const CAFES = new Set(FOOD_SPOTS.filter((f) => f.type === 'cafe').map((f) => f.id));
+export const cafeCount = (s) => Object.keys(s.food || {}).filter((id) => CAFES.has(id)).length;
 PLACES.push(...FOOD_SPOTS.map((f) => ({ id: `food_${f.id}`, name: f.name, icon: f.icon, poi: { cat: f.cat || 'restaurant', name: f.poi, campus: false }, r: 7, food: f.id, actions: f.menu.map((m) => ({ type: 'food', spot: f.id, dish: m.name })) })));
 // 지도 자료(OSM) 점이 옛 자리에 있는 교내 시설: 이름·종류가 같은 점을 옮긴다 (addFoodPois 에서)
 //   서울시립대학교우체국(우편취급국): OSM 점은 학생회관 안 (45.7, -60.8)인데 지금은 자연과학관 1층 (사용자 2026-12-09 "최근 정보로는 학생회관이 아니라
@@ -655,6 +659,8 @@ export const signPoi = (data, P) => data.pois.find((o) => o.cat === P.sign.cat &
 const termWeek = (g) => Math.floor((g.day % 112) / 7) + 1;
 // 이번 학기에 담은 학점 (끝난 과목 빼고). 최소 9학점(courses.json rule.min, 학칙 제57조)을 채웠는지 볼 때 쓴다 (사용자 2026-12-09 "최소 학점은 채우도록 하자")
 export const ttCredits = (s) => s.tt.list.filter((e) => !e.done).reduce((a, e) => a + e.cr, 0);
+// 선배가 물려줄 교재의 과목 (서브 퀘스트 '선배한테 교재 받기', story_book.js): 이번 학기 내 시간표에서 전공 먼저, 없으면 첫 과목. 수강신청 전이면 null
+export const bookCourse = (s) => { const L = s.tt.list.filter((e) => !e.done); return L.find((e) => e.cat === 'major') || L[0] || null; };
 const ttDone = (g, k) => g.s.tt.list.length > 0 && g.s.tt.list.every((e) => e.done || (k && e[k] != null));
 const did = (type) => (g) => g.s.did?.[type] != null;
 
@@ -784,6 +790,12 @@ export const SIDE_QUESTS = [
   { id: 'bungeo', title: 'C.C.C 붕어빵', desc: '늦가을·겨울·초봄이면 학생회관 앞에 C.C.C 붕어빵 천막이 서요. 따끈한 붕어빵 하나 받아 먹어요 (무료)', goal: { action: 'bungeo' }, target: 'place:sc', now: (g) => bungeoSeason(g), reward: { xp: 20 } },
   // 따릉이 경주 (사용자 2026-12-10 아이디어.md "자전거 경주" 넣어줘): 정보기술관 따릉이 정류장에서 동기와 박물관 앞 정류장까지, 길 위 고리를 차례로 (bike_race.js)
   { id: 'bikerace', title: '따릉이 경주', desc: '정보기술관 따릉이 정류장에서 동기와 박물관 앞 정류장까지 경주해요. 길 위 고리를 차례로 지나가요', goal: { action: 'bikerace' }, target: 'place:bikerace', reward: { xp: 30 } },
+  // 선배한테 교재 받기 (사용자 2026-12-10 아이디어 "선배한테 강의 교재 혹은 책 받기", story_book.js): 수강신청을 마친 다음 날 정송윤 선배가 개인 톡 (chat.js).
+  //   중앙도서관 앞에 가면 바로 (game.sideArrive). 과목은 내 시간표에서 (bookCourse), 받은 교재는 가방에
+  { id: 'oldbook', title: '선배한테 교재 받기', desc: '수강신청을 마치면 정송윤 선배가 자기가 듣던 그 과목 교재를 물려준대요. 중앙도서관 앞에서 받아요 · 그 과목 시험 준비 +10%', goal: { action: 'oldbook' }, target: 'place:lib', now: (g) => !!bookCourse(g.s), reward: { xp: 20 } },
+  // 카페 맛집 5곳 (사용자 2026-12-10 아이디어 "카페 맛집 찾기"): 맛집 수첩 기록 가운데 카페만 센다 (cafeCount). 길 안내는 아직 안 간 가장 가까운 카페 (game.sidePlace 'cafe'),
+  //   가게 앞에 서면 그 가게 메뉴판으로 바로 (SIDE_ACT). 다섯 곳째에 동기가 단톡방에 한마디 (game.eatFood)
+  { id: 'cafe5', title: '카페 맛집 5곳', desc: '맛집 수첩에 동네 카페 다섯 곳을 적어요 · 아직 안 간 가장 가까운 카페로 길 안내', goal: { test: (g) => cafeCount(g.s) >= 5 }, target: 'cafe', reward: { xp: 30 } },
 ];
 
 export const WISHES = [

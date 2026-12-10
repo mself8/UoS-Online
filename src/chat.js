@@ -13,6 +13,7 @@ import { runBirthday } from './story_bday.js';
 import { nightName } from './story_night.js';
 import { drillNotices, syncDrillAction } from './story_army.js';
 import { eventOf, examWeek } from './events.js';
+import { ttCredits, bookCourse } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -224,6 +225,13 @@ export class Chat {
     //   개강 다음 날 전공책은 에타 책방에서 중고로 먼저, 첫 학기 3주차 수업이 어려우면 튜터링. 에타 자유게시판의 전공책 값·대출 예약 글을 읽고 쓴 말 (원문은 옮기지 않음)
     if (tday === 1) this.queue(base + 10 * 60 + 30, 'senior', d < TERM ? '전공책은 새로 사면 꽤 비싸! 에타 책방에 선배들이 쓰던 1학년 전공책을 싸게 올리니까 먼저 찾아봐 📚 도서관에서 빌려도 되는데 인기 있는 책은 예약이 밀려 ㅠ'
       : '이번 학기 전공책도 에타 책방부터 찾아봐! 지난 학기에 다 본 책은 책방에 올려서 팔아도 되고 ㅎㅎ', { dm: true, keep: true });
+    // 선배한테 교재 받기 (사용자 2026-12-10 아이디어 "선배한테 강의 교재 혹은 책 받기", story_book.js): 수강신청(9학점 이상)을 마친 다음 날 한 번.
+    //   과목은 내 시간표에서 (content.js bookCourse), s.flags.book 에 적어 두고 장면에서 같은 과목을 건넨다. 받으러 가는 건 서브 퀘스트로
+    const ob = !g.s.flags.book && g.s.side?.oldbook == null && ttCredits(g.s) >= g.catalog.rule.min && bookCourse(g.s);
+    if (ob) {
+      g.s.flags.book = { code: ob.code, name: ob.name };
+      this.queue(base + 11 * 60 + 30, 'senior', `수강신청 끝났지? 내가 듣던 ${ob.name} 교재 물려줄게 📚 시간 될 때 중앙도서관 앞으로 와! (Q → 서브 퀘스트 '선배한테 교재 받기')`, { dm: true, keep: true });
+    }
     // 첫 학기 3일째 와이파이, 5일째 LMS (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘")
     //   Member@UOS = 포털 아이디·비밀번호, 안드로이드는 EAP 방법 PEAP·2단계 인증 GTC https://cis.uos.ac.kr/ithelpdesk/html/network/wifi02.do?identified=anonymous
     //   LMS = uclass.uos.ac.kr, 앱은 '코스모스(Cosmos)'에서 학교 '서울시립대학교'를 고르고 포털 아이디로 https://cis.uos.ac.kr/ithelpdesk/html/started/foreign-sub8.do?identified=anonymous
