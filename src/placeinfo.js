@@ -2,6 +2,7 @@
 //   투어 한 칸이나 퀘스트를 끝내면 정송윤 선배가 개인톡으로 "실제로는 이렇게 하면 돼" 하고 보낸다 (game.js sendCard). 사진·정보는 서울시립대학교 공식 홈페이지에서 가져와 출처를 단다
 //   (사용자가 고른 1안 '학교 공식 사진'). 학교 밖 장소(회기역 등)는 사진 없이 정보만.
 //   PLACE_CARDS[key] = { name, img: data/places/ 사진(없으면 null), where 위치, hours 운영, steps 이용 절차, tip 한 줄, src 출처 주소, srcName 출처 이름, say 선배 말, pos F 창 사진 세로 위치 % }
+import { DEPT_OFFICES } from './professors_data.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 //   사진 © 서울시립대학교 (홈페이지·중앙도서관 홈페이지, 카드마다 실린 페이지를 src 로). 2026-12-08 조사.
@@ -471,4 +472,14 @@ export function placeMenuCard(keys, noPhoto = () => false, know = []) {
   // 맨 위 사진 바로 밑에 사진 출처 한 줄. 시설은 모두 접어 두고 이름만 (사용자 2026-12-09 "기본은 접힌 상태로")
   return `<div class="pm-card">${pic ? fig(pic, pic.imgOf || pic.name) + credit(pic.imgSrc ? { ...pic, src: null } : pic, '사진') : ''}`
     + cards.map((P) => (has(P) ? `<details><summary>📍 ${esc(P.name)}</summary>${info(P)}</details>` : '')).join('') + tip + '</div>';
+}
+
+// 학과 사무실 카드 'office:학과' (사용자 2026-12-10 "과마다 학과 사무실이 다를텐데 그거 반영해서 넣어줘"): 위치·출처는 professors_data.js DEPT_OFFICES,
+//   사진은 그 건물 사진. 하는 일: 장학금·복수전공 같은 학사 문의(환경공학부 누리집 "학사 일반 사항은(장학금, 교직이수, 복수전공 등) 학과사무실로 문의하세요"),
+//   학과에 내는 서류(인공지능융합대학 공지 '성적취득원 … 학과사무실 제출'), 공지는 학과 누리집. 운영 시간은 단과대학·학과 누리집. 단추는 errands.js officeAction
+for (const [dept, [b, where, src]] of Object.entries(DEPT_OFFICES)) {
+  const B = PLACE_CARDS[b];
+  PLACE_CARDS[`office:${dept}`] = { name: `${dept} 사무실`, img: B.img, imgSrc: B.imgSrc, imgSrcName: B.imgSrcName, imgOf: B.name, where, hours: '평일 09:00~18:00 (점심 12:00~13:00 쉼)',
+    tip: '장학금·복수전공 같은 학사 일을 물어보고, 학과에 낼 서류를 내는 곳이에요. 학과 공지는 학과 누리집에 올라와요.',
+    src, srcName: src.startsWith(U) ? '서울시립대학교 홈페이지' : '학과·단과대학 누리집', say: `${dept} 사무실 다녀왔지? 장학금이나 복수전공처럼 학과 일은 여기 물어보면 돼 📁` };
 }

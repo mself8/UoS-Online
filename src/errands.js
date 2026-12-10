@@ -5,6 +5,7 @@
 //   학생서비스센터·장학팀: 학생회관 2층 (학생이 서류를 내러 가장 많이 가는 곳)
 // 발급기 화면은 좌석 발권기(kiosk.js)와 같은 #ks 틀을 쓴다.
 import { wait } from './cine.js';
+import { DEPT_OFFICES } from './professors_data.js';
 
 const $ = (id) => document.getElementById(id);
 const won = (n) => `₩${n.toLocaleString('ko-KR')}`;
@@ -90,4 +91,22 @@ export function openPost(g) {
       g.refreshHUD(); g.save();
     },
   })));
+}
+
+// 우리 학과 사무실 (사용자 2026-12-10 "과마다 학과 사무실이 다를텐데 그거 반영해서 넣어줘", docs/아이디어.md 심부름 장소 '학과사무실'):
+//   학과마다 건물·호실이 다르다 (professors_data.js DEPT_OFFICES). 그 건물 F 창에 단추와 카드(placeinfo.js 'office:학과')가 생긴다 (game.deptButtons).
+//   평일 09~18시, 점심 12~13시 쉼. 주 퀘스트 '새내기 행정 투어' 칸이 남았으면 언제든 (game.mainTurn)
+export function officeOf(g) {
+  const dept = g.deptName(), [place, where] = DEPT_OFFICES[dept];
+  return { dept, place, where, key: `office:${dept}` };
+}
+export function officeAction(g, P, a) {
+  const o = officeOf(g), h = g.hour, open = g.mainTurn('deptoffice') || (g.weekday < 5 && h >= 9 && h < 18 && !(h >= 12 && h < 13));
+  return { label: a.label, sub: open ? `${o.where} · 학사 문의·서류 내기 · 10분` : '평일 09~18시 (점심 12~13시 쉼)', disabled: !open, onClick: () => {
+    g.advance(10);
+    g.toast(`📁 ${o.dept} 사무실(${o.where})에 들러 인사했어요. 장학금·복수전공 같은 학과 일은 여기서 물어봐요`, 'good');
+    g.emit('action', { type: 'deptoffice', place: P.id }); // 주 퀘스트 '새내기 행정 투어'
+    g.sendCard(o.key); // 정송윤 선배 개인톡 카드 (한 번)
+    g.refreshHUD(); g.save();
+  } };
 }

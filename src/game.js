@@ -6,7 +6,7 @@ import { makeBike } from './player.js';
 import { Dining, MEALS, fmtH, isMeal } from './dining.js';
 import { Catalog, clash, gridHTML, hm, WEEKDAYS, EARLY, LATE, COLORS } from './timetable.js';
 import { EXAM, examOf, heldOf, gradeOfCourse, runExam, runAllNight } from './exam.js';
-import { openCert, openPost, postOpen, CERT_FEE } from './errands.js';
+import { openCert, openPost, postOpen, CERT_FEE, officeOf, officeAction } from './errands.js';
 import { openNotices } from './notices.js';
 import { MT, runMT } from './story_mt.js';
 import { runSpeaking } from './speaking.js';
@@ -568,6 +568,7 @@ export class Game {
   }
   start() {
     this.inCampus = undefined; // 지역 제목 카드 (checkZones): 시작한 자리에선 띄우지 않는다
+    this.deptButtons();
     $('hud').classList.remove('hidden');
     if (this.input.isTouch) $('touch').classList.remove('hidden');
     this.rollDaily();
@@ -582,6 +583,13 @@ export class Game {
       this.toast(`${this.s.name}님, 서울시립대에 오신 걸 환영해요!`, 'gold');
       setTimeout(() => this.toast('정문 앞 선배에게 가서 F를 눌러 말을 걸어 보세요'), 1400);
     }
+  }
+  // 내 학과 단추를 그 건물에 둔다 (게임을 시작할 때마다. 다른 학과로 새로 입학하면 옛 단추는 지운다): 우리 학과 사무실 (errands.js, 사용자 2026-12-10).
+  //   장소의 actions 는 content.js PLACES 와 같은 배열이라 고치지 않고 새 배열로 바꾼다. card: 그 건물 F 창에 같이 보일 카드 (placeMenu)
+  deptButtons() {
+    const o = officeOf(this), add = (P, a) => { if (P) P.actions = [...P.actions, { ...a, dept: true }]; };
+    for (const P of this.places) if (P.actions.some((a) => a.dept)) P.actions = P.actions.filter((a) => !a.dept);
+    add(this.placeById[o.place], { type: 'deptoffice', label: `📁 ${o.dept} 사무실`, card: o.key });
   }
 
   // 처음 화면으로 (⚙️ 메뉴, 사용자 2026-12-04: "RPG 모드에서 메인화면으로 돌아갈 수 있는 기능"): 저장하고 게임을 멈춘 뒤
@@ -989,7 +997,7 @@ export class Game {
     const f = !multi && FOOD_SPOTS.find((o) => o.id === P.food), book = this.s.food || {};
     // 맨 위에 그 장소의 실제 사진·정보 (placeinfo.js placeMenuCard, 사용자 2026-12-08). 사진이 다른 건물 것이면 사진은 뺀다. 그 밑에 '알고 있나요?' 한 줄 (PLACE_KNOW)
     const own = list.flatMap((Q) => [].concat(Q.b || [])), blds = new Set(this.places.flatMap((Q) => [].concat(Q.b || [])));
-    const card = placeMenuCard(list.flatMap((Q) => PLACE_MENU_CARDS[Q.id] || []), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf), [...new Set(list.flatMap((Q) => PLACE_KNOW[Q.id] || []))]);
+    const card = placeMenuCard(list.flatMap((Q) => [...(PLACE_MENU_CARDS[Q.id] || []), ...Q.actions.flatMap((a) => a.card || [])]), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf), [...new Set(list.flatMap((Q) => PLACE_KNOW[Q.id] || []))]);
     const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
     this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${card}${food}<p class="muted small">${desc} ${this.timeText()}, 가진 돈 ${won(this.s.money)}</p>`, btns,
       { bg: shopBg(P.id)?.bg }); // 가게면 그 가게 사진을 흐리게 깐다 (사용자 2026-12-09). 건물 창(학생회관 등)은 안의 카페 사진을 깔지 않는다
@@ -1238,6 +1246,7 @@ export class Game {
         const open = postOpen(this);
         return { label: a.label, sub: open ? '편지 ₩500 · 등기 ₩2,900 · 소포 ₩2,700부터' : '평일 09:00~18:00에 열어요', disabled: !open, keep: true, onClick: () => openPost(this) };
       }
+      case 'deptoffice': return officeAction(this, P, a); // 우리 학과 사무실 (errands.js, 사용자 2026-12-10): 학과마다 다른 건물 (deptButtons)
       case 'scholar': { // 학생서비스센터 장학 창구: 평일 09~18시, 증명서를 뗀 뒤
         const open = this.mainTurn('scholar') || (this.weekday < 5 && h >= 9 && h < 18);
         return { label: a.label, sub: !open ? '평일 09:00~18:00에 열어요' : s.flags.cert ? '외부 장학 신청서 내기 · 10분' : '먼저 무인 증명서 발급기에서 재학증명서를 떼 오세요',
@@ -2014,6 +2023,7 @@ export class Game {
     }
     if (at === 'college') { const nc = this.nextClass(), P = nc && this.placeOfBuilding(nc.e.b); return P?.spot || null; } // 기말고사: 다음 수업 건물
     if (at === 'jong') { const inv = this.chat?.invite(); return inv?.kind === 'jong' && inv.st === 'go' ? this.placeById[placeOf(MEETS.jong)]?.spot || null : null; }
+    if (at === 'office') return this.placeById[officeOf(this).place]?.spot || null; // 행정 투어 '우리 학과 사무실': 학과마다 다른 건물 (errands.js)
     return this.placeById[at]?.spot || null;
   }
   // 개발자 모드 (사용자 2026-12-07: 새 게임 이름을 '개발자'로 하면 엔터만 눌러 주 퀘스트를 계속 깬다, 시험용).

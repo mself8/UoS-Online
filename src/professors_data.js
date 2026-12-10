@@ -500,3 +500,52 @@ export const PROF_DEPTS = {
     ["정성아", "지능형반도체전공 / 지능형 신호 처리, 엣지컴퓨팅, 측위, 레이더 센싱, 비지상네트워크", "자연과학관 311호", ""],
   ] },
 };
+
+// 학과 사무실 (사용자 2026-12-10 "과마다 학과 사무실이 다를텐데 그거 반영해서 넣어줘"): 학과 → [게임 장소 id, 위치, 출처].
+//   각 학과·단과대학 누리집의 '학과사무실' 칸 (2026-12-10 조사). 층은 학교 '강의실 사용 신청' 안내의 학부·과별 위치 표로 채웠다
+//   (https://www.uos.ac.kr/kor/html/life/facility/booking-guide/booking-guide.do). 호실 앞의 건물 번호(15-503 의 15)는 뺐다.
+//   호실을 못 찾은 다섯 곳(전자전기컴퓨터공학부·기계정보공학과·토목공학과·건축학부(건축학)·조경학과)은 위치 표의 건물·층만 적는다.
+//   운영은 평일 09:00~18:00, 점심 12:00~13:00 (단과대학·학과 누리집). errands.js(학과 사무실 단추)·placeinfo.js(카드)가 쓴다
+const ENG_FAC = 'https://engineering.uos.ac.kr/engineering/intro/facilities.do', HUM_FAC = 'https://liberalarts.uos.ac.kr/liberalarts/intro/facilities.do';
+const BOOKING = 'https://www.uos.ac.kr/kor/html/life/facility/booking-guide/booking-guide.do';
+export const DEPT_OFFICES = {
+  '행정학과': ['c21', '21세기관 2층 215호', 'https://social.uos.ac.kr/social/main.do?cate_id2=000100002'],
+  '국제관계학과': ['c21', '21세기관 2층 213호', 'https://social.uos.ac.kr/social/main.do?cate_id2=000010055'],
+  '경제학부': ['mirae', '미래관 5층 504호', 'https://econ.uos.ac.kr/about-us'],
+  '사회복지학과': ['c21', '21세기관 4층 406호', 'https://social.uos.ac.kr/social/main.do?cate_id2=000010072'],
+  '세무학과': ['c21', '21세기관 4층 411호', 'https://social.uos.ac.kr/social/main.do?cate_id2=000100074'],
+  '경영학부': ['mirae', '미래관 5층 506호', 'https://biz.uos.ac.kr/biz/web/main'],
+  '전자전기컴퓨터공학부': ['it', '정보기술관 4층', ENG_FAC],
+  '화학공학과': ['fusion', '시대융합관 3층 308호', 'https://cheme.uos.ac.kr/'],
+  '기계정보공학과': ['scitech', '과학기술관 4층', ENG_FAC],
+  '신소재공학과': ['scitech', '과학기술관 5층 516호', 'https://engineering.uos.ac.kr/engineering/depart/mat/introduct.do'],
+  '토목공학과': ['civil', '건설공학관 3층', ENG_FAC],
+  '영어영문학과': ['humb', '인문학관 3층 5321호', HUM_FAC],
+  '국어국문학과': ['humb', '인문학관 2층 5217호', HUM_FAC],
+  '국사학과': ['humb', '인문학관 4층 5427호', HUM_FAC],
+  '철학과': ['humb', '인문학관 4층 5419호', HUM_FAC],
+  '중국어문화학과': ['humb', '인문학관 2층 5216호', HUM_FAC],
+  '수학과': ['mirae', '미래관 8층 812호', 'https://science.uos.ac.kr/science/main.do?cate_id2=000010064'],
+  '통계학과': ['mirae', '미래관 7층 708호', 'https://science.uos.ac.kr/science/main.do?cate_id2=000010063'],
+  '물리학과': ['scitech', '과학기술관 2층 217호', 'https://science.uos.ac.kr/science/main.do?cate_id2=000010065'],
+  '생명과학과': ['fusion', '시대융합관 1층 115호', 'https://lifesci.uos.ac.kr/'],
+  '환경원예학과': ['natb', '자연과학관 4층 411호', 'https://science.uos.ac.kr/science/main.do?cate_id2=000010062'],
+  '융합응용화학과': ['natb', '자연과학관 5층 512호', 'https://science.uos.ac.kr/science/main.do?cate_id2=000010086'],
+  '건축학부(건축공학)': ['civil', '건설공학관 4층 401호', 'https://www.uos.ac.kr/urbansciences/ae/main.do'],
+  '건축학부(건축학)': ['civil', '건설공학관 4층', BOOKING],
+  '도시공학과': ['baebong', '배봉관 3층 6305호', 'https://www.uos.ac.kr/urbansciences/urban/main.do'],
+  '교통공학과': ['c21', '21세기관 5층 503호', 'https://www.uos.ac.kr/urbansciences/transport/main.do'],
+  '조경학과': ['baebong', '배봉관 2층', 'https://www.uos.ac.kr/urbansciences/lauos/main.do'],
+  '도시행정학과': ['c21', '21세기관 4층 404호', 'https://www.uos.ac.kr/urbansciences/urbanadmin/main.do'],
+  '도시사회학과': ['c21', '21세기관 4층 409호', 'https://www.uos.ac.kr/urbansciences/usocio/main.do'],
+  '공간정보공학과': ['c21', '21세기관 6층 602호', 'https://www.uos.ac.kr/urbansciences/geoinfo/main.do'],
+  '환경공학부': ['fusion', '시대융합관 4층 406호', 'https://enveng.uos.ac.kr/'],
+  '음악학과': ['music', '음악관 지하 1층 B101호', 'https://www.uos.ac.kr/artandsport/music/main.do'],
+  '디자인학과': ['art', '조형관 4층 406호', 'https://www.uos.ac.kr/artandsport/design/main.do'],
+  '조각학과': ['art', '조형관 114호', 'https://www.uos.ac.kr/artandsport/sculpture/main.do'],
+  '스포츠과학과': ['centennial', '100주년기념관 나동 8층 813호', 'https://sports.uos.ac.kr/sports/web/contents/SPORTS_ABOUT_05'],
+  '자유전공학부': ['changgong', '창공관 3층 311호', 'https://libe.uos.ac.kr/'],
+  '컴퓨터과학부': ['it', '정보기술관 2층 202호', 'https://ai.uos.ac.kr/aiuos/web/main?id=cs'],
+  '인공지능학과': ['changgong', '창공관 415호', 'https://ai.uos.ac.kr/aiuos/web/main?id=ai'],
+  '첨단융합학부': ['centennial', '100주년기념관 212호', 'https://ai.uos.ac.kr/aiuos/web/main?id=afs'],
+};
