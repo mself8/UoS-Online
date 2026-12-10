@@ -55,6 +55,33 @@ export const LEVELS = [
     reroute: [[[11, -61], [13.6, -66.2]]], // OSM 보행로 두 길이 만나는 점(벽돌길보다 3m 서쪽, 비탈 중간)을 계단 위 끝으로
   },
   {
+    // 학생회관 북서 계단: 대로 쪽 회색 마당 → 위 칸 → 붉은 벽돌 층계참 → 아래 칸 → 학생회관 서쪽 벽돌 광장 (사용자 2026-12-10 "사진보다 짧고 완만하다", 사진 IMG_6853·6854:
+    // 화강석 위 칸 여덟 단쯤, 화강석 테두리 벽돌 층계참, 아래 칸 한두 단, 위 칸 가운데보다 서쪽에 검은 쇠 난간과 살대, 서쪽 옆은 낮은 화강석 턱 너머 연두색 철망 울).
+    // 계단 자리는 수치지형도 C039 (위 칸 z -103.7 ~ -100.7 폭 5.5m, 아래 칸 z -99.3 ~ -97.4 폭 6.6m). 전에는 땅 비탈에 칠한 계단 줄뿐이었다.
+    // 높이: 등고선대로면 대로 쪽 마당(16.3)과 광장(15.5) 차이가 0.8m 라 단이 다섯이 안 된다 → 계단 위 끝 마당을 0.3m 올리고(대로에서 6m 오르막) 층계참은 광장 + 0.2.
+    //   위 칸 여섯 단(15cm), 아래 칸 두 단. 층계참 깊이는 1.7m (지형 구멍 띠가 1.5m 라 그보다 얕으면 격자 비탈이 판 위로 비친다)
+    // grid: 철망 울 잔디 북쪽 격자점은 올린 마당 쪽으로 (계단 서쪽 잔디가 계단을 따라 내려가는 사진처럼, 마당 서쪽 가 턱도 낮게),
+    //   층계참 양옆 격자점은 층계참 높이로 (15.85 그대로면 계단 양옆 비탈이 첫 단보다 높아 첫 단이 0.3m 로 솟았다)
+    name: '학생회관 북서 계단 층계참', level: 15.7, color: '#9c7766', open: true,
+    grid: [[10, -105, 16.45], [10, -100, 15.7], [20, -100, 15.7]],
+    pts: [[11.9, -100.7], [17.4, -100.7], [18.6, -99.0], [11.9, -99.0]],
+    stairs: [
+      { a: [14.7, -100.7], b: [14.75, -103.7], w: 5.5, cheekH: 0.3, midRail: -1.0, name: '학생회관 북서 계단' },
+      { a: [15.15, -97.4], b: [15.15, -99.0], w: 6.6, cheeks: false, name: '학생회관 북서 계단' },
+    ],
+  },
+  {
+    // 그 위 끝 마당 (대로 쪽 회색 마당 남쪽 끝, world.js PLAZA_ADD): 윗면은 땅 그림 그대로 (회색 마당 칠).
+    // 격자점 (15,-105) 를 품지 않게 얕게 (그 점이 마당 높이로 오르면 계단 양옆 비탈이 첫 단 위로 솟는다). 경사로 판이면 맨 윗단 앞에 쇠 난간이 선다
+    name: '학생회관 북서 계단 위', level: 16.6, open: true, groundTop: true,
+    pts: [[12.05, -104.95], [18.1, -104.95], [18.1, -103.7], [12.0, -103.7]],
+  },
+  {
+    // 대로(16.3)에서 그 마당으로 오르는 회색 마당 (6m, 4.5%, b 너머는 평평)
+    name: '학생회관 북서 계단 위 오르막', ramp: { a: [15.0, -112.0], b: [15.0, -106.0], y1: 16.6 }, open: true, groundTop: true,
+    pts: [[12.3, -112.0], [17.9, -112.0], [18.1, -104.95], [12.05, -104.95]],
+  },
+  {
     // 인문학관 서쪽 정문 길 (위키미디어 '서울시립대학교 인문학관.jpg' 2011, 서쪽 큰 보도에서 동쪽으로 정문을 봄): 보도 → 벽돌 계단 세 단 → 양옆이 길보다 높은
     // 벽돌 화단(관목)인 벽돌 길 → 계단 네다섯 단 → 정문 앞 벽돌 마당 → 현관. 캠퍼스맵 5번 사진: 정문 앞 마당 서쪽 끝에서 계단이 내려가고, 현관은 마당보다 두세 단 위.
     // 수치지형도 37705063 계단 C039 …133 (x 97.2 ~ 98.6, z -86 ~ -89.8, 폭 4), …138 (x 119.3 ~ 120.7, z -85.2 ~ -89.1), …130 (x 100 ~ 102.1, z -84.8 ~ -84.1: 남쪽 정원 띠로).
@@ -338,7 +365,7 @@ export function buildLevels(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [];
   if (!G) return { group, surfaces, colliders };
   const H = (x, z) => terrain.heightAt(x, z);
-  const slabs = {}, wall = [], walls = {}, hedge = [], stepBy = {}, rail = [], groundSlabs = [], nose = []; // groundSlabs: 땅 그림 윗면 (world.js 가 땅 재질로)
+  const slabs = {}, wall = [], walls = {}, hedge = [], stepBy = {}, rail = [], groundSlabs = [], nose = [], midRail = []; // groundSlabs: 땅 그림 윗면 (world.js 가 땅 재질로)
   const quad = (list, a, b, c, d) => { // 네 점(시계 반대로 바깥에서 볼 때)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
@@ -477,10 +504,20 @@ export function buildLevels(G, terrain, opts = {}) {
         const u0 = k * tread, u1 = (k + 1) * tread, ya = y0 + rise * (k + 1);
         const [cx, cz] = P((u0 + u1) / 2, v);
         const gl = Math.min(H(...P(u0, v)), H(...P(u1, v)));
-        boxAt(s.S.wall ? (walls[s.S.wall] ||= []) : wall, cx, cz, d[0], d[1], 0.3, tread + 0.01, Math.min(gl, ya) - 0.4, ya + 0.9); // S.wall: 옆 벽 색
+        boxAt(s.S.wall ? (walls[s.S.wall] ||= []) : wall, cx, cz, d[0], d[1], 0.3, tread + 0.01, Math.min(gl, ya) - 0.4, ya + (s.S.cheekH ?? 0.9)); // S.wall: 옆 벽 색, S.cheekH: 단 위 높이
       }
       const a = P(0, v), b = P(len, v);
       strip(a[0], a[1], b[0], b[1], n[0] * side, n[1] * side, 0.3, y1 + 1);
+    }
+    // 계단 안 쇠 난간 (S.midRail: 가운데 선에서 n 쪽으로 떨어진 거리, 학생회관 북서 계단 사진 IMG_6853): 단 앞 모서리 선 위 0.85m 손잡이, 0.2m 마다 살대,
+    // 양 끝 기둥. 사람은 못 지나가게 얇은 충돌 띠 (걷는 길 그물의 계단 선은 가운데라 닿지 않는다)
+    if (s.S.midRail !== undefined) {
+      const v = s.S.midRail, u0 = 0.12, u1 = len - 0.12, yr = (u) => y0 + rise * (1 + u / tread) + 0.85, top = (u) => y0 + rise * (Math.min(steps - 1, Math.floor(u / tread)) + 1);
+      const A = P(u0, v), B = P(u1, v);
+      midRail.push({ A, B, ya: yr(u0), yb: yr(u1), posts: [[...A, top(u0), yr(u0)], [...B, top(u1), yr(u1)]], bars: [] });
+      for (let u = u0 + 0.2; u < u1 - 0.1; u += 0.2) { const [x, z] = P(u, v); midRail.at(-1).bars.push([x, z, top(u), yr(u)]); }
+      const c0 = P(0, v - 0.06), c1 = P(len, v - 0.06);
+      strip(c0[0], c0[1], c1[0], c1[1], n[0], n[1], 0.12, y1 + 1);
     }
   }
   const add = (list, mat, name) => {
@@ -498,6 +535,15 @@ export function buildLevels(G, terrain, opts = {}) {
       const bar = new THREE.BoxGeometry(Math.hypot(L, y1 - y0) + 0.02, hh > 1 ? 0.05 : 0.03, hh > 1 ? 0.05 : 0.03);
       bar.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, Math.atan2(-dz, dx), pitch, 'YZX')).setPosition((x0 + x1) / 2, (y0 + y1) / 2 + hh, (z0 + z1) / 2));
       iron.push(bar);
+    }
+  }
+  for (const R of midRail) { // 계단 안 난간: 기울어진 손잡이, 살대, 양 끝 기둥
+    const L = Math.hypot(R.B[0] - R.A[0], R.B[1] - R.A[1]), dx = (R.B[0] - R.A[0]) / L, dz = (R.B[1] - R.A[1]) / L;
+    const bar = new THREE.BoxGeometry(Math.hypot(L, R.yb - R.ya) + 0.05, 0.045, 0.045);
+    bar.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, Math.atan2(-dz, dx), Math.atan2(R.yb - R.ya, L), 'YZX')).setPosition((R.A[0] + R.B[0]) / 2, (R.ya + R.yb) / 2, (R.A[1] + R.B[1]) / 2));
+    iron.push(bar);
+    for (const [x, z, y0, y1, r] of [...R.posts.map((p) => [...p, 0.025]), ...R.bars.map((p) => [...p, 0.011])]) {
+      const c = new THREE.CylinderGeometry(r, r, y1 - y0 + 0.02, r > 0.02 ? 8 : 5); c.translate(x, (y0 + y1) / 2, z); iron.push(c);
     }
   }
   add(iron, new THREE.MeshStandardMaterial({ color: '#3b4046', roughness: 0.5, metalness: 0.5 }), '난간');
