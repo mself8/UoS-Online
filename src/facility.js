@@ -100,8 +100,10 @@ function pay(S, total, { what = '', by = '카드' } = {}) {
 const letter = (c) => (/^([A-Z])\s*코너/.exec(c) || [])[1] || c.slice(0, 1);
 
 // ------------------------------------------------------------------ 학생식당 (식권 발매기 → 배식구 → 자리)
-// 식당 안 사진 (사용자 2026-12-09 "학식 바탕에 실제 사진", 감사 2026-12-10). 자연과학관 식당은 안 사진이 없어 바탕 없이
-const CAF_PHOTO = { sc1: ['data/places/cafeteria.jpg', '학생식당 · 서울시립대학교'], sc2: ['data/places/ankan.jpg', '아느칸 · 네이버 블로그 honestbread'], irum: ['data/places/irumlounge.jpg', '이룸라운지 · 서울시립대학교'] };
+// 식당 안 사진 (사용자 2026-12-09 "학식 바탕에 실제 사진", 감사 2026-12-10). 자연과학관 식당은 서울시립대신문 2023-03-02 기사 사진
+//   (사용자 2026-12-10 "자과관 사진 없어? 서칭 ㄱㄱ", 학교 누리집·갤러리엔 안 사진이 없다. 얼굴은 모자이크)
+const CAF_PHOTO = { sc1: ['data/places/cafeteria.jpg', '학생식당 · 서울시립대학교'], sc2: ['data/places/ankan.jpg', '아느칸 · 네이버 블로그 honestbread'], irum: ['data/places/irumlounge.jpg', '이룸라운지 · 서울시립대학교'],
+  nat: ['data/places/natfood.jpg', '자연과학관 식당 · 서울시립대신문'] };
 export async function runCafeteria(g, P, r) {
   const s = g.s, st = g.dining.status(r, g.day, g.hour);
   const corners = [];

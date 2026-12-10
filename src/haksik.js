@@ -98,9 +98,9 @@ function windowTex(h, o = {}) { // 창밖: 때에 따라 낮 하늘·노을, 흐
     if (o.tint) { x.fillStyle = o.tint; x.fillRect(0, 0, w, hh); }
   });
 }
-function signTex(text, bg, fg, w = 512, h = 96) { // 간판·표지 (글이 길면 글자를 줄여 너비에 맞춘다)
+function signTex(text, bg, fg, w = 512, h = 96) { // 간판·표지 (글이 길면 글자를 줄여 너비에 맞춘다). bg 가 없으면 글씨만 (바탕 투명)
   return canvasTex(w, h, (x) => {
-    x.fillStyle = bg; x.fillRect(0, 0, w, h);
+    if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, h); }
     const font = (px) => { x.font = `700 ${px}px ${FONT}`; return px; };
     const px = font(Math.round(h * 0.52)), tw = x.measureText(text).width;
     if (tw > w * 0.9) font(Math.floor((px * w * 0.9) / tw));
@@ -126,7 +126,7 @@ const bowl = (B, x, z, r, h, col, y0) => { // 그릇: 열린 원통과 바닥 (�
   B.add(new THREE.CircleGeometry(r * 0.72, 18).rotateX(-Math.PI / 2).translate(x, y0 + 0.001, z), col);
 };
 
-// 내 식판·명석이 식판 (앞이 +z). style: white 학생식당 흰 칸 식판, steel 자연과학관 스테인리스 칸 식판, plate 아느칸 양식 접시, bowls 이룸라운지 그릇 쟁반
+// 내 식판·명석이 식판 (앞이 +z). style: white 학생식당·자연과학관 흰 칸 식판, plate 아느칸 양식 접시, bowls 이룸라운지 그릇 쟁반
 // food = 먹을수록 줄어드는 것 { m, kind: 'pile' 쌓인 것 | 'soup' 국물 면 | 'bit' 하나씩 없어지는 것(김밥), y, dep }
 function mealTray(c, mats, style) {
   const grp = new THREE.Group(), B = Boxes(), food = [];
@@ -202,8 +202,8 @@ function mealTray(c, mats, style) {
     if (rest[0]) put(hemi(0.05, 1.3, 0.5, 1), tone(rest[0]), -0.085, T + 0.012, -0.075);
     bowl(B, 0.115, -0.08, 0.045, 0.03, '#f6f5f1', T);
     if (rest[1]) put(hemi(0.038, 1, 0.5, 1), tone(rest[1]), 0.115, T + 0.02, -0.08);
-  } else { // 칸 식판 (학생식당 흰 플라스틱, 자연과학관 스테인리스): 앞줄 밥·국, 뒷줄 반찬 셋
-    const [TR, WELL, BOWL] = style === 'steel' ? ['#c3c8cd', '#b2b7bd', '#ccd1d5'] : ['#f5f5f1', '#e4e4de', '#f8f8f5'];
+  } else { // 칸 식판 (흰 플라스틱): 앞줄 밥·국, 뒷줄 반찬 셋
+    const [TR, WELL, BOWL] = ['#f5f5f1', '#e4e4de', '#f8f8f5'];
     B.box(0.42, T, 0.31, 0, T / 2, 0, TR);
     for (const [w, d, x, z] of [[0.17, 0.125, -0.1, 0.072], [0.14, 0.1, -0.125, -0.082], [0.11, 0.1, 0.012, -0.082], [0.1, 0.1, 0.138, -0.082]]) B.box(w, 0.002, d, x, T + 0.001, z, WELL);
     put(hemi(0.058, 1.25, 0.62, 0.9), '#f7f5ef', -0.1, T + 0.002, 0.072); // 밥
@@ -235,7 +235,7 @@ function dinerTray(B, x, z, r, style) { // 다른 학생 앞 식판 (움직이�
     B.box(0.06, 0.022, 0.045, x - 0.03, y + 0.03, z - 0.06, '#d4e5a2');
     return;
   }
-  B.box(0.4, 0.016, 0.3, x, y, z, style === 'bowls' ? '#3e3a35' : style === 'steel' ? '#c3c8cd' : '#f3f3ef');
+  B.box(0.4, 0.016, 0.3, x, y, z, style === 'bowls' ? '#3e3a35' : '#f3f3ef');
   if (style === 'bowls') {
     for (const [dx, dz, rad] of [[-0.1, 0.07, 0.05], [0.1, 0.07, 0.055], [-0.085, -0.075, 0.07], [0.115, -0.08, 0.042]]) {
       B.add(new THREE.CylinderGeometry(rad, rad * 0.75, 0.035, 14).translate(x + dx, y + 0.025, z + dz), '#f6f5f1');
@@ -542,30 +542,43 @@ function roomIrum({ g, add, B, Wb, C, r, stand }) {
 }
 
 // ------------------------------------------------------------ 자연과학관 1층 식당 (nat)
-// 안쪽 사진이 없다 (학교 누리집·검색에도 없음). 한식 백반 한 가지를 내는 오래된 건물의 작은 학교 구내식당으로 지었다: 연녹색 비닐 타일 바닥,
-//   텍스 천장과 형광등, 아이보리 벽에 연녹색 징두리, 스테인리스 배식대와 식판 미끄럼대·유리 가림막, 화이트보드 '오늘의 메뉴', 벽시계, 정수기, 퇴식구,
-//   긴 흰 테이블과 파란 플라스틱 의자, 스테인리스 칸 식판, 흰 가운 입은 학생. 창은 건물 바깥 사진 (data/places/natb.jpg: 담쟁이 덮인 붉은 벽돌,
-//   초록빛 유리)을 따라 초록빛이고 가장자리에 담쟁이가 비친다
+// 모습 근거: 서울시립대신문 2023-03-02 기사 사진 (data/places/natfood.jpg, press.uos.ac.kr idxno=13565, 사용자 2026-12-10 "자과관 사진 없어? 서칭 ㄱㄱ"):
+//   윤나는 베이지 큰 타일 바닥, 흰 평천장에 둥근 매입등과 천장형 에어컨, 가로 나무 판 벽에 흰 글씨 '빈그릇 놓는곳', 붉은 벽돌 벽에 검은 틀의 높은 창,
+//   짙은 나무 붙박이 선반과 작은 화분 (선반의 둥근 흰 것은 시계로 그렸다), 가운데 반찬 배식대 (짙은 나무결 몸통, 스테인리스 상판의 반찬 칸,
+//   둥근 유리 덮개와 스테인리스 기둥), 뒤 배식대의 유리와 그 위 벽의 파란 화면 둘, 둘씩 붙인 꿀색 나무 테이블과 크림색 천 의자, 흰 식판.
+//   사진에 안 보이는 주방·정수기는 전처럼 두고, 창밖은 건물 바깥 사진 (data/places/natb.jpg: 담쟁이 덮인 붉은 벽돌, 초록빛 유리)을 따른다
 const NAT_STAFF = { shirt: '#f2f2ee', inner: '#f2f2ee', pants: '#3a3d42', hair: '#f4f4f2', hairStyle: 4, outer: 0, bag: null };
-function tbarTex(rx, ry) { // 텍스 천장: 60cm 판, 회색 T바, 작은 구멍 무늬
-  const t = canvasTex(64, 64, (x, w, h) => {
-    x.fillStyle = '#ecebe5'; x.fillRect(0, 0, w, h);
-    const r = rnd(8);
-    x.fillStyle = 'rgba(120,118,110,.3)'; for (let i = 0; i < 60; i++) x.fillRect(r() * w, r() * h, 1, 1);
-    x.fillStyle = '#c8c5bc'; x.fillRect(0, 0, w, 2); x.fillRect(0, 0, 2, h);
+function redBrickTex() { // 붉은 벽돌 (그림 하나 = 1m × 1m): 25cm × 6cm 벽돌을 반씩 엇갈려 쌓음, 회색 줄눈
+  const t = canvasTex(256, 256, (x) => {
+    x.fillStyle = '#b3a99c'; x.fillRect(0, 0, 256, 256);
+    const r = rnd(12), C = ['#9b5a45', '#8c4f3d', '#a6644d', '#83483a', '#9f6853'];
+    for (let j = 0; j < 16; j++) for (let i = -1; i < 4; i++) { x.fillStyle = C[Math.floor(r() * C.length)]; x.fillRect(i * 64 + (j % 2) * 32 + 1, j * 16 + 1, 62, 14); }
   });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-function boardTex(c) { // 화이트보드: 오늘의 메뉴 (산 백반의 반찬), 값
-  return canvasTex(512, 256, (x, w, h) => {
-    x.fillStyle = '#b9bdc2'; x.fillRect(0, 0, w, h);
-    x.fillStyle = '#fbfbf8'; x.fillRect(10, 10, w - 20, h - 20);
+function plankTex() { // 가로 나무 판 벽 (그림 하나 = 1m × 1m): 12.5cm 판 여덟 줄, 판마다 조금 다른 색, 결, 이음
+  const t = canvasTex(256, 256, (x) => {
+    const r = rnd(6), C = ['#b98d5e', '#ab7f51', '#c39868', '#a57a4d'];
+    for (let j = 0; j < 8; j++) {
+      x.fillStyle = C[Math.floor(r() * C.length)]; x.fillRect(0, j * 32, 256, 32);
+      for (let k = 0; k < 5; k++) { x.fillStyle = `rgba(110,74,40,${(0.08 + r() * 0.1).toFixed(3)})`; x.fillRect(0, j * 32 + 3 + r() * 26, 256, 1); }
+      x.fillStyle = 'rgba(80,54,30,.6)'; x.fillRect(0, j * 32, 256, 2); x.fillRect(Math.floor(r() * 254), j * 32, 2, 32);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function menuTex(c) { // 배식대 위 파란 화면: 오늘의 메뉴 (산 백반의 반찬), 값
+  return canvasTex(512, 288, (x, w, h) => {
+    const gr = x.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#1b5fae'); gr.addColorStop(1, '#2a8fcf');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h);
     x.textBaseline = 'top';
-    x.fillStyle = '#c0392b'; x.font = `700 36px ${FONT}`; x.fillText('오늘의 메뉴', 34, 24);
-    x.fillStyle = '#222'; x.font = `700 32px ${FONT}`; x.textAlign = 'right'; x.fillText(won(c.p), w - 34, 26); x.textAlign = 'left';
-    x.fillStyle = '#1f3c88'; x.font = `500 31px ${FONT}`;
-    c.menu.filter((m) => !/;|국산|원산지/.test(m)).slice(0, 4).forEach((m, i) => x.fillText(`· ${m}`, 44, 80 + i * 40));
+    x.fillStyle = '#ffffff'; x.font = `700 38px ${FONT}`; x.fillText('오늘의 메뉴', 30, 24);
+    x.fillStyle = '#ffe27a'; x.font = `700 34px ${FONT}`; x.textAlign = 'right'; x.fillText(won(c.p), w - 30, 26); x.textAlign = 'left';
+    x.fillStyle = '#eaf4ff'; x.font = `500 31px ${FONT}`;
+    c.menu.filter((m) => !/;|국산|원산지/.test(m)).slice(0, 5).forEach((m, i) => x.fillText(`· ${m}`, 40, 84 + i * 39));
   });
 }
 function clockTex(h) { // 벽시계: 지금 시각
@@ -579,65 +592,87 @@ function clockTex(h) { // 벽시계: 지금 시각
     hand(((h % 12) / 12) * Math.PI * 2, 30, 6); hand((h % 1) * Math.PI * 2, 44, 4);
   });
 }
-function blindTex() { // 블라인드 살 (틈은 투명)
-  return canvasTex(8, 64, (x, w, h) => { x.fillStyle = '#ece9df'; for (let j = 0; j < h; j += 4) x.fillRect(0, j, w, 3); });
-}
 function roomNat({ g, c, add, B, Wb, C, r, stand }) {
-  const HN = 2.8, ZS = -5.0, ZQ = -6.4, ZE = 6.2, ZM = (ZQ + ZE) / 2, D = ZE - ZQ, WALL = '#eee7d6', DADO = '#a9b8a4', RAIL = '#a07e57'; // 천장, 배식대 벽 z, 주방 안쪽 벽 z, 뒤 벽 z
-  add(new THREE.PlaneGeometry(2 * XW, D).rotateX(-Math.PI / 2), lam({ map: tileFloor('#bcc5b0', '#b1baa5', '#a2ab97', (2 * XW) / 0.9, D / 0.9) }), 0, 0, ZM);
-  // 천장: 텍스 판, 형광등 (빛을 받지 않는 흰 판)
-  add(new THREE.PlaneGeometry(2 * XW, D).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ map: tbarTex((2 * XW) / 0.6, D / 0.6), color: '#dddbd4', toneMapped: false }), 0, HN, ZM);
-  for (let x = -6.6; x < 6.7; x += 2.2) for (let z = -3.9; z < 5.6; z += 2.4) C.box(0.3, 0.012, 1.2, x, HN - 0.006, z, '#f5f9ff');
-  // 벽: 아이보리, 아래 1m 연녹색 징두리와 나무 띠. 왼쪽(-x)은 창 (초록빛 유리, 담쟁이), 위쪽은 블라인드
-  Wb.box(2 * XW, HN, 0.1, 0, HN / 2, ZE + 0.05, WALL); Wb.box(2 * XW, 1.0, 0.03, 0, 0.5, ZE - 0.015, DADO); Wb.box(2 * XW, 0.05, 0.05, 0, 1.0, ZE - 0.03, RAIL);
-  for (const s of [1, -1]) {
-    const x = s * (XW + 0.05);
-    Wb.box(0.1, HN, ZE - ZS, x, HN / 2, (ZE + ZS) / 2, WALL);
-    Wb.box(0.03, 1.0, ZE - ZS, x - s * 0.065, 0.5, (ZE + ZS) / 2, DADO); Wb.box(0.05, 0.05, ZE - ZS, x - s * 0.075, 1.0, (ZE + ZS) / 2, RAIL);
+  const HN = 2.8, ZS = -5.0, ZQ = -6.4, ZE = 6.2, ZM = (ZQ + ZE) / 2, D = ZE - ZQ; // 천장, 배식대 벽 z, 주방 안쪽 벽 z, 뒤 벽 z
+  const WALL = '#efeee9', DARK = '#5d5048', SHELF = '#5a4239', FRAME = '#2a2c2e'; // 흰 벽, 짙은 나무결 (배식대 몸통), 붙박이 선반, 창틀
+  const tiled = (geo, rx, ry) => { const a = geo.attributes.uv.array; for (let i = 0; i < a.length; i += 2) { a[i] *= rx; a[i + 1] *= ry; } return geo; }; // 벽돌·나무 판 그림 하나 = 1m
+  const self = (map, k) => lam({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: k }); // 빛이 덜 닿는 벽이라 제 무늬로 조금 밝힌다
+  const glassM = new THREE.MeshBasicMaterial({ color: '#dbe9ee', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+  add(new THREE.PlaneGeometry(2 * XW, D).rotateX(-Math.PI / 2), lam({ map: tileFloor('#ddd5c6', '#ddd5c6', '#c6bcab', (2 * XW) / 1.2, D / 1.2) }), 0, 0, ZM);
+  // 천장: 흰 평천장에 둥근 매입등, 천장형 에어컨 둘 (빛을 받지 않는 면)
+  C.box(2 * XW, 0.04, D, 0, HN + 0.02, ZM, '#e6e5e0');
+  for (let x = -7; x < 7.1; x += 1.75) for (let z = -4.2; z < 5.8; z += 1.65) C.add(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 12).translate(x, HN - 0.006, z), '#fff9ec');
+  for (const [x, z] of [[-2.6, -2.2], [2.6, 2.6]]) { C.box(0.84, 0.016, 0.84, x, HN - 0.008, z, '#f6f6f3'); C.box(0.56, 0.02, 0.56, x, HN - 0.01, z, '#d2d2cd'); C.box(0.4, 0.024, 0.4, x, HN - 0.012, z, '#efefeb'); }
+  // 벽: 뒤(+z)·왼쪽(-x)은 붉은 벽돌, 오른쪽(+x)은 흰 벽. 왼쪽 벽에 검은 틀의 높은 창 (초록빛 유리, 담쟁이)
+  const brick = self(redBrickTex(), 0.5);
+  Wb.box(2 * XW, HN, 0.1, 0, HN / 2, ZE + 0.05, WALL);
+  add(tiled(new THREE.PlaneGeometry(2 * XW, HN), 2 * XW, HN), brick, 0, HN / 2, ZE - 0.002, Math.PI);
+  for (const s of [1, -1]) Wb.box(0.1, HN, ZE - ZS, s * (XW + 0.05), HN / 2, (ZE + ZS) / 2, WALL);
+  add(tiled(new THREE.PlaneGeometry(ZE - ZS, HN), ZE - ZS, HN), brick, -XW + 0.002, HN / 2, (ZE + ZS) / 2, Math.PI / 2);
+  const glass = new THREE.MeshBasicMaterial({ map: windowTex(g.hour, { w: 256, hh: 384, n: 7, top: 0.75, ivy: true, tint: 'rgba(60,130,110,.2)' }), toneMapped: false });
+  for (const z of [-3.4, -1.0, 1.4, 3.8]) {
+    add(new THREE.PlaneGeometry(1.1, 1.75), glass, -XW + 0.012, 1.72, z, Math.PI / 2);
+    for (const dz of [-0.57, 0, 0.57]) Wb.box(0.06, 1.81, dz ? 0.06 : 0.04, -XW + 0.03, 1.72, z + dz, FRAME); // 양옆 틀과 가운데 살
+    for (const [y, h] of [[0.83, 0.06], [2.2, 0.04], [2.61, 0.06]]) Wb.box(0.06, h, 1.2, -XW + 0.03, y, z, FRAME); // 아래·위 틀과 위쪽 가로 살
   }
-  const glass = new THREE.MeshBasicMaterial({ map: windowTex(g.hour, { w: 256, hh: 256, n: 7, top: 0.72, ivy: true, tint: 'rgba(60,130,110,.2)' }), toneMapped: false });
-  const blind = lam({ map: blindTex(), transparent: true, alphaTest: 0.5 });
-  for (let z = ZS + 1.0; z < ZE - 0.6; z += 1.8) {
-    add(new THREE.PlaneGeometry(1.5, 1.4), glass, -XW + 0.01, 1.8, z, Math.PI / 2);
-    add(new THREE.PlaneGeometry(1.5, 0.5), blind, -XW + 0.05, 2.25, z, Math.PI / 2);
-    for (const dz of [-0.78, 0.78]) Wb.box(0.06, 1.5, 0.06, -XW + 0.02, 1.8, z + dz, '#d8d4c9');
-    for (const y of [1.08, 2.52]) Wb.box(0.08, 0.06, 1.62, -XW + 0.03, y, z, '#d8d4c9');
-  }
-  // 배식대 (-z): 스테인리스 몸통과 상판 (오늘 반찬 통), 앞 식판 미끄럼대, 유리 가림막. 위 벽에 화이트보드와 벽시계, 오른쪽에 정수기와 퇴식구
+  // 배식대 (-z): 짙은 나무결 몸통, 스테인리스 상판 (밥·국·주메뉴), 앞 식판 미끄럼대, 유리 가림막. 위 흰 벽에 파란 화면 둘.
+  //   오른쪽 벽은 가로 나무 판에 흰 글씨 '빈그릇 놓는곳'과 퇴식구, 앞에 정수기
   const X0 = -7.0, X1 = 1.0, CW = X1 - X0, CM = (X0 + X1) / 2;
-  Wb.box(CW, 0.88, 0.7, CM, 0.44, ZS + 0.35, '#b6bbc0');
+  const items = c.menu.filter((m) => !/;|국산|원산지/.test(m)), soup = items.find((m) => SOUP.test(m)), main = items.find((m) => m !== soup) || '';
+  const sides = items.filter((m) => m !== soup && m !== main);
+  const pan = (x, y, z, col) => { B.box(0.6, 0.012, 0.36, x, y, z, '#9aa0a6'); B.box(0.54, 0.012, 0.3, x, y + 0.007, z, col); };
+  Wb.box(CW, 0.88, 0.7, CM, 0.44, ZS + 0.35, DARK);
   Wb.box(CW + 0.06, 0.03, 0.78, CM, 0.895, ZS + 0.35, '#d0d4d8');
-  c.menu.filter((m) => !/;|국산|원산지/.test(m)).slice(0, 4).forEach((m, i) => { const x = X0 + 1.0 + i * 1.6; B.box(0.6, 0.012, 0.36, x, 0.913, ZS + 0.3, '#9aa0a6'); B.box(0.54, 0.012, 0.3, x, 0.92, ZS + 0.3, SOUP.test(m) ? broth(m) : tone(m)); });
+  ['#f6f3ea', soup ? broth(soup) : '#e4d6b4', tone(main), tone(main)].forEach((col, i) => pan(X0 + 1.0 + i * 1.6, 0.913, ZS + 0.3, col)); // 밥, 국, 주메뉴 둘
   for (const y of [0.8, 0.86]) B.add(new THREE.CylinderGeometry(0.012, 0.012, CW, 8).rotateZ(Math.PI / 2).translate(CM, y, ZS + 0.86), '#c8cdd2');
   for (let x = X0 + 0.3; x < X1; x += 1.9) B.box(0.02, 0.1, 0.18, x, 0.83, ZS + 0.78, '#c8cdd2');
   for (let x = X0 + 0.2; x < X1; x += (CW - 0.4) / 4) B.box(0.025, 0.5, 0.025, x, 1.16, ZS + 0.55, '#c8cdd2');
-  add(new THREE.PlaneGeometry(CW - 0.3, 0.42).rotateX(-0.3), new THREE.MeshBasicMaterial({ color: '#dbe9ee', transparent: true, opacity: 0.18, depthWrite: false }), CM, 1.27, ZS + 0.6);
+  add(new THREE.PlaneGeometry(CW - 0.3, 0.42).rotateX(-0.3), glassM, CM, 1.27, ZS + 0.6);
   Wb.box(CW, HN - 1.85, 0.12, CM, (HN + 1.85) / 2, ZS + 0.06, WALL);
   Wb.box(XW + X0, HN, 0.12, (X0 - XW) / 2, HN / 2, ZS + 0.06, WALL);
   Wb.box(XW - X1, HN, 0.12, (X1 + XW) / 2, HN / 2, ZS + 0.06, WALL);
-  Wb.box(XW - X1, 1.0, 0.03, (X1 + XW) / 2, 0.5, ZS + 0.135, DADO);
-  add(new THREE.PlaneGeometry(1.7, 0.85), lam({ map: boardTex(c) }), -4.4, 2.32, ZS + 0.125);
-  add(new THREE.CircleGeometry(0.19, 28), lam({ map: clockTex(g.hour) }), -1.2, 2.35, ZS + 0.125);
+  add(tiled(new THREE.PlaneGeometry(XW - X1, HN), XW - X1, HN), self(plankTex(), 0.4), (X1 + XW) / 2, HN / 2, ZS + 0.123);
+  const screen = new THREE.MeshBasicMaterial({ map: menuTex(c), toneMapped: false });
+  for (const x of [-4.55, -3.45]) { B.box(1.04, 0.62, 0.05, x, 2.3, ZS + 0.145, '#1b1c1f'); add(new THREE.PlaneGeometry(0.96, 0.54), screen, x, 2.3, ZS + 0.172); }
   B.box(0.36, 1.05, 0.36, 2.0, 0.525, ZS + 0.32, '#f2f2f0'); B.box(0.37, 0.08, 0.37, 2.0, 1.09, ZS + 0.32, '#3d7bd6'); // 정수기
   B.add(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 12).translate(2.32, 1.15, ZS + 0.22), '#d9dde2');
-  add(new THREE.PlaneGeometry(1.4, 0.85), new THREE.MeshBasicMaterial({ color: '#2a2c2f' }), 4.4, 1.35, ZS + 0.122); // 퇴식구: 벽에 뚫린 어두운 구멍, 스테인리스 테와 선반, 위 표지
+  add(new THREE.PlaneGeometry(1.4, 0.85), new THREE.MeshBasicMaterial({ color: '#2a2c2f' }), 4.4, 1.35, ZS + 0.127); // 퇴식구: 벽에 뚫린 어두운 구멍, 스테인리스 테와 선반, 위 흰 글씨
   for (const [w, h, x, y] of [[1.5, 0.05, 4.4, 1.8], [0.05, 0.9, 3.68, 1.35], [0.05, 0.9, 5.12, 1.35]]) Wb.box(w, h, 0.03, x, y, ZS + 0.13, '#c8cdd2');
   Wb.box(1.5, 0.05, 0.5, 4.4, 0.9, ZS + 0.37, '#c8cdd2');
-  add(new THREE.PlaneGeometry(1.0, 0.24), new THREE.MeshBasicMaterial({ map: signTex('퇴식구', '#2f6f4f', '#ffffff', 256, 64), toneMapped: false }), 4.4, 2.05, ZS + 0.125);
+  add(new THREE.PlaneGeometry(1.7, 0.32), new THREE.MeshBasicMaterial({ map: signTex('빈그릇 놓는곳', null, '#ffffff', 512, 96), transparent: true, toneMapped: false }), 4.4, 2.2, ZS + 0.13);
   // 주방: 흰 타일 벽, 밥솥·국솥, 후드
   Wb.box(CW, HN, 0.1, CM, HN / 2, ZQ - 0.05, '#e9eae6');
   for (const x of [X0, X1]) Wb.box(0.1, HN, ZS - ZQ, x, HN / 2, (ZS + ZQ) / 2, '#c2c6ca');
   add(new THREE.PlaneGeometry(CW, 1.2), lam({ map: tileFloor('#f1f1ee', '#f1f1ee', '#cfd2d2', CW / 0.3, 1.2 / 0.3) }), CM, 1.25, ZQ + 0.01);
   for (const x of [-6.0, -3.8, -1.6]) { Wb.box(1.2, 0.85, 0.6, x, 0.425, ZQ + 0.35, '#aeb3b8'); Wb.add(new THREE.CylinderGeometry(0.28, 0.26, 0.42, 18).translate(x, 1.06, ZQ + 0.38), '#cfd3d7'); }
   Wb.box(CW, 0.28, 0.85, CM, 2.3, ZQ + 0.43, '#9ea3a8');
-  // 긴 흰 테이블, 파란 의자
+  // 반찬 배식대 (사진 가운데): 짙은 나무결 몸통, 스테인리스 상판에 오늘 반찬 칸 두 줄, 둥근 유리 덮개와 스테인리스 기둥
+  const IX = -5.2, IZ = -2.6;
+  Wb.box(2.5, 0.82, 0.9, IX, 0.41, IZ, DARK);
+  Wb.box(2.6, 0.04, 1.0, IX, 0.84, IZ, '#c9ced3');
+  for (let i = 0; i < 8; i++) pan(IX - 0.93 + (i % 4) * 0.62, 0.866, IZ + (i < 4 ? -0.22 : 0.22), tone(sides.length ? sides[i % sides.length] : main));
+  add(new THREE.CylinderGeometry(0.5, 0.5, 2.5, 20, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).scale(1, 0.4, 1), glassM, IX, 1.2, IZ);
+  for (const dx of [-1.2, 0, 1.2]) B.add(new THREE.CylinderGeometry(dx ? 0.02 : 0.045, dx ? 0.02 : 0.045, 0.54, 10).translate(IX + dx, 1.13, IZ), '#c8cdd2');
+  // 뒤 벽(+z) 짙은 나무 붙박이 선반: 아래 수납장, 칸 셋, 작은 화분, 둥근 시계 (지금 시각)
+  const SX = -3.0;
+  Wb.box(3.2, 0.62, 0.42, SX, 0.31, ZE - 0.21, SHELF);
+  Wb.box(3.2, 1.9, 0.04, SX, 1.57, ZE - 0.02, SHELF);
+  for (const y of [1.22, 1.86, 2.5]) Wb.box(3.2, 0.04, 0.34, SX, y, ZE - 0.17, SHELF);
+  for (const dx of [-1.58, -0.53, 0.53, 1.58]) Wb.box(0.04, 1.9, 0.34, SX + dx, 1.57, ZE - 0.17, SHELF);
+  for (const [dx, y] of [[-1.05, 0.62], [1.05, 0.62], [0, 1.24], [-1.05, 1.88]]) {
+    B.add(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 12).translate(SX + dx, y + 0.06, ZE - 0.17), '#e9e4da');
+    B.add(new THREE.SphereGeometry(0.09, 10, 8).translate(SX + dx, y + 0.19, ZE - 0.17), '#5f8a4a');
+  }
+  add(new THREE.CircleGeometry(0.19, 28), lam({ map: clockTex(g.hour) }), SX, 2.18, ZE - 0.045, Math.PI);
+  // 꿀색 나무 테이블 (1.2m 둘씩 붙임), 크림색 천 의자. 왼쪽 앞 줄 자리엔 반찬 배식대
   grid([-5.2, 0, 5.2], [-2.6, 0, 2.6, 4.9]).forEach(([x, z]) => {
-    table(B, x, z, 2.4, '#efefea', '#8e9399');
-    for (const sx of [-0.88, -0.28, 0.32, 0.92]) for (const sz of [1, -1]) if (x || z || sx < 0.9) chair(B, x + sx, z + sz * 0.62, -sz, '#5f86a8', '#9aa0a6'); // 우리 테이블 끝 두 자리는 비워 둔다 (옆 장면 카메라 앞)
+    if (x === IX && z === IZ) return;
+    for (const dx of [-0.6, 0.6]) table(B, x + dx, z, 1.2, '#d3aa72', '#a77a4b');
+    for (const sx of [-0.88, -0.28, 0.32, 0.92]) for (const sz of [1, -1]) if (x || z || sx < 0.9) chair(B, x + sx, z + sz * 0.62, -sz, '#dccfb4', '#7a5638'); // 우리 테이블 끝 두 자리는 비워 둔다 (옆 장면 카메라 앞)
   });
-  dinerTray(B, 5.2 - 0.88, 2.6 + 0.2, r, 'steel');
+  dinerTray(B, 5.2 - 0.88, 2.6 + 0.2, r, 'white');
   for (const x of [-5.2, -2.2]) stand(NAT_STAFF, x, ZS - 0.45);
-  stand(randomLook(r), -3.6, ZS + 1.25, Math.PI, -0.75); B.box(0.4, 0.016, 0.3, -3.6, 0.98, ZS + 0.8, '#c3c8cd'); // 식판 든 학생
+  stand(randomLook(r), -5.5, IZ - 0.85, 0, -0.75); B.box(0.4, 0.016, 0.3, -5.5, 0.98, IZ - 0.4, '#f3f3ef'); // 반찬 뜨는 학생 (흰 식판)
   return [[-5.2, 0, 1, 0.32], [0, -2.6, 1, -0.88], [0, -2.6, -1, 0.32, { outer: 2, shirt: '#f4f4f1', hairStyle: 0, hair: '#1d1a19' }], [5.2, -2.6, -1, -0.28], [-5.2, 2.6, -1, -0.28], [5.2, 0, 1, 0.92]];
 }
 
@@ -646,7 +681,7 @@ const ROOMS = {
   sc1: { title: '학생회관 1층 학생식당', room: roomSC1, tray: 'white', first: '와, 사람 진짜 많다. 그래도 자리 잡았네!', hi: [] },
   sc2: { title: '학생회관 2층 양식당 아느칸', room: roomAnkan, tray: 'plate', first: '와, 2층 아느칸 넓다. 창이 커서 시원하네!', hi: ['오늘은 양식 먹는 날!'] },
   irum: { title: '100주년 기념관 나동 4층 이룸라운지', room: roomIrum, tray: 'bowls', hi: ['창밖이 온통 나무라서 밥이 더 맛있는 것 같아.'] },
-  nat: { title: '자연과학관 1층 식당', room: roomNat, tray: 'steel', hi: ['여기는 메뉴가 하나라 고민할 필요가 없어서 좋다.'] },
+  nat: { title: '자연과학관 1층 식당', room: roomNat, tray: 'white', hi: ['여기는 메뉴가 하나라 고민할 필요가 없어서 좋다.'] },
 };
 
 function buildRoom(g, rest, c, people, L) {

@@ -101,6 +101,7 @@ export const PLACE_CARDS = {
   //   F 장소 창에서 이름만 접어 두고, 누르면 사진·정보. 정보는 학교 편의시설 안내·식당 및 식단표·스포츠건강진흥원·중앙도서관 누리집.
   //   사진은 같은 안내 페이지의 공식 사진(작은 것은 그대로), 큰 공식 사진이 있으면 갤러리·영문 누리집·도서관 것. 학생식당(cafeteria, 맨 위)·IT Help Center 는 이미 있던 사진.
   //   아느칸은 공식 사진이 없어 네이버 블로그 사진에 출처를 단다. 얼굴이 보이는 사람은 모자이크 (아느칸 1명, 실내 테니스장 1명, 커뮤니티라운지 4명)
+  //   자연과학관 식당은 서울시립대신문 2023-03-02 기사 사진 (사용자 2026-12-10 "자과관 사진 없어?", 얼굴은 모두 모자이크)
   ankan: { name: '양식당 아느칸', img: 'data/places/ankan.jpg', imgSrc: 'https://blog.naver.com/honestbread/223991755132', imgSrcName: '네이버 블로그 honestbread',
     where: '학생회관 2층', hours: '점심 11:30~13:50',
     tip: '돈가스, 파스타, 스테이크 같은 양식과 샐러드를 팔아요 (대부분 5,000~8,000원). 면·밥·스테이크는 11:30부터 30분마다 10~30개씩 준비해요.', src: FOOD('030'), srcName: FOODN },
@@ -127,7 +128,7 @@ export const PLACE_CARDS = {
     tip: '케이크와 음료를 팔아요. 안쪽에 이루매 굿즈샵이 있어요. 전화 02-6490-5872.', src: ETC(2) },
   woori: { name: '우리은행', img: 'data/places/bank.jpg', where: '대학본부 1층', hours: '평일 09:00~16:00 (주말·공휴일 쉼)',
     tip: '학생증 체크카드를 만들 수 있어요. 예금·적금, 인터넷·모바일 뱅킹 가입, 대출, 환전도 해요. 전화 02-2243-7825.', src: ETC(11) },
-  natfood: { name: '자연과학관 식당', img: null, where: '자연과학관',
+  natfood: { name: '자연과학관 식당', img: 'data/places/natfood.jpg', imgSrc: 'https://press.uos.ac.kr/news/articleView.html?idxno=13565', imgSrcName: '서울시립대신문', where: '자연과학관',
     tip: '점심과 저녁에 한식 백반을 내요. 메뉴는 학교 홈페이지 식단표에서 날마다 볼 수 있어요. 문의 02-6490-5855.', src: FOOD('040'), srcName: FOODN },
   cgym: { name: '100주년 체육관', img: 'data/places/cgym.jpg', imgSrc: ENG, imgSrcName: ENGN, where: '100주년 기념관', hours: '평일 09:00~21:00',
     tip: '농구, 배구, 배드민턴을 해요. 한 시간에 농구 코트 10,000원, 배드민턴 코트 5,000원이에요. 예약은 스포츠건강진흥원 홈페이지에서 하고, 실내화와 운동복을 챙겨요.', src: SPORT('indoor'), srcName: SPORTN },
