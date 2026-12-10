@@ -222,6 +222,9 @@ export const PLACES = [
   { id: 'lib', name: '중앙도서관', icon: '📚', b: '중앙도서관', stamp: true, actions: [
     { type: 'study', label: '열람실에서 공부하기' },
     { type: 'libseat', label: '🪑 좌석 발권기 (자리 잡기·연장)' },
+    // 4층 #UOS(전자정보실) PC 출력 (사용자 2026-12-10 "다 채워줘", 아이디어 '저렴하게 인쇄 가능한 교내 전산실·복사실'): 흑백 한 장 50원·컬러 300원,
+    //   월~금 09:00~18:00 (중앙도서관 홈페이지 복사/출력·#UOS 안내, placeinfo.js libpc 카드). 출력 화면은 복사실과 같다 (facility.js runPrint)
+    { type: 'print', label: '🖨️ 4층 전자정보실에서 과제 출력 (흑백 10장)', price: 500, until: 18 },
     { type: 'teammeet', label: '👥 3층 스터디룸 팀플 회의' },
     { type: 'allnight', label: '🌙 시험 전날 밤샘 공부' },
     { type: 'nap', label: '엎드려 잠깐 자기' },
@@ -663,8 +666,9 @@ export const MAIN_QUESTS = [
   { id: 'story1', title: '신입생 첫 주', desc: '선배, 동기와 함께 시립대에서의 첫 주를 보내 보세요', goal: { story: 'freshman' }, target: 'story', reward: {} },
   // 교내 심부름 (구현계획 E '새내기 행정 투어'): 학교 시설을 직접 써 본다. 옛 저장의 진행은 s.tour (앞 셋)
   //   여섯째 칸 '우리 학과 사무실'은 학과마다 건물이 달라 길 안내를 'office'로 둔다 (game.partPos, errands.js officeOf. 사용자 2026-12-10). 맨 끝에 붙여 옛 칸 번호는 그대로
+  //   복사실 칸은 복사실에서 뽑아야 끝난다 (2026-12-10 중앙도서관 전자정보실에서도 출력할 수 있게 되어서)
   { id: 'admin', title: '새내기 행정 투어', desc: '학교 시설을 직접 써 봐요',
-    goal: { tour: [['libseat'], ['print'], ['cafe', 'irum'], ['clinic'], ['lounge'], ['deptoffice']], names: ['중앙도서관 좌석 발권기', '학생회관 지하 복사실 출력', '전농관 카페 이룸', '학생회관 2층 보건소', '21세기관 학생라운지', '우리 학과 사무실 들르기'], at: ['lib', 'print', 'irum', 'sc', 'c21', 'office'] },
+    goal: { tour: [['libseat'], ['print', 'print'], ['cafe', 'irum'], ['clinic'], ['lounge'], ['deptoffice']], names: ['중앙도서관 좌석 발권기', '학생회관 지하 복사실 출력', '전농관 카페 이룸', '학생회관 2층 보건소', '21세기관 학생라운지', '우리 학과 사무실 들르기'], at: ['lib', 'print', 'irum', 'sc', 'c21', 'office'] },
     target: 'tour', reward: { xp: 60 } },
   { id: 'club', title: '동아리 가입하기', desc: '자주터 동아리 박람회 천막(언제든)에서 마음에 드는 동아리에 들어 보세요', goal: { action: 'club', club: true }, target: 'place:jajuteo', reward: { xp: 20 } },
   { id: 'bobyak', title: '선배와 밥약', desc: '정송윤 선배와 동네 맛집에서 밥을 먹어 보세요', goal: { story: 'bobyak' }, target: 'story', reward: {} },

@@ -1402,9 +1402,9 @@ export class Game {
           this.refreshHUD(); this.save();
         } };
       }
-      case 'print': { // 학생회관 지하 복사실: 학기 중 평일 09:00~19:30 (학교 편의시설 안내)
-        const open = this.mainTurn('print') || (this.day % 7 < 5 && h >= 9 && h < 19.5);
-        return { label: a.label, sub: open ? `${won(a.price)}, 10분 · PC 에서 직접 출력` : '평일 09:00~19:30에 열어요', disabled: !open || s.money < a.price, onClick: async () => {
+      case 'print': { // 학생회관 지하 복사실: 학기 중 평일 09:00~19:30 (학교 편의시설 안내). 중앙도서관 4층 전자정보실은 a.until 18시까지 (사용자 2026-12-10)
+        const end = a.until || 19.5, open = this.mainTurn('print', P.id) || (this.day % 7 < 5 && h >= 9 && h < end);
+        return { label: a.label, sub: open ? `${won(a.price)}, 10분 · PC 에서 직접 출력` : `평일 09:00~${fmtH(end)}에 열어요`, disabled: !open || s.money < a.price, onClick: async () => {
           const r = await runPrint(this, P, a); // 복사실 안 (facility.js): USB 파일 → 인쇄 설정 → 결제 → 출력
           if (!r) return;
           s.money -= r.cost; s.inv.printout = (s.inv.printout || 0) + 1; this.advance(10);

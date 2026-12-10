@@ -177,16 +177,23 @@ function priceText(items) {
 
 // ------------------------------------------------------------------ 복사실 (PC 에 USB → 인쇄 설정 → 카운터 결제 → 출력)
 // 쪽당 값: 흑백은 원래 단추 값(10쪽 500원 = 쪽당 50원), 컬러 300원 (중앙도서관 무인 복합기 값, placeinfo.js 복사점 카드)
+// 출력하는 곳마다 다른 글, 장소 id → 글 (사용자 2026-12-10 "다 채워줘", 아이디어 '저렴하게 인쇄 가능한 교내 전산실·복사실').
+//   중앙도서관 4층 #UOS(전자정보실)은 입구 자리배석시스템에서 자리를 받고, 직원 없이 무인 복합기 단말기에 교통카드·학생증을 댄다 (placeinfo.js libpc 카드).
+//   전자정보실 사진은 없어 바탕은 같은 도서관의 좌석 키오스크 사진 (libseat 카드)
+const PRINT_LOOK = {
+  print: { title: '🖨️ 복사실 (학생회관 지하 1층 B120)', photo: 'data/places/print.jpg', credit: '바탕 사진: 복사점 · 서울시립대학교', pc: '복사실 PC 에 USB 를 꽂았어요', clerk: '복사실 직원', by: '카드' },
+  lib: { title: '🖨️ #UOS 전자정보실 (중앙도서관 4층)', photo: 'data/places/libseat.jpg', credit: '바탕 사진: 중앙도서관 좌석 키오스크 · 서울시립대학교 중앙도서관', pc: '입구 발권기에서 자리를 받고 PC 에 USB 를 꽂았어요', by: '교통카드·학생증' },
+};
 export function runPrint(g, P, a) {
-  const s = g.s, PAGES = 10, per = { mono: Math.round(a.price / PAGES), color: 300 };
-  return openScene(g, { title: '🖨️ 복사실 (학생회관 지하 1층 B120)', theme: 'print', photo: 'data/places/print.jpg', credit: '바탕 사진: 복사점 · 서울시립대학교' }, (S) => {
+  const s = g.s, PAGES = 10, per = { mono: Math.round(a.price / PAGES), color: 300 }, L = PRINT_LOOK[P.id] || PRINT_LOOK.print;
+  return openScene(g, { title: L.title, theme: 'print', photo: L.photo, credit: L.credit }, (S) => {
     const N = 4, o = { color: 'mono', duplex: false };
     const files = [['📄', '전공과제_보고서_최종.pdf', `${PAGES}쪽`, 1], ['🖼️', '축제_단체사진.jpg', '사진', 0], ['📝', '자기소개서_진짜최종(3).hwp', '2쪽', 0]];
     const desk = (msg) => {
       S.dots(0, N);
       S.show(`<div class="pc-mon"><div class="pc-bar">이동식 디스크 (E:) <span>USB</span></div><div class="pc-files">${files.map(([ic, n, k, ok], i) => `<button class="pc-file" data-act="file" data-arg="${i}"><span>${ic}</span><b>${esc(n)}</b><small>${k}</small></button>`).join('')}</div>
         ${msg ? `<p class="pc-msg">${msg}</p>` : ''}</div>`, { file: (i) => (files[i][3] ? dialog() : desk('이건 오늘 뽑을 게 아니에요. 과제 파일을 찾아요')) });
-      S.say('', '복사실 PC 에 USB 를 꽂았어요. 뽑을 과제 파일을 눌러요');
+      S.say('', `${L.pc}. 뽑을 과제 파일을 눌러요`);
     };
     const total = () => per[o.color] * PAGES;
     const dialog = () => {
@@ -200,8 +207,8 @@ export function runPrint(g, P, a) {
           <button class="go" data-act="print" ${total() > s.money ? 'disabled' : ''}>🖨️ 인쇄</button></div></div></div>`, {
         color: (v) => { o.color = v; dialog(); }, dup: (v) => { o.duplex = v === '1'; dialog(); },
         print: async () => {
-          S.dots(2, N); S.say('복사실 직원', `과제 출력이요? ${won(total())}입니다~`);
-          await pay(S, total(), { what: `${o.color === 'mono' ? '흑백' : '컬러'} ${PAGES}쪽${o.duplex ? ' 양면' : ''}` });
+          S.dots(2, N); S.say(L.clerk, L.clerk ? `과제 출력이요? ${won(total())}입니다~` : `무인 복합기 단말기에 카드를 대면 ${won(total())}이 나가요`);
+          await pay(S, total(), { what: `${o.color === 'mono' ? '흑백' : '컬러'} ${PAGES}쪽${o.duplex ? ' 양면' : ''}`, by: L.by });
           if (S.over) return;
           S.paid = { cost: total(), color: o.color === 'color', duplex: o.duplex };
           printer();
@@ -223,7 +230,7 @@ export function runPrint(g, P, a) {
       }
       if (S.over) return;
       S.$('[data-act="take"]').disabled = false;
-      S.say('', '아직 따끈따끈한 출력물. 스테이플러는 카운터 옆에 있어요');
+      S.say('', `아직 따끈따끈한 출력물.${L.clerk ? ' 스테이플러는 카운터 옆에 있어요' : ''}`);
     };
     desk();
   });

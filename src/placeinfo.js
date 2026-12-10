@@ -154,6 +154,12 @@ export const PLACE_CARDS = {
   // 책 대출 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): 학부생 20책·14일, 1번 연장, 연체일수만큼 대출 정지 https://library.uos.ac.kr/htmlmanager/service/5230
   libloan: { name: '중앙도서관 책 대출', img: null,
     tip: '학부생은 20권을 14일 빌리고, 한 번 연장할 수 있어요. 늦게 내면 늦은 날수만큼 못 빌려요.', src: 'https://library.uos.ac.kr/htmlmanager/service/5230', srcName: LIBN },
+  // 싸게 출력하는 곳 (사용자 2026-12-10 "다 채워줘", 아이디어 '저렴하게 인쇄 가능한 교내 전산실·복사실'). 2026-12-10 중앙도서관 홈페이지
+  //   복사/출력(service/3322: 값·위치·결제)과 #UOS(전자정보실)(service/5290: 운영시간·좌석·소프트웨어 존). 전자정보실 사진은 없어 정보만
+  libpc: { name: '#UOS 전자정보실 (PC·출력)', img: null, where: '중앙도서관 4층', hours: '월~금 09:00~18:00',
+    steps: ['입구 자리배석시스템에서 자리 발권 (한 번에 3시간, 1번 연장)', 'PC에서 파일 인쇄', '무인 복합기 오른쪽 단말기에 교통카드나 학생증 대기 (처음엔 회원가입)', '출력물 받기'],
+    tip: '출력·복사는 흑백 한 장 50원, 컬러 300원이에요. SAS·SPSS·AutoCAD가 깔린 PC도 있어요. 1층 북토피아 무인 복합기는 24시간 써요.',
+    src: 'https://library.uos.ac.kr/htmlmanager/service/3322', srcName: LIBN },
   // 건물·시설 외관 (F 장소 창 맨 위 사진만, 정보 줄 없음). 창의혁신관·시대인재관은 위키미디어 공용 CC BY-SA 4.0 사진(저작자 표기 필수)
   //   2026-12-09: 시설 사진이 맨 위에 있던 4곳(21세기관·중앙도서관·자연과학관·웰니스센터)과 학생회관에 건물 사진 카드를 따로 둔다
   sc: { name: '학생회관', img: 'data/places/studenthall.jpg', ...SH },
@@ -269,7 +275,7 @@ export function placeCard(k) {
 //   선배 개인톡 카드(placeCard)와 같은 내용. 장소 id → 카드. 첫 카드 = 건물 사진 (사용자 2026-12-09 "우선 건물 f누르면 건물사진과 밑에 추가적인 시설 이름만 잇고
 //   누르면 시설 사진과 설명으로"): 그 밑의 시설은 이름만 접어 두고, 누르면 그 시설 사진과 정보. 건물 안 시설 순서는 층 순서 (1층 → 2층 → 지하)
 export const PLACE_MENU_CARDS = {
-  lib: ['lib', 'libloan', 'libseat', 'studyroom', 'community', 'librest'],
+  lib: ['lib', 'libloan', 'libseat', 'studyroom', 'community', 'librest', 'libpc'],
   sc: ['sc', 'cafeteria', 'sccafe', 'sclounge', 'ankan', 'clinic', 'ithelp', 'scholar', 'cert', 'screst', 'sccu', 'books', 'print', 'seminar'],
   // 가게 장소(print·sccafe·sccu·irum)는 자기 카드가 첫 카드 (shopBg 바탕 사진 출처가 첫 카드). 학생회관 안에선 sc 와 같이 열려 학생회관 순서를 따른다
   print: ['print'], sccafe: ['sccafe'], sccu: ['sccu'], backgate: ['backgate'], irum: ['irum'], c21: ['c21', 'lounge'], mirae: ['mirae', 'subway', 'mirlounge', 'cert'], natb: ['natb', 'post', 'natfood'],
