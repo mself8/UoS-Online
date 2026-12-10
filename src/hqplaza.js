@@ -7,6 +7,7 @@
 //   - 캠퍼스맵 7번 사진 1·2 (계단 발치에서 북쪽): 넓은 화강석 계단을 오르면 광장, 양옆 낮은 돌벽 위 철쭉 화단,
 //     계단 꼭대기 양옆 큰 화분, 그 너머 현관.
 // 5m 등고선 지형은 광장을 35.0m 로 두어 계단 자리에 단차가 없었다. 광장을 36.4m 로 올리면 서쪽 옹벽 2.0m, 계단 10단(1.5m)과 맞는다.
+// (2023 리모델링 뒤 360도 사진의 계단은 넓은 3단 + 7단 + 6단 = 16단. 광장·발치 높이는 그대로 두고 1.5m 를 16단으로 나눈다: HQ_PLAZA.flights)
 // 계단 발치(큰길 쪽 낮은 마당)는 34.9m. 1층 바닥은 광장보다 15cm 위.
 // 지형 격자(5m)로는 계단 띠를 곧게 깎을 수 없어, 계단 두 줄(x -155, -150)의 격자점은 계단 단면보다 조금 낮게 두고
 // 위 끝 판, 계단 상자, 양옆 화단 상자로 그 위를 덮는다 (상자 윗면이 그 아래 땅보다 높게 잰다).
@@ -20,14 +21,21 @@ export const HQ_PLAZA = {
   foot: 34.9 - ABS, // 계단 발치
   floorUp: 0.15,
   top: [-154.1, -150.5], bot: [-153.1, -139.0], w: 6.8, // 계단 가운데 선 (위 → 아래), 폭
-  flight: { v0: 6.2, n: 10, tread: 0.4 }, // 위 끝에서 v0 m 판, 그다음 n 단 (단 높이 = (광장 - 발치) / n)
-  beds: { west: 3.0, east: 4.4, v0: -0.5, v1: 10.5 }, // 양옆 화단 폭(벽 포함)과 범위 (위 끝에서 v)
+  // 계단 짜임 (동대문구청 VR 투어 서울시립대학교 360도 사진 2, 2023 리모델링 뒤, 계단 남쪽 마당에서): 아래부터 넓은 3단(양옆 화단 벽 밑까지 넓다),
+  // 깊은 층계참(가운데 큰 화분), 7단, 좁은 층계참(화분), 6단, 꼭대기(화분). 위 끝에서 v 마다 단 n 개 (단 앞턱 간격 tread), 단 높이 = (광장 - 발치) / 모든 단 수.
+  // 길이는 수치지형도 계단 면 11.5m 안에 나눴다 (층계참 깊이는 사진 어림). 예전 캠퍼스맵 사진(리모델링 전)은 한 줄 10단이었다
+  flights: [{ v: 1.6, n: 6 }, { v: 5.12, n: 7 }, { v: 10.24, n: 3, wide: [-3.4, 3.9] }], tread: 0.42,
+  pots: [{ v: 0.8, r: 0.45 }, { v: 4.62, r: 0.42 }, { v: 9.15, r: 0.62 }], // 가운데 줄 화분 (사진: 짙은 회색 사발 화분에 둥근 관목)
+  beds: { west: 3.0, east: 4.4, v0: -0.5, v1: 10.24 }, // 양옆 화단 폭(벽 포함)과 범위 (위 끝에서 v)
   // 서쪽 가 옹벽 2.0m (수치지형도 F004 …810, 서쪽 차도와 광장 사이) 위 보도: 차도 쪽 격자점은 그대로 두어 차도가 기울지 않게 하고
   // 옹벽에서 주차장 서쪽 가(x -184.1)까지 비탈진 칸을 광장 높이 판으로 덮는다.
   // V-World 항공사진 (2026-12-04 확인): 옹벽 쪽 밝은 콘크리트 띠(x -189 ~ -186.6) + 주차장 쪽 붉은 벽돌 띠(x -186.6 ~ -184), 초록 없음.
   // 같은 사진에서 정면 계단 옆 철쭉 화단은 초록이라 꽃 핀 화단이 아니다. 남쪽 끝(z -157 ~ -155)에서 벽돌 띠가 서쪽 횡단보도로 꺾인다.
   // (예전에는 이 자리에 철쭉 화단을 두었다.)
   westBed: { x0: -189.2, xm: -186.6, x1: -184.1, z0: -177.5, z1: -152.5 },
+  // 계단 발치 양옆 휘는 화강석 돌벽 (동대문구청 VR 투어 360도 사진 2, 2023 리모델링 뒤): 화단 돌벽이 계단 아래 끝에서 바깥으로 휘며 벌어져
+  // 동서 보행로 앞에서 끝난다 (높이 1m 남짓, 위는 흙 둔덕 화단). 자리는 항공사진의 밝은 포장 깔때기 양옆 가 (rest.js HQ_FOOT)
+  footWalls: [[[-157.4, -139.7], [-158.5, -137.2], [-161.5, -134.9]], [[-149.3, -140.0], [-147.7, -137.7], [-144.1, -135.0]]],
   // 보도 남쪽 끝 계단 (사용자 2026-12-06: 항공샷에 맞게): V-World 항공사진은 북쪽 길 횡단보도(줄무늬 x -194 ~ -188.3, z -156.5 ~ -152)의
   // 동쪽 끝이 옹벽 위 보도 남쪽 끝 벽돌 자리(x -189 ~ -184, z -157 ~ -152)에 닿고, 2011년 동문탑 사진에도 탑 왼쪽에 붉은 벽돌 계단이 보인다.
   // 보도(광장 높이)에서 서쪽으로 내려가 횡단보도(차도 높이)에 닿는 계단. 단 높이는 그 밑 땅보다 조금 위 (땅이 동쪽으로 오르는 비탈)
@@ -89,9 +97,10 @@ function frame(P) {
 const W2 = (e, u, v) => [e.x + e.tx * u + e.nx * v, e.z + e.tz * u + e.nz * v];
 
 // 계단 단면 높이 (v: 위 끝에서)
+const risers = (P) => P.flights.flatMap((f) => Array.from({ length: f.n }, (_, k) => f.v + k * P.tread));
 function profile(P) {
-  const { v0, n, tread } = P.flight, r = (P.level - P.foot) / n;
-  return (v) => (v < v0 ? P.level : v >= v0 + n * tread ? P.foot : P.level - r * (Math.floor((v - v0) / tread) + 1));
+  const R = risers(P), r = (P.level - P.foot) / R.length;
+  return (v) => P.level - r * R.filter((x) => x <= v + 1e-9).length;
 }
 
 // 지형 메시 전에: 광장을 올리고, 계단 자리와 남쪽 가를 이어 붙이고, 대학본부 1층 바닥을 광장 위로
@@ -107,12 +116,15 @@ export function gradeHqPlaza(data, terrain) {
     if (z <= -150) y = P.level;
     else if (x > P.stairCols[0] && x < P.stairCols[1]) {
       // 계단 두 줄: 위 끝 판 밑 (-145) 은 광장보다 0.6m, 계단 발치 (-140) 는 발치보다 0.1m 낮게, 그 남쪽은 발치
-      y = z <= -145 ? P.level - 0.6 : z <= -140 ? P.foot - 0.1 : P.foot;
+      y = z <= -145 ? P.level - 1.1 : z <= -140 ? P.foot - 0.1 : P.foot; // -145 줄은 둘째 층계참 밑 (단 짜임 P.flights)
     } else if (x <= P.stairCols[0]) y = P.level + (dem - P.level) * sm((z + 150) / 15); // 서쪽: 원래 땅(남서쪽이 높다)으로
     else y = z <= -145 ? P.level : P.level + (dem - P.level) * sm((z + 150) / 17); // 동쪽: 큰길 쪽 비탈
     writes.push([k, y]);
   }
   for (const [k, y] of writes) h[k] = y;
+  // 계단 서쪽 가(x -157 쯤)는 x -160 격자점(서쪽 둔덕 쪽 높은 땅)과 섞여 단보다 높아져 단을 밀어 올렸다: 그 두 점만 단 밑으로 낮춘다
+  // (그 자리는 서쪽 화단 상자와 발치 돌벽 화단이 덮는다)
+  for (const [x, z, y] of [[-160, -145, P.level - 0.9], [-160, -140, P.foot + 0.35]]) { const k = Math.round((z - z0) / step) * nx + Math.round((x - x0) / step); h[k] = Math.min(h[k], y); }
   // 서쪽 계단(westStair) 위쪽 절반 옆 땅: 35m 등고선이 계단과 대학본부 사이 땅을 z -189.5 까지 35 위로 둔다.
   // 계단 동쪽 격자점(x -185)을 계단보다 조금 낮게까지 올려, 계단이 풀밭 위에 떠 보이지 않게 (서쪽 x -190 은 차도라 그대로)
   {
@@ -162,13 +174,14 @@ export function buildHqPlaza(G, terrain, opts = {}) {
     const c = [W2(e, u0, v0), W2(e, u1, v0), W2(e, u1, v1), W2(e, u0, v1)];
     surfaces.push({ e, u0, u1, v0, v1, y, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])) });
   };
-  const hw = P.w / 2, L = 0.03, { v0, n, tread } = P.flight, vEnd = v0 + n * tread;
-  // 위 끝 판 (광장 높이), 단, 발치 판
-  const slabs = [[P.beds.v0, v0, P.level], ...Array.from({ length: n }, (_, k) => [v0 + k * tread, v0 + (k + 1) * tread, prof(v0 + k * tread + 0.01)]), [vEnd, e.L, P.foot]];
-  for (const [a, b, y] of slabs) {
-    const g = under(-hw, hw, a, b), top = Math.max(y, g.hi + 0.04) + L;
-    box(stone, -hw, hw, a, b, g.lo - 0.4, top);
-    surf(-hw, hw, a, b, top);
+  const hw = P.w / 2, L = 0.03, R = risers(P), wideF = P.flights.find((f) => f.wide), vW = wideF ? wideF.v : Infinity;
+  // 위 끝 판 (광장 높이), 단과 층계참 (단 앞턱 사이마다 한 판). 아래 넓은 단은 wide 폭
+  const cuts = [P.beds.v0, ...R]; // 마지막 단 앞턱 남쪽은 발치 마당 땅 그대로
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i], b = cuts[i + 1], y = prof(a + 0.01), [u0, u1] = a >= vW - 1e-6 ? wideF.wide : [-hw, hw];
+    const g = under(u0, u1, a, b), top = Math.max(y, g.hi + 0.04) + L;
+    box(stone, u0, u1, a, b, g.lo - 0.4, top);
+    surf(u0, u1, a, b, top);
   }
   // 양옆 화단: 2m 토막마다 윗면을 그 밑 땅보다 30cm, 옆 계단보다 60cm 높게 (계단 따라 층층이 낮아지는 돌벽)
   const beds = [[-hw - P.beds.west, -hw], [hw, hw + P.beds.east]];
@@ -183,6 +196,26 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       box(hedge, u0 + 0.7, u1 - 0.7, a + 0.2, b - 0.2, top + 0.4, top + 0.62);
       const c = [W2(e, u0, a), W2(e, u1, a), W2(e, u1, b), W2(e, u0, b)];
       colliders.push({ pts: c, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])), top: top + 0.5 });
+    }
+  }
+  // 계단 발치 휘는 돌벽 (P.footWalls): 세 점을 지나는 2차 곡선을 8 토막으로, 벽 뒤(계단 쪽 반대)에 벽 높이 흙 화단 띠
+  for (const [A, M, B] of P.footWalls || []) {
+    const C = [2 * M[0] - (A[0] + B[0]) / 2, 2 * M[1] - (A[1] + B[1]) / 2], N = 8, th = 0.35, bed = 1.3;
+    const at = (t) => [(1 - t) ** 2 * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0], (1 - t) ** 2 * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1]];
+    for (let i = 0; i < N; i++) {
+      const p = at(i / N), q = at((i + 1) / N), dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len;
+      const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
+      let nx = -tz, nz = tx; // 벽 바깥(화단 쪽): 계단 가운데 선에서 먼 쪽
+      const cx = e.x + e.nx * (e.L - 1), cz = e.z + e.nz * (e.L - 1);
+      if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+      let lo = Infinity, hi = -Infinity;
+      for (const [sx, sz] of [p, q, [p[0] + nx * bed, p[1] + nz * bed], [q[0] + nx * bed, q[1] + nz * bed]]) { const y = H(sx, sz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      const top = Math.max(hi + 0.45, P.foot + 1.0 - 0.3 * (i + 0.5) / N);
+      const rot = Math.atan2(tx, tz);
+      const wg = new THREE.BoxGeometry(th, top - lo + 0.4, len + 0.04); wg.rotateY(rot); wg.translate(mx, (top + lo - 0.4) / 2, mz); wall.push(wg);
+      const bg = new THREE.BoxGeometry(bed, top - lo + 0.35, len + 0.04); bg.rotateY(rot); bg.translate(mx + nx * (th / 2 + bed / 2), (top - 0.05 + lo - 0.4) / 2, mz + nz * (th / 2 + bed / 2)); hedge.push(bg);
+      const c = [[p[0], p[1]], [q[0], q[1]], [q[0] + nx * (th + bed), q[1] + nz * (th + bed)], [p[0] + nx * (th + bed), p[1] + nz * (th + bed)]];
+      colliders.push({ pts: c, minx: Math.min(...c.map((r) => r[0])), maxx: Math.max(...c.map((r) => r[0])), minz: Math.min(...c.map((r) => r[1])), maxz: Math.max(...c.map((r) => r[1])), top: top + 0.3 });
     }
   }
   // 서쪽 옹벽 위 보도: 광장 높이 판 하나 (옹벽 쪽 콘크리트 띠 + 주차장 쪽 벽돌 띠). 옹벽 쪽과 북쪽 끝(계단 밖)에는 얇은 벽을 두어
@@ -249,12 +282,33 @@ export function buildHqPlaza(G, terrain, opts = {}) {
         minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])) });
     }
   }
-  // 꼭대기 양옆 큰 화분 (돌 화분에 둥근 관목)
-  for (const u of [-hw + 0.9, hw - 0.9]) {
-    const [x, z] = W2(e, u, P.beds.v0 - 1.1), y = H(x, z);
-    const g = new THREE.CylinderGeometry(0.75, 0.55, 0.7, 20); g.translate(x, y + 0.35, z); pots.push(g);
-    const s = new THREE.SphereGeometry(0.72, 12, 9); s.scale(1, 0.7, 1); s.translate(x, y + 0.85, z); hedge.push(s);
-    props.push({ x, z, r: 0.8, h: 1.2 });
+  // 가운데 줄 화분 (P.pots): 짙은 회색 사발에 둥근 관목. 높이는 그 자리 단 윗면
+  for (const Q of P.pots) {
+    const [x, z] = W2(e, 0, Q.v), y = Math.max(prof(Q.v), H(x, z)) + L, r = Q.r, h = r * 1.15;
+    const g = new THREE.CylinderGeometry(r, r * 0.62, h, 20); g.translate(x, y + h / 2, z); pots.push(g);
+    const ft = new THREE.CylinderGeometry(r * 0.45, r * 0.5, 0.08, 14); ft.translate(x, y + 0.04, z); pots.push(ft);
+    const sp = new THREE.SphereGeometry(r * 0.95, 12, 9); sp.scale(1, 0.75, 1); sp.translate(x, y + h + r * 0.35, z); hedge.push(sp);
+    props.push({ x, z, r: r + 0.05, h: h + r });
+  }
+  // 계단 양옆 쇠 난간: 동대문구청 VR 투어 서울시립대학교 360도 사진 2 (계단 남쪽 마당에서, 2023 리모델링 뒤): 계단 두 가장자리를 따라
+  // 은색 관 난간(위 손잡이 + 가운데 가로대, 1.5m 남짓 간격 기둥)이 단 기울기대로 내려오고 위·아래 끝은 조금 수평으로 나온다
+  const rails = [], up = new THREE.Vector3(0, 1, 0);
+  const bar = (p, q, r) => { const d = new THREE.Vector3().subVectors(q, p), len = d.length(); const g = new THREE.CylinderGeometry(r, r, len, 6); g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize())); g.translate(p.x, p.y, p.z); rails.push(g); };
+  {
+    // 사진: 난간은 넓은 3단 위 층계참에서 시작해 꼭대기까지 (넓은 단 옆에는 없다). 단 앞턱 선을 따라 비탈, 층계참에서는 수평
+    const fl = P.flights.filter((f) => !f.wide), r = (P.level - P.foot) / R.length, keysV = [], keysY = [];
+    let y0 = P.level, cnt = 0;
+    keysV.push(fl[0].v - 0.35); keysY.push(y0);
+    for (const f of fl) { const before = P.level - r * cnt; keysV.push(f.v, f.v + f.n * P.tread); keysY.push(before, before - r * f.n); cnt += f.n; }
+    keysV.push(keysV[keysV.length - 1] + 0.35); keysY.push(keysY[keysY.length - 1]);
+    const yAt = (v) => { for (let i = 1; i < keysV.length; i++) if (v <= keysV[i] + 1e-9) return keysY[i - 1] + (keysY[i] - keysY[i - 1]) * (v - keysV[i - 1]) / ((keysV[i] - keysV[i - 1]) || 1); return keysY[keysY.length - 1]; };
+    const pt = (u, v, dy) => { const [x, z] = W2(e, u, v); return new THREE.Vector3(x, yAt(v) + L + dy, z); };
+    const va = keysV[0], vb = keysV[keysV.length - 1];
+    for (const u of [-hw + 0.12, hw - 0.12]) {
+      for (const dy of [0.9, 0.45]) for (let i = 0; i + 1 < keysV.length; i++) if (keysV[i + 1] - keysV[i] > 1e-6) bar(pt(u, keysV[i], dy), pt(u, keysV[i + 1], dy), dy > 0.5 ? 0.025 : 0.016);
+      const nPost = Math.max(2, Math.round((vb - va) / 1.5));
+      for (let k = 0; k <= nPost; k++) { const v = va + (vb - va) * k / nPost; bar(pt(u, v, 0), pt(u, v, 0.9), 0.02); }
+    }
   }
   const add = (list, mat, name) => {
     if (!list.length) return;
@@ -267,6 +321,7 @@ export function buildHqPlaza(G, terrain, opts = {}) {
   add(walk, new THREE.MeshStandardMaterial({ color: '#c8c4bb', roughness: 0.85 }), '서쪽 옹벽 보도');
   add(brick, new THREE.MeshStandardMaterial({ color: '#ad6f5c', roughness: 0.9 }), '서쪽 보도 벽돌');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }), '철쭉');
-  add(pots, new THREE.MeshStandardMaterial({ color: '#b9b3a6', roughness: 0.7 }), '화분');
+  add(pots, new THREE.MeshStandardMaterial({ color: '#4d4d4b', roughness: 0.6 }), '화분');
+  add(rails, new THREE.MeshStandardMaterial({ color: '#c9cdd0', metalness: 0.5, roughness: 0.35 }), '계단 난간');
   return { group, surfaces, colliders, props };
 }

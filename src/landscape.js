@@ -680,8 +680,8 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     group.add(instanced(mergeGeometries(parts), solid, copperLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
     const cg = instanced(mergeGeometries(glass), lampMat, copperLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })); cg.castShadow = false; group.add(cg);
   }
-  // 대강당 앞 쌍구 등 ('twin', 4.8m): 어두운 기둥, 가로대 양 끝 흰 공 등 둘(검은 관), 가운데 꼭지. 기둥 양옆 팔 사이에 현수막 두 장 (흰 것, 파란 것)
-  const twinLamps = P.lamps.filter((l) => l.type === 'twin');
+  // 대강당 앞 쌍구 등 ('dgtwin', 4.8m. 'twin' 은 교수님 동문탑 쌍 둥근 등): 어두운 기둥, 가로대 양 끝 흰 공 등 둘(검은 관), 가운데 꼭지. 기둥 양옆 팔 사이에 현수막 두 장 (흰 것, 파란 것)
+  const twinLamps = P.lamps.filter((l) => l.type === 'dgtwin');
   if (twinLamps.length) {
     const dark = '#2b2e32', parts = [colored(cyl(0.18, 0.14, 0.55, 10), dark), colored(cyl(0.08, 0.065, 3.6, 10, 0.55), '#34373b'), colored(box(1.1, 0.06, 0.06, 0, 4.15, 0), dark), colored(cyl(0.04, 0.015, 0.4, 6, 4.15), dark),
       colored(box(1.36, 0.035, 0.035, 0, 3.55, 0), dark), colored(box(1.36, 0.035, 0.035, 0, 1.45, 0), dark),
@@ -693,6 +693,18 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
     }
     group.add(instanced(mergeGeometries(parts), solid, twinLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })));
     const tg = instanced(mergeGeometries(globes2), lampMat, twinLamps, terrain, opts, (l) => ({ ...l, rot: ang(l) })); tg.castShadow = false; group.add(tg);
+  }
+  // 쌍 둥근 등 (twin, rest.js 동문탑 갈림목 섬 모퉁이): 회색 기둥, 4m 높이 가로대 양끝 짧은 대 위에 둥근 등 둘 (밤에 빛남), 꼭대기에 투광등 둘.
+  // 가로대는 지역 x 축 (rot 로 돌림), 투광등은 지역 -z 쪽으로 기운다
+  const twins = P.lamps.filter((l) => l.type === 'twin');
+  if (twins.length) {
+    const flood = (sx) => { const g = new THREE.CylinderGeometry(0.13, 0.1, 0.42, 10); g.rotateX(-0.9); g.translate(sx, 5.95, -0.12); return colored(g, '#8a8c88'); };
+    const twPole = mergeGeometries([colored(cyl(0.13, 0.11, 0.4, 8), '#8d8f8c'), colored(cyl(0.07, 0.055, 5.5, 8, 0.4), '#9a9c98'), colored(box(1.9, 0.05, 0.05, 0, 4.0, 0), '#9a9c98'),
+      colored(box(0.04, 0.04, 0.9, 0.4, 3.75, 0).rotateZ(0), '#9a9c98'), colored(cyl(0.025, 0.025, 0.22, 6, 4.02, -0.95), '#9a9c98'), colored(cyl(0.025, 0.025, 0.22, 6, 4.02, 0.95), '#9a9c98'),
+      colored(box(0.36, 0.05, 0.05, 0, 5.85, 0), '#9a9c98'), flood(-0.16), flood(0.16)]);
+    const twGlobe = mergeGeometries([new THREE.SphereGeometry(0.22, 14, 9).translate(-0.95, 4.42, 0), new THREE.SphereGeometry(0.22, 14, 9).translate(0.95, 4.42, 0)]);
+    group.add(instanced(twPole, solid, twins, terrain, opts));
+    const tg = instanced(twGlobe, lampMat, twins, terrain, opts); tg.castShadow = false; group.add(tg);
   }
   // 광장 높은 등 (mast, 12.5m): 회색 기둥, 위에 둥근 삿갓 등 머리 (밑면이 밤에 빛남)
   if (mastLamps.length) {
@@ -709,7 +721,7 @@ export function buildLandscape(data, terrain, isBlocked, opts) {
   // 밤에 등 아래 바닥이 밝아지는 빛 웅덩이
   const glowGeo = new THREE.PlaneGeometry(1, 1); glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const mid = (t) => t === 'globe' || t === 'bollard' || t === 'copper' || t === 'twin', reach = (t) => (t === 'led' ? 0.8 : 1.5); // 빛 웅덩이 가운데: 머리가 기둥 위면 기둥 밑, 아니면 머리 쪽
+  const mid = (t) => t === 'globe' || t === 'bollard' || t === 'copper' || t === 'dgtwin', reach = (t) => (t === 'led' ? 0.8 : 1.5); // 빛 웅덩이 가운데: 머리가 기둥 위면 기둥 밑, 아니면 머리 쪽
   const glows = instanced(glowGeo, glowMat, P.lamps, terrain, opts, (l) => ({ x: mid(l.type) ? l.x : l.x + (l.ax || 0) * reach(l.type), z: mid(l.type) ? l.z : l.z + (l.az || 0) * reach(l.type), s: l.type === 'bollard' ? 3 : l.type === 'copper' ? 8 : l.type === 'globe' || l.type === 'lantern' || l.type === 'twin' ? 9 : l.type === 'led' ? 12 : l.type === 'mast' ? 18 : 13, dy: 0.08 }));
   glows.castShadow = glows.receiveShadow = false; glows.visible = false; glows.renderOrder = 2; group.add(glows);
   for (const l of P.lamps) colliders.push({ x: l.x, z: l.z, r: l.type === 'bollard' || l.type === 'lantern' ? 0.15 : l.type === 'mast' ? 0.3 : 0.25 });
