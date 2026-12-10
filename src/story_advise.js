@@ -104,6 +104,11 @@ export async function runAdvise(g, n) {
   const o = await choose([{ label: `${gc}학점이요`, ok: true }, { label: `${gc - 10}학점이요?` }, { label: '…잘 모르겠어요' }].sort(() => Math.random() - 0.5));
   await say([o.ok ? { who: T, text: '오, 잘 알고 있네요.' } : { who: T, text: `우리 학과는 ${gc}학점이에요. 1학년 때 알아 두면 좋아요.` },
     { who: T, text: '그런데 학점만 채운다고 졸업하는 건 아니에요. 8학기 등록, 교양·전공 최저 학점, 그리고 평점 2.0 이상.' },
+    // 상대평가 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): A 30%±5, B 40%±5 (수강생 15명 이하 강좌 빼고) https://www.uos.ac.kr/kor/html/uaInfo/result/record/record.do?identified=anonymous
+    { who: T, text: '성적은 상대평가예요. A는 수강생의 30% 안팎, B는 40% 안팎이에요.' },
+    // 학사경고 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): 한 학기 평점 1.75 미만이거나 F 3과목 이상이면 경고, 통산 4회 이상이면 학사제적 (학칙 제67조)
+    //   https://www.uos.ac.kr/kor/html/uaInfo/graduate/expulsion/expulsion.do?identified=anonymous
+    { who: T, text: '학사경고도 조심해요. 한 학기 평점이 1.75 미만이면 받고, 모두 합쳐 네 번이면 제적이에요.' },
     { who: T, text: '졸업자격인증도 있어요. 외국어 성적하고 사회봉사 30시간. 미루다가 4학년 때 급해지는 학생이 많아요.' },
     { who: T, text: '요즘 고민 있어요?' }]);
   await choose([
@@ -112,6 +117,9 @@ export async function runAdvise(g, n) {
     { label: '복수전공도 해 보고 싶어요', lines: [{ who: T, text: '좋아요. 복수전공은 한 학기 이상 다니고 2학년부터 이루넷에서 신청해요.' },
       { who: T, text: '두 학과 졸업요건을 다 채워야 하니까 학기마다 들을 과목을 미리 짜 봐요.' }] },
     { label: '휴학이나 군대는 언제가 좋을까요?', lines: [{ who: T, text: '정답은 없어요. 언제 가느냐보다 그동안 뭘 할지가 더 중요해요.' },
+      // 신입생 휴학 제한 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): 입학 뒤 2개 학기는 휴학 불가, 군 입영·29일 이상 질병 등은 예외 (학사내규)
+      //   https://www.uos.ac.kr/kor/html/uaInfo/graduate/rest/rest.do?identified=anonymous , http://rule.uos.ac.kr/lmxsrv/law/lawFullContent.srv?SEQ=24&SEQ_HISTORY=2105
+      { who: T, text: '다만 신입생은 첫 두 학기엔 휴학을 못 해요. 입대나 오래 아픈 경우만 예외예요.' },
       { who: T, text: '계획이 서면 다시 찾아와요. 같이 학기 순서를 맞춰 봐요.' }] },
   ]);
   await say([{ who: T, text: '이수 현황은 포털에서 학기마다 한 번씩 확인해요. 오늘 상담은 여기까지, 패스예요!' }, { who: 'me', text: '감사합니다!' }]);

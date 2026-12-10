@@ -221,6 +221,11 @@ export class Chat {
     //   개강 다음 날 전공책은 에타 책방에서 중고로 먼저, 첫 학기 3주차 수업이 어려우면 튜터링. 에타 자유게시판의 전공책 값·대출 예약 글을 읽고 쓴 말 (원문은 옮기지 않음)
     if (tday === 1) this.queue(base + 10 * 60 + 30, 'senior', d < TERM ? '전공책은 새로 사면 꽤 비싸! 에타 책방에 선배들이 쓰던 1학년 전공책을 싸게 올리니까 먼저 찾아봐 📚 도서관에서 빌려도 되는데 인기 있는 책은 예약이 밀려 ㅠ'
       : '이번 학기 전공책도 에타 책방부터 찾아봐! 지난 학기에 다 본 책은 책방에 올려서 팔아도 되고 ㅎㅎ', { dm: true, keep: true });
+    // 첫 학기 3일째 와이파이, 5일째 LMS (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘")
+    //   Member@UOS = 포털 아이디·비밀번호, 안드로이드는 EAP 방법 PEAP·2단계 인증 GTC https://cis.uos.ac.kr/ithelpdesk/html/network/wifi02.do?identified=anonymous
+    //   LMS = uclass.uos.ac.kr, 앱은 '코스모스(Cosmos)'에서 학교 '서울시립대학교'를 고르고 포털 아이디로 https://cis.uos.ac.kr/ithelpdesk/html/started/foreign-sub8.do?identified=anonymous
+    if (d === 2) this.queue(base + 12 * 60 + 30, 'senior', '학교 와이파이는 Member@UOS! 포털 아이디·비번으로 로그인하면 돼 📶 안드로이드는 EAP 방법 PEAP, 2단계 인증 GTC로 골라야 붙어', { dm: true, keep: true });
+    if (d === 4) this.queue(base + 21 * 60, 'senior', '온라인 강의랑 과제는 uclass에 올라와! 폰에는 코스모스 앱 깔고 학교를 서울시립대학교로 고르면 돼 📱', { dm: true, keep: true });
     // 시험 기간 과방 밤샘 (story_club.js, 사용자 2026-12-09 '시험 기간 과방 밤샘'): 시험 주간 첫날 저녁 동기가 같이 밤샐 사람을 찾는다
     if (examWeek(d) && !examWeek(d - 1)) this.queue(base + 19 * 60 + 40, this.friend(), '오늘 과방에서 밤샐 사람~ 시험 기간이라 과방 24시간 열려 있대 ☕ (학생회관 🚪 과방·동아리방)', { keep: true });
     if (d === 15) this.queue(base + 20 * 60 + 30, 'senior', '수업 따라가기 힘든 과목 있으면 튜터링도 알아봐! 그 과목 잘하는 선배가 몇 명 모아서 같이 봐 주는 거야. 모집 공고는 학교 공지에 올라와 (학생회관 📌 공지 게시판)', { dm: true, keep: true });

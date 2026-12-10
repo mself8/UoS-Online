@@ -431,9 +431,12 @@ export class Sugang {
       if (st.page === 'end') {
         const miss = rows.filter((r) => st.cart.has(r.i) && st.done.get(r.i) !== 'ok');
         const min = g.catalog.rule.min; // 최소신청가능학점 (학칙 제57조, 사용자 2026-12-09 "최소 학점은 채우도록 하자")
+        // 맨 아래 수강 취소 한 줄 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): 변경 기간 뒤 지정 기간(2026-1 3.18~20, 2026-2 9.17~21)에 대학행정 수업>수강>수강신청취소, 취소 없이 안 나가면 F
+        //   https://www.uos.ac.kr/korNotice/view.do?list_id=FA2&seq=9945&identified=anonymous , https://www.uos.ac.kr/korNotice/view.do?list_id=FA2&seq=9669&identified=anonymous
         return `<div class="sg-title">수강신청 결과</div><div class="sg-end"><b>${s.tt.list.length}과목 ${used()}학점 신청</b>
           ${used() < min ? `<p style="color:#c62828"><b>⚠️ 최소신청가능학점 ${min}학점보다 적어요. 아래 '더 신청하기'로 ${min}학점 이상 채워야 수강신청이 끝나요.</b></p>` : ''}
           ${miss.length ? `<p>놓친 과목: ${miss.map((r) => esc(r.c.name)).join(', ')}</p><p class="muted">빈자리는 '더 신청하기'(강좌조회)에서 다른 과목으로 채울 수 있어요.${this.changing() ? '<br>정원이 찬 과목은 개강 첫 주(수강신청 변경 기간)에 그 건물 교수님 연구실을 찾아가 증원을 부탁해 볼 수 있어요 (빌넣).' : ''}</p>` : st.cart.size ? '<p>🎉 올클! 담은 과목을 모두 신청했어요.</p>' : ''}
+          <p class="muted">듣다가 안 맞는 과목은 3주차쯤 수강 취소 기간에 이루넷에서 지울 수 있어요. 그냥 안 나가면 F예요.</p>
           ${ttHTML()}<button class="sg-b big" data-nav="all">↩ 더 신청하기</button><button class="sg-b big" data-out="1">로그아웃하고 일어나기</button></div>`;
       }
       return mainPage();

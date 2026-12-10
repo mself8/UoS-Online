@@ -42,7 +42,8 @@ export const PLACE_CARDS = {
     src: 'https://www.uos.ac.kr/eng/web/contents/UOS_CampusLife_04_02', say: '보건소는 학생회관 2층이야. 아프면 참지 말고 가, 다 무료야 🏥' },
   ithelp: { name: 'IT Help Center', img: 'data/places/ithelp.jpg', imgSrc: GAL(191), imgSrcName: GALN, where: '학생회관 2층', hours: '평일 09:00~18:00 (12:00~13:00 쉼)',
     steps: ['포털 → IT서비스 신청 → "[학생용] 다기능사무기기 대여" 신청', '학생증을 들고 IT Help Center 방문', '노트북(150대)이나 태블릿(15대) 받기, 기간 30일', '연장은 노트북 5번(최대 6개월), 태블릿 최대 3개월'],
-    tip: '보조배터리도 24시간 빌려요. 여기서 빌리면 무료이고, 교내 무인 대여함(학생회관 2층, 중앙도서관 1층 등)에 반납해요.',
+    tip: '보조배터리도 24시간 빌려요. 여기서 빌리면 무료이고, 교내 무인 대여함(학생회관 2층, 중앙도서관 1층 등)에 반납해요. Office 365, Adobe CC, MATLAB, SPSS는 전산정보원 홈페이지에서 무료로 받아 써요.',
+    // 마지막 문장 무료 소프트웨어 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): https://cis.uos.ac.kr/ithelpdesk/html/hw-sw/sw-install.do?identified=anonymous , https://cis.uos.ac.kr/ithelpdesk/html/hw-sw/office365.do?identified=anonymous
     src: 'https://cis.uos.ac.kr/ithelpdesk/html/itservice/ithelpcenterservice.do', srcName: '서울시립대학교 전산정보원', say: '노트북 빌렸지? IT Help Center는 학생회관 2층이야. 보조배터리도 여기서 빌리면 공짜야 💻' },
   lounge: { name: '21세기관 학생라운지', img: 'data/places/lounge.jpg', where: '21세기관 101호 (1층)', hours: '평일 09:00~22:00 (주말·공휴일 쉼)',
     tip: '학생용 PC와 세미나실이 있어요. 문의 학생과 02-6490-6213.',
@@ -65,7 +66,8 @@ export const PLACE_CARDS = {
     src: 'https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship05_12_05', srcName: '한국장학재단', say: '국가장학금 신청했지? 실제 순서는 이래. 부모님 동의 잊지 마 🎓' },
   bill: { name: '등록금 고지서·납부', img: null, where: '학교 포털 (WISE)',
     steps: ['포털(WISE) 등록금 메뉴에서 고지서 확인 (우편으로 안 와요)', '고지서에 적힌 우리은행 가상계좌로 "학생납부금액"을 그대로 입금', '카드로 내려면 카드사 홈페이지에서', '다음 날 오전 11시 뒤 포털 등록정보에서 "완납" 확인'],
-    tip: '메뉴 이름은 해마다 조금씩 바뀔 수 있어요. 학교 공지를 같이 보세요.',
+    tip: '신입생은 카드 납부와 분할납부가 안 돼요. 메뉴 이름은 해마다 조금씩 바뀔 수 있어요. 학교 공지를 같이 보세요.',
+    // 첫 문장 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): 카드 https://www.uos.ac.kr/kor/html/life/scholarship/tuition/tuition.do?identified=anonymous , 분할납부 https://www.uos.ac.kr/kor/html/life/scholarship/tuition/tuition2.do?identified=anonymous
     src: 'https://www.uos.ac.kr/korNotice/view.do?list_id=FA2&seq=6845&identified=anonymous', srcName: '서울시립대학교 공지', say: '고지서 봤지? 납부는 이렇게 하고, 다음 날 완납 확인까지 꼭 해 🧾' },
   jajuteo: { name: '자주터', img: 'data/places/jajuteo.jpg', where: '학생회관 앞 광장', // 사진도 서울시립대신문 기사 (동아리홍보제 부스)
     tip: '동아리홍보제 무대와 부스가 서는 곳이에요. 축제 때 총학생회 부스와 심야영화제도 여기서 열려요.',
@@ -147,6 +149,9 @@ export const PLACE_CARDS = {
     src: 'https://library.uos.ac.kr/htmlmanager/service/5280', srcName: LIBN },
   librest: { name: '도서관 휴게실 (남·여)', img: 'data/places/librest.jpg', imgSrc: ETC(4), imgSrcName: '서울시립대학교 홈페이지', where: '중앙도서관 3층', hours: '06:00~23:00 (시험 기간엔 24시간)',
     tip: '남학생 휴게실과 여학생 휴게실이 따로 있어요. 평일 14~15시 청소 시간엔 못 쓸 수 있어요.', src: 'https://library.uos.ac.kr/htmlmanager/service/5151', srcName: LIBN },
+  // 책 대출 (사용자 2026-12-10 신입생 정보 "웅 좋다 넣어줘"): 학부생 20책·14일, 1번 연장, 연체일수만큼 대출 정지 https://library.uos.ac.kr/htmlmanager/service/5230
+  libloan: { name: '중앙도서관 책 대출', img: null,
+    tip: '학부생은 20권을 14일 빌리고, 한 번 연장할 수 있어요. 늦게 내면 늦은 날수만큼 못 빌려요.', src: 'https://library.uos.ac.kr/htmlmanager/service/5230', srcName: LIBN },
   // 건물·시설 외관 (F 장소 창 맨 위 사진만, 정보 줄 없음). 창의혁신관·시대인재관은 위키미디어 공용 CC BY-SA 4.0 사진(저작자 표기 필수)
   //   2026-12-09: 시설 사진이 맨 위에 있던 4곳(21세기관·중앙도서관·자연과학관·웰니스센터)과 학생회관에 건물 사진 카드를 따로 둔다
   sc: { name: '학생회관', img: 'data/places/studenthall.jpg', ...SH },
@@ -262,7 +267,7 @@ export function placeCard(k) {
 //   선배 개인톡 카드(placeCard)와 같은 내용. 장소 id → 카드. 첫 카드 = 건물 사진 (사용자 2026-12-09 "우선 건물 f누르면 건물사진과 밑에 추가적인 시설 이름만 잇고
 //   누르면 시설 사진과 설명으로"): 그 밑의 시설은 이름만 접어 두고, 누르면 그 시설 사진과 정보. 건물 안 시설 순서는 층 순서 (1층 → 2층 → 지하)
 export const PLACE_MENU_CARDS = {
-  lib: ['lib', 'libseat', 'studyroom', 'community', 'librest'],
+  lib: ['lib', 'libloan', 'libseat', 'studyroom', 'community', 'librest'],
   sc: ['sc', 'cafeteria', 'sccafe', 'sclounge', 'ankan', 'clinic', 'ithelp', 'scholar', 'cert', 'screst', 'sccu', 'books', 'print', 'seminar'],
   // 가게 장소(print·sccafe·sccu·irum)는 자기 카드가 첫 카드 (shopBg 바탕 사진 출처가 첫 카드). 학생회관 안에선 sc 와 같이 열려 학생회관 순서를 따른다
   print: ['print'], sccafe: ['sccafe'], sccu: ['sccu'], backgate: ['backgate'], irum: ['irum'], c21: ['c21', 'lounge'], mirae: ['mirae', 'subway', 'mirlounge', 'cert'], natb: ['natb', 'post', 'natfood'],
