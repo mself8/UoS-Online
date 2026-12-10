@@ -341,7 +341,7 @@ export function buildBusStops(plan, terrain, opts = {}) {
     const m = new THREE.Mesh(mergeGeometries(bit), new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.6, roughness: 0.4 }));
     m.name = '정류장 안내 화면'; group.add(m);
   }
-  const add = (list, mat, name, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow && !!opts.shadows; m.receiveShadow = !!opts.shadows; m.name = name; group.add(m); };
+  const add = (list, mat, name, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow && !!opts.shadows; m.receiveShadow = !!opts.shadows; m.name = name; m.userData.noGroundCheck = true; group.add(m); }; // 소품: 바닥 겹침 검사에서 뺀다 (나무·벤치 같은 인스턴스 소품처럼)
   const steel = new THREE.MeshStandardMaterial({ color: '#5d636a', roughness: 0.45, metalness: 0.5 });
   add(poleG, steel, '정류장 기둥');
   add(panelG, new THREE.MeshStandardMaterial({ color: '#3f454c', roughness: 0.5, metalness: 0.4 }), '정류장 안내판 틀');

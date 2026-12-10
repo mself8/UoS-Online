@@ -24,7 +24,7 @@ export const HQ_PLAZA = {
   // 계단 짜임 (동대문구청 VR 투어 서울시립대학교 360도 사진 2, 2023 리모델링 뒤, 계단 남쪽 마당에서): 아래부터 넓은 3단(양옆 화단 벽 밑까지 넓다),
   // 깊은 층계참(가운데 큰 화분), 7단, 좁은 층계참(화분), 6단, 꼭대기(화분). 위 끝에서 v 마다 단 n 개 (단 앞턱 간격 tread), 단 높이 = (광장 - 발치) / 모든 단 수.
   // 길이는 수치지형도 계단 면 11.5m 안에 나눴다 (층계참 깊이는 사진 어림). 예전 캠퍼스맵 사진(리모델링 전)은 한 줄 10단이었다
-  flights: [{ v: 1.6, n: 6 }, { v: 5.12, n: 7 }, { v: 10.24, n: 3, wide: [-3.4, 3.9] }], tread: 0.42,
+  flights: [{ v: 1.6, n: 6 }, { v: 5.12, n: 7 }, { v: 10.24, n: 3, wide: [-3.9, 3.55] }], tread: 0.42, // wide: 발치 돌벽 안쪽 면 사이
   pots: [{ v: 0.8, r: 0.45 }, { v: 4.62, r: 0.42 }, { v: 9.15, r: 0.62 }], // 가운데 줄 화분 (사진: 짙은 회색 사발 화분에 둥근 관목)
   beds: { west: 3.0, east: 4.4, v0: -0.5, v1: 10.24 }, // 양옆 화단 폭(벽 포함)과 범위 (위 끝에서 v)
   // 서쪽 가 옹벽 2.0m (수치지형도 F004 …810, 서쪽 차도와 광장 사이) 위 보도: 차도 쪽 격자점은 그대로 두어 차도가 기울지 않게 하고
@@ -33,9 +33,14 @@ export const HQ_PLAZA = {
   // 같은 사진에서 정면 계단 옆 철쭉 화단은 초록이라 꽃 핀 화단이 아니다. 남쪽 끝(z -157 ~ -155)에서 벽돌 띠가 서쪽 횡단보도로 꺾인다.
   // (예전에는 이 자리에 철쭉 화단을 두었다.)
   westBed: { x0: -189.2, xm: -186.6, x1: -184.1, z0: -177.5, z1: -152.5 },
-  // 계단 발치 양옆 휘는 화강석 돌벽 (동대문구청 VR 투어 360도 사진 2, 2023 리모델링 뒤): 화단 돌벽이 계단 아래 끝에서 바깥으로 휘며 벌어져
-  // 동서 보행로 앞에서 끝난다 (높이 1m 남짓, 위는 흙 둔덕 화단). 자리는 항공사진의 밝은 포장 깔때기 양옆 가 (rest.js HQ_FOOT)
-  footWalls: [[[-157.4, -139.7], [-158.5, -137.2], [-161.5, -134.9]], [[-149.3, -140.0], [-147.7, -137.7], [-144.1, -135.0]]],
+  // 계단 발치 양옆 화강석 화단 돌벽 (동대문구청 VR 투어 360도 사진 2, 2023 리모델링 뒤): 큐브 면 사진을 땅 평면으로 펴 보면 (사진기 높이 1.65m,
+  // (-152.7,-130.8)) 벽은 계단 양옆 선을 따라 남북으로 곧게 내려오다 보행로 앞에서 둥글게 꺾여 동서로 간다 (깔때기로 벌어지지 않는다).
+  // 동쪽은 수치지형도 기타콘크리트구조물 …488 선 그대로, 서쪽은 같은 모양을 대칭으로 (수치지형도 옹벽 …781 의 x -159.6 꺾임은 사진에 없다,
+  // OSM 숲 가도 x -157.1 → (-158.8,-134.1) 로 사진과 같다). 점은 벽 안쪽 면, side: 화단이 진행 방향 오른쪽(1)/왼쪽(-1)
+  footWalls: [
+    { side: 1, pts: [[-157.1, -138.9], [-157.15, -136.0], [-157.5, -135.0], [-158.3, -134.3], [-159.3, -134.05], [-161.6, -134.0]] },
+    { side: -1, pts: [[-149.6, -139.2], [-149.5, -136.2], [-149.3, -135.2], [-148.8, -134.3], [-148.2, -133.9], [-147.2, -133.7], [-143.8, -134.1]] },
+  ],
   // 보도 남쪽 끝 계단 (사용자 2026-12-06: 항공샷에 맞게): V-World 항공사진은 북쪽 길 횡단보도(줄무늬 x -194 ~ -188.3, z -156.5 ~ -152)의
   // 동쪽 끝이 옹벽 위 보도 남쪽 끝 벽돌 자리(x -189 ~ -184, z -157 ~ -152)에 닿고, 2011년 동문탑 사진에도 탑 왼쪽에 붉은 벽돌 계단이 보인다.
   // 보도(광장 높이)에서 서쪽으로 내려가 횡단보도(차도 높이)에 닿는 계단. 단 높이는 그 밑 땅보다 조금 위 (땅이 동쪽으로 오르는 비탈)
@@ -198,22 +203,19 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       colliders.push({ pts: c, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])), top: top + 0.5 });
     }
   }
-  // 계단 발치 휘는 돌벽 (P.footWalls): 세 점을 지나는 2차 곡선을 8 토막으로, 벽 뒤(계단 쪽 반대)에 벽 높이 흙 화단 띠
-  for (const [A, M, B] of P.footWalls || []) {
-    const C = [2 * M[0] - (A[0] + B[0]) / 2, 2 * M[1] - (A[1] + B[1]) / 2], N = 8, th = 0.35, bed = 1.3;
-    const at = (t) => [(1 - t) ** 2 * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0], (1 - t) ** 2 * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1]];
+  // 계단 발치 화단 돌벽 (P.footWalls): 꺾은선 토막마다 벽(안쪽 면이 선), 그 뒤 화단 쪽에 벽 높이 흙 화단 띠. 높이는 발치 마당에서 1m 남짓
+  for (const W of P.footWalls || []) {
+    const Q = W.pts, th = 0.35, bed = 1.6, N = Q.length - 1;
     for (let i = 0; i < N; i++) {
-      const p = at(i / N), q = at((i + 1) / N), dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len;
-      const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
-      let nx = -tz, nz = tx; // 벽 바깥(화단 쪽): 계단 가운데 선에서 먼 쪽
-      const cx = e.x + e.nx * (e.L - 1), cz = e.z + e.nz * (e.L - 1);
-      if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+      const p = Q[i], q = Q[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len;
+      const nx = -tz * W.side, nz = tx * W.side; // 화단 쪽
+      const mx = (p[0] + q[0]) / 2 + nx * th / 2, mz = (p[1] + q[1]) / 2 + nz * th / 2;
       let lo = Infinity, hi = -Infinity;
       for (const [sx, sz] of [p, q, [p[0] + nx * bed, p[1] + nz * bed], [q[0] + nx * bed, q[1] + nz * bed]]) { const y = H(sx, sz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
-      const top = Math.max(hi + 0.45, P.foot + 1.0 - 0.3 * (i + 0.5) / N);
+      const top = Math.max(hi + 0.45, P.foot + 1.05 - 0.15 * (i + 0.5) / N);
       const rot = Math.atan2(tx, tz);
-      const wg = new THREE.BoxGeometry(th, top - lo + 0.4, len + 0.04); wg.rotateY(rot); wg.translate(mx, (top + lo - 0.4) / 2, mz); wall.push(wg);
-      const bg = new THREE.BoxGeometry(bed, top - lo + 0.35, len + 0.04); bg.rotateY(rot); bg.translate(mx + nx * (th / 2 + bed / 2), (top - 0.05 + lo - 0.4) / 2, mz + nz * (th / 2 + bed / 2)); hedge.push(bg);
+      const wg = new THREE.BoxGeometry(th, top - lo + 0.4, len + th); wg.rotateY(rot); wg.translate(mx, (top + lo - 0.4) / 2, mz); wall.push(wg);
+      const bg = new THREE.BoxGeometry(bed, top - lo + 0.35, len + 0.2); bg.rotateY(rot); bg.translate(mx + nx * (th / 2 + bed / 2), (top - 0.05 + lo - 0.4) / 2, mz + nz * (th / 2 + bed / 2)); hedge.push(bg);
       const c = [[p[0], p[1]], [q[0], q[1]], [q[0] + nx * (th + bed), q[1] + nz * (th + bed)], [p[0] + nx * (th + bed), p[1] + nz * (th + bed)]];
       colliders.push({ pts: c, minx: Math.min(...c.map((r) => r[0])), maxx: Math.max(...c.map((r) => r[0])), minz: Math.min(...c.map((r) => r[1])), maxz: Math.max(...c.map((r) => r[1])), top: top + 0.3 });
     }

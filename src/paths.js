@@ -672,7 +672,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     else base.polygon(r.pts, LIFT.plaza, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB);
   }
   // 줄무늬 포장 (data.areas 의 stripes, rest.js GATE_STRIPES): 마당 땅 그림은 보도·출입구 판에 덮여 안 보이므로 짙은 띠를 판으로 따로 깐다.
-  // 점 = o + u·(cos, -sin) + t·(sin, cos), 띠 가운데 u = u0 + k·P, 폭 w. holes: 띠를 비울 볼록 면 (붉은 띠 등). 같은 S 를 쓰는 면끼리 줄이 이어진다
+  // 점 = o + u·(cos, -sin) + t·(sin, cos), 띠 가운데 u = u0 + k·P, 폭 w (또는 bands: [[u, w], …]). holes: 띠를 비울 볼록 면 (붉은 띠 등). 같은 S 를 쓰는 면끼리 줄이 이어진다
   for (const a of data.areas) {
     const S = a.stripes;
     if (!S) continue;
@@ -683,9 +683,12 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     try { tr = THREE.ShapeUtils.triangulateShape(a.pts.map(([x, z]) => new THREE.Vector2(x, z)), []); } catch (e) { continue; }
     for (const part of tr.map((t) => t.map((k) => a.pts[k]))) {
       const us = part.map(([x, z]) => (x - S.o[0]) * cs - (z - S.o[1]) * sn), ts = part.map(([x, z]) => (x - S.o[0]) * sn + (z - S.o[1]) * cs);
-      const t0 = Math.min(...ts) - 1, t1 = Math.max(...ts) + 1, umax = Math.max(...us);
-      for (let u = S.u0 + Math.floor((Math.min(...us) - S.u0) / S.P) * S.P; u - S.w / 2 < umax; u += S.P) {
-        const q = clipConvex([at(u - S.w / 2, t0), at(u + S.w / 2, t0), at(u + S.w / 2, t1), at(u - S.w / 2, t1)], part);
+      const t0 = Math.min(...ts) - 1, t1 = Math.max(...ts) + 1, umin = Math.min(...us), umax = Math.max(...us);
+      const list = []; // [가운데 u, 폭]: S.bands 가 있으면 그 띠들 (사진에서 잰 고르지 않은 띠), 없으면 P 마다 폭 w
+      if (S.bands) list.push(...S.bands.filter(([u, w]) => u + w / 2 > umin && u - w / 2 < umax));
+      else for (let u = S.u0 + Math.floor((umin - S.u0) / S.P) * S.P; u - S.w / 2 < umax; u += S.P) list.push([u, S.w]);
+      for (const [u, w] of list) {
+        const q = clipConvex([at(u - w / 2, t0), at(u + w / 2, t0), at(u + w / 2, t1), at(u - w / 2, t1)], part);
         if (q.length >= 3) base.polygon(q, LIFT.stripe, col, SLAB, 2.5, HS);
       }
     }
