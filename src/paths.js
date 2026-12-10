@@ -541,6 +541,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const walkC = new Cover(terrain), carC = new Cover(terrain), areaR = new Raster(terrain), lotR = new Raster(terrain);
   for (const r of roads) {
     if (car[r.t]) carC.line(r.pts, widthOf(r) / 2, idOf.get(r));
+    if (car[r.t] && r.gap && r.gapDraw) carC.line(resample(r.pts, 2).map((p) => [p.x - p.nx * (widthOf(r) + r.gap) / 2, p.z - p.nz * (widthOf(r) + r.gap) / 2]), r.gap / 2 - 0.3, idOf.get(r)); // 빗금 안전지대 (lanes.js MEDIANS): 나무·소품이 서지 않게
     else if (walkT(r) && !r.underBand) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r)); // underBand: 판석 띠(대로)가 덮은 OSM 선
   }
   for (const r of data.roads) if (r.area && r.pts.length > 3) areaR.poly(r.pts);
@@ -878,6 +879,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     // 콘크리트·흙 마당 안에서는 통로와 마당 안 service 길에 아스팔트 띠를 깔지 않는다 (항공사진: 마당 전체가 밝은 콘크리트나 흙, 길은 지나는 자리일 뿐)
     const yard = (x, z) => (aisle(r) || r.t === 'service') && (lots.some((a) => a.pave === 'concrete' && pointInPoly(x, z, a.pts)) || dirtYards.some((a) => pointInPoly(x, z, a.pts)));
     road.strip(resample(r.pts, BODY), -w / 2, w / 2, LIFT.road, col, ASPH, (a, b) => !(yard(a.x, a.z) && yard(b.x, b.z)));
+    if (r.gap && r.gapDraw && r.med) road.strip(resample(r.pts, BODY), -w / 2 - r.gap - 0.05, -w / 2 + 0.05, LIFT.road, col, ASPH); // 빗금 안전지대 바닥 (왼쪽 가에서 짝 차도 가까지, 빗금은 4) 에서)
     for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (carC.other(p[0], p[1], id) && !yard(p[0], p[1])) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     for (const p of sharpVerts(r.pts)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     if (!hasCurb(r)) continue;
@@ -1104,6 +1106,15 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const keep = m.dash ? both(clear(m.o), dashed(...m.dash)) : clear(m.o);
         const o0 = m.median ? (p) => -half(p) + 0.075 : m.o0, o1 = m.median ? (p) => -half(p) + 0.225 : m.o1;
         lines.strip(S, o0, o1, m.color === 'yellow' ? LIFT.lineY : m.color === 'blue' ? LIFT.lineB : LIFT.line, m.color === 'yellow' ? C.yellow : m.color === 'blue' ? C.blue : C.paint, NONE, keep);
+      }
+      if (r.gap && r.gapDraw && r.med) {
+        // 빗금 안전지대 (lanes.js MEDIANS): 두 차도 가의 노란 실선(위 median 선) 사이에 45° 노란 빗금 2.5m 마다, 양 끝 가로 노란 선.
+        // 횡단보도·옆길과 겹치는 빗금은 뺀다
+        const G = r.gap, oL = -w / 2, oR = -w / 2 - G;
+        const at = (s, o) => { let k = 0; while (k < S.length - 2 && S[k + 1].s < s) k++; const a = S[k], b = S[k + 1], t = (s - a.s) / ((b.s - a.s) || 1); return [a.x + (b.x - a.x) * t + a.nx * o, a.z + (b.z - a.z) * t + a.nz * o]; };
+        const free = (s) => { const [cx, cz] = at(s, (oL + oR) / 2); return !onZebra(cx, cz) && !carC.other(cx, cz, id); };
+        for (let s0 = 1; s0 + G + 0.45 < L - 1; s0 += 2.5) if (free(s0 + G / 2) && free(s0) && free(s0 + G)) lines.drape([at(s0, oL), at(s0 + 0.45, oL), at(s0 + G + 0.45, oR), at(s0 + G, oR)], LIFT.lineY, C.yellow, NONE);
+        for (const s0 of [0.3, L - 0.45]) if (free(s0)) lines.drape([at(s0, oL), at(s0 + 0.15, oL), at(s0 + 0.15, oR), at(s0, oR)], LIFT.lineY, C.yellow, NONE);
       }
     } else if (r.lanes === 2) {
       // 왕복 2차로 (정문 진입로, 100주년기념관 동쪽 길): 사진처럼 노란 겹선

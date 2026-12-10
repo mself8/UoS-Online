@@ -57,6 +57,40 @@ function nearest(p, pts) {
 }
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 
+// 차로 사이 노란 빗금 안전지대 (paths.js 가 칠한다). 그 구간 양 끝(a, b: 짝 가운데 선 위 점)에서 같은 이름 큰길을 끊고, 가운데 토막의 두 차도를
+// gap 만큼 띄운다. 차로 폭은 lw (항공사진), 차도 가운데를 짝 경계에서 med + gap/2 + 0.2 에 둔다.
+// 서울시립대로 (청량리역 → 정문 길): V-World 항공사진을 짝 가운데 선을 따라 펴 보면 남쪽 횡단보도(z 243)에서 북쪽 횡단보도(z 121)까지
+//   가운데에 폭 3.7m 노란 빗금 띠, 양쪽 차로 둘씩 (차로 가운데 간격 2.8m 남짓, 마름모 표시 둘). 그 북쪽은 노란 겹선.
+//   연석 사이 16m 남짓 = 빗금 3.7 + 차도 6.2 x 2 (끊기 전 게임 차도 폭 16.9m 와 비슷). 끊는 자리는 두 횡단보도 바깥 가에서 2m 남짓 (게임 짝 가운데 선 위)
+const MEDIANS = [{ name: '서울시립대로', a: [-701.94, 240.34], b: [-627.06, 123.26], gap: 3.7, lw: 2.8 }];
+function splitAtMedians(data) {
+  for (const M of MEDIANS) {
+    const out = [];
+    let drawn = false;
+    for (const r of data.roads) {
+      if (r.name !== M.name || !BIG.has(r.t) || r.area || r.pts.length < 2) { out.push(r); continue; }
+      const proj = (q) => {
+        let best = null;
+        for (let i = 1; i < r.pts.length; i++) {
+          const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez;
+          if (LL < 1e-6) continue;
+          const t = Math.max(0, Math.min(1, ((q[0] - ax) * ex + (q[1] - az) * ez) / LL)), d = Math.hypot(q[0] - ax - ex * t, q[1] - az - ez * t);
+          if (!best || d < best.d) best = { u: i - 1 + t, d };
+        }
+        return best && best.d < 15 && best.u > 0.01 && best.u < r.pts.length - 1.01 ? best.u : null;
+      };
+      const ua = proj(M.a), ub = proj(M.b);
+      if (ua == null || ub == null) { out.push(r); continue; }
+      const u0 = Math.min(ua, ub), u1 = Math.max(ua, ub);
+      const pt = (u) => { const i = Math.min(r.pts.length - 2, Math.floor(u)), t = u - i, [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]; return [+(ax + (bx - ax) * t).toFixed(2), +(az + (bz - az) * t).toFixed(2)]; };
+      const piece = (v0, v1) => { const P = [pt(v0)]; for (let i = Math.ceil(v0); i <= Math.floor(v1); i++) if (i > v0 + 0.02 && i < v1 - 0.02) P.push(r.pts[i].slice()); P.push(pt(v1)); return P; };
+      out.push({ ...r, fork: true, pts: piece(0, u0) }, { ...r, fork: true, gap: M.gap, gapLw: M.lw, gapDraw: !drawn, pts: piece(u0, u1) }, { ...r, fork: true, pts: piece(u1, r.pts.length - 1) });
+      drawn = true;
+    }
+    data.roads = out;
+  }
+}
+
 // 0) 같은 이름 일방 큰길의 끝점이 다른 조각의 가운데 꼭짓점에 붙은 곳(OSM 에서 짝 차도가 갈라지는 자리)에서 그 조각을 나눈다.
 //    망우로 (-108,-650): 북쪽 차도는 여기서 갈라지는데 남쪽은 41m 서쪽 (-149,-629) 까지 왕복 한 조각이라, 그 41m 가 왕복 폭으로 북쪽 차도와 겹쳤다
 function splitAtForks(data) {
@@ -75,6 +109,7 @@ function splitAtForks(data) {
 }
 
 export function planLanes(data) {
+  splitAtMedians(data);
   splitAtForks(data);
   const roads = data.roads.filter((r) => BIG.has(r.t) && !r.area && r.pts.length > 1);
   const box = (r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...zs) - 30, Math.max(...zs) + 30]; };
@@ -159,9 +194,10 @@ export function planLanes(data) {
       Object.assign(r, { lanes: n, lw, med: +med.toFixed(2) });
       if (!r.w) r.w = +(2 * med + 0.4).toFixed(2);
     } else if (f) {
-      const np = base.get(f.o), med = f.sep * n / (n + np);
-      let lw = (2 * med - 2 * MED) / n;
-      while (lw > 3.6 && (2 * med - 2 * MED) / (n + 1) >= 2.9) { n++; lw = (2 * med - 2 * MED) / n; }
+      const np = base.get(f.o);
+      let med = f.sep * n / (n + np), lw = (2 * med - 2 * MED) / n;
+      if (r.gap) { lw = r.gapLw; med = (n * lw + 2 * MED) / 2; } // 빗금 안전지대 (MEDIANS): 항공사진으로 잰 차로 폭 (OSM 짝 선은 이 구간에서 더 벌어져 있다)
+      else while (lw > 3.6 && (2 * med - 2 * MED) / (n + 1) >= 2.9) { n++; lw = (2 * med - 2 * MED) / n; }
       Object.assign(r, { lanes: n, lw: +lw.toFixed(2), med: +med.toFixed(2) });
       if (!r.w) r.w = +(2 * med + 0.4).toFixed(2); // 0.2m 씩 짝 쪽으로 겹쳐 틈이 나지 않게
     } else {
@@ -222,7 +258,7 @@ function placePass(info, pid, first) {
       const s = (best.qx - p[0]) * nx + (best.qz - p[1]) * nz; // 짝은 왼쪽 (음수)
       if (s > 0.5) return null;
       const mr = r.med, mo = best.o.med || mr;
-      return s * mr / (mr + mo) + mr; // 오른쪽 법선 방향으로 옮길 거리
+      return s * mr / (mr + mo) + mr + (r.gap ? r.gap / 2 + 0.2 : 0); // 오른쪽 법선 방향으로 옮길 거리 (gap: 빗금 안전지대만큼 더 띄운다)
     });
     // 짝 발을 못 찾은 점: 양옆에 값이 있으면 그 사이를 곧게 잇고 (꺾이는 꼭짓점 둘레에서 0 이 끼어 두 차도가 1.6m 벌어졌다),
     // 끝 쪽으로 짝이 없으면 20m 에 걸쳐 0 으로 줄인다. 그다음 이웃 점과 살짝 고르게 (±1점: 넓게 고르면 짝 선이 꺾이는 곳에서 두 차도가 1.6m 벌어졌다). 끝점은 제 값 그대로

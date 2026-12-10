@@ -427,6 +427,7 @@ function plan(data, terrain, isBlocked, opts) {
     const w = roadW(rd), r = seed('big', key(rd.pts));
     const name = hashStr(rd.pts[0].join(',')) % 3 ? 'ginkgo' : 'zelkova';
     for (const s of along(rd.pts, 10)) for (const side of [-1, 1]) {
+      if (side < 0 && rd.gap) continue; // 왼쪽은 빗금 안전지대 (lanes.js MEDIANS)
       addTree(name, s.x + s.nx * (w / 2 + 1.3) * side, s.z + s.nz * (w / 2 + 1.3) * side, 0.8 + r() * 0.25, 0.5, 0.4, false);
     }
   }
