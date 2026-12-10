@@ -569,7 +569,7 @@ export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
     } else if (p.kind === 'tree') {
       const [x, z] = p.at, r = p.r ?? 1.2, h = p.h ?? r * 1.8, y = top + (p.on ?? 0);
       const t = new THREE.CylinderGeometry(0.07, 0.11, h, 6); t.translate(x, y + h / 2, z); put(p.trunk || '#5b4636', t); matte.add(p.trunk || '#5b4636');
-      const c = new THREE.IcosahedronGeometry(r, 1); c.scale(1, 0.85, 1); c.translate(x, y + h, z); put(p.color || '#4f6a37', c); matte.add(p.color || '#4f6a37');
+      const c = new THREE.IcosahedronGeometry(r, 1); c.scale(1, p.flat ?? 0.85, 1); c.translate(x, y + h, z); put(p.color || '#4f6a37', c); // flat: 납작한 덤불 matte.add(p.color || '#4f6a37');
     } else if (p.kind === 'pavilion') {
       const [x, z] = p.at, w = p.w ?? 3.6, d = p.d ?? w, h = p.h ?? 2.5, a = -((p.ang ?? 0) * Math.PI) / 180, pc = p.color || '#6b5a48', rcol = p.roofColor || '#8e9599';
       const place = (g) => { g.rotateY(a); g.translate(x, top, z); return g; };
