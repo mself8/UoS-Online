@@ -569,13 +569,18 @@ export function buildRoofProps(b, top, y0, opts = {}, ctx = {}) {
     } else if (p.kind === 'tree') {
       const [x, z] = p.at, r = p.r ?? 1.2, h = p.h ?? r * 1.8, y = top + (p.on ?? 0);
       const t = new THREE.CylinderGeometry(0.07, 0.11, h, 6); t.translate(x, y + h / 2, z); put(p.trunk || '#5b4636', t); matte.add(p.trunk || '#5b4636');
-      const c = new THREE.IcosahedronGeometry(r, 1); c.scale(1, 0.85, 1); c.translate(x, y + h, z); put(p.color || '#4f6a37', c); matte.add(p.color || '#4f6a37');
+      const c = new THREE.IcosahedronGeometry(r, 1); c.scale(1, p.flat ?? 0.85, 1); c.translate(x, y + h, z); put(p.color || '#4f6a37', c); // flat: 납작한 덤불 matte.add(p.color || '#4f6a37');
     } else if (p.kind === 'pavilion') {
       const [x, z] = p.at, w = p.w ?? 3.6, d = p.d ?? w, h = p.h ?? 2.5, a = -((p.ang ?? 0) * Math.PI) / 180, pc = p.color || '#6b5a48', rcol = p.roofColor || '#8e9599';
       const place = (g) => { g.rotateY(a); g.translate(x, top, z); return g; };
       for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const g = new THREE.BoxGeometry(0.16, h, 0.16); g.translate(sx * (w / 2 - 0.2), h / 2, sz * (d / 2 - 0.2)); put(pc, place(g)); }
       const rf = new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 0.35, 1.1, 4, 1); rf.rotateY(Math.PI / 4); rf.scale(1, 1, d / w); rf.translate(0, h + 0.55, 0); put(rcol, place(rf));
       const bench = new THREE.BoxGeometry(w - 0.6, 0.42, 0.4); bench.translate(0, 0.21, -(d / 2 - 0.45)); put(pc, place(bench)); matte.add(pc);
+    } else if (p.kind === 'flag') { // 깃대와 바람 없이 늘어진 깃발. cloth: 깃발 빛 (둘이면 반씩)
+      const [x, z] = p.at, h = p.h ?? 4, c = p.color || '#d6d8d9', L = p.len ?? 1.7, cl = p.cloth || ['#ecebe6'];
+      const g = new THREE.CylinderGeometry(0.03, 0.05, h, 8); g.translate(x, top + h / 2, z); put(c, g);
+      const k = new THREE.SphereGeometry(0.07, 8, 6); k.translate(x, top + h + 0.05, z); put(c, k);
+      cl.forEach((col, i) => { const w = 0.26 / cl.length, f = new THREE.BoxGeometry(w, L, 0.04); f.translate(x + 0.06 + w * (i + 0.5), top + h - 0.1 - L / 2, z); put(col, f); matte.add(col); });
     } else if (p.kind === 'mast') {
       const [x, z] = p.at, h = p.h ?? 5, r = p.r ?? 0.07, c = p.color || '#b8bcbf';
       const g = new THREE.CylinderGeometry(r * 0.6, r, h, 8); g.translate(x, top + h / 2, z); put(c, g);

@@ -988,19 +988,24 @@ function buildLandmarks(terrain, opts, colliders) {
     const pf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.14), new THREE.MeshStandardMaterial({ color: '#2b2a29', roughness: 0.35 }));
     pf.position.set(0, 0.5, 0); pf.rotation.x = -0.45; plaque.add(shadow(pf));
     plaque.position.set(0.75, 0, 1.55); plaque.rotation.y = -0.15; a.add(plaque);
-    // 독수리: 몸통, 머리, 펼친 두 날개
+    // 독수리 (m 단위, +z = 기둥 앞면, +x = 앞에서 보아 오른쪽): 위키미디어 공용 2011 사진, 뉴스레터 87호 사진, 동대문구청 VR 360도 사진(2023) 모두
+    // 남서쪽에서 보아 두 날개를 앞면과 나란히 위로 치켜들었다. 왼쪽 날개가 더 가파르고 길다 (3m, 50° 남짓, 끝이 앞으로), 오른쪽은 2.4m 30° 남짓.
+    // 몸통은 머리 지름(1.84m)의 반 남짓 너비에 키 1.8m, 머리를 오른쪽으로 돌리고 꽁지는 왼쪽 아래. 날개 끝 사이 너비는 머리 지름의 2.5배쯤
     const eagle = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), bronze); body.scale.set(0.8, 1.3, 0.7); body.position.y = 0.55; eagle.add(body);
-    const neck = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), bronze); neck.position.set(0, 1.15, 0.12); eagle.add(neck);
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 6), bronze); beak.rotation.x = Math.PI / 2; beak.position.set(0, 1.12, 0.36); eagle.add(beak);
-    for (const s of [-1, 1]) {
-      const wing = new THREE.Shape();
-      wing.moveTo(0, 0); wing.lineTo(1.1, 0.55); wing.lineTo(1.9, 1.35); wing.lineTo(1.5, 0.75); wing.lineTo(1.65, 0.55); wing.lineTo(1.2, 0.3); wing.lineTo(1.3, 0.05); wing.lineTo(0.5, -0.2);
-      const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.06, bevelEnabled: false });
-      const w = new THREE.Mesh(wg, bronze); w.scale.x = s; w.position.set(s * 0.18, 0.55, -0.03); w.rotation.y = s * 0.25;
+    const perch = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), bronze); perch.scale.set(1.3, 0.35, 1.0); perch.position.y = 0.08; eagle.add(perch);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), bronze); body.scale.set(0.8, 1.7, 0.75); body.position.set(0.05, 0.95, 0); body.rotation.z = -0.22; eagle.add(body);
+    const ehead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), bronze); ehead.scale.set(1.25, 1, 0.95); ehead.position.set(0.3, 1.75, 0.08); eagle.add(ehead);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.26, 6), bronze); beak.rotation.z = -Math.PI / 2 - 0.35; beak.position.set(0.6, 1.68, 0.1); eagle.add(beak);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 5), bronze); tail.scale.set(1, 1, 0.3); tail.rotation.z = -2.2; tail.position.set(-0.45, 0.42, -0.08); eagle.add(tail);
+    for (const [s, L, el, sw] of [[-1, 3.0, 0.93, -0.55], [1, 2.4, 0.6, 0.1]]) {
+      // 날개: 뿌리에서 끝으로 앞 가장자리는 곧게, 뒤 가장자리는 깃 끝이 톱니처럼
+      const P = [[0, 0.18], [0.5, 0.26], [L * 0.6, 0.2], [L, 0.06], [L * 0.94, -0.1], [L * 0.88, -0.02], [L * 0.8, -0.22], [L * 0.73, -0.12], [L * 0.64, -0.36], [L * 0.5, -0.44], [L * 0.3, -0.5], [0.1, -0.42]];
+      const wing = new THREE.Shape(P.map(([u, v]) => new THREE.Vector2(s * u, v)));
+      const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.08, bevelEnabled: false }); wg.translate(0, 0, -0.04);
+      const w = new THREE.Mesh(wg, bronze); w.position.set(s * 0.24, 1.35, -0.05); w.rotation.z = s * el; w.rotation.y = s * sw; // sw: 끝을 뒤로 (왼쪽 날개는 앞으로: 가까운 360도 사진에서 더 길어 보인다)
       eagle.add(w);
     }
-    eagle.position.y = 8.82; eagle.scale.setScalar(1.12); a.add(eagle);
+    eagle.position.y = 8.82; a.add(eagle);
     for (const m of eagle.children) shadow(m);
     a.position.set(t.x, y, t.z); a.rotation.y = -0.38; // 앞면이 남남서 (갈림목 쪽 길)
     g.add(a);
