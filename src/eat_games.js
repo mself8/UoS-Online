@@ -137,8 +137,10 @@ async function grillShop(S, f, x, touch) {
 function pour(S, f, x, touch) {
   return new Promise((resolve) => {
     let beer = 0, foam = 0, tilt = false, on = false, spill = false, fin = false, raf = 0, last = performance.now();
+    // 술집 31곳은 무엇을 시키든 맥주 한 잔을 따른다 (제안서 C4). 시킨 게 음식(공사판 닭백숙 등)이면 잔에는 '맥주 한 잔'이라 쓴다 (감사 2026-12-10)
+    const beerMenu = /맥주|生맥|뿅맥|비어/.test(x.name);
     S.show(`<div class="pour"><div class="pour-tap"></div><i class="pour-stream"></i><div class="pour-glass"><i class="beer"></i><i class="foam"></i><b></b></div>
-        <p class="pour-side"><span>${esc(x.icon)}</span> ${esc(x.name)}</p></div>
+        <p class="pour-side"><span>${esc(beerMenu ? x.icon : '🍺')}</span> ${esc(beerMenu ? x.name : '맥주 한 잔')}</p></div>
       <div class="fc-row"><button type="button" class="pour-hold">🍺 따르기${touch ? '' : ' (Space)'}</button><button type="button" class="pour-tilt" data-act="tilt">↘ 잔 기울이기${touch ? '' : ' (T)'}</button><button class="go" data-act="clink" disabled>🍻 짠!</button></div>`,
     { tilt: () => setTilt(!tilt), clink: () => end() },
     (e, down) => {
@@ -146,7 +148,7 @@ function pour(S, f, x, touch) {
       if (e.code === 'KeyT') { if (down && !e.repeat) setTilt(!tilt); return true; }
       return false;
     });
-    S.say('사장님', `${esc(x.name)} 나왔습니다~ <span class="fc-note">맥주는 <b>따르기</b>를 누르고 있으면 차요. 잔을 기울이면 거품이 덜 생겨요. 선까지 채우고 거품은 3할쯤!</span>`);
+    S.say('사장님', `${esc(x.name)} 나왔습니다~${beerMenu ? '' : ' 맥주는 직접 따라 드세요!'} <span class="fc-note">맥주는 <b>따르기</b>를 누르고 있으면 차요. 잔을 기울이면 거품이 덜 생겨요. 선까지 채우고 거품은 3할쯤!</span>`);
     const root = S.$('.pour'), glass = S.$('.pour-glass'), beerEl = glass.children[0], foamEl = glass.children[1], btn = S.$('.pour-hold'), tiltB = S.$('.pour-tilt'), go = S.$('[data-act="clink"]');
     const unhook = hook({ name: 'pour', get beer() { return beer; }, get foam() { return foam; }, get tilt() { return tilt; }, get spill() { return spill; }, hold: (v) => hold(v), setTilt: (v) => setTilt(v), end: () => end() });
     const hold = (v) => { if (fin || spill) v = false; if (on === v) return; on = v; root.classList.toggle('on', v); btn.classList.toggle('on', v); };

@@ -298,7 +298,9 @@ function buildSigns(g, from) {
 }
 export async function startDungeon(g) {
   const s = g.s, st = g.placeById.hoegi?.spot, LIMIT = 240, D = g.cine; // 회기역 → 후문 길은 약 790m (달리면 1분 40초, 걸으면 3분)
-  if (!st || D.playing) return;
+  if (!st || D.playing || g.dgGoal) return; // 하는 중이면 다시 시작하지 않는다 (회기역 원 안이라 도착 규칙 sideTick 이 또 부를 수 있다)
+  // 도착 자리: 후문의 파란 원 (사용자 2026-12-07 "파란색 원(노란색 원처럼)이 후문에 있으면"). 기둥 빛은 80m 안에서만 (game.update)
+  g.dgGoal = BACKGATE;
   g.closeModal?.(); g.forceCloseModal?.();
   g.clearDest?.();
   g.player.setRiding(false);
@@ -316,8 +318,6 @@ export async function startDungeon(g) {
   const hud = document.createElement('div'); hud.id = 'dg-hud'; hud.className = 'dg-hud'; hud.innerHTML = '<span></span><button type="button">포기</button>'; document.body.appendChild(hud);
   const txt = hud.firstChild;
   hud.lastChild.onclick = () => end(false, true);
-  // 도착 자리: 후문의 파란 원 (사용자 2026-12-07 "파란색 원(노란색 원처럼)이 후문에 있으면"). 기둥 빛은 80m 안에서만 (game.update)
-  g.dgGoal = BACKGATE;
   const t0 = performance.now();
   const end = (ok, quit = false) => {
     clearInterval(iv); hud.remove(); if (mm) mm.style.visibility = ''; g.dgGoal = null;
