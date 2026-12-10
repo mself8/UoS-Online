@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 const EXITS = [
-  { no: 2, w0: [-67.6, -750.1], w1: [-107.6, -724.1], s0: 24.0 }, // 벽 꼭짓점 두 개 (오르는 쪽으로), 아래 끝이 w0 에서 몇 m
+  { no: 2, w0: [-67.6, -750.1], w1: [-107.6, -724.1], s0: 24.0, board: -8 }, // 벽 꼭짓점 두 개 (오르는 쪽으로), 아래 끝이 w0 에서 몇 m
   { no: 1, w0: [-157.8, -746.9], w1: [-133.6, -762.1], s0: 1.5 },
 ];
 const RISE = 3.6, FLAT0 = 1.0, RUN = RISE / Math.tan(Math.PI / 6), LAND = 1.8, LEN = FLAT0 + RUN + LAND; // 30° 기울기
@@ -31,6 +31,18 @@ const signTex = (no) => canvasTex(512, 160, (x, w, h) => {
   x.fillStyle = '#111'; x.font = `900 100px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(no), 18 + (h - 36) / 2, h / 2 + 6);
   x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = `800 62px ${FONT}`; x.fillText('회기역', h + 8, h / 2 - 16);
   x.font = `600 30px ${FONT}`; x.fillStyle = '#cfe0ff'; x.fillText(`Hoegi · ${no}번 출구`, h + 10, h / 2 + 38);
+});
+// 역 이름 간판 (Commons "Korail-Hoegi-station-entrance-2-20191023-112402", 2019): 2번 출구 계단 오른쪽 (오르는 쪽 반대, 계단 아래 끝에서 8m 남짓),
+//   1층 트인 기둥칸 위 벽 꼭대기. 짙은 초록 판에 흰 글씨 "회기역 / Hoegi Station | 回基驛 / (경희대앞)", 그 뒤 연한 회청색 받침판.
+//   초록 판 윗부분은 벽 꼭대기 위로 솟는다. 받침판 아래쪽의 코레일 표지는 넣지 않았다
+const boardTex = () => canvasTex(1024, 330, (x, w, h) => {
+  const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#1d3f3a'); g.addColorStop(0.5, '#2a5a52'); g.addColorStop(1, '#1b3a35'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.strokeStyle = '#c9d2cf'; x.lineWidth = 6; x.strokeRect(5, 5, w - 10, h - 10);
+  x.fillStyle = '#f4f6f4'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = `800 120px ${FONT}`; x.fillText('회 기 역', w / 2, 92);
+  x.fillRect(w / 2 - 300, 162, 600, 4);
+  x.font = `700 62px ${FONT}`; x.fillText('Hoegi Station | 回基驛', w / 2, 212);
+  x.font = `700 56px ${FONT}`; x.fillText('(경희대앞)', w / 2, 284);
 });
 const doorTex = () => canvasTex(256, 320, (x, w, h) => {
   x.fillStyle = '#5d6670'; x.fillRect(0, 0, w, h);
@@ -164,6 +176,15 @@ export function buildEscalators(terrain, opts = {}) {
     const sm = new THREE.MeshBasicMaterial({ map: signTex(X.no), toneMapped: false });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.6), sm);
     sign.rotation.y = Math.PI / 2; sign.position.set(0.04, RISE + 2.55, vd); local.add(sign);
+    if (X.board !== undefined) { // 역 이름 간판 (벽 위, v = X.board)
+      const gb = terrain.heightAt(...P(0, X.board)) - g;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.0, 5.8), new THREE.MeshStandardMaterial({ color: '#a9b7c3', roughness: 0.5, metalness: 0.2 }));
+      back.position.set(0.15, gb + 5.6, X.board); back.name = '회기역 이름 간판 받침'; local.add(shadow(back));
+      const bd = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.6, 5.0), [M.dark, M.dark, M.dark, M.dark, M.dark, M.dark]);
+      bd.position.set(0.4, gb + 6.3, X.board); local.add(shadow(bd));
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(4.96, 1.58), new THREE.MeshStandardMaterial({ map: boardTex(), roughness: 0.55 }));
+      face.rotation.y = Math.PI / 2; face.position.set(0.505, gb + 6.3, X.board); face.name = '회기역 이름 간판'; local.add(face);
+    }
     const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.3, 0.1), M.rail); pole.position.set(OUT + 0.5, 1.15, -0.7); local.add(shadow(pole));
     for (const [rot, dz] of [[Math.PI, -0.06], [0, 0.06]]) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.41), sm); p.rotation.y = rot; p.position.set(OUT + 0.5, 2.15, -0.7 + dz); local.add(p);
