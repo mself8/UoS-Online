@@ -675,7 +675,7 @@ export class Crowd {
 
 
 // 고양이
-function makeCat(fur, patch) {
+function makeCat(fur, patch, tail) { // tail: 꼬리 색 (없으면 patch, 인문이)
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   const col = (geo, c) => {
     const cc = new THREE.Color(c), n = geo.attributes.position.count, a = new Float32Array(n * 3);
@@ -690,7 +690,7 @@ function makeCat(fur, patch) {
     col(new THREE.ConeGeometry(0.04, 0.08, 4).translate(0.06, 0.47, 0.22), fur),
     col(new THREE.SphereGeometry(0.015, 5, 5).translate(-0.04, 0.38, 0.32), '#1a1a1a'),
     col(new THREE.SphereGeometry(0.015, 5, 5).translate(0.04, 0.38, 0.32), '#1a1a1a'),
-    col(new THREE.CylinderGeometry(0.025, 0.02, 0.32, 5).rotateX(-0.9).translate(0, 0.38, -0.3), patch || fur),
+    col(new THREE.CylinderGeometry(0.025, 0.02, 0.32, 5).rotateX(-0.9).translate(0, 0.38, -0.3), tail || patch || fur),
   ];
   for (const [x, z] of [[-0.07, 0.14], [0.07, 0.14], [-0.07, -0.14], [0.07, -0.14]]) parts.push(col(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 5).translate(x, 0.08, z), fur));
   const m = new THREE.Mesh(mergeGeometries(parts), mat);
@@ -739,7 +739,7 @@ export class Cats {
     this.group = new THREE.Group();
     this.list = defs.map((d, i) => {
       const home = spots[d.home] || [0, 0];
-      const obj = makeCat(d.fur, d.patch);
+      const obj = makeCat(d.fur, d.patch, d.tail);
       if (d.scale) obj.scale.setScalar(d.scale);
       this.group.add(obj);
       const c = { ...d, obj, home, x: home[0], z: home[1], tx: home[0], tz: home[1], wait: Math.random() * 3, heading: 0 };
