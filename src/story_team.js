@@ -59,7 +59,8 @@ function talkCam(D, cam, S) {
       const d = V(h.x - C0.x, 0, h.z - C0.z); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize();
       tp.set(C0.x - d.x * 1.2 + d.z * 0.5, h.y + 0.12, C0.z - d.z * 1.2 - d.x * 0.5); tl.copy(h).add(V(0, -0.08, 0));
     } else { const a = 0.6 + t * 0.09; tp.set(C0.x + Math.sin(a) * S.r, C0.y + S.h, C0.z + Math.cos(a) * S.r); tl.copy(C0).add(V(0, 0.4, 0)); }
-    const k = first ? 1 : 1 - Math.exp(-dt * 2.2);
+    // 카메라가 1m 넘게 옮겨 가야 하면 (둘레 ↔ 말하는 사람, 말하는 사람끼리, 사진 자리) 미끄러지지 않고 바로 자른다 (한강·총MT와 같은 고침, 사용자 2026-12-11 "그렇게 해줘")
+    const k = first || cp.distanceTo(tp) > 1 ? 1 : 1 - Math.exp(-dt * 2.2);
     first = false;
     cp.lerp(tp, k); cl.lerp(tl, k); cam.position.copy(cp); cam.lookAt(cl);
   });

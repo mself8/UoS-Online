@@ -43,13 +43,20 @@ export class Director {
     this.playing = true;
     this.saved = { hour: g.viewHour, fog: f && [f.near, f.far], fov: cam.fov, busy: st.busy }; // busy: 이야기 단계 안에서 부르면 끝나도 단계가 이어진다
     // 따릉이: 장면 동안만 내리고 끝나면 다시 태운다 (사용자 2026-12-08 "엠티 갈 때 따릉이 타고 왔는데 갔다 오고는 따릉이 없어져 있대")
-    //   내리는 때: 바로 어두워지면 화면이 다 덮인 뒤 (fade), 아니면 다음 프레임 (update). 여기서 바로 내리면 어두워지는 동안 자전거가 먼저 사라졌다 (사용자 2026-12-10 "한강 컨텐츠 화면 전환 오류")
-    this.saved.riding = g.player.riding; this.offBike = g.player.riding;
+    // 따릉이 내리기와 hour·fog 는 바로 어두워지면 화면이 다 덮인 뒤 (fade), 아니면 다음 프레임 (update) 에 한다 (cover).
+    //   여기서 바로 바꾸면 어두워지는 동안 자전거가 먼저 사라지고 밤 캠퍼스가 한낮으로 번쩍였다 (사용자 2026-12-10 "한강 컨텐츠 화면 전환 오류", 12-11 번개·팀플 등 모든 장면)
+    this.saved.riding = g.player.riding; this.later = { bike: g.player.riding, hour, fog, at: 'frame' };
     g.cineOpen = true; st.busy = true;
     st.hideGoal(); $('prompt')?.classList.add('hidden');
     if (bars) $('st-bars').classList.remove('off');
-    if (hour != null) g.viewHour = hour;
-    if (f && fog) [f.near, f.far] = fog;
+  }
+  cover() {
+    const L = this.later, g = this.g, f = g.scene?.fog;
+    if (!L) return;
+    this.later = null;
+    if (L.bike) g.player.setRiding(false);
+    if (L.hour != null) g.viewHour = L.hour;
+    if (f && L.fog) [f.near, f.far] = L.fog;
   }
   // 연출 끝: 모두 원래대로. 따라가는 카메라는 내 캐릭터 뒤에서 다시 시작한다
   end() {
@@ -60,7 +67,7 @@ export class Director {
     if (f && S.fog) [f.near, f.far] = S.fog;
     if (cam.fov !== S.fov) { cam.fov = S.fov; cam.updateProjectionMatrix(); }
     g.player.obj.visible = true;
-    this.offBike = false;
+    this.later = null;
     if (S.riding) g.player.setRiding(true);
     this.clearSet();
     const h = g.player.heading, p = g.player.pos;
@@ -119,8 +126,8 @@ export class Director {
     const el = $('st-fade');
     el.style.background = color; el.style.transitionDuration = `${ms}ms`;
     el.classList.toggle('on', on);
-    if (on && this.offBike) this.offBike = 'fade'; // 다 덮인 뒤에 따릉이에서 내린다 (begin)
-    return wait(ms).then(() => { if (on && this.offBike === 'fade') { this.offBike = false; this.g.player.setRiding(false); } });
+    if (on && this.later) this.later.at = 'fade'; // 다 덮인 뒤에 따릉이 내리기·시각 (begin)
+    return wait(ms).then(() => { if (on && this.later?.at === 'fade') this.cover(); });
   }
   async flash() { await this.fade(true, { color: '#fff', ms: 70 }); await this.fade(false, { color: '#fff', ms: 650 }); }
   // 눈 깜빡임: 위아래 눈꺼풀이 닫혔다 열린다. hold 동안 감고 있는다
@@ -186,7 +193,7 @@ export class Director {
 
   // 매 프레임 (game.update 에서 story.update 다음): 진행 중 tween, 흔들림, 세트 안 움직임(tick)
   update(dt) {
-    if (this.offBike === true) { this.offBike = false; this.g.player.setRiding(false); } // 어두워지지 않고 시작한 장면은 바로 내린다 (begin)
+    if (this.later?.at === 'frame') this.cover(); // 어두워지지 않고 시작한 장면은 바로 (begin)
     if (this.playing && this.tick) this.tick(dt);
     for (let i = this.tweens.length - 1; i >= 0; i--) {
       const w = this.tweens[i];

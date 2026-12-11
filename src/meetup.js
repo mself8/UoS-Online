@@ -690,7 +690,8 @@ export async function runMeetup(g, inv) {
       const d = V(h.x, 0, h.z).normalize();
       tp.copy(O).add(V(-d.x * 1.25 + d.z * 0.35, 1.42, -d.z * 1.25 - d.x * 0.35)); tl.copy(O).add(h).add(V(0, -0.05, 0));
     } else { const a = 0.6 + t * 0.1; tp.copy(C0).add(V(Math.sin(a) * 2.3, 0.95, Math.cos(a) * 1.9)); tl.copy(C0); }
-    const k = first ? 1 : 1 - Math.exp(-dt * 2.4);
+    // 카메라가 1m 넘게 옮겨 가야 하면 (둘레 ↔ 말하는 사람, 말하는 사람끼리, 사진 자리) 미끄러지지 않고 바로 자른다 (한강·총MT와 같은 고침, 사용자 2026-12-11 "그렇게 해줘")
+    const k = first || cp.distanceTo(tp) > 1 ? 1 : 1 - Math.exp(-dt * 2.4);
     first = false;
     cp.lerp(tp, k); cl.lerp(tl, k);
     cam.position.copy(cp); cam.lookAt(cl);
