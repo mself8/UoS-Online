@@ -110,6 +110,18 @@ export class Raster {
     // 칸 가운데가 안에 있으면 칠한다 (점을 찍어 원으로 칠하면 경계가 격자에 딱 맞는 다각형은 한 칸도 안 칠해졌다)
     const i0 = Math.max(0, Math.floor((minx - this.x0) / this.res)), i1 = Math.min(this.w - 1, Math.floor((maxx - this.x0) / this.res));
     const j0 = Math.max(0, Math.floor((minz - this.z0) / this.res)), j1 = Math.min(this.d - 1, Math.floor((maxz - this.z0) / this.res));
+    if (!pad) { // 줄마다 변과 만나는 x 를 구해 그 오른쪽 개수가 홀수인 칸만 칠한다 (pointInPoly 와 같은 식이라 답이 같다).
+      // 칸마다 다각형 전체를 돌던 때는 넓고 꼭짓점 많은 광장 면이 불러오기를 5초 남짓 잡아먹었다
+      const n = pts.length, X = [];
+      for (let j = j0; j <= j1; j++) {
+        const z = this.z0 + (j + 0.5) * this.res; X.length = 0;
+        for (let a = 0, b = n - 1; a < n; b = a++) { const [xi, zi] = pts[a], [xj, zj] = pts[b]; if ((zi > z) !== (zj > z)) X.push(((xj - xi) * (z - zi)) / (zj - zi) + xi); }
+        if (!X.length) continue;
+        X.sort((p, q) => p - q);
+        for (let i = i0, p = 0; i <= i1; i++) { const x = this.x0 + (i + 0.5) * this.res; while (p < X.length && X[p] <= x) p++; if ((X.length - p) & 1) this.a[j * this.w + i] = 1; }
+      }
+      return;
+    }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const x = this.x0 + (i + 0.5) * this.res, z = this.z0 + (j + 0.5) * this.res;
       if (pointInPoly(x, z, pts) || (pad > 0 && polyEdgeDist(x, z, pts) < pad)) this.a[j * this.w + i] = 1;
@@ -235,10 +247,12 @@ export class Builder {
     const m = 1;
     this.inB = (x, z) => x > terrain.x0 + m && x < terrain.x0 + terrain.w - m && z > terrain.z0 + m && z < terrain.z0 + terrain.d - m;
   }
+  // 꼭짓점마다 부르니 새 Vector3 를 만들지 않고 한 개를 다시 쓴다 (값은 Vector3.normalize 와 같은 셈: 길이로 나누기 = 1/길이 곱하기)
   normalAt(x, z) {
-    const H = this.H, e = this.e;
-    const n = new THREE.Vector3(H(x - e, z) - H(x + e, z), 2 * e, H(x, z - e) - H(x, z + e));
-    return n.normalize();
+    const H = this.H, e = this.e, n = this._n || (this._n = { x: 0, y: 0, z: 0 });
+    const nx = H(x - e, z) - H(x + e, z), ny = 2 * e, nz = H(x, z - e) - H(x, z + e), k = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+    n.x = nx * k; n.y = ny * k; n.z = nz * k;
+    return n;
   }
   vert(x, y, z, n, c, p) {
     this.pos.push(x, y, z); this.nor.push(n.x, n.y, n.z); this.col.push(c.r, c.g, c.b); this.pat.push(p[0], p[1], p[2]);
@@ -280,15 +294,18 @@ export class Builder {
     for (let i = 1; i + 1 < Q.length; i++) this.drapeTri([Q[0], Q[i], Q[i + 1]], lift, color, pat);
   }
   drapeTri(T, lift, color, pat) {
-    if (!T.every((p) => this.inB(p[0], p[1]))) return;
+    const [A0, B0, C0] = T;
+    if (!this.inB(A0[0], A0[1]) || !this.inB(B0[0], B0[1]) || !this.inB(C0[0], C0[1])) return;
     const { x0, z0, step } = this.G, H = this.H;
+    // 지형 삼각형 하나 안이면 그대로 (지형이 평면이라 정확하다). 칸 i, j 와 반쪽을 수 하나로 (거의 모든 세모가 여기서 끝나 배열·글자를 만들지 않는다)
+    const cell = (fx, fz) => { const i = Math.floor(fx), j = Math.floor(fz); return (i * 65536 + j) * 2 + (fx - i + fz - j > 1 ? 1 : 0); };
+    const c0 = cell((A0[0] - x0) / step, (A0[1] - z0) / step);
+    if (cell((B0[0] - x0) / step, (B0[1] - z0) / step) === c0 && cell((C0[0] - x0) / step, (C0[1] - z0) / step) === c0) {
+      return this.tri([[A0[0], H(A0[0], A0[1]) + lift, A0[1]], [B0[0], H(B0[0], B0[1]) + lift, B0[1]], [C0[0], H(C0[0], C0[1]) + lift, C0[1]]], color, pat);
+    }
     const g = T.map(([x, z]) => [(x - x0) / step, (z - z0) / step]);
     const Y = T.map(([x, z]) => H(x, z) + lift);
     const emit = (P) => this.tri(P.map(([x, z], k) => [x, Y[k] ?? H(x, z) + lift, z]), color, pat);
-    // 지형 삼각형 하나 안이면 그대로 (지형이 평면이라 정확하다)
-    const cell = ([fx, fz]) => { const i = Math.floor(fx), j = Math.floor(fz); return `${i},${j},${fx - i + fz - j > 1 ? 1 : 0}`; };
-    const c0 = cell(g[0]);
-    if (cell(g[1]) === c0 && cell(g[2]) === c0) return emit(T);
     // 지형 칸, 대각선(b-c)으로 잘라 조각을 모은다
     const clip = (poly, f) => {
       const out = [];
@@ -426,10 +443,53 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 // OSM 인도가 차도를 건너지만 항공사진에 횡단보도 줄무늬가 없는 곳 ([x, z, 반지름]):
 //   대학본부 앞 주차장 진입로 (-177.4,-148): V-World z19 사진은 그 자리 아스팔트에 흰 화살표 하나뿐 (사용자 2026-12-06: 항공샷에 맞게)
 //   정문 안 진입로 남쪽 차로 (-376.2,-38.3): 항공사진 횡단보도 줄무늬는 북쪽 차로(z -46.2 ~ -41.8)에만 있다 (world.js ROAD_FIX)
-const NO_ZEBRA = [[-177.4, -148.0, 3], [-376.2, -38.3, 2], [-94.1, 30.5, 2], [163.4, -58.4, 2], [-185.0, 57.6, 2], [-185.2, 56.1, 2], [-216.2, -120.3, 2]]; // 뒤 셋은 XWALKS 에 항공사진 자리로 다시 둠. 마지막: 동문탑 갈림목 남서쪽 길 — 360도 사진 1 에 줄 없이 벽돌 화단이 이어지고 항공도 줄 없음
-// 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w): 차도 선 없이 주차장 면만 있는 입구를
+const NO_ZEBRA = [[-177.4, -148.0, 3], [-376.2, -38.3, 2], [-94.1, 30.5, 2], [163.4, -58.4, 2], [-185.0, 57.6, 2], [-185.2, 56.1, 2], [-216.2, -120.3, 2], [-176.7, -545.3, 3]]; // 뒤 셋은 XWALKS 에 항공사진 자리로 다시 둠. [-216.2, -120.3]: 동문탑 갈림목 남서쪽 길 — 360도 사진 1 에 줄 없이 벽돌 화단이 이어지고 항공도 줄 없음.
+// [-176.7, -545.3]: 망우로10길 블록 포장 생활도로에 서쪽 샛길 보도 끝이 닿는 곳 — 항공사진에 줄이 없고 블록 포장이 이어진다 (작은 차 한 대가 서 있다)
+// 색을 칠한 차도 (선 겹에 차선보다 낮게 깐다. 차도 겹에 다른 색 띠를 겹치면 얼룩이 진다): pts 차도 가운데 선, w 칠 폭, from · to 앞뒤 끝에서 비울 길이
+const TINTS = [
+  // 망우로18다길 (회기역에서 학교 북쪽으로 오는 골목): V-World 항공사진에서 망우로18마길 갈림목 바로 남쪽부터 남쪽 끝(배봉산 숲 앞)까지
+  // 길 전체가 붉은 갈색 칠. 가로 단면을 1m 마다 재면 햇빛 든 동쪽 반이 붉은 기 +5 ~ +10 (갈림목 북쪽 회색 구간은 같은 자리 -8 ~ -12),
+  // 서쪽 반은 건물 그림자. 수치지형도 도로 면은 OSM 선 동쪽 3.3m ~ 서쪽 2.3m (폭 5.6m), 게임 차도는 6.5m 라 거의 다 칠한다
+  { pts: [[117.06, -359.18], [121.42, -327.24], [123.1, -310.31], [125.6, -285.0], [125.88, -275.17], [127.65, -256.47], [128.94, -243.66]], w: 6.0, col: 'tintRed', from: 2.5, to: 0.3 },
+  // 망우로10길 생활도로 (회기역에서 정문 가는 길이 지나는 비스듬한 골목, OSM living_street 폭 4m): V-World 항공사진에서 북쪽 갈림목부터 54m 가
+  // 아스팔트가 아니라 밝은 불그스름한 블록 포장 (가운데 선 밝기 120 ~ 160, 붉은 기 +2 ~ +15. 갈림목 북쪽 같은 이름 골목 아스팔트는 45 ~ 65, -16 ~ -23).
+  // 그 남쪽은 회색 포장과 섞여 확실하지 않아 둔다. 차는 그대로 다닌다 (블록 포장 생활도로)
+  { pts: [[-189.4, -527.4], [-176.7, -545.3], [-171.8, -553.1], [-163.5, -566.8], [-160.4, -574.6]], w: 3.8, col: 'tintBlock', pat: 'brick', from: 2.0, to: 0 },
+];
+// 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w, 줄 사이 step: 없으면 0.9): 차도 선 없이 주차장 면만 있는 입구를
 // 길 가 보도가 가로지르는 곳. 창의혁신관 서쪽 주차장 입구: V-World 항공사진 북쪽 길 남쪽 가 줄무늬 x -55.1 ~ -42.7 (14줄), z -222.5 ~ -220.6 (양옆 보도 A003 …440/…441 이 끊긴 자리)
 const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 },
+  // 서울시립대로 동쪽 보도가 서울시립대로18길 들머리를 건너는 노란 횡단보도: V-World z19 에 흰 줄과 노란 줄이 엇갈린 판 (가운데 (-683.8,233.8),
+  //   골목을 가로질러 8m 남짓, 줄 길이 4m 남짓). 게임 보도 선이 골목과 만나는 점 (-684.5,234.6), 골목 방향, 게임 골목 폭 6.5m
+  { x: -684.5, z: 234.6, dx: 0.846, dz: 0.533, half: 1.8, w: 6.5, yellow: true },
+  // 청량리역 → 정문 길 서쪽 보도가 옆 골목 들머리를 건너는 횡단보도 셋 (V-World z19 흰 줄, 게임엔 없던 곳): 서울시립대로27길, 서울시립대로21길 (큰 횡단보도 바로 옆),
+  //   전농로30길. 게임 보도 선과 골목 가운데 선이 만나는 점 둘레, 골목 방향, 길을 따라 3.5m, 게임 골목 폭
+  { x: -575.98, z: 23.71, dx: 0.867, dz: 0.498, half: 1.75, w: 6.5 }, { x: -630.71, z: 110.98, dx: 0.991, dz: 0.131, half: 1.75, w: 5.0 },
+  { x: -423.0, z: -43.0, dx: -0.299, dz: 0.954, half: 1.75, w: 5.0 },
+  // 망우로18가길 (회기역 길 북쪽 골목) 노란 횡단보도 넷: V-World z19 흰·노란 엇갈린 판, 길을 따라 3.5m (밝기 띠로 잼). 게임 길 가운데 선 위 (둘째는 노란 띠 가운데가 0.8m 동쪽이라 그만큼), 길 방향, 게임 길 폭 5.5m
+  { x: 115.12, z: -596.96, dx: 0.33, dz: -0.94, half: 1.75, w: 5.5, yellow: true }, { x: 105.93, z: -568.56, dx: 0.33, dz: -0.94, half: 1.75, w: 5.5, yellow: true },
+  { x: 98.0, z: -544.49, dx: 0.24, dz: -0.97, half: 1.75, w: 5.5, yellow: true }, { x: 135.95, z: -629.19, dx: 0.65, dz: -0.76, half: 1.75, w: 5.5, yellow: true },
+  // 청량리역 고가 동쪽 끝, 북쪽 벽돌 보도가 전농로37길 들머리를 건너는 횡단보도 (청량리역 → 정문 등교 길): V-World z19 흰 줄 일곱
+  //   (밝기로 잼: 줄 사이 0.9m, 띠 방향 20°, 줄 길이 2.05m). 게임 보도 선이 길과 꼭짓점에서 만나 저절로 안 그려졌다
+  //   lift 0.2: 고가 판 끝 언저리라 차도 띠가 땅(줄 밑면)보다 몇 cm 높게 깔려 (아래로 쏜 광선: (-746.35,230.6) 땅 7.153, 차도 7.253)
+  //   기본 높이 줄 둘이 덮였다 (0.14 도 한 줄 가림). 판 높이 경계(decks.js deckAt)에 걸친 조각 탓으로 보임
+  { x: -748.04, z: 229.99, dx: 0.342, dz: -0.94, half: 1.0, w: 6.6, lift: 0.2 },
+  // 그 남동쪽, 서울시립대로 서쪽 보도가 전농로37길 들머리(두 갈래가 큰길에 붙는 곳)를 건너는 긴 횡단보도: V-World z19 흰 줄을 하나씩 찾아 잼
+  //   (roadw/bars.py). 줄 길이 2.5m 짜리가 두 열로 나란히 (열 가운데 사이 3.0m), 줄 사이 1.13m, 두 열이 반 칸 엇갈림.
+  //   큰길 쪽 열 17줄 (-719.0,248.0) ~ (-728.8,263.2), 골목 쪽 열 13줄 (-723.1,248.8) ~ (-730.2,260.3), 줄 방향 32°.
+  //   게임 들머리 모서리가 실제보다 좁아 큰길 쪽 열 북쪽 두 줄·남쪽 한 줄은 보도에 얹혀 뺐다 (14줄)
+  { x: -723.76, z: 256.01, dx: 0.845, dz: 0.534, half: 1.25, w: 15.79, step: 1.127 }, { x: -726.34, z: 254.39, dx: 0.845, dz: 0.534, half: 1.25, w: 14.66, step: 1.127 },
+  // 청량리역 고가 위, 북쪽 벽돌 보도에서 남쪽 보도(주차타워 앞)로 건너는 횡단보도 (청량리역 → 정문 등교 길 들머리): V-World z19 흰 줄을 하나씩 잼
+  //   (roadw/bars.py). 2.1m 줄 두 열 (열 사이 2.8m), 줄 사이 1.13m, 한 열 13줄. 고가 판이 땅보다 7m 높아 항공사진에서는 북쪽으로 5m 밀려 보여,
+  //   항공에서 잰 자리를 판 법선 쪽으로 5m 옮겨 수치지형도 북쪽 보도 가(…0912)와 남쪽 보도 가(…0830) 사이에 맞췄다
+  { x: -860.24, z: 175.15, dx: 0.826, dz: 0.564, half: 1.05, w: 14.66, step: 1.127 }, { x: -862.95, z: 174.15, dx: 0.826, dz: 0.564, half: 1.05, w: 14.66, step: 1.127 },
+  // 서울시립대로·전농로 갈림목(정문 서쪽 오거리) 동쪽, 정문으로 가는 서울시립대로 두 갈래를 한꺼번에 건너는 긴 횡단보도: V-World z19 흰 줄을
+  //   하나씩 잼 (roadw/bars.py). 3.5m 줄 두 열 (열 사이 4.15m), 줄 사이 1.09m, 반 칸 엇갈림. 서쪽 열 23줄 (-518.3,-58.8) ~ (-507.6,-37.2),
+  //   동쪽 열 18줄 (-515.1,-59.9) ~ (-505.5,-44.1). 게임 차도 가가 실제보다 안쪽이라 보도에 얹히는 끝 줄(서쪽 열 북쪽 셋·남쪽 셋, 동쪽 열 북쪽 하나)은 뺐다
+  { x: -512.76, z: -48.32, dx: 0.875, dz: -0.485, half: 1.75, w: 18.64, step: 1.094 }, { x: -509.92, z: -51.75, dx: 0.875, dz: -0.485, half: 1.75, w: 18.64, step: 1.094 },
+  // 회기역 쪽 망우로 북쪽 보도가 골목 들머리(회기역 → 정문 등교 길이 망우로 횡단보도로 내려오는 골목)를 건너는 횡단보도:
+  //   V-World z19 흰 줄 일곱 (-61.5,-678.2) ~ (-67.7,-675.9), 줄 사이 1.1m, 줄 길이 2.5m, 줄 방향 70° (roadw/bars.py)
+  { x: -64.88, z: -678.07, dx: 0.342, dz: 0.94, half: 1.25, w: 7.74, step: 1.1 },
   // 21세기관 남쪽 길가 주차장 두 입구를 가로지르는 횡단보도 (V-World 항공사진: 세로 흰 줄 다섯, 길 남쪽 가를 따라 걷는 자리. 수치지형도 입구 사이 섬 …7564)
   { x: -94.5, z: 35.8, dx: 0, dz: 1, half: 1.2, w: 5.4 }, { x: -78.2, z: 36.9, dx: -0.066, dz: 0.998, half: 1.4, w: 5.0 },
   // 시대인재관 주출입구 남서쪽, 앞 길에서 남서쪽으로 갈라지는 길(폭 9m) 들머리를 가로지르는 횡단보도: V-World 항공사진 흰 줄 아홉
@@ -463,7 +523,24 @@ const ROAD_MARKS = [{ arrow: true, x: -193.3, z: -147.6, dx: 0.021, dz: 1, len: 
   { stop: true, x: -192.1, z: -199.3, dx: -0.0407, dz: -1, o0: -1.45, o1: 1.5 },
   // yline: 노란 겹선 (꼭짓점 목록). 정문 안 진입로 두 한 방향 차로(world.js ROAD_FIX, cl) 사이: V-World 항공사진 노란 실선 z -41.3, 횡단보도 서쪽 끝 x -378 까지.
   //   게임 두 차로가 맞닿는 자리 (북쪽 차로 남쪽 가와 남쪽 차로 북쪽 가 사이 가운데)
-  { yline: [[-393.6, -41.15], [-388.0, -41.45], [-378.2, -41.45]] }];
+  { yline: [[-393.6, -41.15], [-388.0, -41.45], [-378.2, -41.45]] },
+  // 청량리역 고가 서쪽으로 가는 두 차로, 역 앞 갈림목(흰 점선 X 칸) 동쪽 끝 정지선과 그 뒤 직진 화살표 둘: V-World z19 정지선 가운데 (-818.1, 191.25),
+  //   화살 가운데 정지선 뒤 4m 남짓, 길이 5m. 이 언저리 항공사진은 게임 판보다 3m 남짓 북쪽으로 어긋나 (수치지형도 보도 경계로 잰 것) 게임 차로 위에 옮겨 둔다
+  { stop: true, x: -818.35, z: 194.66, dx: -0.8536, dz: -0.5208, o0: -3.4, o1: 3.4 },
+  { arrow: true, x: -813.93, z: 195.28, dx: -0.8536, dz: -0.5208, len: 5.0, hw: 0.75 },
+  { arrow: true, x: -815.77, z: 198.31, dx: -0.8536, dz: -0.5208, len: 5.0, hw: 0.75 },
+  // 같은 고가 동쪽 끝 (V-World z19 ov3): 동쪽으로 가는 두 차로 정지선 (전농로37길 횡단보도 16m 앞, 항공 가운데 (-765.7, 233.8)),
+  //   서쪽으로 가는 두 차로 직진 화살표 둘 (항공 (-771.1, 219.6)·(-772.9, 222.5)). 여기 판은 땅에서 1.5 ~ 2m 라 항공 어긋남이 1m 남짓 →
+  //   게임 차로 가운데에 맞춤 (항공 차로가 게임보다 0.5m 남짓 안쪽). 화살 뒤 두 차로의 흰 글자는 못 읽어 두지 않았다
+  { stop: true, x: -766.04, z: 235.02, dx: 0.807, dz: 0.590, o0: -3.5, o1: 3.5 },
+  { arrow: true, x: -771.44, z: 221.39, dx: -0.855, dz: -0.518, len: 5.0, hw: 0.75 },
+  { arrow: true, x: -773.02, z: 223.99, dx: -0.855, dz: -0.518, len: 5.0, hw: 0.75 }];
+// 노면 속도 글씨 (아래 ROAD_TEXT 그리기): V-World z19 항공사진에서 본 흰 "50" (안전속도 5030). at = 항공에서 잰 글씨 가운데
+const ROAD_TEXT = [
+  { text: '50', at: [-614.0, 105.4] }, { text: '50', at: [-635.2, 130.8] }, // 전농로, 청량리역 길 횡단보도 (-624,118) 양쪽 12m 지나서 (가는 차로마다 하나씩 보이는 곳만)
+  // 왕산로: 가는 쪽 세 차로에 하나씩 ((-757.5,-218.75), (-754.5,-216.7), (-751.9,-215.15)). all: 그 쪽 모든 차로에 (항공 자리가 게임 차로와 1.5m 어긋나 하나씩 맞추면 둘이 겹침)
+  { text: '50', at: [-754.5, -216.7], all: true },
+];
 // 볼록 다각형 clip 으로 poly 를 자른다 (둘 다 [x, z] 꼭짓점, 방향은 아무쪽이나)
 export function clipConvex(poly, clip) {
   let ar = 0; for (let i = 0; i < clip.length; i++) { const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length]; ar += ax * bz - bx * az; }
@@ -481,7 +558,7 @@ export function clipConvex(poly, clip) {
   }
   return out;
 }
-const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, stripe: 0.036, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094, lineB: 0.1 };
+const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, stripe: 0.036, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, tint: 0.08, line: 0.088, lineY: 0.094, lineB: 0.1 };
 // 주차 칸 줄용: 거의 곧은 꼭짓점(꺾임 12° 미만, 줄에서 0.8m 안)을 빼서 칸이 마디마다 새로 시작해 어긋나지 않게
 function straighten(P, closed, deg = 12, tol = 0.8) {
   let Q = P.map((p) => p.slice()), changed = true;
@@ -501,8 +578,18 @@ function straighten(P, closed, deg = 12, tol = 0.8) {
 }
 
 export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [], deckAt = null }) {
-  const H0 = meshHeight(terrain), H = deckAt ? (x, z) => deckAt(x, z) ?? H0(x, z) : H0; // 차도 다리 판 위는 판 높이 (decks.js)
+  const H0 = meshHeight(terrain), DB = deckAt && deckAt.box; // 차도 다리 판 위는 판 높이 (decks.js). DB: 모든 판을 두른 네모 (밖이면 판을 묻지 않는다)
+  const H = !deckAt ? H0 : DB ? (x, z) => (x < DB[0] || x > DB[1] || z < DB[2] || z > DB[3] ? H0(x, z) : deckAt(x, z) ?? H0(x, z)) : (x, z) => deckAt(x, z) ?? H0(x, z);
   const step = opts.low ? 2.5 : 1.5;
+  // under: 차도 다리 판 밑을 지나는 길 (world.js ROAD_FIX). 판 위 높이(H)가 아니라 땅 높이(H0)로 깔고, 판 밑 토막은 차도 덮개(carC)에서 빼
+  // 판 위 보도·차선이 이 길에 막혀 끊기지 않게 한다 (청량리역 고가 밑 남북 service 길이 판 위에 아스팔트 띠로 올라와 남쪽 붉은 보도를 끊었다)
+  const offDeck = (r) => {
+    if (!r.under || !deckAt) return [r.pts];
+    const runs = []; let cur = [];
+    for (const p of resample(r.pts, 1)) { if (deckAt(p.x, p.z) == null) cur.push([p.x, p.z]); else if (cur.length) { if (cur.length > 1) runs.push(cur); cur = []; } }
+    if (cur.length > 1) runs.push(cur);
+    return runs;
+  };
   // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
   const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);
   // 지형을 그리지 않는 구멍(지하 주차장 경사로)에는 아무것도 깔지 않는다 (경사로 바닥은 garage.js 가 깐다)
@@ -512,14 +599,15 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // lot: 주차장 면도 차도와 같은 빛 (항공사진: 한 빛. 밝게 두면 통로 띠가 주차장 한가운데 어두운 네모로 보였다 — 대학본부 남서쪽 주차장)
   const C = {
     brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'), mulch: lin('#3a342d'), stone: lin('#a8a8a3'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'), tintRed: lin('#6b4a41'), tintBlock: lin('#ab9b8d'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
   const campusOf = new Map(roads.map((r) => [r, inCampus(r.pts)]));
   const idOf = new Map(roads.map((r, i) => [r, i + 1]));
   // 오가는 차도를 따로 그린 큰길의 짝(lanes.js)은 한 길로 센다: 짝끼리 맞닿아 겹친 아스팔트에서 차선을 지우지 않게
-  { const first = new Map(); for (const r of roads) if (r.pair) { if (!first.has(r.pair)) first.set(r.pair, idOf.get(r)); idOf.set(r, first.get(r.pair)); } }
+  // 빗금 구간에서 끊긴 토막(lanes.js seam)도 짝 무리가 갈려도 한 길로 (이음매에서 정지선·차선이 지워졌다)
+  { const first = new Map(); for (const r of roads) if (r.pair) { const k = r.seam != null ? `s${r.seam}` : r.pair; if (!first.has(k)) first.set(k, idOf.get(r)); idOf.set(r, first.get(k)); } }
   const aisle = (r) => r.sv === 'parking_aisle';
   const widthOf = (r) => (aisle(r) ? AISLE_W : roadW(r) || (car[r.t] ? 5 : 2));
   const walkT = (r) => r.t === 'footway' || r.t === 'pedestrian' || r.t === 'steps' || r.t === 'cycleway';
@@ -528,7 +616,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // 어디가 무엇으로 덮였나: 보도(선), 차도(선), 광장(면), 주차장(면)
   const walkC = new Cover(terrain), carC = new Cover(terrain), areaR = new Raster(terrain), lotR = new Raster(terrain);
   for (const r of roads) {
-    if (car[r.t]) carC.line(r.pts, widthOf(r) / 2, idOf.get(r));
+    if (car[r.t]) for (const run of offDeck(r)) carC.line(run, widthOf(r) / 2, idOf.get(r));
+    if (car[r.t] && r.gap && r.gapDraw) carC.line(resample(r.pts, 2).map((p) => [p.x - p.nx * (widthOf(r) + r.gap) / 2, p.z - p.nz * (widthOf(r) + r.gap) / 2]), r.gap / 2 - 0.3, idOf.get(r)); // 빗금 안전지대 (lanes.js MEDIANS): 나무·소품이 서지 않게
     else if (walkT(r) && !r.underBand) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r)); // underBand: 판석 띠(대로)가 덮은 OSM 선
   }
   for (const r of data.roads) if (r.area && r.pts.length > 3) areaR.poly(r.pts);
@@ -665,7 +754,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   };
   for (const r of data.roads) {
     if (!r.area || r.pts.length < 3 || r.t !== 'pedestrian') continue;
-    if (r.overRoad) base.polygon(r.pts, LIFT.over, C.block, SLAB); // 차도·통로 위에 깐 블록 포장 (배봉관 현관 앞)
+    if (r.overRoad) base.polygon(r.pts, LIFT.over, r.paving === 'grey' ? C.walk : C.block, SLAB); // 차도·통로 위에 깐 블록 포장 (배봉관 현관 앞, 'grey': 회기역 2번 출구 앞 회색 블록)
     else if (r.paving === 'brick') base.polygon(r.pts, LIFT.plazaBrick, C.brick, BRICK);
     else if (r.paving === 'block') base.polygon(r.pts, LIFT.plazaBrick, C.block, BRICK); // 회갈색 벽돌 블록 (생활관 주출입구 앞마당, 캠퍼스맵 22번 사진 2)
     else if (r.sidewalk) base.polygon(r.pts, LIFT.side, inCampus(r.pts) ? C.slab : lin('#b0aba1'), SLAB, 2.5, lotHoles());
@@ -752,7 +841,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       // 판석 광장 안을 지나는 구간은 광장 바닥에 맡긴다
       const brick = campus; // 캠퍼스 인도 (테두리, 광장 잘라내기에 쓴다)
       const byRoad = r.t === 'pedestrian' || S.filter((p) => nearCar.on(p.x, p.z)).length > S.length * 0.5;
-      const red = brick && !byRoad && r.look !== 'white'; // look 'white': 사진·항공사진에서 밝은 콘크리트 길 (world.js ROAD_FIX)
+      const red = (brick && !byRoad && r.look !== 'white') || r.look === 'red'; // look 'white': 사진·항공사진에서 밝은 콘크리트 길, 'red': 캠퍼스 밖 붉은 벽돌 보도 (world.js ROAD_FIX)
       walkKind.set(r, red ? K.brick : brick ? K.white : r.t === 'pedestrian' ? K.slab : K.walk);
       const col = red ? C.brick : brick ? C.white : r.t === 'pedestrian' ? C.slab : C.walk, pat = red ? BRICK : SLAB;
       const lift = red ? LIFT.brick : brick ? LIFT.slab : r.t === 'pedestrian' ? LIFT.slab : LIFT.walk;
@@ -860,12 +949,14 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
   for (const r of roads) {
     if (!car[r.t]) continue;
+    road.H = r.under ? H0 : H; // 판 밑을 지나는 길은 땅 높이로 (offDeck)
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
     const col = C.asphalt; // 색이 다른 차도가 겹치면 얼룩이 진다
     // 콘크리트 마당 주차장(lots.js pave) 안 통로는 아스팔트 띠를 깔지 않는다 (마당 바닥이 그대로 보인다)
     // 콘크리트·흙 마당 안에서는 통로와 마당 안 service 길에 아스팔트 띠를 깔지 않는다 (항공사진: 마당 전체가 밝은 콘크리트나 흙, 길은 지나는 자리일 뿐)
     const yard = (x, z) => (aisle(r) || r.t === 'service') && (lots.some((a) => a.pave === 'concrete' && pointInPoly(x, z, a.pts)) || dirtYards.some((a) => pointInPoly(x, z, a.pts)));
     road.strip(resample(r.pts, BODY), -w / 2, w / 2, LIFT.road, col, ASPH, (a, b) => !(yard(a.x, a.z) && yard(b.x, b.z)));
+    if (r.gap && r.gapDraw && r.med) road.strip(resample(r.pts, BODY), -w / 2 - r.gap - 0.05, -w / 2 + 0.05, LIFT.road, col, ASPH); // 빗금 안전지대 바닥 (왼쪽 가에서 짝 차도 가까지, 빗금은 4) 에서)
     for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) if (carC.other(p[0], p[1], id) && !yard(p[0], p[1])) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     for (const p of sharpVerts(r.pts)) disc(road, p[0], p[1], w / 2, LIFT.road, col, ASPH);
     if (!hasCurb(r)) continue;
@@ -882,14 +973,16 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const a = S[k], b = S[k + 1];
         if (!keep(a, b)) continue;
         const A = [a.x + a.nx * o0, a.z + a.nz * o0], B = [b.x + b.nx * o0, b.z + b.nz * o0];
-        const ya = H(A[0], A[1]) + LIFT.road, yb = H(B[0], B[1]) + LIFT.road;
+        const ya = road.H(A[0], A[1]) + LIFT.road, yb = road.H(B[0], B[1]) + LIFT.road;
         road.wall(A, B, ya - 0.02, ya + curbH, yb - 0.02, yb + curbH, C.curb);
         const A2 = [a.x + a.nx * o1, a.z + a.nz * o1], B2 = [b.x + b.nx * o1, b.z + b.nz * o1];
-        const ya2 = H(A2[0], A2[1]), yb2 = H(B2[0], B2[1]);
+        const ya2 = road.H(A2[0], A2[1]), yb2 = road.H(B2[0], B2[1]);
         road.wall(A2, B2, ya2 - 0.05, ya2 + LIFT.road + curbH, yb2 - 0.05, yb2 + LIFT.road + curbH, C.curb);
       }
     }
   }
+
+  road.H = H;
 
   // 2.5) 차로 사이 섬 (정문 진입로 통제기 섬): 경계석 높이의 콘크리트 윗면과 옆면
   for (const isl of data.islands || []) {
@@ -945,12 +1038,15 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     return false;
   });
   // 횡단보도 줄: 차 방향(dx, dz)으로 길이 2 half, 폭 w 를 0.9m 간격으로 가로지르는 0.45m 흰 줄
-  const stripes = (px, pz, dx, dz, half, w) => {
+  // yellow: 흰 줄 사이를 노랗게 (어린이보호구역 노란 횡단보도)
+  const stripes = (px, pz, dx, dz, half, w, lift = LIFT.line, step = 0.9, yellow = false) => {
     const nx = -dz, nz = dx;
-    for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
-      const cx = px + nx * k, cz = pz + nz * k;
-      for (const [s0, s1] of [[-half, 0], [0, half]]) {
-        lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), LIFT.line, C.paint, NONE);
+    for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += step) {
+      for (const [kk, col, hw] of yellow && k + step <= w / 2 - 0.5 + 1e-6 ? [[k, C.paint, 0.225], [k + step / 2, C.yellow, step / 2 - 0.225]] : [[k, C.paint, 0.225]]) {
+        const cx = px + nx * kk, cz = pz + nz * kk;
+        for (const [s0, s1] of [[-half, 0], [0, half]]) {
+          lines.drape([[s0, -hw], [s1, -hw], [s1, hw], [s0, hw]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), lift, col, NONE);
+        }
       }
     }
   };
@@ -963,13 +1059,18 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       for (let i = 1; i < cr.pts.length; i++) for (let j = 1; j < wk.pts.length; j++) {
         const X = segX(cr.pts[i - 1], cr.pts[i], wk.pts[j - 1], wk.pts[j]);
         if (!X) continue;
-        const P = X.p;
+        let P = X.p;
         // 이미 그은 횡단보도 8m 안이면 건너뛴다. 오가는 차도를 따로 그린 큰길의 짝(lanes.js)은 저마다 긋는다 (한쪽 차도에만 횡단보도가 생기지 않게)
         if (done.some((q) => Math.hypot(q[0] - P[0], q[1] - P[1]) < 8 && !(cr.pair && q.pair === cr.pair && q.road !== cr))) continue;
         if (lotR.on(P[0], P[1]) || filR.on(P[0], P[1]) || throughOther(cr, P) || NO_ZEBRA.some(([x, z, r]) => Math.hypot(P[0] - x, P[1] - z) < r)) continue;
-        done.push(Object.assign([P[0], P[1]], { pair: cr.pair, road: cr })); crossings++;
         const [ax, az] = cr.pts[i - 1], [bx, bz] = cr.pts[i], L = Math.hypot(bx - ax, bz - az) || 1;
-        const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
+        let dx = (bx - ax) / L, dz = (bz - az) / L;
+        // 짝 차도의 같은 보도 횡단보도는 먼저 그은 쪽과 방향·길 방향 자리를 맞춘다: 짝 차도 선이 횡단보도 언저리에서 저마다 조금 꺾여 (4~7°)
+        // 두 반쪽 줄무늬가 서로 돌아 가운데에서 1.5m 남짓 계단처럼 어긋났다 (서울시립대로 (-704,247): 항공사진은 두 차도를 곧게 가로지르는 한 줄)
+        const mate = cr.pair && done.find((q) => q.pair === cr.pair && q.road !== cr && q.wi === wi && Math.hypot(q[0] - P[0], q[1] - P[1]) < 16);
+        if (mate) { const sg = Math.sign(dx * mate.dx + dz * mate.dz) || 1; dx = mate.dx * sg; dz = mate.dz * sg; const t = (P[0] - mate[0]) * dx + (P[1] - mate[1]) * dz; P = [P[0] - dx * t, P[1] - dz * t]; }
+        const nx = -dz, nz = dx;
+        done.push(Object.assign([P[0], P[1]], { pair: cr.pair, road: cr, wi, dx, dz })); crossings++;
         const half = wk.xw || (cr.t === 'secondary' ? 2.0 : 1.5); // 줄 길이의 절반 (xw: 사진으로 잰 횡단보도 폭의 절반, hqplaza.js)
         zebra.push({ x: P[0], z: P[1], dx, dz, half, w, curb: hasCurb(cr) });
         // 정지선: 큰길 횡단보도 앞 2m, 다가오는 쪽 차로를 가로지르는 굵은 흰 실선 (폭 0.45m). 교차로 안(다른 차도 위)이면 두지 않는다
@@ -979,7 +1080,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
     });
   }
-  for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w); }
+  for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w, c.lift, c.step, c.yellow); }
   for (const m of ROAD_MARKS) {
     if (m.yline) continue;
     const L = Math.hypot(m.dx, m.dz), dx = m.dx / L, dz = m.dz / L, nx = -dz, nz = dx;
@@ -996,6 +1097,45 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE);
     lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE);
   }
+  // 노면 속도 글씨 (ROAD_TEXT): 항공사진(V-World z19)에서 본 흰 "50". at 에 가장 가까운 차도(차로가 있는 길)의 가까운 차로 가운데로 옮기고,
+  // 그 차로로 가는 차에서 바로 읽히게 (글자 위가 가는 쪽, 첫 글자가 왼쪽). 글자는 가는 쪽으로 긴 꼴 (폭 0.6m, 길이 3m, 획 0.2m)
+  {
+    const GW = 0.6, GL = 3.0, GAP = 0.3, SW = 0.2, R = GW / 2;
+    const arc = (cu, cv, a0, a1, n = 6) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cu + Math.cos(a) * R, cv + Math.sin(a) * R]; });
+    const PI = Math.PI;
+    // 글자 획 (u: 왼쪽 0 → 오른쪽 GW, v: 차 쪽 0 → 먼 쪽 GL)
+    const GLYPH = {
+      0: [[...arc(R, GL - R, 0, PI), ...arc(R, R, PI, 2 * PI), [GW, GL - R]]],
+      5: [[[GW, GL], [0, GL], [0, GL * 0.56], [GW - R, GL * 0.56], ...arc(GW - R, GL * 0.56 - R, PI / 2, 0), [GW, R], ...arc(GW - R, R, 0, -PI / 2), [0.1, 0]]],
+      3: [[[0, GL], [GW - R, GL], ...arc(GW - R, GL - R, PI / 2, 0), [GW, GL * 0.5 + R], ...arc(GW - R, GL * 0.5 + R, 0, -PI / 2), [0.15, GL * 0.5]],
+        [[GW - R, GL * 0.5], ...arc(GW - R, GL * 0.5 - R, PI / 2, 0), [GW, R], ...arc(GW - R, R, 0, -PI / 2), [0, 0]]],
+    };
+    for (const T of ROAD_TEXT) {
+      let best = null;
+      for (const r of data.roads) {
+        if (r.area || !car[r.t] || !r.lw || r.pts.length < 2) continue;
+        for (let i = 1; i < r.pts.length; i++) {
+          const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez);
+          if (L < 1e-6) continue;
+          const t = Math.max(0, Math.min(1, ((T.at[0] - ax) * ex + (T.at[1] - az) * ez) / (L * L))), qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(T.at[0] - qx, T.at[1] - qz);
+          if (d > r.w / 2 + 1) continue;
+          const dx = ex / L, dz = ez / L, o = (T.at[0] - qx) * -dz + (T.at[1] - qz) * dx;
+          const sg = r.oneway || r.med ? 1 : Math.sign(o) || 1, n = r.oneway || r.med ? r.lanes : Math.max(1, Math.floor(r.lanes / 2));
+          for (let k = 0; k < n; k++) { const off = sg * laneOffset(r, k), e = Math.abs(off - o); if (!best || e < best.e) best = { e, x: qx - dz * off, z: qz + dx * off, tx: dx * sg, tz: dz * sg, at: T.all ? Array.from({ length: n }, (_, j) => sg * laneOffset(r, j)).map((f) => [qx - dz * f, qz + dx * f]) : null }; }
+        }
+      }
+      if (!best || best.e > 2.5) continue;
+      const { tx, tz } = best, nx = -tz, nz = tx, total = T.text.length * GW + (T.text.length - 1) * GAP;
+      for (const [cx, cz] of best.at || [[best.x, best.z]]) [...T.text].forEach((ch, i) => {
+        const u0 = -total / 2 + i * (GW + GAP);
+        for (const line of GLYPH[ch] || []) for (let j = 1; j < line.length; j++) {
+          const P = (u, v) => [cx + nx * (u0 + u) + tx * (v - GL / 2), cz + nz * (u0 + u) + tz * (v - GL / 2)];
+          const [ua, va] = line[j - 1], [ub, vb] = line[j], l = Math.hypot(ub - ua, vb - va) || 1e-6, su = (ub - ua) / l * SW / 2, sv = (vb - va) / l * SW / 2;
+          lines.drape([P(ua - su + sv, va - sv - su), P(ub + su + sv, vb + sv - su), P(ub + su - sv, vb + sv + su), P(ua - su - sv, va - sv + su)], LIFT.line, C.paint, NONE);
+        }
+      });
+    }
+  }
 
   // 정지선: 교차로 무리를 매긴 뒤(signals.js), 교차로로 들어오는 쪽에만. 선 위 다섯 점 가운데 셋 넘게 다른 차도 위면 교차로 안이라 두지 않는다
   groupSignals(signals);
@@ -1009,8 +1149,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (covered >= 3) continue;
     lines.drape([at(s0, sp.o0), at(s1, sp.o0), at(s1, sp.o1), at(s0, sp.o1)], LIFT.line, C.paint, NONE);
   }
-  // 횡단보도 예고 마름모: 들어오는 쪽 차로마다 횡단보도 27m 앞에 흰 마름모 테두리 (길이 4.3m, 폭 1.4m, 선 0.2m).
-  // 항공사진: 왕산로 (-755,-209) 횡단보도 25~30m 앞 세 차로에 하나씩, 왕산로 (-819,-119)·망우로 (-170,-640) 도 같은 꼴. 버스 차로에는 두지 않는다
+  // 횡단보도 예고 마름모: 흰 마름모 테두리 (길이 4.3m, 폭 1.4m, 선 0.2m). 항공사진에서 본 자리만 (아래 DIAMONDS_SEEN)
   {
     const walkTo = (pts, x, z) => { let best = null, acc = 0; for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (L * L))), d = Math.hypot(x - ax - ex * t, z - az - ez * t); if (!best || d < best.d) best = { d, s: acc + t * L }; acc += L; } return best.s; };
     const pointAt = (pts, s) => { if (s < 0) return null; let acc = 0; for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az); if (L > 1e-6 && acc + L >= s) { const t = (s - acc) / L; return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / L, dz: (bz - az) / L }; } acc += L; } return null; };
@@ -1023,16 +1162,24 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     };
     const onZ = (x, z) => zebra.some((c) => { const ex = x - c.x, ez = z - c.z; return Math.abs(ex * c.dx + ez * c.dz) < c.half + 4 && Math.abs(-ex * c.dz + ez * c.dx) < c.w / 2 + 1; });
     // 27m 앞이 길 조각 밖이면 그 끝에 곧게 이어지는 같은 이름 조각으로 (예전에는 빠졌다)
-    const lenOf = (P) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; };
+    // 길이는 길마다 한 번만 (마름모 찾기가 같은 길을 수백 번 물어 로딩이 1초 가까이 늘었다)
+    const lenMemo = new WeakMap();
+    const lenOf = (P) => { let L = lenMemo.get(P); if (L === undefined) { L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); lenMemo.set(P, L); } return L; };
     const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6;
+    let carByName = null, carAll = null;
     const along = (r, sAt, flip, depth = 0) => {
       const L = lenOf(r.pts);
       if (sAt >= 0 && sAt <= L) { const p = pointAt(r.pts, sAt); return p && { p, r, flip }; }
       if (depth > 3) return null;
       const end = sAt < 0 ? r.pts[0] : r.pts[r.pts.length - 1], over = sAt < 0 ? -sAt : sAt - L;
       const e = sAt < 0 ? pointAt(r.pts, 0) : pointAt(r.pts, Math.max(0, L - 0.01)); if (!e) return null;
-      for (const q of data.roads) {
-        if (q === r || q.area || !car[q.t] || q.pts.length < 2 || (r.name && q.name !== r.name)) continue;
+      if (!carByName) { // 이름별 차도 목록 (처음 물을 때 한 번, 원래 순서대로)
+        carByName = new Map(); carAll = [];
+        for (const q of data.roads) { if (q.area || !car[q.t] || q.pts.length < 2) continue; carAll.push(q); if (!carByName.has(q.name)) carByName.set(q.name, []); carByName.get(q.name).push(q); }
+      }
+      for (const q of r.name ? carByName.get(r.name) || [] : carAll) {
+        if (q === r) continue;
+        if (!near(q.pts[0], end) && !near(q.pts[q.pts.length - 1], end)) continue;
         const Lq = lenOf(q.pts);
         // q 의 어느 끝이 맞닿고, 그 끝에서의 방향이 r 과 곧게 이어지는지 (r 의 앞쪽으로 갈 때 q 도 같은 쪽)
         if (near(q.pts[q.pts.length - 1], end) && sAt < 0) { const g = pointAt(q.pts, Math.max(0, Lq - 0.01)); if (g && g.dx * e.dx + g.dz * e.dz > 0.8) return along(q, Lq - over, flip, depth + 1); }
@@ -1042,18 +1189,86 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
       return null;
     };
-    for (const sg of signals) for (const sp of sg.stops) {
-      if (sp.exit) continue;
-      const s0 = walkTo(sg.road.pts, sg.x, sg.z), hit = along(sg.road, s0 - sp.dir * (sg.half + 27), false);
-      if (!hit) continue;
-      const { p, r: cr } = hit, dirE = hit.flip ? -sp.dir : sp.dir;
-      const n = cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2));
-      for (let k = cr.bus ? 1 : 0; k < n; k++) {
-        const off = dirE * laneOffset(cr, k), x = p.x - p.dz * off, z = p.z + p.dx * off;
-        if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
+    // 항공사진(V-World z19)에서 본 마름모 줄만 긋는다. at = 본 마름모 하나의 자리. 신호 횡단보도로 들어오는 쪽마다 d 8 ~ 90m 를 0.5m 씩 훑어
+    // 차로 마름모 자리 가운데 at 에 가장 가까운 것(3m 안)을 찾고, 그 d 에서 모든 차로(버스 차로 포함)에 하나씩.
+    // 2026-12-11: 예전에는 모든 신호 횡단보도 27m 앞에 그었는데, 44곳을 항공으로 훑으니 보이는 곳 대부분은 그 자리에 마름모가 없었고
+    // (그늘·차에 가린 곳 빼고), 있는 곳도 자리가 달랐다 (처음 근거로 삼은 세 곳도 지금 게임 줄과 어긋남). scratchpad dsheet0/1.jpg
+    // 본 곳 가운데 (-1151,224) 청량리역 서쪽 넷은 게임 건물 지붕 밑(지도 서쪽 끝), (-857.5,-331) 둘은 게임에 신호 횡단보도가 없어 뺐다
+    const DIAMONDS_SEEN = [
+      { at: [2.0, -693.9] },      // 망우로 회기역 남쪽 횡단보도 동쪽 (서쪽으로 가는 차로), 마름모 셋, 횡단보도 가운데에서 60m 남짓
+      { at: [-97.5, -644.9] },    // 같은 횡단보도 서쪽 (동쪽으로 가는 차로), 건물 그늘 속 넷 (밝기 늘려 봄)
+      { at: [-748.5, -215.0] },   // 왕산로 (-755,-209) 둘레, 둘 보임 (하나는 차에 가린 듯) + 그 앞 "50" 글씨 셋
+      { at: [-816.0, -128.8] },   // 왕산로, 셋
+      { at: [-168.2, -636.4] },   // 망우로, 둘
+      // 서울시립대로 남쪽으로 가는 두 차로, 둘 ((-675.9,188.8), (-673.5,190.8)). 앞 신호 횡단보도 (-709,244) 까지 63m 인데 게임에선 그 사이 길이
+      //   신호 길과 다른 토막이라 위 찾기로 못 닿음 → free: 가까운 차로가 있는 차도에 바로 (차로 가운데로)
+      { at: [-674.7, 189.8], free: true },
+      // 신호 횡단보도 앞 15 ~ 88m 를 길 따라 펼친 항공 띠에서 마름모 꼴 찾기 (2026-12-11, 31곳) → 본 줄. 모두 free (가까운 차로에 바로)
+      // 제기로, 앞 신호 (-823,-316) 37m, 둘 보임 (예전엔 신호 길 토막 밖이라 뺐던 것). 남쪽 골목 들머리 앞이라 게임은 골목 선이 큰길 가운데까지
+      //   들어와 겹침 → force: 다른 차도 위여도 그림 (항공도 들머리 앞 차로에 그려 있음)
+      { at: [-857.7, -327.9], free: true, force: true },
+      { at: [-463.6, -636.7], free: true }, // 이문로, 셋, 앞 신호 (-509,-579) 73m
+      { at: [-315.5, 310.4], free: true },  // 전농로 어린이보호구역 '30' 원 사이, 하나 보임
+      { at: [-772.3, -314.3], free: true }, // 제기로, 하나 보임 (옆 차로는 차에 가림)
+      { at: [-663.0, -249.0], free: true, only: [[-662.1, -250.5], [-663.9, -247.4]] }, // 전농로, 둘 (바깥 차로는 비어 보임)
+      { at: [-386.8, 203.1], free: true },  // 전농로, 둘
+      { at: [-821.0, 417.2], free: true }, { at: [-810.4, 415.9], free: true }, // 서울시립대로 빗금 분리대 양쪽 (서쪽 둘, 동쪽 하나)
+      { at: [-751.8, 327.4], free: true }, { at: [-758.8, 323.2], free: true }, // 서울시립대로 빗금 분리대 양쪽 (둘, 하나)
+      // 같은 훑기, 길 그래프가 끊긴 곳은 마지막 방향으로 곧게 이어 봄
+      { at: [-309.6, -557.1], free: true }, // 망우로, 셋 (앞 신호 (-240,-596) 80m)
+      { at: [17.0, -689.5], free: true, force: true }, // 망우로 회기역 남쪽, 동쪽으로 가는 차로 셋 (앞 신호 (77.6,-711.3) 64m). 게임은 여기서 갈라진 길과 하나 된 길이 겹침 → force
+      { at: [-896.3, -30.6], free: true },
+      // 청량리역 고가 동쪽 가는 차로 안쪽 둘 (항공 (-895.7,149.3)/(-894.1,152.0): 판 위라 북쪽으로 4m 밀린 것을 되돌림, 앞 횡단보도 (-857,171) 45m)
+      { at: [-898.5, 154.0], free: true, only: [[-897.7, 152.7], [-899.3, 155.3]] },  // 왕산로, 셋 (앞 신호 (-848,-85.5) 73m)
+      // 청량리역 고가 서쪽으로 가는 두 차로, 둘 (항공 (-791.8,206.5)/(-793.3,209.0) → 고가 둘레는 항공이 3m 북쪽이라 되돌림). 정지선 (-818.4,194.7) 30m 앞, 두 마름모 가운데가 정지선 가운데 줄에 놓인다
+      { at: [-791.8, 209.5], free: true },
+    ];
+    const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
+    const lanePt = (h, dir, k) => { const off = (h.flip ? -dir : dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
+    for (const E of DIAMONDS_SEEN) {
+      let best = null;
+      for (const sg of signals) {
+        if (Math.hypot(sg.x - E.at[0], sg.z - E.at[1]) > 110) continue;
+        const s0 = walkTo(sg.road.pts, sg.x, sg.z);
+        for (const sp of sg.stops) {
+          if (sp.exit) continue;
+          for (let d = 8; d <= 90; d += 0.5) {
+            const h = along(sg.road, s0 - sp.dir * (sg.half + d), false);
+            if (!h) continue;
+            for (let k = 0; k < laneN(h.r); k++) { const [x, z] = lanePt(h, sp.dir, k), e = Math.hypot(x - E.at[0], z - E.at[1]); if (!best || e < best.e) best = { e, h, dir: sp.dir }; }
+          }
+        }
+      }
+      if (E.free && (!best || best.e > 3)) {
+        // 신호 길과 이어지지 않은 토막: at 에 가장 가까운 차로 가진 차도, 일방·분리대 길이면 길 방향, 아니면 at 쪽 차로들
+        best = null;
+        for (const r of roads) {
+          if (!car[r.t] || !r.lw) continue;
+          for (let i = 1; i < r.pts.length; i++) {
+            const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez);
+            if (L < 1e-6) continue;
+            const t = Math.max(0, Math.min(1, ((E.at[0] - ax) * ex + (E.at[1] - az) * ez) / (L * L))), qx = ax + ex * t, qz = az + ez * t;
+            if (Math.hypot(E.at[0] - qx, E.at[1] - qz) > r.w / 2 + 1) continue;
+            const h = { r, p: { x: qx, z: qz, dx: ex / L, dz: ez / L }, flip: false }, o = (E.at[0] - qx) * -h.p.dz + (E.at[1] - qz) * h.p.dx;
+            const dir = r.oneway ? 1 : Math.sign(o) || 1; // 분리대 길(med)도 양방향: at 쪽
+            for (let k = 0; k < laneN(r); k++) { const [x, z] = lanePt(h, dir, k), e = Math.hypot(x - E.at[0], z - E.at[1]); if (!best || e < best.e) best = { e, h, dir }; }
+          }
+        }
+      }
+      if (!best || best.e > 3) continue;
+      const { h, dir } = best, { p, r: cr } = h;
+      for (let k = 0; k < laneN(cr); k++) {
+        const [x, z] = lanePt(h, dir, k);
+        if ((!E.force && carC.other(x, z, idOf.get(cr))) || onZ(x, z) || lotR.on(x, z)) continue;
+        if (E.only && !E.only.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 2)) continue; // 본 차로만 (빈 차로가 보이는 곳)
         diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
       }
     }
+  }
+
+  for (const T of TINTS) {
+    const S = resample(T.pts, 1), L = S[S.length - 1].s;
+    lines.strip(S, -T.w / 2, T.w / 2, LIFT.tint, C[T.col], T.pat === 'brick' ? BRICK : ASPH, (a, b) => a.s >= (T.from || 0) && b.s <= L - (T.to || 0));
   }
 
   // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
@@ -1067,7 +1282,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (L < 6) continue;
     const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz) && !filR.on(mx, mz) && !onZebra(mx, mz); };
     const both = (f, g) => (a, b) => f(a, b) && g(a, b);
-    if (r.lw && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary')) {
+    if (r.lw && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary' || r.yl)) { // yl: 판 위 일방 차도 (lanes.js DECK_LANES)
       // 큰길: 차로 수와 우측통행에 맞춘 선 (lanes.js). 왕복은 가운데 노란 겹선, 오가는 차도를 따로 그린 짝은 저마다 왼쪽 가에 노란 실선
       // 짝 사이 거리는 길을 따라 조금씩 달라서, 가운데 노란 실선은 점마다 짝까지 거리를 두 차도 med 비로 나눈 자리에 둔다
       // (두 선이 포개져 노란 겹선이 되게). 예전에는 거리의 절반이라, 차로 수가 다른 짝(전농로 다리 동쪽 3 · 서쪽 5)은
@@ -1093,10 +1308,21 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const o0 = m.median ? (p) => -half(p) + 0.075 : m.o0, o1 = m.median ? (p) => -half(p) + 0.225 : m.o1;
         lines.strip(S, o0, o1, m.color === 'yellow' ? LIFT.lineY : m.color === 'blue' ? LIFT.lineB : LIFT.line, m.color === 'yellow' ? C.yellow : m.color === 'blue' ? C.blue : C.paint, NONE, keep);
       }
+      if (r.gap && r.gapDraw && r.med) {
+        // 빗금 안전지대 (lanes.js MEDIANS): 두 차도 가의 노란 실선(위 median 선) 사이에 45° 노란 빗금 2.5m 마다, 양 끝 가로 노란 선.
+        // 횡단보도·옆길과 겹치는 빗금은 뺀다
+        const G = r.gap, oL = -w / 2, oR = -w / 2 - G;
+        const at = (s, o) => { let k = 0; while (k < S.length - 2 && S[k + 1].s < s) k++; const a = S[k], b = S[k + 1], t = (s - a.s) / ((b.s - a.s) || 1); return [a.x + (b.x - a.x) * t + a.nx * o, a.z + (b.z - a.z) * t + a.nz * o]; };
+        const free = (s) => { const [cx, cz] = at(s, (oL + oR) / 2); return !onZebra(cx, cz) && !carC.other(cx, cz, id); };
+        for (let s0 = 1; s0 + G + 0.45 < L - 1; s0 += 2.5) if (free(s0 + G / 2) && free(s0) && free(s0 + G)) lines.drape([at(s0, oL), at(s0 + 0.45, oL), at(s0 + G + 0.45, oR), at(s0 + G, oR)], LIFT.lineY, C.yellow, NONE);
+        for (const s0 of [0.3, L - 0.45]) if (free(s0)) lines.drape([at(s0, oL), at(s0 + 0.15, oL), at(s0 + 0.15, oR), at(s0, oR)], LIFT.lineY, C.yellow, NONE);
+      }
     } else if (r.lanes === 2) {
-      // 왕복 2차로 (정문 진입로, 100주년기념관 동쪽 길): 사진처럼 노란 겹선
-      lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE, clear(-0.2));
-      lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE, clear(0.2));
+      // 왕복 2차로 (gates.js: 정문 진입로, 100주년기념관 동쪽 길): 가운데 노란 홑 실선, 양쪽 연석 옆 노란 실선 (주정차 금지).
+      // 위키미디어 '100주년기념관.jpg'(2026-05) 확대: 두 길 모두 가운데 노란 선은 하나 (진입로는 섬 머리에서만 두 갈래로 벌어진다),
+      // 양쪽 연석 옆에 노란 실선. 동대문구청 360도 사진 1 (동문탑 갈림목)에서 본 진입로 동쪽 끝도 같다 (예전에는 노란 겹선으로 그렸다)
+      lines.strip(S, -0.075, 0.075, LIFT.lineY, C.yellow, NONE, clear(0));
+      for (const side of [-1, 1]) { const eo = side * (w / 2 - 0.35), e1 = eo + side * 0.15; lines.strip(S, Math.min(eo, e1), Math.max(eo, e1), LIFT.lineY, C.yellow, NONE, clear(eo)); }
     } else if (r.oneway) {
       // 일방통행 (캠퍼스 순환로, 정문 회전 교차로, 통제기 섬 양옆): 중앙선 없이 차로 가운데 흰 직진 화살표.
       // 항공사진: 전농관 남쪽 순환로에 노란 선이 없고 흰 화살표 표시가 보인다 (OSM oneway=yes, 사용자 2026-12 확인)
@@ -1314,9 +1540,15 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
       const [ax, az] = pts[s - 1], [bx, bz] = pts[s], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - bx0) / R)), i1 = Math.min(NX - 1, Math.floor((Math.max(ax, bx) + r - bx0) / R));
       const j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - bz0) / R)), j1 = Math.min(NZ - 1, Math.floor((Math.max(az, bz) + r - bz0) / R));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = cx(i), z = cz(j), t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
-        if ((x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2 <= r * r) T[j * NX + i] = v;
+      // 줄마다 선에서 r 안인 띠가 걸친 x 구간만 (길고 비스듬한 토막이 bbox 네모를 다 돌지 않게. 띠 밖 칸은 아래 거리 검사에서 어차피 빠진다)
+      const hw = Math.abs(ez) > 1e-6 ? Math.abs(r * Math.sqrt(LL) / ez) : 0;
+      for (let j = j0; j <= j1; j++) {
+        let ia = i0, ib = i1;
+        if (hw) { const xc = ax + (cz(j) - az) * ex / ez; ia = Math.max(i0, Math.floor((xc - hw - bx0) / R - 0.5) - 1); ib = Math.min(i1, Math.ceil((xc + hw - bx0) / R - 0.5) + 1); }
+        for (let i = ia; i <= ib; i++) {
+          const x = cx(i), z = cz(j), t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+          if ((x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2 <= r * r) T[j * NX + i] = v;
+        }
       }
     }
   };
@@ -1355,11 +1587,10 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
   // 네 방향마다 그 방향으로 늘어선 칸 줄을 따라가며 잔디 칸이 이어진 토막을 찾는다 (칸마다 한 번씩만 본다)
   for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
     const L = di && dj ? Math.floor(lim / Math.SQRT2) : lim, diag = di && dj ? Math.SQRT2 : 1;
+    // 줄 첫 칸: 한 칸 앞이 격자 밖인 칸 = 왼쪽 열(di) + 위나 아래 줄(dj). 칸 줄들은 서로 겹치지 않아 순서는 상관없다 (예전엔 칸 전체를 훑어 골랐다)
     const starts = [];
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-      const pi = i - di, pj = j - dj;
-      if (pi < 0 || pj < 0 || pi >= NX || pj >= NZ) starts.push(i, j);
-    }
+    if (di) for (let j = 0; j < NZ; j++) starts.push(0, j);
+    if (dj) { const jb = dj > 0 ? 0 : NZ - 1; for (let i = di ? 1 : 0; i < NX; i++) starts.push(i, jb); }
     for (let s = 0; s < starts.length; s += 2) {
       let i = starts[s], j = starts[s + 1], prev = KEEP, run = 0, ri = 0, rj = 0;
       for (; i >= 0 && j >= 0 && i < NX && j < NZ; i += di, j += dj) {

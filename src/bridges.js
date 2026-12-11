@@ -84,7 +84,7 @@ export function planBridges(data, terrain, waters) {
     if (P.some((p) => waters.some((w) => pointInPoly(p.x, p.z, w.pts)))) continue;
     const hA = terrain.heightAt(P[0].x, P[0].z), hB = r.flat ? hA : terrain.heightAt(P[P.length - 1].x, P[P.length - 1].z); // flat: 시작 끝 높이로 평평 (법학관 구름다리)
     const gap = Math.max(...P.map((p) => hA + (hB - hA) * (p.s / L) - terrain.heightAt(p.x, p.z)));
-    if (gap < 2.5) r.br = 0;
+    if (gap < 2.5) { r.br = 0; r.brLow = 1; } // brLow: 차도면 decks.js 가 옆 차도 다리 판에 붙인다 (끝이 다리 한가운데서 갈라지는 짝 차도)
   }
 }
 

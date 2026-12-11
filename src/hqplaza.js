@@ -25,7 +25,7 @@ export const HQ_PLAZA = {
   // 깊은 층계참(가운데 큰 화분), 7단, 좁은 층계참(화분), 6단, 꼭대기(화분). 위 끝에서 v 마다 단 n 개 (단 앞턱 간격 tread), 단 높이 = (광장 - 발치) / 모든 단 수.
   // 길이는 수치지형도 계단 면 11.5m 안에 나눴다 (층계참 깊이는 사진 어림). 예전 캠퍼스맵 사진(리모델링 전)은 한 줄 10단이었다
   flights: [{ v: 1.6, n: 6 }, { v: 5.12, n: 7 }, { v: 10.24, n: 3, wide: [-3.9, 3.55] }], tread: 0.42, // wide: 발치 돌벽 안쪽 면 사이
-  pots: [{ v: 0.8, r: 0.45 }, { v: 4.62, r: 0.42 }, { v: 9.15, r: 0.62 }], // 가운데 줄 화분 (사진: 짙은 회색 사발 화분에 둥근 관목)
+  pots: [{ v: 0.8, r: 0.45 }, { v: 4.62, r: 0.42 }, { v: 9.15, r: 0.62 }], // 가운데 줄 화분 (사진: 짙은 회색 사발 화분에 성긴 관목)
   beds: { west: 3.0, east: 4.4, v0: -0.5, v1: 10.24 }, // 양옆 화단 폭(벽 포함)과 범위 (위 끝에서 v)
   // 서쪽 가 옹벽 2.0m (수치지형도 F004 …810, 서쪽 차도와 광장 사이) 위 보도: 차도 쪽 격자점은 그대로 두어 차도가 기울지 않게 하고
   // 옹벽에서 주차장 서쪽 가(x -184.1)까지 비탈진 칸을 광장 높이 판으로 덮는다.
@@ -160,12 +160,12 @@ function keepPoly(P) {
   return [W2(e, -P.w / 2 - b.west - 1, b.v0 - 2), W2(e, P.w / 2 + b.east + 1, b.v0 - 2), W2(e, P.w / 2 + b.east + 1, e.L + 1), W2(e, -P.w / 2 - b.west - 1, e.L + 1)];
 }
 
-// 계단, 위 끝 판, 발치 판, 양옆 화단(화강석 벽 + 철쭉), 꼭대기 화분, 서쪽 옹벽 위 보도와 북쪽 계단. 걸을 수 있는 면과 충돌체를 함께 돌려준다
+// 계단, 위 끝 판, 발치 판, 양옆 화단(화강석 벽 + 낮은 땅덮개), 꼭대기 화분, 서쪽 옹벽 위 보도와 북쪽 계단. 걸을 수 있는 면과 충돌체를 함께 돌려준다
 export function buildHqPlaza(G, terrain, opts = {}) {
   const group = new THREE.Group(), surfaces = [], colliders = [], props = [];
   if (!G) return { group, surfaces, colliders, props };
   const { P, e } = G, H = (x, z) => terrain.heightAt(x, z), prof = profile(P);
-  const stone = [], wall = [], hedge = [], pots = [], bush = [];
+  const stone = [], wall = [], hedge = [], pots = [], bush = [], coping = [];
   const BUSH_TONES = ['#6f8a3a', '#56722f', '#41602c', '#7f9445', '#4b6a36'];
   const tint = (g, hex) => { const col = new THREE.Color(hex), n = g.attributes.position.count, arr = new Float32Array(n * 3); for (let t = 0; t < n; t++) { arr[t * 3] = col.r; arr[t * 3 + 1] = col.g; arr[t * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); if (g.attributes.normal) g.deleteAttribute('normal'); return g; };
   const m4 = new THREE.Matrix4(), X = new THREE.Vector3(e.tx, 0, e.tz), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(e.nx, 0, e.nz);
@@ -204,16 +204,40 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       const a = P.beds.v0 + (P.beds.v1 - P.beds.v0) * s / segs, b = P.beds.v0 + (P.beds.v1 - P.beds.v0) * (s + 1) / segs;
       const g = under(u0, u1, a, b), top = Math.max(g.hi + 0.3, prof(b) + 0.6, Math.min(prof(a), P.level) + 0.35);
       box(wall, u0, u1, a, b, g.lo - 0.4, top);
-      // 철쭉 덩어리: 벽 안쪽 30cm 들여서, 계단 쪽은 낮게 둥글린 느낌으로 두 겹
-      box(hedge, u0 + 0.3, u1 - 0.3, a + (s ? 0 : 0.3), b - (s === segs - 1 ? 0.3 : 0), top - 0.05, top + 0.45);
-      box(hedge, u0 + 0.7, u1 - 0.7, a + 0.2, b - 0.2, top + 0.4, top + 0.62);
+      // 낮은 땅덮개: 360도 사진 2(2023 가을)에서 계단 옆 벽 너머는 낙엽 덮인 흙 비탈뿐 (철쭉 덩어리가 벽 위로 솟지 않는다), 여름 항공사진은 초록.
+      // 예전에는 옛 캠퍼스맵 7번 사진대로 벽 위 0.6m 철쭉 상자 두 겹이었다
+      box(hedge, u0 + 0.3, u1 - 0.3, a + (s ? 0 : 0.3), b - (s === segs - 1 ? 0.3 : 0), top - 0.05, top + 0.1);
       const c = [W2(e, u0, a), W2(e, u1, a), W2(e, u1, b), W2(e, u0, b)];
       colliders.push({ pts: c, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])), top: top + 0.5 });
     }
   }
   // 계단 발치 화단 돌벽 (P.footWalls): 꺾은선 토막마다 벽(안쪽 면이 선), 그 뒤 화단 쪽에 벽 높이 흙 화단 띠. 높이는 발치 마당에서 1m 남짓
+  // 벽은 꺾은선을 따라 한 덩어리로 잇는다 (꼭짓점마다 맞댄 이음, 앞면은 매끈하게 그늘): 360도 사진 2 서쪽 면에서 이 벽은 이음 없이 둥글게 굽은
+  // 밝은 회색 화강석 벽에 윗면 가를 짙은 돌띠가 두른다. 예전에는 토막마다 따로 놓은 상자라 꺾이는 데마다 상자 끝이 삐져나오고 높이가 계단처럼 끊겼다
+  const wallStrip = (Q, side, th, tops, lo) => { // lo: 밑 높이 (수 하나 또는 꼭짓점마다)
+    const n = Q.length, nrm = (p, q) => { const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1; return [-dz / L * side, dx / L * side]; };
+    const O = Q.map((b, i) => {
+      const n1 = nrm(Q[Math.max(0, i - 1)], Q[Math.max(1, i)]), n2 = nrm(Q[Math.min(n - 2, i)], Q[Math.min(n - 1, i + 1)]);
+      let mx = n1[0] + n2[0], mz = n1[1] + n2[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+      const k = th / Math.max(0.5, mx * n1[0] + mz * n1[1]); return [b[0] + mx * k, b[1] + mz * k];
+    });
+    const pos = [], idx = [], quadStrip = (A, ya, B, yb, flip) => { // 꼭짓점 줄 둘 (A 줄 높이 ya[i], B 줄 높이 yb[i]) 사이 면
+      const v0 = pos.length / 3;
+      for (let i = 0; i < n; i++) pos.push(A[i][0], ya[i], A[i][1], B[i][0], yb[i], B[i][1]);
+      for (let i = 0; i + 1 < n; i++) { const a0 = v0 + i * 2, a1 = a0 + 2; if (flip) idx.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1); else idx.push(a0, a0 + 1, a1, a1, a0 + 1, a1 + 1); }
+    };
+    const bot = Array.isArray(lo) ? lo : Q.map(() => lo);
+    quadStrip(Q, bot, Q, tops, side < 0); quadStrip(Q, tops, O, tops, side < 0); quadStrip(O, tops, O, bot, side < 0);
+    for (const i of [0, n - 1]) { // 두 끝 마구리
+      const v0 = pos.length / 3; pos.push(Q[i][0], bot[i], Q[i][1], Q[i][0], tops[i], Q[i][1], O[i][0], tops[i], O[i][1], O[i][0], bot[i], O[i][1]);
+      if ((i === 0) === (side < 0)) idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); else idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2));
+    g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
   for (const W of P.footWalls || []) {
-    const Q = W.pts, th = 0.35, bed = 1.6, N = Q.length - 1;
+    const Q = W.pts, th = 0.35, bed = 1.6, N = Q.length - 1, segTop = [];
+    let wallLo = Infinity;
     for (let i = 0; i < N; i++) {
       const p = Q[i], q = Q[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz), tx = dx / len, tz = dz / len;
       const nx = -tz * W.side, nz = tx * W.side; // 화단 쪽
@@ -222,7 +246,7 @@ export function buildHqPlaza(G, terrain, opts = {}) {
       for (const [sx, sz] of [p, q, [p[0] + nx * bed, p[1] + nz * bed], [q[0] + nx * bed, q[1] + nz * bed]]) { const y = H(sx, sz); lo = Math.min(lo, y); hi = Math.max(hi, y); }
       const top = Math.max(hi + 0.45, P.foot + 1.05 - 0.15 * (i + 0.5) / N);
       const rot = Math.atan2(tx, tz);
-      const wg = new THREE.BoxGeometry(th, top - lo + 0.4, len + th); wg.rotateY(rot); wg.translate(mx, (top + lo - 0.4) / 2, mz); wall.push(wg);
+      segTop.push(top); wallLo = Math.min(wallLo, lo - 0.4);
       const bg = new THREE.BoxGeometry(bed, top - lo + 0.35, len + 0.2); bg.rotateY(rot); bg.translate(mx + nx * (th / 2 + bed / 2), (top - 0.05 + lo - 0.4) / 2, mz + nz * (th / 2 + bed / 2)); hedge.push(bg);
       const c = [[p[0], p[1]], [q[0], q[1]], [q[0] + nx * (th + bed), q[1] + nz * (th + bed)], [p[0] + nx * (th + bed), p[1] + nz * (th + bed)]];
       colliders.push({ pts: c, minx: Math.min(...c.map((r) => r[0])), maxx: Math.max(...c.map((r) => r[0])), minz: Math.min(...c.map((r) => r[1])), maxz: Math.max(...c.map((r) => r[1])), top: top + 0.3 });
@@ -235,6 +259,11 @@ export function buildHqPlaza(G, terrain, opts = {}) {
         bush.push(tint(gb, BUSH_TONES[Math.floor(rr * 997) % BUSH_TONES.length]));
       }
     }
+    const tops = Q.map((_, j) => Math.max(segTop[Math.max(0, j - 1)], segTop[Math.min(N - 1, j)])); // 꼭짓점 높이: 옆 토막 가운데 높은 쪽 (화단 흙이 벽 위로 나오지 않게)
+    wall.push(wallStrip(Q, W.side, th, tops, wallLo));
+    // 윗면 돌띠: 벽보다 앞뒤로 3cm 넓고 8cm 두께
+    const Qc = Q.map((p, j) => { const q = Q[Math.min(N, j + 1)], r = Q[Math.max(0, j - 1)], dx = q[0] - r[0], dz = q[1] - r[1], L = Math.hypot(dx, dz) || 1; return [p[0] + dz / L * W.side * 0.03, p[1] - dx / L * W.side * 0.03]; });
+    coping.push(wallStrip(Qc, W.side, th + 0.06, tops.map((t) => t + 0.06), tops.map((t) => t - 0.02)));
   }
   // 서쪽 옹벽 위 보도: 광장 높이 판 하나 (옹벽 쪽 콘크리트 띠 + 주차장 쪽 벽돌 띠). 옹벽 쪽과 북쪽 끝(계단 밖)에는 얇은 벽을 두어
   // 아래 차도·풀밭에서 뛰어오르지 않게 한다. 남쪽 끝 5m (횡단보도로 꺾이는 곳)와 주차장 쪽은 열어 둔다
@@ -300,12 +329,16 @@ export function buildHqPlaza(G, terrain, opts = {}) {
         minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])) });
     }
   }
-  // 가운데 줄 화분 (P.pots): 짙은 회색 사발에 둥근 관목. 높이는 그 자리 단 윗면
+  // 가운데 줄 화분 (P.pots): 짙은 회색 사발에 성긴 관목 덩이. 높이는 그 자리 단 윗면
   for (const Q of P.pots) {
     const [x, z] = W2(e, 0, Q.v), y = Math.max(prof(Q.v), H(x, z)) + L, r = Q.r, h = r * 1.15;
     const g = new THREE.CylinderGeometry(r, r * 0.62, h, 20); g.translate(x, y + h / 2, z); pots.push(g);
     const ft = new THREE.CylinderGeometry(r * 0.45, r * 0.5, 0.08, 14); ft.translate(x, y + 0.04, z); pots.push(ft);
-    const sp = new THREE.SphereGeometry(r * 0.95, 12, 9); sp.scale(1, 0.75, 1); sp.translate(x, y + h + r * 0.35, z); hedge.push(sp);
+    for (let k = 0; k < 4; k++) { // 사발 위 관목: 사진 2 에서 둥근 공으로 다듬은 것이 아니라 사발보다 조금 좁고 낮게 봉긋한 성긴 덩이 (빛이 섞임). 가운데 하나 + 둘레 셋
+      const a = k * 2.1 + Q.v, rr = k ? r * 0.55 : r * 0.7, ox = k ? Math.cos(a) * r * 0.42 : 0, oz = k ? Math.sin(a) * r * 0.42 : 0;
+      const gb = new THREE.IcosahedronGeometry(rr, 1); gb.scale(1, 0.7, 1); gb.translate(x + ox, y + h + rr * (k ? 0.2 : 0.4), z + oz);
+      bush.push(tint(gb, BUSH_TONES[(k + Math.round(Q.v * 10)) % BUSH_TONES.length]));
+    }
     props.push({ x, z, r: r + 0.05, h: h + r });
   }
   // 계단 양옆 쇠 난간: 동대문구청 VR 투어 서울시립대학교 360도 사진 2 (계단 남쪽 마당에서, 2023 리모델링 뒤): 계단 두 가장자리를 따라
@@ -347,7 +380,8 @@ export function buildHqPlaza(G, terrain, opts = {}) {
     group.add(m);
   };
   add(stone, new THREE.MeshStandardMaterial({ color: '#c6c2b8', roughness: 0.85 }), '계단');
-  add(wall, new THREE.MeshStandardMaterial({ color: '#bfb6a2', roughness: 0.8 }), '화단 벽');
+  add(wall, new THREE.MeshStandardMaterial({ color: '#b9b7b0', roughness: 0.8 }), '화단 벽'); // 사진 2: 밝은 회색 화강석 (예전 누런 베이지)
+  add(coping, new THREE.MeshStandardMaterial({ color: '#8e8c86', roughness: 0.7 }), '화단 벽 윗돌');
   add(walk, new THREE.MeshStandardMaterial({ color: '#c8c4bb', roughness: 0.85 }), '서쪽 옹벽 보도');
   add(brick, new THREE.MeshStandardMaterial({ color: '#ad6f5c', roughness: 0.9 }), '서쪽 보도 벽돌');
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3f6435', roughness: 0.95 }), '철쭉');

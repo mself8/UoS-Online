@@ -26,7 +26,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   sill      창 아래 띠 색      lintel  창 위 띠 색     band  층 사이 띠 색
   apron     낱개 창 바로 밑 판 색 (apronH 창 높이 대비)
   spandrel  창 사이 벽 색 (ribbon, grid)             fin   세로 루버 색, fins 칸당 개수, finW 루버 굵기(px, 칸 128)
-  ground    same | glass | pilotis | shop | solid | arcade | blank(창 없음)      groundWall  1층 벽 색
+  ground    same | glass | pilotis | shop | solid | arcade | blank(창 없음)      groundWall  1층 벽 색   groundWinH  same 1층 창 높이(층 대비)
   top       same | glass | arch | none               parapet  옥상 난간 색 (없으면 벽 색)
   floor     층 높이(m)        bay  칸 너비(m)        roof  지붕 색      rough  거칠기
   ac        창 아래 실외기 확률   tint  건물마다 밝기 차이 (0.04 = ±4%)
@@ -35,6 +35,7 @@ const Y = { para: 0, top: PARA, typ: PARA + FLOOR, ground: PARA + FLOOR * 5 }; /
   boards    노출 콘크리트 거푸집 세로 무늬
   grooves   거푸집 판 사이 세로 홈 간격(px, 128px = 한 칸)
   groundCap 1층 위 끝 난간 띠 색 (1층 위 테라스의 돌 난간)
+  topFloors 2 이면 맨 위 두 층을 꼭대기 층 줄로 (world.js)
   topFloor  맨 위층만 바꿀 항목 { wall, mat, win, winW, winH, split, ledge(창 밑 내민 선반 색), awning(창 위 천 차양 색) }
   parapetMat 난간 재료   coping 난간 위 금속 덮개 색   piersTop 세로 날개(piers)를 난간까지
   ground2   1층 위 둘째 층도 1층 벽(groundWall, groundMat)으로. 값은 그 층의 창 모양 (예: 'round'). 보통 층은 3층씩 되풀이
@@ -78,8 +79,11 @@ export const FACADES = {
   // 주황빛 붉은 벽돌, 짙은 청회색 알루미늄 틀의 깊은 낱개 창 격자(창 밑 판 없음), 맨 위층은 하늘이 비치는 유리 상자
   redbrickHQ: {
     wall: '#ab573d', mat: 'brick', joint: '#c9a896', win: 'punched', winW: 0.62, winH: 0.54, split: 2,
-    glass: ['#35597a', '#a9c3d8'], frame: '#4d5a66', surround: '#93492f', sill: null, ground: 'arcade', groundFrame: '#55585a',
-    top: 'glass', topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#ab573d', roof: '#8e7a5c', ac: 0, tint: 0.02,
+    glass: ['#35597a', '#a9c3d8'], frame: '#4d5a66', surround: '#93492f', sill: null, ground: 'same', groundWinH: 0.8, groundFrame: '#55585a',
+    top: 'glass', topFloors: 2, topFloor: { glass: ['#7f98ab', '#d3e0ea'], frame: '#8a98a3' }, fins: 0, parapet: '#93abbb', parapetMat: 'plain', coping: '#7d8a94', roof: '#8e7a5c', ac: 0, tint: 0.02,
+    // 난간: 계단 앞·동문탑 갈림목 360도 사진(2023)과 뉴스레터 87호 사진에서 유리 상자가 지붕 끝까지 올라가 위에 가는 회색 테만 있다 (벽돌 띠 없음)
+    // ground same + groundWinH: 뉴스레터 87호 사진에서 1층도 벽돌 벽에 낱개 창 (위층 창과 같은 너비, 키만 커서 층 높이 8할 남짓, 짙은 틀) — 물러난 유리 회랑이 아니다
+    // topFloors 2: 같은 사진들에서 1층 위 벽돌 창 줄은 다섯, 그 위 유리 상자는 유리 두 줄(벽돌 층 두 개 높이 남짓) = 8층 가운데 7 ~ 8층이 유리
   },
 
   // 100주년 기념관 가동: 창이 거의 없는 붉은 벽돌 상자
@@ -316,6 +320,19 @@ export const FACADES = {
     roof: '#7f8285', floor: 3.2, tint: 0.06,
   },
 };
+// 동네 빌라·단독주택 평지붕 색: V-World 항공사진(회기동 망우로10길 둘레, 전농동 골목)을 눈으로 본 대강의 비율로 고른 다섯 색.
+// 사진에서 색을 뽑지 않았고 건물마다 맞추지도 않는다 (건물 번호로 고르게 섞는다). 밝은 회색 콘크리트가 가장 많고, 다음이 초록 방수 칠,
+// 짙은 회색, 파란 칠, 붉은 갈색 칠 순. 박공 지붕과 캠퍼스 건물은 그대로
+const TOWN_ROOFS = [['#b0b1ac', 35], ['#4e8b6b', 25], ['#868783', 20], ['#4f7da5', 12], ['#93594a', 8]];
+for (const k of ['villa', 'villaB', 'villaC', 'houseA', 'houseB']) FACADES[k].roofMix = true;
+export function townRoof(b, S, roofType) {
+  if (b.campus || !S || !S.roofMix || roofType !== 'flat' || b.facade?.roof) return null;
+  let h = b.id ? b.id % 4294967296 : Math.round((b.c?.[0] || 0) * 10) * 7919 + Math.round((b.c?.[1] || 0) * 10);
+  h = Math.imul((h ^ (h >>> 16)) >>> 0, 0x45d9f3b) >>> 0; h = Math.imul((h ^ (h >>> 16)) >>> 0, 0x45d9f3b) >>> 0; h = (h ^ (h >>> 16)) >>> 0;
+  let u = (h % 1000) / 10;
+  for (const [c, w] of TOWN_ROOFS) if ((u -= w) < 0) return c;
+  return TOWN_ROOFS[0][0];
+}
 // 1층에 가게가 든 동네 건물 (signs.js 가 OSM 가게 점으로 정한다): 같은 외관에 1층만 상가 유리와 간판 띠
 for (const k of ['villa', 'villaB', 'villaC', 'houseA', 'houseB', 'apt']) FACADES[k + 'Shop'] = { ...FACADES[k], ground: 'shop' };
 
@@ -578,7 +595,7 @@ function paintGround(g, ge, r, o, y0) {
 }
 function paintGroundBody(g, ge, r, o, y0) {
   const W = FW, F = FLOOR, kind = o.ground || 'same';
-  if (kind === 'same') return paintFloor(g, ge, r, o, y0, 'ground');
+  if (kind === 'same') return paintFloor(g, ge, r, o.groundWinH ? { ...o, winH: o.groundWinH, ac: 0 } : o, y0, 'ground'); // groundWinH: 1층만 키 큰 창
   if (kind === 'blank') return paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F); // 창 없는 1층 (유리 로비 같은 것은 building_overrides windows 로)
   if (kind === 'solid') {
     paintMaterial(g, r, o, o.groundMat || o.mat, o.groundWall || o.wall, 0, y0, W, F);
@@ -605,16 +622,53 @@ function paintGroundBody(g, ge, r, o, y0) {
     grd.addColorStop(0, '#1f2226'); grd.addColorStop(1, '#3a3d40');
     g.fillStyle = grd; g.fillRect(0, y0, W, F);
     if (kind === 'arcade') glassRect(g, ge, r, { ...o, glass: [shade(o.glass[0], -0.3), shade(o.glass[1], -0.35)] }, 0, y0 + F * 0.22, W, F * 0.72, 0.6, 12, frame);
-    else for (let b = 0; b < 4; b++) if (r() < 0.6) { // 주차된 차
-      const cx = b * BAY + 30 + r() * 30, cc = ['#e8e8e8', '#202326', '#8d9298', '#3c5a8a', '#b0362e'][Math.floor(r() * 5)];
-      g.fillStyle = cc; g.fillRect(cx, y0 + F * 0.62, 62, F * 0.26); g.fillRect(cx + 10, y0 + F * 0.5, 40, F * 0.14);
-    }
+    else paintPilotiBays(g, ge, r, y0, F);
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y0, W, 8);
     for (let b = 0; b <= 4; b++) { // 기둥
       const x = b * BAY - 9;
       paintMaterial(g, r, o, o.mat === 'brick' ? 'brick' : 'plain', o.wall, Math.max(0, x), y0, 18, F);
       g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 15, y0, 3, F);
     }
+  }
+}
+
+// 다세대 빌라 1층 필로티 주차장 (길에서 들여다본 모습): 형광등 달린 천장, 어두운 안쪽 벽, 바닥 주차선,
+// 칸마다 코를 안쪽으로 넣고 선 차의 뒷모습(뒷유리, 빨간 미등, 흰 번호판, 바퀴) 또는 공동현관 유리문.
+// 예전엔 검은 면에 색 네모 둘(차 옆모습)이라 가까이서 보면 무엇인지 알 수 없었다. 칸(BAY 128px) = 3.4m, 층(128px) = 3m 남짓
+function paintPilotiBays(g, ge, r, y0, F) {
+  const W = FW, px = BAY / 3.4, py = F / 3.0; // m 당 px
+  g.fillStyle = '#6a6d70'; g.fillRect(0, y0, W, F * 0.13); // 천장 (형광등 빛)
+  g.fillStyle = '#3c3f43'; g.fillRect(0, y0 + F * 0.13, W, F * 0.75); // 안쪽 벽
+  g.fillStyle = 'rgba(255,255,255,.05)'; for (let x = 0; x < W; x += 32) g.fillRect(x, y0 + F * 0.13, 1, F * 0.75); // 벽 판 이음
+  g.fillStyle = '#56585b'; g.fillRect(0, y0 + F * 0.88, W, F * 0.12); // 바닥
+  let door = Math.floor(r() * 4);
+  for (let b = 0; b < 4; b++) {
+    const bx = b * BAY;
+    g.fillStyle = '#eef0f0'; g.fillRect(bx + BAY * 0.3, y0 + F * 0.045, BAY * 0.4, 3); // 천장 형광등
+    ge.fillStyle = 'rgba(235,245,255,.9)'; ge.fillRect(bx + BAY * 0.3, y0 + F * 0.045, BAY * 0.4, 3);
+    g.fillStyle = 'rgba(240,240,230,.55)'; g.fillRect(bx + 4, y0 + F * 0.93, 3, F * 0.07); // 주차선 끝
+    if (b === door) { // 공동현관: 유리문 두 짝, 안은 밝은 계단실
+      const dw = 1.6 * px, dh = 2.2 * py, dx = bx + (BAY - dw) / 2, dy = y0 + F * 0.88 - dh;
+      g.fillStyle = '#6f6a60'; g.fillRect(dx - 4, dy - 4, dw + 8, dh + 4);
+      g.fillStyle = '#9fb0b8'; g.fillRect(dx, dy, dw, dh);
+      ge.fillStyle = 'rgba(255,236,190,.7)'; ge.fillRect(dx, dy, dw, dh);
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(dx + 3, dy + 3, dw * 0.18, dh - 6);
+      g.fillStyle = '#3d4246'; g.fillRect(dx + dw / 2 - 1, dy, 2, dh); g.fillRect(dx, dy + dh * 0.45, dw, 2);
+      g.fillStyle = '#b8b2a4'; g.fillRect(dx + dw + 8, dy + dh * 0.35, 0.5 * px, 0.6 * py); // 우편함
+      door = -1; continue;
+    }
+    if (r() < 0.25) continue; // 빈 칸
+    const cw = (1.75 + r() * 0.1) * px, ch = (1.45 + r() * 0.25) * py, cx = bx + (BAY - cw) / 2 + (r() - 0.5) * 10, fy = y0 + F * 0.97;
+    const cc = ['#e9eaea', '#e9eaea', '#1d2023', '#8e9398', '#5d6266', '#2f4a6e', '#9b2c26'][Math.floor(r() * 7)];
+    g.fillStyle = '#141516'; g.fillRect(cx + cw * 0.06, fy - 0.35 * py, cw * 0.2, 0.35 * py); g.fillRect(cx + cw * 0.74, fy - 0.35 * py, cw * 0.2, 0.35 * py); // 바퀴
+    const by = fy - ch, bodyTop = by + ch * 0.42;
+    g.fillStyle = cc; // 몸통 (위는 좁은 지붕)
+    g.beginPath(); g.moveTo(cx, fy - 0.25 * py); g.lineTo(cx, bodyTop + 4); g.lineTo(cx + cw * 0.14, by + 3); g.lineTo(cx + cw * 0.86, by + 3); g.lineTo(cx + cw, bodyTop + 4); g.lineTo(cx + cw, fy - 0.25 * py); g.closePath(); g.fill();
+    g.fillStyle = '#1b2228'; g.fillRect(cx + cw * 0.17, by + ch * 0.1, cw * 0.66, ch * 0.28); // 뒷유리
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(cx + cw * 0.2, by + ch * 0.12, cw * 0.2, ch * 0.08);
+    g.fillStyle = '#c21f1f'; g.fillRect(cx + 2, bodyTop + 6, cw * 0.17, ch * 0.1); g.fillRect(cx + cw * 0.83 - 2, bodyTop + 6, cw * 0.17, ch * 0.1); // 미등
+    g.fillStyle = '#f2f2ee'; g.fillRect(cx + cw * 0.38, bodyTop + ch * 0.2, cw * 0.24, ch * 0.09); // 번호판
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(cx, fy - 0.3 * py, cw, 0.08 * py); // 범퍼 그늘
   }
 }
 

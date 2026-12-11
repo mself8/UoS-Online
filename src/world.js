@@ -1,7 +1,7 @@
 // 캠퍼스 세계 만들기: 지형, 바닥 그림, 건물, 나무, 물, 충돌 정보
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
-import { FACADES, ROWS, FLOOR_V, paintFacade } from './facades.js';
+import { FACADES, ROWS, FLOOR_V, paintFacade, townRoof } from './facades.js';
 import { buildLandscape, roadW, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern, meshHeight } from './paths.js';
 import { planGates, buildGates } from './gates.js';
@@ -27,6 +27,7 @@ import { buildBanners, BANNER_KEEP } from './banners.js';
 import { planGarage, garageHeights, garageHoles, garageVisible, garageHoleAt, buildGarage } from './garage.js';
 import { planWells, wellHeights, wellHoles, wellHoleAt, courtAt, buildWells } from './lightwell.js';
 import { planLots, gradeLots, raiseLots, LOOSE_CARS, LOT_TREES } from './lots.js';
+import { STREET_TREES } from './streettrees.js'; // 캠퍼스 밖 큰길 가로수 (항공사진 자리)
 import { planLanes } from './lanes.js';
 import { buildSignals } from './signals.js';
 import { planSigns, buildSigns } from './signs.js';
@@ -36,6 +37,7 @@ import { buildParasols } from './parasols.js';
 import { buildRockBanks, rockBankKeep } from './rockbank.js';
 import { planOutStairs, buildOutStairs } from './outstairs.js';
 import { buildEscalators } from './escalator.js';
+import { buildAlleyGates } from './alleygate.js';
 import { cutRoads } from './roadcut.js';
 import { buildTactile } from './tactile.js';
 import { buildRoadBits } from './roadbits.js';
@@ -349,7 +351,7 @@ function paintGround(data, rect, size) {
   for (const a of areas) if (a.t === 'area:mulch' && a.wallBed) mulch(a); // 벽 밑 화단 (rest.js SIDAE_BED): 위 건물 앞 판석 띠(벽에서 1.6m)보다 나중에
 
   // 보행 광장(면)
-  for (const r of data.roads.filter((r) => r.area && r.pts.length > 3)) {
+  for (const r of data.roads.filter((r) => r.area && r.pts.length > 3 && !r.onDeck)) { // onDeck: 차도 다리 판 위 인도 면 (decks.js)
     if (r.paving === 'brick') fill(r.pts, '#ad6f5c', 'brick');
     else fill(r.pts, inCampus(r.pts) ? '#bcb7ad' : '#b0aba1', 'slab');
   }
@@ -1049,11 +1051,12 @@ function buildBuildings(data, terrain, opts) {
     bands.push([base, base + fh, 0, RV]);
     let f1 = 1;
     if (S.ground2 && n >= 3) { bands.push([base + fh, base + 2 * fh, ROWS.typ[0], ROWS.typ[0] + RV]); f1 = 2; }
-    for (let f = f1; f <= n - 2; f += per) {
-      const cnt = Math.min(per, n - 1 - f);
+    const nTop = S.topFloors === 2 && n >= 3 ? 2 : 1; // S.topFloors: 꼭대기 층 줄을 맨 위 두 층에 (대학본부 유리 상자)
+    for (let f = f1; f <= n - 1 - nTop; f += per) {
+      const cnt = Math.min(per, n - nTop - f);
       bands.push([base + f * fh, base + (f + cnt) * fh, t0, t0 + cnt * RV]);
     }
-    if (n >= 2) bands.push([base + (n - 1) * fh, base + n * fh, ROWS.top[0], ROWS.top[1]]);
+    if (n >= 2) for (let k = nTop; k >= 1; k--) bands.push([base + (n - k) * fh, base + (n - k + 1) * fh, ROWS.top[0], ROWS.top[1]]);
     if (paraH > 0) bands.push([top - paraH, top, ROWS.para[0], ROWS.para[1]]);
     // 뜬 조각(b.lift 층을 비움): 그 높이 아래 띠는 버리고 걸친 띠는 자른다
     const liftY = b.lift ? base + b.lift * fh : null;
@@ -1227,7 +1230,7 @@ function buildBuildings(data, terrain, opts) {
     }
 
     // 지붕
-    rc.set(b.roofColor || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2);
+    rc.set(b.roofColor || townRoof(b, S, roofType) || S.roof || (b.campus ? '#7f817e' : '#7b7a76')).multiplyScalar(0.9 + r() * 0.2); // townRoof: 동네 빌라 평지붕 색 섞기 (facades.js)
     if (roofType === 'dome') domes.push({ pts, top, r });
     if (gable && b.gableTrim) arts.push(buildGableTrim(b, ring, H, opts));
     if (gable && b.seams) { // 금속 지붕 세운 줄눈 { gap, color }: 비탈마다 처마에서 용마루로 gap(m) 마다 가는 살 (자작마루 캠퍼스맵 18번 사진 2)
@@ -1773,6 +1776,16 @@ const ROAD_FIX = [
   { add: { t: 'residential', w: 3.4, name: '망우로10길', pts: [[-209.6, -500.8], [-211.64, -497.26]] } },
   { add: { t: 'residential', w: 1.4, name: '망우로10길', pts: [[-198.0, -519.3], [-198.4, -518.3], [-199.44, -513.72], [-202.66, -509.11], [-206.8, -504.4], [-209.6, -500.8]] } },
   { add: { t: 'residential', w: 3.5, name: '망우로10길', pts: [[-189.4, -527.4], [-191.8, -526.6], [-193.5, -525.6], [-196.4, -522.2], [-197.7, -520.0], [-198.0, -519.3]] } },
+  // 그 남서쪽 (z -477 ~ -424, 회기역에서 학교 오는 길): 남은 OSM 선은 폭 없는 길(6.5m). 수치지형도 37705063 도로중심선 도로폭: 전농로38길 갈림목(-220.5,-477)부터
+  // 망우로8길 갈림목(-241.4,-446)까지 …4779 · 4777 · 4778 · 5004 4m, 그 너머 전농로38길(-269.5,-424) 까지 …4781 · 4782 6m (남쪽 가에 폭 1.5 ~ 2m 블록 보도 …0338 · 0339)
+  { drop: [[-220.52, -477.01], [-324.93, -382.91]] },
+  { add: { t: 'residential', w: 4, name: '망우로10길', pts: [[-220.52, -477.01], [-223.74, -466.92], [-228.73, -459.08], [-233.42, -453.18], [-235.98, -449.96], [-241.43, -446.01]] } },
+  { add: { t: 'residential', w: 6, name: '망우로10길', pts: [[-241.43, -446.01], [-264.02, -429.64], [-269.48, -424.34]] } },
+  { add: { t: 'residential', name: '망우로10길', pts: [[-269.48, -424.34], [-296.4, -404.79], [-324.93, -382.91]] } },
+  // 청량리역 고가 북쪽 보도의 OSM 보도 선: 보도 면 전체가 붉은 벽돌이라 (SIDEWALK_BRICK 와 같은 항공사진) 선도 같은 벽돌로 (회색 보도블록 띠가 가운데 남았다)
+  { ends: [[-752.59, 228.9], [-1104.79, 196.59]], set: { look: 'red' } },
+  // 고가를 건너는 OSM 보도 선 (두 차도 선은 아래 '청량리역 고가 차도' 항목이 차선 자리로 옮긴다. 예전 동쪽 가는 차도 두 꼭짓점 옮김은 그 항목에 들어감)
+  { ends: [[-866.8, 186.45], [-854.77, 167.91]], pts: [[-866.8, 186.45], [-862.27, 179.34], [-859.57, 175.27], [-854.77, 167.91]] },
   // 망우로12가길 동쪽 끝 (x 104 ~ 139): OSM 선은 Λ 꼴로 집 세 채(수치지형도 …13273 인성빌 · 13403 · 13158) 지붕 위를 지났다 (V-World 항공사진: 파란 지붕 둘 위).
   // 수치지형도 도로중심선: 폭 4m 길은 x 104 에서 끝나고(…4590), 그 뒤는 집들 북서쪽 벽을 따라 북동쪽으로 가는 1.7m 골목(…6446 · 2865),
   // 다시 남동쪽으로 …13403 · 13158 북동쪽 벽을 따라 망우로18가길까지 3.3m 골목(…2912 · 2913 · 2846). 항공사진의 어두운 골목 줄과 맞는다. 꼭짓점은 벽 틈 가운데로
@@ -1814,12 +1827,37 @@ const ROAD_FIX = [
   { ends: [[-923.86, 693.89], [-565.92, 139.51]], pts: [[-923.86, 693.89], [-918.35, 688.82], [-890.13, 649.45], [-888.16, 643.91], [-887.25, 638.85], [-885.26, 629.42], [-879.23, 617.04], [-874.86, 612.0], [-852.89, 577.24], [-838.7, 555.38], [-825.85, 535.71], [-818.52, 524.49], [-813.68, 517.24], [-800.46, 495.57], [-785.66, 473.94], [-777.6, 461.09], [-774.3, 455.74], [-760.8, 433.95], [-748.82, 414.61], [-736.92, 395.39], [-729.82, 383.92], [-723.81, 376.0], [-715.85, 365.5], [-696.62, 336.69], [-689.67, 326.27], [-671.98, 298.07], [-665.21, 287.29], [-662.61, 283.14], [-647.79, 257.69], [-622.02, 219.2]] },
   { add: { t: 'residential', w: 6, name: '답십리로23다길', pts: [[-622.02, 219.2], [-614.48, 208.14], [-609.6, 202.93], [-600.79, 188.7], [-596.23, 180.5], [-595.9, 179.6]] } },
   { add: { t: 'residential', w: 5, name: '답십리로23다길', pts: [[-595.9, 179.6], [-594.7, 177.7], [-592.5, 174.2], [-582.0, 157.3], [-576.2, 147.8], [-574.0, 142.85], [-572.85, 140.8], [-571.49, 140.0], [-570.16, 139.78], [-565.92, 139.51]] } },
+  // 청량리역 고가 차도 (cg 등굣길이 고가 북쪽 보도를 걷는다). 서쪽 가는 선(호 길이 s, 동쪽 끝 0)을 따라 편 V-World 항공사진에 수치지형도 인도 면·도로경계를 겹쳐 잼.
+  //   판 위는 항공이 수치지형도보다 북쪽으로 밀려 보여(기복 변위, 역 앞 4m, 동쪽 끝 2m 남짓) 차선 자리는 연석에서 잰 거리로 옮긴다.
+  //   역 앞 s 130 ~ 200: 수치지형도 북쪽 연석 ~ 남쪽 연석 17m. 항공: 북쪽 연석에서 노란 겹선까지 7.1m (서쪽 가는 2차로), 노란선 남쪽 3차로 (점선 둘, 마름모 둘).
+  //   동쪽 s 0 ~ 100: 수치지형도 도로경계 남쪽 가가 북쪽 연석 - 14.2m (s 10 ~ 40) 라 동쪽 가는 쪽은 2차로. 수치지형도 도로중심선도 '차로수 4'.
+  //   역 앞 굽이 너머 (s 209 ~ 406, 동쪽 가는 서쪽 토막): 남쪽 보도 면(s 272 까지)·도로경계(s 320 ~) 안에 2차로.
+  //   예전 게임은 서쪽 가는 선이 노란선 자리보다 1.7 ~ 3.5m 남쪽이라 북쪽 보도 옆 판 4.75m 가 비고 서쪽 가는 차가 가운데선 남쪽을 달렸다.
+  //   서쪽 가는 차도: 가운데 = 북쪽 연석(수치지형도 북쪽 보도 면 안쪽 가, 22m 이동 평균) - 3.55, 폭 7.1, 2차로. 양 끝 12m 는 OSM 끝점으로 (옆길 이음).
+  //   동쪽 가는 차도 (노란선이 왼쪽 가): 역 앞 토막 가운데 북쪽 연석 - 12.05 폭 9.9 3차로, 동쪽 토막(남쪽 출구 길 갈림에서 나눔, add) - 10.8 폭 7.4 2차로,
+  //   서쪽 토막 - 10.4 폭 6.6 2차로. 토막 이음 점은 두 가운데 사이 (왼쪽 가가 맞게 14m 에 걸쳐 옮겨 간다).
+  //   deckRef: 판 단면(decks.js DECK_FIT)을 잰 OSM 선 그대로. 남쪽 출구 길(service)은 옮긴 두 꼭짓점에 다시 잇는다
+  { ends: [[-753.8, 234.6], [-1101.82, 205.26]], pts: [[-753.8, 234.6], [-758.8, 231.25], [-763.74, 227.78], [-768.9, 224.71], [-774.04, 221.6], [-779.17, 218.49], [-784.32, 215.39], [-789.46, 212.29], [-794.59, 209.17], [-799.72, 206.05], [-804.84, 202.92], [-809.96, 199.78], [-815.09, 196.65], [-820.22, 193.52], [-825.34, 190.4], [-830.47, 187.27], [-835.61, 184.17], [-839.92, 181.62], [-845.7, 177.98], [-850.81, 174.82], [-855.92, 171.68], [-861.03, 168.52], [-866.14, 165.37], [-871.25, 162.23], [-876.36, 159.08], [-881.47, 155.93], [-886.58, 152.8], [-891.7, 149.67], [-896.83, 146.55], [-901.96, 143.43], [-907.08, 140.31], [-912.21, 137.2], [-917.46, 134.28], [-922.96, 131.79], [-928.61, 129.55], [-935.47, 128.12], [-941.99, 128.09], [-948.0, 128.25], [-954.15, 129.24], [-960.08, 130.6], [-965.92, 132.34], [-971.33, 134.95], [-976.57, 137.88], [-981.47, 141.33], [-985.91, 145.37], [-990.45, 149.3], [-994.74, 153.49], [-999.07, 157.65], [-1003.38, 161.83], [-1007.67, 166.0], [-1012.01, 170.14], [-1016.33, 174.3], [-1020.64, 178.48], [-1024.93, 182.67], [-1029.26, 186.81], [-1033.64, 190.91], [-1038.21, 194.79], [-1042.76, 198.7], [-1047.76, 202.06], [-1052.89, 205.17], [-1058.2, 208.04], [-1063.87, 210.22], [-1069.56, 212.17], [-1075.57, 213.37], [-1081.67, 213.28], [-1087.71, 212.15], [-1093.24, 209.8], [-1098.57, 206.99], [-1101.82, 205.26]], w: 7.1, set: { lanes: 2, deckRef: [[-753.8, 234.6], [-842.18, 185.71], [-858.94, 175.65], [-859.57, 175.27], [-932.35, 131.8], [-938.6, 130.19], [-948.47, 129.69], [-955.04, 130.39], [-964.15, 132.05], [-973.24, 135.98], [-980.1, 140.17], [-990.68, 149.55], [-1005.88, 165.0], [-1025.56, 183.86], [-1032.83, 190.42], [-1044.32, 199.73], [-1053.23, 204.81], [-1059.22, 207.82], [-1066.28, 210.34], [-1072.55, 212.4], [-1078.69, 212.89], [-1082.48, 212.53], [-1086.78, 211.88], [-1094.32, 208.97], [-1101.82, 205.26]] } },
+  { ends: [[-986.97, 154.36], [-754.58, 242.73]], pts: [[-936.43, 135.63], [-932.15, 137.31], [-926.53, 139.6], [-920.99, 142.01], [-915.77, 144.98], [-910.65, 148.09], [-905.53, 151.21], [-900.41, 154.32], [-895.28, 157.44], [-890.17, 160.57], [-885.06, 163.7], [-879.95, 166.84], [-874.85, 169.99], [-869.74, 173.14], [-864.64, 176.28], [-859.54, 179.43], [-854.43, 182.57], [-849.27, 185.62], [-843.94, 188.39]], w: 9.9, set: { lanes: 3 } },
+  { add: { t: 'residential', name: '청량리역고가도로교', oneway: 1, br: 1, w: 7.4, lanes: 2, pts: [[-843.94, 188.39], [-838.48, 191.04], [-833.33, 194.02], [-828.24, 197.11], [-823.16, 200.21], [-818.07, 203.31], [-812.99, 206.42], [-807.92, 209.53], [-802.83, 212.64], [-797.75, 215.73], [-792.66, 218.82], [-787.56, 221.89], [-782.46, 224.97], [-777.37, 228.05], [-772.28, 231.13], [-767.17, 234.19], [-762.33, 237.73], [-754.58, 242.73]] } },
+  { ends: [[-1105.25, 210.57], [-986.97, 154.36]], pts: [[-1105.25, 210.57], [-1099.48, 213.96], [-1093.66, 217.12], [-1086.49, 219.49], [-1080.17, 220.33], [-1072.92, 220.03], [-1065.46, 218.02], [-1059.65, 215.99], [-1053.36, 213.23], [-1047.84, 210.11], [-1042.73, 207.03], [-1037.04, 202.81], [-1032.51, 198.93], [-1027.73, 194.81], [-1023.41, 190.7], [-1018.98, 186.43], [-1014.71, 182.27], [-1010.43, 178.13], [-1006.14, 174.0], [-1001.82, 169.89], [-997.43, 165.59], [-993.14, 161.46], [-988.85, 157.31], [-984.87, 153.53], [-980.39, 149.61], [-975.98, 145.59], [-971.95, 143.07], [-967.53, 140.71], [-962.16, 138.13], [-957.77, 137.08], [-952.37, 135.86], [-947.31, 134.99], [-941.34, 134.82], [-936.43, 135.63]], w: 6.6, set: { lanes: 2 } },
+  { ends: [[-842.18, 185.71], [-879.55, 251.4]], pts: [[-839.92, 181.62], [-843.94, 188.39], [-867.1, 226.98], [-878.69, 250.06], [-879.09, 250.68], [-879.55, 251.4]] },
+  // 망우로14가길 비스듬한 토막 (회기역 길 망우로14가길 꺾이는 곳에서 북북서로 57m, OSM residential): V-World 항공사진에서 아스팔트가 아니라
+  // 가로 줄무늬와 층참이 이어진 폭 4m 남짓 보행 통로 (계단길로 보인다). 바로 옆 같은 이름 골목(50.7,-501.9 → 67.4,-553.3)은 짙은 아스팔트에 차가 서 있다.
+  // 게임 땅 기울기는 57m 에 2m 라 계단으로 세우지는 않고, 차가 다니지 않는 보행로로만
+  { ends: [[33.4, -509.6], [12.9, -456.5]], t: 'footway', w: 3.8 },
+  // 청량리역 고가 밑을 남북으로 지나는 service 길 (x -805 ~ -812): 판 위가 아니라 땅으로 (paths.js offDeck). 항공사진 판 위에는 이 길이 없다
+  { ends: [[-790.42, 151.63], [-804.25, 379.77]], set: { under: true } },
 ];
 // 주차장 칸 밖 길가에 세운 차: 전농관 동쪽 골목 (항공사진의 차 세 대, 남북으로 나란히 동쪽 가에 붙여)
 const STREET_PARK = [[-223.6, -64.6], [-223.6, -58.2], [-223.6, -52.0]].map(([x, z]) => ({ x, z, ax: 0, az: 1, nx: 0, nz: 1 }))
   .concat([{ x: -38.2, z: 31.75, ax: 0.08, az: -1, nx: 0.997, nz: 0.079 }]); // 대강당–21세기관 광장 남쪽 순환로 북쪽 가 (항공사진 흰 차, lots.js)
 // OSM 에 없는 포장 광장 (화강석 판석). 길과 건물 바닥보다 아래에 깔리고, 나무와 잔디는 비킨다
 const PLAZA_ADD = [
+  // 회기역 2번 출구 앞 갈림목: 위키미디어 2019 사진(2번 출구 아치를 마주 본 사진)에서 아치 앞 갈림목과 역 벽 쪽 마당이 경계석 없이 한 판의
+  // 회색 블록 포장이고, 서쪽으로 차가 선 망우로21길부터 초록·붉은 칠 아스팔트. 차는 그대로 지난다 (overRoad: 차도 위에 깐다).
+  // 자리: 출구 벽선 기준 바깥 3.5 ~ 11.5m (차도 건너편 가까지), 벽을 따라 갈림목 동쪽 12m ~ 서쪽 6m
+  { overRoad: true, paving: 'grey', pts: [[-75.7, -740.6], [-71.4, -733.9], [-86.5, -724.1], [-90.8, -730.8]] },
   // 박물관 서쪽 현관 앞 벽돌 마당: 수치지형도 도로경계(서쪽 x -261.6, 북쪽 z -13.3, 북서 모서리 비스듬히)와 항공사진 붉은 벽돌 면.
   // 위키미디어 박물관 사진: 흰 박공 현관 앞 붉은 벽돌 마당, 서쪽과 북쪽 가장자리는 벽돌 계단 세 단(수치지형도 C039 ㄱ자)
   { paving: 'brick', pts: [[-250.3, -13.3], [-258.4, -13.3], [-261.5, -9.7], [-261.6, -0.4], [-256.35, 0.0], [-250.3, 0.1]] },
@@ -2029,11 +2067,15 @@ function fixRoads(data) {
       data.roads.splice(bi, 1, ...parts);
     }
   }
-  for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, ...(a.sidewalk && { sidewalk: true }), ...(a.paving && { paving: a.paving }), ...(a.edgeTrees && { edgeTrees: a.edgeTrees }), pts: a.pts.map((p) => p.slice()) });
+  for (const a of PLAZA_ADD) data.roads.push({ t: 'pedestrian', area: true, plaza: true, ...(a.sidewalk && { sidewalk: true }), ...(a.overRoad && { overRoad: true }), ...(a.paving && { paving: a.paving }), ...(a.edgeTrees && { edgeTrees: a.edgeTrees }), pts: a.pts.map((p) => p.slice()) });
   // 수치지형도 인도 면 (보도블록): 광장보다 낮은 층에 깔아 겹치는 곳은 광장이 보인다
-  for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, pts: pts.map((p) => p.slice()) });
+  for (const pts of data.sidewalks || []) data.roads.push({ t: 'pedestrian', area: true, sidewalk: true, ...(SIDEWALK_BRICK.some(([x, z]) => pointInPoly(x, z, pts)) && { paving: 'brick' }), pts: pts.map((p) => p.slice()) });
   trimStepsAtRoads(data);
 }
+
+// 붉은 벽돌 보도인 수치지형도 인도 면 (그 안의 점 하나로 고른다). 청량리역 고가 북쪽 보도 두 조각: V-World 항공사진을 고가 선을 따라 펴 보면
+// 차도 북쪽 보도 띠가 끝까지 붉은 벽돌 (역 동쪽은 판 가운데선에서 +10 ~ +12, 역 앞 굽이 너머 서쪽 내리막은 +4 ~ +7.5). 다른 동네 인도는 회색 보도블록 그대로
+const SIDEWALK_BRICK = [[-793.7, 203.4], [-879.1, 152.0]];
 
 // 계단이 차도 위로 들어가지 않게 (사용자 2026-12: "테니스장 출입구 계단이 도로를 가로막고 있을 리가 없다").
 // OSM 계단 선의 끝이 차도 가운데에 찍힌 곳(차도에서 보도로 오르는 계단)은 차도 가장자리 + 30cm 에서 자른다.
@@ -2127,6 +2169,7 @@ export async function buildWorld(data, opts, progress) {
   data.areas.push({ t: 'area:mulch', pts: POND_SOUTH_BED.map((q) => q.slice()), campus: true });
   const RSP = planRest(data); // 자주터 퍼걸러(OSM 지붕을 판 대신), 학생회관 앞 공터 분수 자리 (rest.js)
   for (const G of RSP.grades || []) { const hs = G.pts.map(([x, z]) => terrain.heightAt(x, z)).sort((a, b) => a - b), n = hs.length; terrain.grade(G.pts, (hs[(n - 1) >> 1] + hs[n >> 1]) / 2, G.blend); } // 쉼터 데크 터 (rest.js): 모퉁이 높이 가운데 값
+  progress(0.4); await tick(); // 진행 % 는 걸리는 시간에 맞춰 나눔 (2026-12-11 개발 서버에서 잰 것, 전체 22초 남짓)
   const LVP = gradeLevels(data, terrain); // 옹벽으로 나뉜 마당 높이와 그 사이 계단 (정보기술관 앞, 21세기관 안뜰)
   for (const w of waters) terrain.carve(w.pts, w.level); // 큰길 고르기가 못 서쪽 가를 다시 올리지 않게
   const ST = planStadium(data, terrain);
@@ -2137,7 +2180,7 @@ export async function buildWorld(data, opts, progress) {
   const MLP = planMusicLawn(MP, terrain, waters.find((w) => w.name === '하늘못')?.level ?? null); // 음악관 앞 잔디 계단과 하늘못 물가 나무 데크 자리 (단·데크 밑 땅 낮추기)
   const SKP = planSunken(data, terrain); // 시대융합관 앞 선큰 광장, 잔디 단 (앞마당 기울이기, 옛 길 빼기)
   const TRP = planTerraces(data, terrain); // 수치지형도 광장 계단 (아래쪽 땅 낮추기)
-  progress(0.35, '지형을 다지는 중…');
+  progress(0.47, '지형을 다지는 중…');
   await tick();
 
   // 지형 메시: 캠퍼스 둘레 사각형(core)은 촘촘한 바닥 그림, 나머지 넓힌 동네(outer)는 거친 그림.
@@ -2174,7 +2217,7 @@ export async function buildWorld(data, opts, progress) {
   garageHeights(GAR, terrain); // 지하 주차장 경사로 안 높이는 경사로 바닥 (지형 메시는 그 자리를 그리지 않는다)
   wellHeights(WLP, terrain); // 미래관 동쪽 선큰 마당 안 높이는 계단 단, 마당 바닥
 
-  progress(0.45, '건물을 세우는 중…');
+  progress(0.48, '건물을 세우는 중…');
   await tick();
   const SGP = planSigns(data); // 동네 가게 간판 자리 (가게 든 건물은 1층을 상가 외관으로)
   const B = buildBuildings(data, terrain, opts);
@@ -2199,6 +2242,10 @@ export async function buildWorld(data, opts, progress) {
   const ES = buildEscalators(terrain, opts);
   ES.group.name = '회기역 출구'; scene.add(ES.group);
   for (const c of ES.colliders) { B.colliders.push(c); grid.add(c, c); }
+  // 회기역 파전골목 들머리 문 (alleygate.js)
+  const AG = buildAlleyGates(terrain, opts);
+  AG.group.name = '골목 문'; scene.add(AG.group);
+  for (const c of AG.colliders) { B.colliders.push(c); grid.add(c, c); }
   const isBlocked = (x, z, pad = 0) => {
     for (const c of grid.query(x, z, pad)) {
       if (x < c.minx - pad || x > c.maxx + pad || z < c.minz - pad || z > c.maxz + pad) continue;
@@ -2211,7 +2258,7 @@ export async function buildWorld(data, opts, progress) {
   const EP = planEntrances(data, terrain, ((inC) => (x, z, r) => isBlocked(x, z, r) || inC(x, z))(courtAt(WLP))); // 웰니스센터 선큰 마당을 바라보는 벽에는 문을 두지 않는다
   const parkLots = data.areas.filter((a) => a.t === 'amenity=parking');
   data.roads.push(...entranceWalks(EP.list, EP.walk, isBlocked, (x, z) => parkLots.some((a) => pointInPoly(x, z, a.pts))));
-  progress(0.6, '길을 까는 중…');
+  progress(0.58, '길을 까는 중…');
   await tick();
 
   const G = paintGround(data, core, opts.groundSize);
@@ -2286,9 +2333,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   const keepOut = [...lawnKeep, ...(GP ? GP.keep : []), ...OSP.flatMap((t) => t.keep), ...rockBankKeep(data), ...OPEN_LAWNS, ...NO_TREES, ...STU_KEEP, ...MAP_BOARD_KEEP, ...BANNER_KEEP, ...BSP.keep, ...PLP.keep]; // 나무, 관목을 두지 않는 자리
   const DK = buildDecks(DKP, terrain, opts);
   DK.group.name = '차도 다리'; scene.add(DK.group);
+  progress(0.66); await tick(); // 길 짓기(buildPaths)가 이 단계의 절반 넘게 걸린다
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
   const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes, ...RSP.holes], deckAt: DK.at });
   paths.group.name = '길'; scene.add(paths.group);
+  progress(0.84); await tick();
   const TAC = buildTactile(paths.zebra || [], terrain, { walkOn: paths.walkOn, carOn: paths.carOn, snowU: SEASON_U.uSnow }, opts); // 횡단보도 진입부 점자블록
   TAC.group.name = '점자블록'; scene.add(TAC.group);
   const RBT = buildRoadBits(paths.zebra || [], data, terrain, { snowU: SEASON_U.uSnow }, opts); // 과속방지턱·볼라드 (OSM)
@@ -2341,6 +2390,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 옹벽 마당과 계단 (levels.js)
   const LV = buildLevels(LVP, terrain, opts);
   LV.group.name = '마당과계단'; scene.add(LV.group);
+  progress(0.9); await tick();
   if (LV.groundSlabs?.length) { // 땅 그림 윗면 마당 (온실 단): 바닥 그림과 같은 uv (core 사각형), 지형 구멍 띠 위를 덮는다
     const g = mergeGeometries(LV.groundSlabs), P = g.attributes.position, uv = new Float32Array(P.count * 2);
     const ux = x0 + ci0 * step, uw = (ci1 - ci0) * step, vz = z0 + cj0 * step, vd = (cj1 - cj0) * step;
@@ -2404,10 +2454,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   // 달리는 차 (차도 그물, 오른쪽 차로)
   const TF = buildTraffic(data, { groundAt: (x, z) => groundAt(x, z) - RBT.carDrop(x, z), visibleAt: garageVisible(GAR), signals: paths.signals || [] }, opts); // 과속방지턱 위: roadbits.js
   TF.group.name = '달리는 차'; scene.add(TF.group);
-  progress(0.75, '나무를 심는 중…');
+  progress(0.92, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...POND_GARDEN_CHERRIES, ...POND_SOUTH_FORSYTHIA], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED, POND_SOUTH_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES, ...(RSP.noTree || [])], noBench: RSP.noBench, pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...STREET_TREES, ...POND_GARDEN_CHERRIES, ...POND_SOUTH_FORSYTHIA], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED, POND_SOUTH_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES, ...(RSP.noTree || [])], noBench: RSP.noBench, pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
   L.group.name = '조경'; scene.add(L.group);
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다
@@ -2437,7 +2487,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     m.receiveShadow = opts.shadows; m.name = '물'; m.userData.noGroundCheck = true; // 물가는 일부러 땅에 묻는다
     scene.add(m);
   }
-  progress(0.9, '마무리하는 중…');
+  progress(0.97, '마무리하는 중…');
 
   // 장소 이름 (면)
   const areaLabels = [];

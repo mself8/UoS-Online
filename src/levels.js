@@ -257,7 +257,23 @@ export function gradeLevels(data, terrain) {
     const steps = Math.max(2, Math.round((y1 - y0) / 0.155));
     stairs.push({ S, L, len, d, n, y0, y1, steps });
   }
-  const buildingAt = (x, z) => data.buildings.some((b) => !b.canopy && !b.lift && b.pts.length >= 3 && pip(x, z, b.pts));
+  // 점이 건물 안인가: 40m 칸 색인으로 그 칸 건물만 본다 (예전에는 점마다 지도 전체 건물을 다 돌아, 아래 구멍 고르기만 불러오기 10초 남짓 걸렸다).
+  // 건물 수가 바뀌면 색인을 다시 만든다 (이 함수는 buildLevels 에서도 쓴다)
+  let bIdx = null, bIdxN = -1;
+  const buildingAt = (x, z) => {
+    if (bIdxN !== data.buildings.length) {
+      bIdxN = data.buildings.length; bIdx = new Map();
+      for (const b of data.buildings) {
+        if (!b.pts || b.pts.length < 3) continue;
+        const B = bbox(b.pts);
+        for (let i = Math.floor(B.minx / 40); i <= Math.floor(B.maxx / 40); i++) for (let j = Math.floor(B.minz / 40); j <= Math.floor(B.maxz / 40); j++) {
+          const k = i * 100003 + j; let L = bIdx.get(k); if (!L) bIdx.set(k, (L = [])); L.push(b);
+        }
+      }
+    }
+    const L = bIdx.get(Math.floor(x / 40) * 100003 + Math.floor(z / 40));
+    return !!L && L.some((b) => !b.canopy && !b.lift && b.pts.length >= 3 && pip(x, z, b.pts));
+  };
   // 바깥이 더 높은 가장자리 (계단으로 오르는 쪽): 5m 격자 비탈이 판 위로 솟으니, 그 안쪽 띠(와 계단 자리)는 지형을 그리지 않는다 (지형 셰이더 구멍)
   // 그려진 지형 메시 높이 (격자 칸을 b-c 대각선으로 나눈 삼각형, world.js 지형 메시와 같게)
   const meshH = (x, z) => {
@@ -328,7 +344,9 @@ export function gradeLevels(data, terrain) {
   // 경사로 판 위도 같은 식으로 (땅에 깔린 길이 판 밑에 묻히거나 끝에서 판과 겹쳐 깜빡이지 않게): 경사로 가운데 선은 hidden 보도가 잇는다
   const rampP = LEVELS.filter((L) => L.ramp || L.walk).map((L) => L.pts);
   const stairRect = stairs.map((st) => { const w = st.S.w / 2 + 0.3, Q = (u, v) => [st.S.a[0] + st.d[0] * u + st.n[0] * v, st.S.a[1] + st.d[1] * u + st.n[1] * v]; return [Q(-1.6, -w), Q(st.len + 1.6, -w), Q(st.len + 1.6, w), Q(-1.6, w)]; }); // 길 끝 둥근 마감(반지름 1.5m 쯤)이 계단 단을 덮지 않게
-  const inStair = (x, z) => stairRect.some((R) => pip(x, z, R)) || rampP.some((R) => pip(x, z, R));
+  // 둘레 네모 밖이면 다각형 안일 수 없어 건너뛴다 (보행로를 0.5m 마다 묻는 셈이라 다각형을 다 도는 일이 많았다)
+  const stairBox = [...stairRect, ...rampP].map((R) => [R, bbox(R)]);
+  const inStair = (x, z) => stairBox.some(([R, b]) => !(x < b.minx || x > b.maxx || z < b.minz || z > b.maxz) && pip(x, z, R));
   const WALK = new Set(['footway', 'path', 'pedestrian', 'cycleway']);
   for (let k = data.roads.length - 1; k >= 0; k--) {
     const r = data.roads[k];

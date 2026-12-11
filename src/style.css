@@ -38,6 +38,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .loading-bar { height: 6px; background: rgba(255,255,255,.12); overflow: hidden; margin: 22px 0 10px; }
 .loading-bar i { display: block; height: 100%; width: 0; background: #f2c75c; transition: width .2s; }
 #loadtext { color: var(--muted); font-size: 13px; }
+#loadpct { color: #f2c75c; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; margin: -2px 0 6px; }
 
 #title { background: linear-gradient(180deg, rgba(11,21,48,0) 45%, rgba(11,21,48,.42)); flex-direction: column; }
 .title-card { width: min(380px, 88vw); padding: 30px 28px; background: rgba(0,0,0,.72); border-top: 3px solid #f2c75c; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.35); }

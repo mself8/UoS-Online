@@ -24,7 +24,27 @@ const low = params.get('gfx') === 'low' || (isMobile && params.get('gfx') !== 'h
 
 function progress(p, text) {
   $('loadbar').style.width = `${Math.round(p * 100)}%`;
+  const pct = $('loadpct'); if (pct) pct.textContent = `${Math.round(p * 100)}%`; // 불러오기 몇 % (사용자 2026-12-11)
   if (text) $('loadtext').textContent = text;
+}
+// 캠퍼스 지도(campus.json, 2MB 남짓)를 받으며 받은 만큼 p0 → p1 로 막대를 채운다. 서버가 압축해 보내면 content-length 가 압축된 크기라
+// 풀린 크기 어림(2MB)보다 작으면 어림을 쓴다. 스트림을 못 읽는 브라우저는 그냥 받는다
+async function fetchJsonWithProgress(url, p0, p1, text) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url.split('/').pop()} ${res.status}`);
+  if (!res.body || !res.body.getReader) return res.json();
+  const total = Math.max(+res.headers.get('content-length') || 0, 2.0e6), reader = res.body.getReader(), chunks = [];
+  let got = 0, last = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    const now = performance.now();
+    if (now - last > 60) { last = now; progress(p0 + (p1 - p0) * Math.min(0.99, got / total), text); }
+  }
+  const buf = new Uint8Array(got); let o = 0;
+  for (const c of chunks) { buf.set(c, o); o += c.length; }
+  return JSON.parse(new TextDecoder().decode(buf));
 }
 
 async function boot() {
@@ -42,11 +62,10 @@ async function boot() {
   progress(0.08, '캠퍼스 지도를 받는 중…');
   // 식단표와 교과과정은 없어도 게임은 돈다
   const side = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const [res, menus, courses] = await Promise.all([fetch('./data/campus.json'), side('./data/menus.json'), side('./data/courses.json')]);
-  if (!res.ok) throw new Error(`campus.json ${res.status}`);
-  const data = await res.json();
+  const [data, menus, courses] = await Promise.all([fetchJsonWithProgress('./data/campus.json', 0.08, 0.25, '캠퍼스 지도를 받는 중…'), side('./data/menus.json'), side('./data/courses.json')]);
   addFoodPois(data); // 지도에 간판이 없는 맛집 (content.js)
   progress(0.25, '지형을 다지는 중…');
+  await new Promise((r) => setTimeout(r, 0)); // 25% 를 그릴 틈 (지형 다지기가 몇 초 걸린다)
 
   const opts = {
     low, shadows: !low, msaa: !low,
