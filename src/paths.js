@@ -1154,6 +1154,17 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       // 서울시립대로 남쪽으로 가는 두 차로, 둘 ((-675.9,188.8), (-673.5,190.8)). 앞 신호 횡단보도 (-709,244) 까지 63m 인데 게임에선 그 사이 길이
       //   신호 길과 다른 토막이라 위 찾기로 못 닿음 → free: 가까운 차로가 있는 차도에 바로 (차로 가운데로)
       { at: [-674.7, 189.8], free: true },
+      // 신호 횡단보도 앞 15 ~ 88m 를 길 따라 펼친 항공 띠에서 마름모 꼴 찾기 (2026-12-11, 31곳) → 본 줄. 모두 free (가까운 차로에 바로)
+      // 제기로, 앞 신호 (-823,-316) 37m, 둘 보임 (예전엔 신호 길 토막 밖이라 뺐던 것). 남쪽 골목 들머리 앞이라 게임은 골목 선이 큰길 가운데까지
+      //   들어와 겹침 → force: 다른 차도 위여도 그림 (항공도 들머리 앞 차로에 그려 있음)
+      { at: [-857.7, -327.9], free: true, force: true },
+      { at: [-463.6, -636.7], free: true }, // 이문로, 셋, 앞 신호 (-509,-579) 73m
+      { at: [-315.5, 310.4], free: true },  // 전농로 어린이보호구역 '30' 원 사이, 하나 보임
+      { at: [-772.3, -314.3], free: true }, // 제기로, 하나 보임 (옆 차로는 차에 가림)
+      { at: [-663.0, -249.0], free: true, only: [[-662.1, -250.5], [-663.9, -247.4]] }, // 전농로, 둘 (바깥 차로는 비어 보임)
+      { at: [-386.8, 203.1], free: true },  // 전농로, 둘
+      { at: [-821.0, 417.2], free: true }, { at: [-810.4, 415.9], free: true }, // 서울시립대로 빗금 분리대 양쪽 (서쪽 둘, 동쪽 하나)
+      { at: [-751.8, 327.4], free: true }, { at: [-758.8, 323.2], free: true }, // 서울시립대로 빗금 분리대 양쪽 (둘, 하나)
     ];
     const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
     const lanePt = (h, dir, k) => { const off = (h.flip ? -dir : dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
@@ -1182,7 +1193,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
             const t = Math.max(0, Math.min(1, ((E.at[0] - ax) * ex + (E.at[1] - az) * ez) / (L * L))), qx = ax + ex * t, qz = az + ez * t;
             if (Math.hypot(E.at[0] - qx, E.at[1] - qz) > r.w / 2 + 1) continue;
             const h = { r, p: { x: qx, z: qz, dx: ex / L, dz: ez / L }, flip: false }, o = (E.at[0] - qx) * -h.p.dz + (E.at[1] - qz) * h.p.dx;
-            const dir = r.oneway || r.med ? 1 : Math.sign(o) || 1;
+            const dir = r.oneway ? 1 : Math.sign(o) || 1; // 분리대 길(med)도 양방향: at 쪽
             for (let k = 0; k < laneN(r); k++) { const [x, z] = lanePt(h, dir, k), e = Math.hypot(x - E.at[0], z - E.at[1]); if (!best || e < best.e) best = { e, h, dir }; }
           }
         }
@@ -1191,7 +1202,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       const { h, dir } = best, { p, r: cr } = h;
       for (let k = 0; k < laneN(cr); k++) {
         const [x, z] = lanePt(h, dir, k);
-        if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
+        if ((!E.force && carC.other(x, z, idOf.get(cr))) || onZ(x, z) || lotR.on(x, z)) continue;
+        if (E.only && !E.only.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 2)) continue; // 본 차로만 (빈 차로가 보이는 곳)
         diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
       }
     }
