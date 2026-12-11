@@ -1050,8 +1050,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (covered >= 3) continue;
     lines.drape([at(s0, sp.o0), at(s1, sp.o0), at(s1, sp.o1), at(s0, sp.o1)], LIFT.line, C.paint, NONE);
   }
-  // 횡단보도 예고 마름모: 들어오는 쪽 차로마다 횡단보도 27m 앞에 흰 마름모 테두리 (길이 4.3m, 폭 1.4m, 선 0.2m).
-  // 항공사진: 왕산로 (-755,-209) 횡단보도 25~30m 앞 세 차로에 하나씩, 왕산로 (-819,-119)·망우로 (-170,-640) 도 같은 꼴. 버스 차로에는 두지 않는다
+  // 횡단보도 예고 마름모: 흰 마름모 테두리 (길이 4.3m, 폭 1.4m, 선 0.2m). 항공사진에서 본 자리만 (아래 DIAMONDS_SEEN)
   {
     const walkTo = (pts, x, z) => { let best = null, acc = 0; for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (L * L))), d = Math.hypot(x - ax - ex * t, z - az - ez * t); if (!best || d < best.d) best = { d, s: acc + t * L }; acc += L; } return best.s; };
     const pointAt = (pts, s) => { if (s < 0) return null; let acc = 0; for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az); if (L > 1e-6 && acc + L >= s) { const t = (s - acc) / L; return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / L, dz: (bz - az) / L }; } acc += L; } return null; };
@@ -1083,38 +1082,40 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
       return null;
     };
-    // 먼 마름모 (DIAMOND_FAR): 항공사진에서 27m 보다 먼 곳에 본 줄. at = 가운데 차로 마름모 자리(항공), d = 횡단보도 가운데에서 거리.
-    // 그 횡단보도로 들어오는 쪽 d 앞 점이 at 에서 6m 안이면 그 자리 모든 차로(버스 차로 포함)에 하나씩 더 긋는다
-    const DIAMOND_FAR = [
-      // 망우로 회기역 남쪽 횡단보도 (-53.5,-669.2) 의 동쪽(서쪽으로 가는 차로): V-World z19 에 횡단보도 가운데에서 60m 남짓 앞 세 차로에 마름모 셋
-      // ((0.9,-696.7), (2.0,-693.9), (3.1,-691.0))
-      { at: [2.0, -693.9], d: 58.8, drop27: true },
-      // 같은 횡단보도 서쪽(동쪽으로 가는 차로): 건물 그늘 속에 마름모 넷 ((-99.6,-650.3), (-98.5,-647.5), (-97.5,-644.9), (-96.4,-642.1), 밝기 늘려 봄).
-      // 게임 차로는 셋이라 셋만. 양쪽 다 27m 자리(그늘 속 차선 토막은 보이는 곳)에는 마름모가 없어 drop27 로 뺀다
-      { at: [-97.5, -644.9], d: 48, drop27: true },
+    // 항공사진(V-World z19)에서 본 마름모 줄만 긋는다. at = 본 마름모 하나의 자리. 신호 횡단보도로 들어오는 쪽마다 d 8 ~ 90m 를 0.5m 씩 훑어
+    // 차로 마름모 자리 가운데 at 에 가장 가까운 것(3m 안)을 찾고, 그 d 에서 모든 차로(버스 차로 포함)에 하나씩.
+    // 2026-12-11: 예전에는 모든 신호 횡단보도 27m 앞에 그었는데, 44곳을 항공으로 훑으니 보이는 곳 대부분은 그 자리에 마름모가 없었고
+    // (그늘·차에 가린 곳 빼고), 있는 곳도 자리가 달랐다 (처음 근거로 삼은 세 곳도 지금 게임 줄과 어긋남). scratchpad dsheet0/1.jpg
+    // 본 곳 가운데 (-1151,224) 청량리역 서쪽 넷은 게임 건물 지붕 밑(지도 서쪽 끝), (-857.5,-331) 둘은 게임에 신호 횡단보도가 없어 뺐다
+    const DIAMONDS_SEEN = [
+      { at: [2.0, -693.9] },      // 망우로 회기역 남쪽 횡단보도 동쪽 (서쪽으로 가는 차로), 마름모 셋, 횡단보도 가운데에서 60m 남짓
+      { at: [-97.5, -644.9] },    // 같은 횡단보도 서쪽 (동쪽으로 가는 차로), 건물 그늘 속 넷 (밝기 늘려 봄)
+      { at: [-748.5, -215.0] },   // 왕산로 (-755,-209) 둘레, 둘 보임 (하나는 차에 가린 듯) + 그 앞 "50" 글씨 셋
+      { at: [-816.0, -128.8] },   // 왕산로, 셋
+      { at: [-168.2, -636.4] },   // 망우로, 둘
     ];
-    for (const sg of signals) for (const sp of sg.stops) {
-      if (sp.exit) continue;
-      const s0 = walkTo(sg.road.pts, sg.x, sg.z);
-      const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
-      const lanePt = (h, k) => { const off = (h.flip ? -sp.dir : sp.dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
-      const farHit = (far) => { // 그 자리 차로 마름모 가운데 하나가 at 에서 4m 안이면
-        const h = along(sg.road, s0 - sp.dir * (sg.half + far.d), false);
-        if (!h) return null;
-        for (let k = 0; k < laneN(h.r); k++) { const [x, z] = lanePt(h, k); if (Math.hypot(x - far.at[0], z - far.at[1]) <= 4) return h; }
-        return null;
-      };
-      const drop27 = DIAMOND_FAR.some((far) => far.drop27 && farHit(far));
-      for (const far of [null, ...DIAMOND_FAR]) {
-        if (!far && drop27) continue;
-        const hit = far ? farHit(far) : along(sg.road, s0 - sp.dir * (sg.half + 27), false);
-        if (!hit) continue;
-        const { p, r: cr } = hit, n = laneN(cr);
-        for (let k = cr.bus && !far ? 1 : 0; k < n; k++) {
-          const [x, z] = lanePt(hit, k);
-          if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
-          diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
+    const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
+    const lanePt = (h, dir, k) => { const off = (h.flip ? -dir : dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
+    for (const E of DIAMONDS_SEEN) {
+      let best = null;
+      for (const sg of signals) {
+        if (Math.hypot(sg.x - E.at[0], sg.z - E.at[1]) > 110) continue;
+        const s0 = walkTo(sg.road.pts, sg.x, sg.z);
+        for (const sp of sg.stops) {
+          if (sp.exit) continue;
+          for (let d = 8; d <= 90; d += 0.5) {
+            const h = along(sg.road, s0 - sp.dir * (sg.half + d), false);
+            if (!h) continue;
+            for (let k = 0; k < laneN(h.r); k++) { const [x, z] = lanePt(h, sp.dir, k), e = Math.hypot(x - E.at[0], z - E.at[1]); if (!best || e < best.e) best = { e, h, dir: sp.dir }; }
+          }
         }
+      }
+      if (!best || best.e > 3) continue;
+      const { h, dir } = best, { p, r: cr } = h;
+      for (let k = 0; k < laneN(cr); k++) {
+        const [x, z] = lanePt(h, dir, k);
+        if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
+        diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
       }
     }
   }
