@@ -544,6 +544,9 @@ const ROAD_MARKS = [{ arrow: true, x: -193.3, z: -147.6, dx: 0.021, dz: 1, len: 
   { gl: [[-528.43, -53.29], [-527.36, -47.57], [-526.79, -41.14], [-526.86, -36.14], [-527.71, -31.5], [-529.14, -27.93], [-530.57, -25.43]], dash: [0.9, 0.9] },
   { gl: [[-527.0, -53.86], [-524.5, -52.57], [-522.0, -51.29], [-520.0, -49.71], [-519.0, -47.21], [-518.93, -42.57], [-519.07, -37.57], [-518.86, -32.57], [-518.21, -28.29], [-517.36, -24.71]], dash: [0.9, 0.9] },
   // (남쪽 가 서쪽 길 → 남쪽 길 굽은 점선은 테두리 밖인데 게임은 그 자리에 보행섬 끝이 3 ~ 4m 북쪽으로 나와 있어 긋지 않았다)
+  // 청량리역 고가 서쪽 끝 갈림목 (판 위): 같은 꼴 빗금 테두리인데 항공사진 빛은 흰색 (노란 기 (r+g)/2 - b 가 3 ~ 8, 정문 노란 테두리는 22, 흰 횡단보도와 같은 밝기).
+  //   V-World z19 로 잰 네 모서리를 평행사변형으로 고르고, 판이 땅에서 6 ~ 7m 라 항공이 3.5m 북쪽으로 찍힌 것을 되돌림 (서쪽 정지선은 3m)
+  { ybox: [[-846.3, 174.5], [-823.9, 188.1], [-831.1, 200.5], [-853.5, 186.9]], col: 'paint' },
 ];
 // 노면 속도 글씨 (아래 ROAD_TEXT 그리기): V-World z19 항공사진에서 본 흰 "50" (안전속도 5030). at = 항공에서 잰 글씨 가운데
 const ROAD_TEXT = [
@@ -1112,11 +1115,12 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
   for (const m of ROAD_MARKS) if (m.ybox) {
     const P = m.ybox, cx = P.reduce((t, p) => t + p[0], 0) / P.length, cz = P.reduce((t, p) => t + p[1], 0) / P.length;
+    const col = m.col === 'paint' ? C.paint : C.yellow, lift = m.col === 'paint' ? LIFT.line : LIFT.lineY;
     for (let k = 0; k < P.length; k++) {
       const a = P[k], b = P[(k + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
       const sg = (-tz * (cx - a[0]) + tx * (cz - a[1])) > 0 ? 1 : -1, nx = -tz * sg, nz = tx * sg; // 안쪽 법선
       const at = (u, o) => [a[0] + tx * u + nx * o, a[1] + tz * u + nz * o];
-      for (let u = 0.3; u + 0.75 <= L - 0.3; u += 0.55) lines.drape([at(u, -0.3), at(u + 0.15, -0.3), at(u + 0.75, 0.3), at(u + 0.6, 0.3)], LIFT.lineY, C.yellow, NONE);
+      for (let u = 0.3; u + 0.75 <= L - 0.3; u += 0.55) lines.drape([at(u, -0.3), at(u + 0.15, -0.3), at(u + 0.75, 0.3), at(u + 0.6, 0.3)], lift, col, NONE);
     }
   }
   for (const m of ROAD_MARKS) if (m.yline) {
