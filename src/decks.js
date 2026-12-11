@@ -38,6 +38,7 @@ const fitAt = (F, s) => { // F: [[s, lo, hi], ...] → [lo, hi]
   for (let i = 1; i < F.length; i++) if (s <= F[i][0]) { const a = F[i - 1], b = F[i], u = (s - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }
   return [F.at(-1)[1], F.at(-1)[2]];
 };
+const MG = 2; // at() 빠른 거르기 칸 크기
 const RAIL_CLEAR = 7.0, RAMP = 0.06; // 철길 위 판 윗면은 땅에서 7m (전차선 밑 5.5m + 거더), 끝으로 6% 경사
 
 // 꺾은선 위 가장 가까운 점: s (호 길이, 처음과 끝 조각은 밖으로 늘여 잰다), t (진행 방향 오른쪽 +)
@@ -280,13 +281,35 @@ export function buildDecks(decks, terrain, opts = {}) {
     D.minx = Math.min(...D.poly.map((p) => p[0])); D.maxx = Math.max(...D.poly.map((p) => p[0]));
     D.minz = Math.min(...D.poly.map((p) => p[1])); D.maxz = Math.max(...D.poly.map((p) => p[1]));
     D.m = m; D.seg = segsOf(D.P);
+    // 빠른 거르기 칸 (MG m): 판 테두리 안이거나 테두리에서 MG + 2m 안인 칸만 at() 이 정확히 잰다. 판 bbox 가 넓어 (청량리역 고가 350 x 130m)
+    // 판 밖 땅 점마다 판 꺾은선을 재던 것이 로딩 0.5초 남짓 (차도·보도 꼭짓점마다 높이를 물음). 판 면은 테두리와 같은 lo/hi 라 결과는 같다
+    D.gx0 = D.minx - 4; D.gz0 = D.minz - 4; D.gw = Math.ceil((D.maxx - D.minx + 8) / MG) + 1; D.gh = Math.ceil((D.maxz - D.minz + 8) / MG) + 1;
+    D.mask = new Uint8Array(D.gw * D.gh);
+    const near = MG + 2, P = D.poly, n = P.length, xs = [];
+    for (let j = 0; j < D.gh; j++) { // 안쪽: 줄마다 테두리와 만나는 점 사이
+      const z = D.gz0 + (j + 0.5) * MG; xs.length = 0;
+      for (let k = 0, l = n - 1; k < n; l = k++) { const [xk, zk] = P[k], [xl, zl] = P[l]; if ((zk > z) !== (zl > z)) xs.push(xk + ((z - zk) * (xl - xk)) / (zl - zk)); }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(0, Math.ceil((xs[k] - D.gx0) / MG - 0.5)); i < D.gw && D.gx0 + (i + 0.5) * MG <= xs[k + 1]; i++) D.mask[j * D.gw + i] = 1;
+    }
+    for (let k = 0; k < n; k++) { // 테두리 둘레 near 안
+      const [ax, az] = P[k], [bx, bz] = P[(k + 1) % n], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - near - D.gx0) / MG)), i1 = Math.min(D.gw - 1, Math.floor((Math.max(ax, bx) + near - D.gx0) / MG));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - near - D.gz0) / MG)), j1 = Math.min(D.gh - 1, Math.floor((Math.max(az, bz) + near - D.gz0) / MG));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = D.gx0 + (i + 0.5) * MG, z = D.gz0 + (j + 0.5) * MG, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+        if (Math.hypot(x - ax - ex * u, z - az - ez * u) < near) D.mask[j * D.gw + i] = 1;
+      }
+    }
   }
   // 판 면: 지형 메시와 같은 세모 칸(b-c 대각선) 위에서 꼭짓점 값 max(땅, 판 높이)를 보간한다. 진입로처럼 돋운 꼭짓점에서는 땅과 같은 값이라
   // 판 가장자리에서 길, 선이 꺾이지 않고, 판 밑 꼭짓점(철길 바닥)은 판 높이로 친다
   const { x0, z0, step, nx, nz, h } = terrain;
   const V = (D, i, j) => {
-    const key = j * nx + i; let v = D.vc.get(key);
-    if (v === undefined) { const q = projectD(D, x0 + i * step, z0 + j * step); v = Math.max(h[key], deckH(D, q.s, Math.min(D.tmax, Math.max(D.tmin, q.t)))); D.vc.set(key, v); }
+    const c = D.vc, ci = i - c.i0, cj = j - c.j0;
+    const inside = ci >= 0 && cj >= 0 && ci < c.w && cj < c.h, k = cj * c.w + ci;
+    let v = inside ? c.a[k] : NaN;
+    if (v !== v) { const key = j * nx + i, q = projectD(D, x0 + i * step, z0 + j * step); v = Math.max(h[key], deckH(D, q.s, Math.min(D.tmax, Math.max(D.tmin, q.t)))); if (inside) c.a[k] = v; }
     return v;
   };
   const vmesh = (D, x, z) => {
@@ -296,11 +319,16 @@ export function buildDecks(decks, terrain, opts = {}) {
     const a = V(D, i, j), b = V(D, i + 1, j), c = V(D, i, j + 1), d = V(D, i + 1, j + 1);
     return ax + az <= 1 ? a + (b - a) * ax + (c - a) * az : d + (c - d) * (1 - ax) + (b - d) * (1 - az);
   };
-  for (const D of decks) D.vc = new Map();
+  for (const D of decks) { // 꼭짓점 값 기억: 판 bbox 둘레 지형 칸 (Map 대신 배열, 값은 같다)
+    const i0 = Math.max(0, Math.floor((D.minx - x0) / step) - 2), j0 = Math.max(0, Math.floor((D.minz - z0) / step) - 2);
+    const w = Math.min(nx, Math.ceil((D.maxx - x0) / step) + 3) - i0, hh = Math.min(nz, Math.ceil((D.maxz - z0) / step) + 3) - j0;
+    D.vc = { i0, j0, w: Math.max(0, w), h: Math.max(0, hh), a: new Float64Array(Math.max(0, w) * Math.max(0, hh)).fill(NaN) };
+  }
   const hOf = (D, s, t) => { const p = pointAt(D.P, s); return vmesh(D, p.x + p.nx * t, p.z + p.nz * t); };
   const at = (x, z) => {
     for (const D of decks) {
       if (x < D.minx || x > D.maxx || z < D.minz || z > D.maxz) continue;
+      if (!D.mask[(((z - D.gz0) / MG) | 0) * D.gw + (((x - D.gx0) / MG) | 0)]) continue;
       const q = projectD(D, x, z);
       if (q.s < D.smin || q.s > D.smax || q.t < D.lo(q.s) || q.t > D.hi(q.s)) continue;
       return vmesh(D, x, z);

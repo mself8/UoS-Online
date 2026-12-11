@@ -1539,11 +1539,10 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
   // 네 방향마다 그 방향으로 늘어선 칸 줄을 따라가며 잔디 칸이 이어진 토막을 찾는다 (칸마다 한 번씩만 본다)
   for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
     const L = di && dj ? Math.floor(lim / Math.SQRT2) : lim, diag = di && dj ? Math.SQRT2 : 1;
+    // 줄 첫 칸: 한 칸 앞이 격자 밖인 칸 = 왼쪽 열(di) + 위나 아래 줄(dj). 칸 줄들은 서로 겹치지 않아 순서는 상관없다 (예전엔 칸 전체를 훑어 골랐다)
     const starts = [];
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-      const pi = i - di, pj = j - dj;
-      if (pi < 0 || pj < 0 || pi >= NX || pj >= NZ) starts.push(i, j);
-    }
+    if (di) for (let j = 0; j < NZ; j++) starts.push(0, j);
+    if (dj) { const jb = dj > 0 ? 0 : NZ - 1; for (let i = di ? 1 : 0; i < NX; i++) starts.push(i, jb); }
     for (let s = 0; s < starts.length; s += 2) {
       let i = starts[s], j = starts[s + 1], prev = KEEP, run = 0, ri = 0, rj = 0;
       for (; i >= 0 && j >= 0 && i < NX && j < NZ; i += di, j += dj) {
