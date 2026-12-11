@@ -182,6 +182,14 @@ export function planDecks(data, terrain) {
         for (const c of cross) u = Math.max(u, c.need - RAMP * Math.abs(sk - c.s) - base);
         up[k] = Math.max(0, Math.min(u, RAMP * (sk - slo), RAMP * (shi - sk)));
       }
+      // 철길이 여러 가닥이면 가닥마다 RAMP 경사 고깔을 겹친 꼴이라 가닥 사이가 0.1 ~ 0.3m 씩 꺼져 판 위가 물결쳤다 (청량리역 고가, 11m 마다).
+      // 위 볼록 껍질로 골을 곧게 메운다 (봉우리와 양 끝 경사는 그대로, 판은 높아지기만 한다)
+      const hull = [];
+      for (let k = 0; k <= N; k++) {
+        while (hull.length >= 2) { const [k1, u1] = hull[hull.length - 2], [k2, u2] = hull[hull.length - 1]; if ((u2 - u1) * (k - k1) <= (up[k] - u1) * (k2 - k1)) hull.pop(); else break; }
+        hull.push([k, up[k]]);
+      }
+      for (let h = 1; h < hull.length; h++) { const [k1, u1] = hull[h - 1], [k2, u2] = hull[h]; for (let k = k1 + 1; k < k2; k++) up[k] = u1 + (u2 - u1) * (k - k1) / (k2 - k1); }
       if (up.some((u) => u > 0.05)) D.up = up;
     }
     // 교대: 다리 끝 안쪽 격자 한 칸(7.5m)까지 땅을 판 높이로 (끝에 걸친 지형 칸이 반만 돋워져 길이 꺼져 보이지 않게).
