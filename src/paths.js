@@ -1214,6 +1214,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       { at: [-896.3, -30.6], free: true },
       // 청량리역 고가 동쪽 가는 차로 안쪽 둘 (항공 (-895.7,149.3)/(-894.1,152.0): 판 위라 북쪽으로 4m 밀린 것을 되돌림, 앞 횡단보도 (-857,171) 45m)
       { at: [-898.5, 154.0], free: true, only: [[-897.7, 152.7], [-899.3, 155.3]] },  // 왕산로, 셋 (앞 신호 (-848,-85.5) 73m)
+      // 청량리역 고가 서쪽으로 가는 두 차로, 둘 (항공 (-791.8,206.5)/(-793.3,209.0) → 고가 둘레는 항공이 3m 북쪽이라 되돌림). 정지선 (-818.4,194.7) 30m 앞, 두 마름모 가운데가 정지선 가운데 줄에 놓인다
+      { at: [-791.8, 209.5], free: true },
     ];
     const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
     const lanePt = (h, dir, k) => { const off = (h.flip ? -dir : dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
