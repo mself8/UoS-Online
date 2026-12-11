@@ -534,7 +534,20 @@ const ROAD_MARKS = [{ arrow: true, x: -193.3, z: -147.6, dx: 0.021, dz: 1, len: 
   //   게임 차로 가운데에 맞춤 (항공 차로가 게임보다 0.5m 남짓 안쪽). 화살 뒤 두 차로의 흰 글자는 못 읽어 두지 않았다
   { stop: true, x: -766.04, z: 235.02, dx: 0.807, dz: 0.590, o0: -3.5, o1: 3.5 },
   { arrow: true, x: -771.44, z: 221.39, dx: -0.855, dz: -0.518, len: 5.0, hw: 0.75 },
-  { arrow: true, x: -773.02, z: 223.99, dx: -0.855, dz: -0.518, len: 5.0, hw: 0.75 }];
+  { arrow: true, x: -773.02, z: 223.99, dx: -0.855, dz: -0.518, len: 5.0, hw: 0.75 },
+  // ybox: 교차로 정차금지 노란 테두리 (꼭짓점 넷, 테두리를 따라 노란 빗금 띠 폭 0.6m, 빗금 0.55m 마다). 정문 앞 서울시립대로·전농로 갈림목:
+  //   V-World z19 노란 칠 (빛깔 (r+g)/2 - b > 12) 로 잰 띠 가운데, 마주 보는 두 변을 평균해 평행사변형으로 (15 x 35m)
+  { ybox: [[-536.9, -48.77], [-524.8, -57.49], [-505.6, -27.91], [-517.7, -19.19]] },
+  // gl: 갈림목 길잡이 선 (꼭짓점 목록, 노란 테두리 안 토막만). 같은 갈림목 V-World z19 (빛·대비 올려 본 판 scratchpad gj_zoom.jpg):
+  //   분홍 노면색깔유도선 (실선 폭 0.45m, 북동 차로에서 들어와 남쪽 차도로) 과 흰 점선 둘 (서쪽 긴 줄, 분홍 왼쪽 줄)
+  { gl: [[-516.6, -49.0], [-517.4, -46.9], [-517.9, -42.6], [-517.7, -37.6], [-517.1, -33.3], [-515.9, -28.3], [-514.5, -24.0], [-513.1, -19.7]], col: 'pink', w: 0.45 },
+  { gl: [[-528.43, -53.29], [-527.36, -47.57], [-526.79, -41.14], [-526.86, -36.14], [-527.71, -31.5], [-529.14, -27.93], [-530.57, -25.43]], dash: [0.9, 0.9] },
+  { gl: [[-527.0, -53.86], [-524.5, -52.57], [-522.0, -51.29], [-520.0, -49.71], [-519.0, -47.21], [-518.93, -42.57], [-519.07, -37.57], [-518.86, -32.57], [-518.21, -28.29], [-517.36, -24.71]], dash: [0.9, 0.9] },
+  // (남쪽 가 서쪽 길 → 남쪽 길 굽은 점선은 테두리 밖인데 게임은 그 자리에 보행섬 끝이 3 ~ 4m 북쪽으로 나와 있어 긋지 않았다)
+  // 청량리역 고가 서쪽 끝 갈림목 (판 위): 같은 꼴 빗금 테두리인데 항공사진 빛은 흰색 (노란 기 (r+g)/2 - b 가 3 ~ 8, 정문 노란 테두리는 22, 흰 횡단보도와 같은 밝기).
+  //   V-World z19 로 잰 네 모서리를 평행사변형으로 고르고, 판이 땅에서 6 ~ 7m 라 항공이 3.5m 북쪽으로 찍힌 것을 되돌림 (서쪽 정지선은 3m)
+  { ybox: [[-846.3, 174.5], [-823.9, 188.1], [-831.1, 200.5], [-853.5, 186.9]], col: 'paint' },
+];
 // 노면 속도 글씨 (아래 ROAD_TEXT 그리기): V-World z19 항공사진에서 본 흰 "50" (안전속도 5030). at = 항공에서 잰 글씨 가운데
 const ROAD_TEXT = [
   { text: '50', at: [-614.0, 105.4] }, { text: '50', at: [-635.2, 130.8] }, // 전농로, 청량리역 길 횡단보도 (-624,118) 양쪽 12m 지나서 (가는 차로마다 하나씩 보이는 곳만)
@@ -599,7 +612,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // lot: 주차장 면도 차도와 같은 빛 (항공사진: 한 빛. 밝게 두면 통로 띠가 주차장 한가운데 어두운 네모로 보였다 — 대학본부 남서쪽 주차장)
   const C = {
     brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'), mulch: lin('#3a342d'), stone: lin('#a8a8a3'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'), tintRed: lin('#6b4a41'), tintBlock: lin('#ab9b8d'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'), pink: lin('#d9849f'), tintRed: lin('#6b4a41'), tintBlock: lin('#ab9b8d'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
@@ -1082,7 +1095,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
   for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w, c.lift, c.step, c.yellow); }
   for (const m of ROAD_MARKS) {
-    if (m.yline) continue;
+    if (m.yline || m.ybox || m.gl) continue;
     const L = Math.hypot(m.dx, m.dz), dx = m.dx / L, dz = m.dz / L, nx = -dz, nz = dx;
     const at = (s, t) => [m.x + dx * s + nx * t, m.z + dz * s + nz * t];
     if (m.arrow) {
@@ -1091,6 +1104,24 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       lines.drape([at(h - hd, -m.hw), at(h, 0), at(h - hd, m.hw)], LIFT.line, C.paint, NONE); // 화살촉
     }
     if (m.stop) lines.drape([at(-0.225, m.o0), at(0.225, m.o0), at(0.225, m.o1), at(-0.225, m.o1)], LIFT.line, C.paint, NONE);
+  }
+  {
+    const YB = ROAD_MARKS.filter((m) => m.ybox).map((m) => m.ybox);
+    for (const m of ROAD_MARKS) if (m.gl) {
+      const S = resample(m.gl, 0.3), hw = (m.w || 0.15) / 2;
+      const keep = (a, b) => YB.some((P) => pointInPoly((a.x + b.x) / 2, (a.z + b.z) / 2, P)) && (!m.dash || ((a.s + b.s) / 2) % (m.dash[0] + m.dash[1]) < m.dash[0]);
+      lines.strip(S, -hw, hw, LIFT.line, m.col === 'pink' ? C.pink : C.paint, NONE, keep);
+    }
+  }
+  for (const m of ROAD_MARKS) if (m.ybox) {
+    const P = m.ybox, cx = P.reduce((t, p) => t + p[0], 0) / P.length, cz = P.reduce((t, p) => t + p[1], 0) / P.length;
+    const col = m.col === 'paint' ? C.paint : C.yellow, lift = m.col === 'paint' ? LIFT.line : LIFT.lineY;
+    for (let k = 0; k < P.length; k++) {
+      const a = P[k], b = P[(k + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
+      const sg = (-tz * (cx - a[0]) + tx * (cz - a[1])) > 0 ? 1 : -1, nx = -tz * sg, nz = tx * sg; // 안쪽 법선
+      const at = (u, o) => [a[0] + tx * u + nx * o, a[1] + tz * u + nz * o];
+      for (let u = 0.3; u + 0.75 <= L - 0.3; u += 0.55) lines.drape([at(u, -0.3), at(u + 0.15, -0.3), at(u + 0.75, 0.3), at(u + 0.6, 0.3)], lift, col, NONE);
+    }
   }
   for (const m of ROAD_MARKS) if (m.yline) {
     const S = resample(m.yline, 1);
@@ -1274,13 +1305,15 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
   const onZebra = (x, z) => zebra.some((c) => { const ex = x - c.x, ez = z - c.z, a = ex * c.dx + ez * c.dz, b = -ex * c.dz + ez * c.dx; return Math.abs(a) < c.half + 0.9 && Math.abs(b) < c.w / 2 + 0.6; });
   const dashed = (len, gap) => (a, b) => ((a.s + b.s) / 2) % (len + gap) < len;
+  // 정차금지 노란 테두리(ROAD_MARKS ybox) 안은 차선을 긋지 않는다 (항공사진: 테두리 안엔 가운데선·차선 없이 갈림 길잡이 점선만)
+  const YBOX = ROAD_MARKS.filter((m) => m.ybox).map((m) => m.ybox), inYBox = (x, z) => YBOX.some((P) => pointInPoly(x, z, P));
   for (const r of roads) {
     if (!car[r.t] || aisle(r)) continue;
     const w = widthOf(r), campus = campusOf.get(r), id = idOf.get(r);
     const S = resample(r.pts, step);
     const L = S.length ? S[S.length - 1].s : 0;
     if (L < 6) continue;
-    const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz) && !filR.on(mx, mz) && !onZebra(mx, mz); };
+    const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz) && !filR.on(mx, mz) && !onZebra(mx, mz) && !inYBox(mx, mz); };
     const both = (f, g) => (a, b) => f(a, b) && g(a, b);
     if (r.lw && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary' || r.yl)) { // yl: 판 위 일방 차도 (lanes.js DECK_LANES)
       // 큰길: 차로 수와 우측통행에 맞춘 선 (lanes.js). 왕복은 가운데 노란 겹선, 오가는 차도를 따로 그린 짝은 저마다 왼쪽 가에 노란 실선
