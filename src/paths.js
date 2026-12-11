@@ -1087,20 +1087,31 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     // 그 횡단보도로 들어오는 쪽 d 앞 점이 at 에서 6m 안이면 그 자리 모든 차로(버스 차로 포함)에 하나씩 더 긋는다
     const DIAMOND_FAR = [
       // 망우로 회기역 남쪽 횡단보도 (-53.5,-669.2) 의 동쪽(서쪽으로 가는 차로): V-World z19 에 횡단보도 가운데에서 60m 남짓 앞 세 차로에 마름모 셋
-      // ((0.9,-696.7), (2.0,-693.9), (3.1,-691.0)). 27m 자리는 건물 그늘이라 안 보임 (그대로 둠)
-      { at: [2.0, -693.9], d: 58.8 },
+      // ((0.9,-696.7), (2.0,-693.9), (3.1,-691.0))
+      { at: [2.0, -693.9], d: 58.8, drop27: true },
+      // 같은 횡단보도 서쪽(동쪽으로 가는 차로): 건물 그늘 속에 마름모 넷 ((-99.6,-650.3), (-98.5,-647.5), (-97.5,-644.9), (-96.4,-642.1), 밝기 늘려 봄).
+      // 게임 차로는 셋이라 셋만. 양쪽 다 27m 자리(그늘 속 차선 토막은 보이는 곳)에는 마름모가 없어 drop27 로 뺀다
+      { at: [-97.5, -644.9], d: 48, drop27: true },
     ];
     for (const sg of signals) for (const sp of sg.stops) {
       if (sp.exit) continue;
       const s0 = walkTo(sg.road.pts, sg.x, sg.z);
+      const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
+      const lanePt = (h, k) => { const off = (h.flip ? -sp.dir : sp.dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
+      const farHit = (far) => { // 그 자리 차로 마름모 가운데 하나가 at 에서 4m 안이면
+        const h = along(sg.road, s0 - sp.dir * (sg.half + far.d), false);
+        if (!h) return null;
+        for (let k = 0; k < laneN(h.r); k++) { const [x, z] = lanePt(h, k); if (Math.hypot(x - far.at[0], z - far.at[1]) <= 4) return h; }
+        return null;
+      };
+      const drop27 = DIAMOND_FAR.some((far) => far.drop27 && farHit(far));
       for (const far of [null, ...DIAMOND_FAR]) {
-        const hit = along(sg.road, s0 - sp.dir * (sg.half + (far ? far.d : 27)), false);
+        if (!far && drop27) continue;
+        const hit = far ? farHit(far) : along(sg.road, s0 - sp.dir * (sg.half + 27), false);
         if (!hit) continue;
-        const { p, r: cr } = hit, dirE = hit.flip ? -sp.dir : sp.dir;
-        if (far && Math.hypot(p.x - far.at[0], p.z - far.at[1]) > 6) continue;
-        const n = cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2));
+        const { p, r: cr } = hit, n = laneN(cr);
         for (let k = cr.bus && !far ? 1 : 0; k < n; k++) {
-          const off = dirE * laneOffset(cr, k), x = p.x - p.dz * off, z = p.z + p.dx * off;
+          const [x, z] = lanePt(hit, k);
           if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
           diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
         }
