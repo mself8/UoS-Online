@@ -33,6 +33,20 @@ const DECK_FIT = { 청량리역고가도로교: [[0, -13.0, 7.6], [50, -11.4, 9.
   [204, -15.55, 11.13], [205, -15.8, 10.8], [206, -15.8, 10.47], [208, -15.8, 9.5], [210, -15.8, 9.36], [230, -15.5, 7.93], [234, -15.42, 7.65], [240, -15.3, 7.1], [245, -15.2, 7.08],
   [250, -14.97, 7.07], [262, -14.44, 6.93], [265, -14.3, 6.85], [270, -14.3, 6.71], [272, -14.3, 6.79], [280, -10, 7.12], [292, -10, 7.39], [320, -10, 7.28], [340, -11.2, 6.88], [344, -11.2, 6.78], [358, -11.2, 6.16],
   [376, -11.2, 6.23], [388, -11.2, 6.2], [396, -11.2, 6.47], [406, -11.2, 6.55]] };
+// 갈래 판: 큰 판 가에서 갈라져 나가는 다리 차도. planDecks 가 큰 판 무리에 묶지만 판 폭(DECK_FIT) 밖이라 땅에 그려졌다.
+// 청량리역 동쪽 역사 진입로: 고가 서쪽 끝 갈림목(흰 빗금 테두리)에서 남남서로 역 건물 동쪽 벽을 따라 가는 주차·택시 길.
+//   OSM: 갈림목에서 내려가는 service 길과 그 남쪽 주차 통로 고리(parking_aisle) 모두 bridge=yes, layer=1.
+//   게임은 판 남쪽 가에서 6m 아래 철길 마당 바닥으로 뚝 떨어졌다 (판 11.7m → 길 5.5m).
+//   항공사진(V-World z19): 갈림목 차선과 화살표가 끊김 없이 이어지고, 북쪽 토막 밑으로 철길이 들어간다 (수치지형도 철길 선이 길 동쪽 가에서 끊김).
+//   남쪽 260m 끝까지 길 양옆에 빗금 주차 칸, 노란 택시, 동쪽 가 벽 너머는 철길과 차량기지. 건축물대장(한화 민자역사): 3층이 철도시설(역 대합실 층).
+//   P: 항공사진 길 가운데 어림 (남쪽 길 OSM 선 + 고리 두 줄 가운데). fit [s, 동쪽 가, 서쪽 가] (t 는 진행 방향 오른쪽 + = 서쪽):
+//   서쪽 가는 수치지형도 보도 면(역 건물 북동 모서리를 도는 붉은 보도, 판 밖으로 나간 꼭짓점이 땅으로 떨어져 비탈이 졌다)을 덮고 게임 역 건물 동쪽 벽(t 5.5 ~ 12) 안까지 14 → 12, 동쪽 가는 항공 -13 남짓 (판 밑 게임 3m 가게 건물들은 판 밑에 든다).
+//   남쪽 끝 s 232 부터는 게임 9m 건물(t -9 ~ -15.5)이 판을 뚫지 않게 -8.5.
+//   높이: 북쪽 끝은 큰 판 높이 그대로 잇고, 남쪽 끝까지 그 평균 높이로 곧게 (잰 값 없음, 고리 길이라 끝까지 평평하다고 봄). 남쪽 끝은 난간벽으로 막는다
+const BRANCH_DECKS = [
+  { of: '청량리역고가도로교', name: '청량리역 동쪽 진입로', P: [[-843.9, 188.4], [-867.1, 227], [-878.7, 250.1], [-889, 268], [-916, 311], [-938, 349], [-960, 384], [-982, 414]],
+    fit: [[0, -10, 14], [20, -13, 14], [30, -13, 12], [225, -13, 12], [232, -8.5, 12], [270, -8.5, 12]] },
+];
 const fitAt = (F, s) => { // F: [[s, lo, hi], ...] → [lo, hi]
   if (s <= F[0][0]) return [F[0][1], F[0][2]];
   for (let i = 1; i < F.length; i++) if (s <= F[i][0]) { const a = F[i - 1], b = F[i], u = (s - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }
@@ -255,6 +269,22 @@ export function planDecks(data, terrain) {
     D.smin = Math.max(slo, smin - terrain.step * 1.5); D.smax = Math.min(shi, smax + terrain.step * 1.5);
     decks.push(D);
   }
+  for (const B of BRANCH_DECKS) {
+    const D0 = decks.find((D) => D.name === B.of);
+    if (!D0) continue;
+    const P = B.P.map((p) => p.slice()), L = lenOf(P), lo = (s) => fitAt(B.fit, s)[0], hi = (s) => fitAt(B.fit, s)[1];
+    const inD0 = (x, z) => { const q = project(D0.P, x, z); return q.s > D0.smin && q.s < D0.smax && q.t > D0.lo(q.s) && q.t < D0.hi(q.s); };
+    let sx = 0;
+    while (sx < L && inD0(pointAt(P, sx).x, pointAt(P, sx).z)) sx += 0.5;
+    const smin = Math.max(0, sx - 1), tmin = Math.min(...B.fit.map((f) => f[1])), tmax = Math.max(...B.fit.map((f) => f[2])), n = Math.max(1, Math.ceil((tmax - tmin) / 0.5));
+    const h0 = [], a = pointAt(P, smin);
+    for (let k = 0; k <= n; k++) { // 큰 판에 닿는 끝 줄: 큰 판 높이 (판 밖이면 가장 가까운 판 가 높이)
+      const t = tmin + (tmax - tmin) * k / n, q = project(D0.P, a.x + a.nx * t, a.z + a.nz * t);
+      h0.push(deckH(D0, Math.min(D0.smax, Math.max(D0.smin, q.s)), Math.min(D0.hi(q.s), Math.max(D0.lo(q.s), q.t))));
+    }
+    const ym = h0.reduce((u, v) => u + v, 0) / h0.length;
+    decks.push({ P, smin, smax: L, tmin, tmax, name: B.name, lo, hi, slo: smin, shi: L, n, h0, h1: h0.map(() => ym), up: null, girder: GIRDER, bmin: smin, bmax: L, abA: 1, abB: 1, raised: 0, cap: true });
+  }
   return decks;
 }
 // 판 높이: 두 어깨 끝 줄 사이를 곧게
@@ -353,6 +383,8 @@ export function buildDecks(decks, terrain, opts = {}) {
       quad(under, [lx0, yl0, lz0], [rx0, yr0, rz0], [rx1, yr1, rz1], [lx1, yl1, lz1]);
       // 양옆: 거더 면 (판 아래 끝에서 난간벽 꼭대기까지)과 난간벽 안쪽 면, 꼭대기
       for (const [t, u, sg] of [[l0, l1, -1], [r0, r1, 1]]) {
+        const [mx, mz] = W((s0 + s1) / 2, (t + u) / 2);
+        if (decks.some((O) => O !== D && mx >= O.minx && mx <= O.maxx && mz >= O.minz && mz <= O.maxz && inPoly(mx, mz, O.poly))) continue; // 다른 판과 겹친 곳 (갈래 판이 갈라지는 입)
         const [ax, az] = W(s0, t), [bx, bz] = W(s1, u), [cx, cz] = W(s0, t - sg * WALL_T), [dx, dz] = W(s1, u - sg * WALL_T);
         const ya = hOf(D, s0, t), yb = hOf(D, s1, u);
         const out = sg > 0 ? [[bx, yb - D.girder, bz], [ax, ya - D.girder, az], [ax, ya + WALL_H, az], [bx, yb + WALL_H, bz]] : [[ax, ya - D.girder, az], [bx, yb - D.girder, bz], [bx, yb + WALL_H, bz], [ax, ya + WALL_H, az]];
@@ -363,6 +395,17 @@ export function buildDecks(decks, terrain, opts = {}) {
         quad(concrete, ...top);
         const pts = [[ax, az], [bx, bz], [dx, dz], [cx, cz]];
         walls.push({ pts, minx: Math.min(ax, bx, cx, dx), maxx: Math.max(ax, bx, cx, dx), minz: Math.min(az, bz, cz, dz), maxz: Math.max(az, bz, cz, dz), top: Math.max(ya, yb) + WALL_H, prop: true });
+      }
+    }
+    if (D.cap) { // 끝 막음 난간벽 (갈래 판 남쪽 끝): 끝 줄을 따라 lo 에서 hi 까지, 바깥 면은 거더 밑까지
+      const s1 = D.smax, s0 = s1 - WALL_T, mt = Math.max(2, Math.ceil((D.hi(s1) - D.lo(s1)) / 2));
+      for (let k = 0; k < mt; k++) {
+        const t0 = D.lo(s1) + (D.hi(s1) - D.lo(s1)) * k / mt, t1 = D.lo(s1) + (D.hi(s1) - D.lo(s1)) * (k + 1) / mt;
+        const [ax, az] = W(s1, t0), [bx, bz] = W(s1, t1), [cx, cz] = W(s0, t0), [dx, dz] = W(s0, t1), ya = hOf(D, s1, t0), yb = hOf(D, s1, t1);
+        quad(concrete, [ax, ya - D.girder, az], [bx, yb - D.girder, bz], [bx, yb + WALL_H, bz], [ax, ya + WALL_H, az]);
+        quad(concrete, [dx, yb - 0.05, dz], [cx, ya - 0.05, cz], [cx, ya + WALL_H, cz], [dx, yb + WALL_H, dz]);
+        quad(concrete, [cx, ya + WALL_H, cz], [ax, ya + WALL_H, az], [bx, yb + WALL_H, bz], [dx, yb + WALL_H, dz]);
+        walls.push({ pts: [[ax, az], [bx, bz], [dx, dz], [cx, cz]], minx: Math.min(ax, bx, cx, dx), maxx: Math.max(ax, bx, cx, dx), minz: Math.min(az, bz, cz, dz), maxz: Math.max(az, bz, cz, dz), top: Math.max(ya, yb) + WALL_H, prop: true });
       }
     }
     surfaces.push({ poly: D.poly, minx: D.minx, maxx: D.maxx, minz: D.minz, maxz: D.maxz, f: (x, z) => at(x, z) ?? -Infinity });
