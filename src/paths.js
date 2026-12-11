@@ -564,6 +564,15 @@ function straighten(P, closed, deg = 12, tol = 0.8) {
 export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [], deckAt = null }) {
   const H0 = meshHeight(terrain), H = deckAt ? (x, z) => deckAt(x, z) ?? H0(x, z) : H0; // 차도 다리 판 위는 판 높이 (decks.js)
   const step = opts.low ? 2.5 : 1.5;
+  // under: 차도 다리 판 밑을 지나는 길 (world.js ROAD_FIX). 판 위 높이(H)가 아니라 땅 높이(H0)로 깔고, 판 밑 토막은 차도 덮개(carC)에서 빼
+  // 판 위 보도·차선이 이 길에 막혀 끊기지 않게 한다 (청량리역 고가 밑 남북 service 길이 판 위에 아스팔트 띠로 올라와 남쪽 붉은 보도를 끊었다)
+  const offDeck = (r) => {
+    if (!r.under || !deckAt) return [r.pts];
+    const runs = []; let cur = [];
+    for (const p of resample(r.pts, 1)) { if (deckAt(p.x, p.z) == null) cur.push([p.x, p.z]); else if (cur.length) { if (cur.length > 1) runs.push(cur); cur = []; } }
+    if (cur.length > 1) runs.push(cur);
+    return runs;
+  };
   // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
   const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);
   // 지형을 그리지 않는 구멍(지하 주차장 경사로)에는 아무것도 깔지 않는다 (경사로 바닥은 garage.js 가 깐다)
@@ -590,7 +599,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // 어디가 무엇으로 덮였나: 보도(선), 차도(선), 광장(면), 주차장(면)
   const walkC = new Cover(terrain), carC = new Cover(terrain), areaR = new Raster(terrain), lotR = new Raster(terrain);
   for (const r of roads) {
-    if (car[r.t]) carC.line(r.pts, widthOf(r) / 2, idOf.get(r));
+    if (car[r.t]) for (const run of offDeck(r)) carC.line(run, widthOf(r) / 2, idOf.get(r));
     if (car[r.t] && r.gap && r.gapDraw) carC.line(resample(r.pts, 2).map((p) => [p.x - p.nx * (widthOf(r) + r.gap) / 2, p.z - p.nz * (widthOf(r) + r.gap) / 2]), r.gap / 2 - 0.3, idOf.get(r)); // 빗금 안전지대 (lanes.js MEDIANS): 나무·소품이 서지 않게
     else if (walkT(r) && !r.underBand) walkC.line(r.pts, widthOf(r) / 2 + 0.2, idOf.get(r)); // underBand: 판석 띠(대로)가 덮은 OSM 선
   }
@@ -923,6 +932,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
   for (const r of roads) {
     if (!car[r.t]) continue;
+    road.H = r.under ? H0 : H; // 판 밑을 지나는 길은 땅 높이로 (offDeck)
     const w = widthOf(r), S = resample(r.pts, step), campus = campusOf.get(r), id = idOf.get(r);
     const col = C.asphalt; // 색이 다른 차도가 겹치면 얼룩이 진다
     // 콘크리트 마당 주차장(lots.js pave) 안 통로는 아스팔트 띠를 깔지 않는다 (마당 바닥이 그대로 보인다)
@@ -946,14 +956,16 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         const a = S[k], b = S[k + 1];
         if (!keep(a, b)) continue;
         const A = [a.x + a.nx * o0, a.z + a.nz * o0], B = [b.x + b.nx * o0, b.z + b.nz * o0];
-        const ya = H(A[0], A[1]) + LIFT.road, yb = H(B[0], B[1]) + LIFT.road;
+        const ya = road.H(A[0], A[1]) + LIFT.road, yb = road.H(B[0], B[1]) + LIFT.road;
         road.wall(A, B, ya - 0.02, ya + curbH, yb - 0.02, yb + curbH, C.curb);
         const A2 = [a.x + a.nx * o1, a.z + a.nz * o1], B2 = [b.x + b.nx * o1, b.z + b.nz * o1];
-        const ya2 = H(A2[0], A2[1]), yb2 = H(B2[0], B2[1]);
+        const ya2 = road.H(A2[0], A2[1]), yb2 = road.H(B2[0], B2[1]);
         road.wall(A2, B2, ya2 - 0.05, ya2 + LIFT.road + curbH, yb2 - 0.05, yb2 + LIFT.road + curbH, C.curb);
       }
     }
   }
+
+  road.H = H;
 
   // 2.5) 차로 사이 섬 (정문 진입로 통제기 섬): 경계석 높이의 콘크리트 윗면과 옆면
   for (const isl of data.islands || []) {
