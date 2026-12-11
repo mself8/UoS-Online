@@ -309,6 +309,11 @@ const MUSIC_NORTH_WOOD = [[252, -74], [262, -66.5], [275, -64.5], [285, -63], [3
 // 국제학사 본관 동쪽 숲: 본관 동쪽 면(3m 밖)과 OSM 배봉산 숲 경계((321.6,-97.1) → (380.7,-159.6)) 사이 띠, 생활관 남쪽 면(z -172.7) 앞까지.
 // V-World 항공사진은 본관 동쪽 면부터 빽빽한 숲(본관 지붕은 7층이라 10m 남짓 서쪽으로 기울어 찍힘), 게임은 잔디에 나무 몇 그루
 const DORM_EAST_WOOD = [[308.2, -105.4], [344, -171.9], [346.5, -170], [388.8, -170], [380.7, -159.6], [321.6, -97.1], [312, -99]];
+// 대운동장 서쪽 스탠드 뒤 나무 띠: 스탠드 따라 난 벽돌길(서쪽 가)과 서울시립대로29나길(동쪽 가) 사이 폭 8 ~ 10m, z -318 ~ -240.
+// V-World 항공사진은 이 띠가 짙은 나무 갓으로 이어진다 (1m 칸으로 짙은 초록을 세면 x -308 ~ -300 이 z -321 ~ -240 내내 차 있다). 게임은 잔디에 나무 세 그루.
+// 회기역에서 정문 가는 길이 이 길을 따라 내려온다
+const STADIUM_WEST_WOOD = [[-312, -318], [-315, -301], [-314.2, -299.3], [-312.3, -286.3], [-310.9, -279.1], [-308.7, -268.6], [-308.9, -264.3], [-311.6, -258.3], [-311, -240],
+  [-299.1, -240], [-299.1, -244], [-300.6, -266], [-302.2, -289.9], [-302.5, -306], [-303.4, -318]];
 // 서쪽 가는 수치지형도 도로경계 …7539 (석축 …799/800 아래 끝 바로 동쪽, 항공사진 판석과 축대·화단 띠의 경계), 북쪽 띠는 가동 서쪽 벽(x -358.4)까지
 const GATE_FORE = [[-366.3, -92.0], [-358.4, -92.0], [-358.4, -69.5], [-328.0, -69.5], [-328.0, -62.5], [-350.0, -55.5], [-356.0, -52.0], [-365.0, -53.0],
   [-363.9, -57.6], [-362.6, -58.5], [-361.4, -60.7], [-360.8, -62.3], [-360.1, -65.7], [-360.1, -66.8], [-360.9, -73.9], [-362.0, -82.7], [-363.5, -87.4], [-365.6, -90.9]];
@@ -411,6 +416,7 @@ export function planRest(data) {
   data.areas.push({ t: 'natural=wood', pts: HQ_EAST_WOOD.map((q) => q.slice()), campus: true, c: [-124, -168], per: 14, pad: 0.5 });
   data.areas.push({ t: 'natural=wood', pts: MUSIC_NORTH_WOOD.map((q) => q.slice()), campus: true, c: [278, -88] });
   data.areas.push({ t: 'natural=wood', pts: DORM_EAST_WOOD.map((q) => q.slice()), campus: true, c: [345, -135] });
+  data.areas.push({ t: 'natural=wood', pts: STADIUM_WEST_WOOD.map((q) => q.slice()), campus: true, c: [-305, -280], per: 18, pad: 0.8 });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [200, 180], per: 16, pad: 0.8 });
   data.areas.push({ t: 'natural=wood', pts: APT_WOOD_W.map((q) => q.slice()), campus: false, outOnly: true, c: [120, 250], per: 18, pad: 0.8 });
   data.areas.push({ t: 'natural=wood', pts: SY_WOOD.map((q) => q.slice()), campus: false, outOnly: true, c: [400, -700], per: 55, pad: 1.0, scale: 1.5 });
