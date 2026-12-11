@@ -447,6 +447,10 @@ const TINTS = [
   // 길 전체가 붉은 갈색 칠. 가로 단면을 1m 마다 재면 햇빛 든 동쪽 반이 붉은 기 +5 ~ +10 (갈림목 북쪽 회색 구간은 같은 자리 -8 ~ -12),
   // 서쪽 반은 건물 그림자. 수치지형도 도로 면은 OSM 선 동쪽 3.3m ~ 서쪽 2.3m (폭 5.6m), 게임 차도는 6.5m 라 거의 다 칠한다
   { pts: [[117.06, -359.18], [121.42, -327.24], [123.1, -310.31], [125.6, -285.0], [125.88, -275.17], [127.65, -256.47], [128.94, -243.66]], w: 6.0, col: 'tintRed', from: 2.5, to: 0.3 },
+  // 망우로10길 생활도로 (회기역에서 정문 가는 길이 지나는 비스듬한 골목, OSM living_street 폭 4m): V-World 항공사진에서 북쪽 갈림목부터 54m 가
+  // 아스팔트가 아니라 밝은 불그스름한 블록 포장 (가운데 선 밝기 120 ~ 160, 붉은 기 +2 ~ +15. 갈림목 북쪽 같은 이름 골목 아스팔트는 45 ~ 65, -16 ~ -23).
+  // 그 남쪽은 회색 포장과 섞여 확실하지 않아 둔다. 차는 그대로 다닌다 (블록 포장 생활도로)
+  { pts: [[-189.4, -527.4], [-176.7, -545.3], [-171.8, -553.1], [-163.5, -566.8], [-160.4, -574.6]], w: 3.8, col: 'tintBlock', pat: 'brick', from: 2.0, to: 0 },
 ];
 const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 },
   // 서울시립대로 동쪽 보도가 서울시립대로18길 들머리를 건너는 노란 횡단보도: V-World z19 에 흰 줄과 노란 줄이 엇갈린 판 (가운데 (-683.8,233.8),
@@ -568,7 +572,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // lot: 주차장 면도 차도와 같은 빛 (항공사진: 한 빛. 밝게 두면 통로 띠가 주차장 한가운데 어두운 네모로 보였다 — 대학본부 남서쪽 주차장)
   const C = {
     brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'), mulch: lin('#3a342d'), stone: lin('#a8a8a3'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'), tintRed: lin('#6b4a41'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'), tintRed: lin('#6b4a41'), tintBlock: lin('#ab9b8d'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
@@ -1232,7 +1236,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
 
   for (const T of TINTS) {
     const S = resample(T.pts, 1), L = S[S.length - 1].s;
-    lines.strip(S, -T.w / 2, T.w / 2, LIFT.tint, C[T.col], ASPH, (a, b) => a.s >= (T.from || 0) && b.s <= L - (T.to || 0));
+    lines.strip(S, -T.w / 2, T.w / 2, LIFT.tint, C[T.col], T.pat === 'brick' ? BRICK : ASPH, (a, b) => a.s >= (T.from || 0) && b.s <= L - (T.to || 0));
   }
 
   // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
