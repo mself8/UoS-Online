@@ -1121,16 +1121,24 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     };
     const onZ = (x, z) => zebra.some((c) => { const ex = x - c.x, ez = z - c.z; return Math.abs(ex * c.dx + ez * c.dz) < c.half + 4 && Math.abs(-ex * c.dz + ez * c.dx) < c.w / 2 + 1; });
     // 27m 앞이 길 조각 밖이면 그 끝에 곧게 이어지는 같은 이름 조각으로 (예전에는 빠졌다)
-    const lenOf = (P) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; };
+    // 길이는 길마다 한 번만 (마름모 찾기가 같은 길을 수백 번 물어 로딩이 1초 가까이 늘었다)
+    const lenMemo = new WeakMap();
+    const lenOf = (P) => { let L = lenMemo.get(P); if (L === undefined) { L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); lenMemo.set(P, L); } return L; };
     const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6;
+    let carByName = null, carAll = null;
     const along = (r, sAt, flip, depth = 0) => {
       const L = lenOf(r.pts);
       if (sAt >= 0 && sAt <= L) { const p = pointAt(r.pts, sAt); return p && { p, r, flip }; }
       if (depth > 3) return null;
       const end = sAt < 0 ? r.pts[0] : r.pts[r.pts.length - 1], over = sAt < 0 ? -sAt : sAt - L;
       const e = sAt < 0 ? pointAt(r.pts, 0) : pointAt(r.pts, Math.max(0, L - 0.01)); if (!e) return null;
-      for (const q of data.roads) {
-        if (q === r || q.area || !car[q.t] || q.pts.length < 2 || (r.name && q.name !== r.name)) continue;
+      if (!carByName) { // 이름별 차도 목록 (처음 물을 때 한 번, 원래 순서대로)
+        carByName = new Map(); carAll = [];
+        for (const q of data.roads) { if (q.area || !car[q.t] || q.pts.length < 2) continue; carAll.push(q); if (!carByName.has(q.name)) carByName.set(q.name, []); carByName.get(q.name).push(q); }
+      }
+      for (const q of r.name ? carByName.get(r.name) || [] : carAll) {
+        if (q === r) continue;
+        if (!near(q.pts[0], end) && !near(q.pts[q.pts.length - 1], end)) continue;
         const Lq = lenOf(q.pts);
         // q 의 어느 끝이 맞닿고, 그 끝에서의 방향이 r 과 곧게 이어지는지 (r 의 앞쪽으로 갈 때 q 도 같은 쪽)
         if (near(q.pts[q.pts.length - 1], end) && sAt < 0) { const g = pointAt(q.pts, Math.max(0, Lq - 0.01)); if (g && g.dx * e.dx + g.dz * e.dz > 0.8) return along(q, Lq - over, flip, depth + 1); }
