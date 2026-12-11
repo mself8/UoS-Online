@@ -203,7 +203,11 @@ const ROAD_PLANTERS = [{ a: [-196.26, -127.03], b: [-209.04, -119.18], side: 1 }
 // 시선유도봉 줄: 같은 360도 사진 1 (동문탑 갈림목에서 서쪽): 미래관 앞 마당 동쪽 모퉁이부터 북쪽으로 미래관 동쪽 차도 서쪽 가를 따라
 // 흰 반사 띠 두 줄 두른 빨간 말뚝(무릎 남짓 0.8m)이 노란 연석 위에 촘촘히 늘어선다 (가까운 쪽 열 개 남짓, 횡단보도 지나 스무 개 남짓).
 // 자리: 게임 차도 서쪽 가장자리 (위에서 본 그림), 횡단보도(z -151 ~ -157.5) 앞은 비운다
-const ROAD_POSTS = [{ a: [-195.1, -145.0], b: [-195.4, -150.6], n: 10 }, { a: [-196.1, -157.8], b: [-196.15, -166.2], n: 13 }];
+const ROAD_POSTS = [{ a: [-195.1, -145.0], b: [-195.4, -150.6], n: 10 }, { a: [-196.1, -157.8], b: [-196.15, -166.2], n: 13 },
+  // 볼라드 여섯: 위키미디어 '100주년기념관.jpg'(2026-05) 확대 — 100주년기념관 동쪽 길 동쪽 보도, 남쪽 횡단보도 바로 북쪽 모퉁이부터 연석을 따라
+  // 가로등 앞까지 검은 말뚝(허리 아래 0.9m 남짓, 위쪽에 흰 반사 띠 셋). 자리: 게임 차도(gates.js 왕복 2차로 동쪽 길) 가운데에서 동쪽 3.9m
+  // (연석 3.5m + 0.4m), 횡단보도(-303.93,-79.74) 북쪽 끝 너머 0.5m 부터. 간격은 말뚝 키에 견준 사진 원근으로 1.4m 남짓
+  { a: [-300.45, -82.4], b: [-301.15, -89.42], n: 6, h: 0.9, r: 0.08, color: '#26282b', bands: [0.66, 0.73, 0.8] }];
 // 같은 사진: 표지판 기둥 바로 서쪽(사진 왼쪽)에 회색 가로등 하나, 머리는 위가 넓은 거꾸로 선 깔때기 모양 유리 등(위에 납작한 회색 뚜껑).
 // 높이는 문틀에 견줘 5.6m 쯤 (landscape.js 'lantern')
 const SIDAE_LAMPS = [[93.35, -195.95]];
@@ -1013,9 +1017,10 @@ export function buildRest(data, terrain, opts = {}) {
   // 시선유도봉 (ROAD_POSTS): 빨간 말뚝에 흰 반사 띠 둘
   for (const R of ROAD_POSTS) for (let k = 0; k < R.n; k++) {
     const t = k / (R.n - 1), x = R.a[0] + (R.b[0] - R.a[0]) * t, z = R.a[1] + (R.b[1] - R.a[1]) * t, y = H(x, z);
-    parts.push(colored(new THREE.CylinderGeometry(0.04, 0.045, 0.8, 8).translate(x, y + 0.4, z), '#d8352a'));
-    for (const by of [0.58, 0.68]) parts.push(colored(new THREE.CylinderGeometry(0.043, 0.043, 0.05, 8).translate(x, y + by, z), '#eef0f0'));
-    props.push({ x, z, r: 0.06, h: 0.8 });
+    const h = R.h ?? 0.8, r = R.r ?? 0.04; // 볼라드 줄은 키·굵기·색·띠 자리를 따로
+    parts.push(colored(new THREE.CylinderGeometry(r, r + 0.005, h, 8).translate(x, y + h / 2, z), R.color ?? '#d8352a'));
+    for (const by of R.bands ?? [0.58, 0.68]) parts.push(colored(new THREE.CylinderGeometry(r + 0.003, r + 0.003, 0.05, 8).translate(x, y + by, z), '#eef0f0'));
+    props.push({ x, z, r: r + 0.02, h });
   }
   // 13) 학관과 배봉관 사이 (HB_*, 사용자 2026-12-10 사진): 기념비, 나무 데크와 탁자·의자, 두 단 화단과 교훈석
   const surfaces = [];
