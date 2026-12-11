@@ -94,6 +94,9 @@ export function seasonState(day) {
   const d = dateOfDay(day);
   if (set === 'rain') return { season: seasonOf(d.month, d.date), snowing: false, raining: true, cover: 0 };
   if (set !== 'auto') return { season: set, snowing: false, raining: false, cover: 0 };
-  const snowing = snowDay(day);
-  return { season: seasonOf(d.month, d.date), snowing, raining: rainDay(day), cover: snowing ? 1 : snowDay(day - 1) ? 0.55 : 0 };
+  // 실제 날짜가 겨울(12~2월)인 동안은 게임 속 비 오는 날에 비 대신 눈이 온다 (사용자 2026-12-11 "눈 오게 해줘 겨울이니까.. 지금 비를 눈으로 대체")
+  const now = new Date(), realWinter = seasonOf(now.getMonth() + 1, now.getDate()) === 'winter';
+  const snowAt = (k) => snowDay(k) || (realWinter && rainDay(k));
+  const snowing = snowAt(day);
+  return { season: seasonOf(d.month, d.date), snowing, raining: !realWinter && rainDay(day), cover: snowing ? 1 : snowAt(day - 1) ? 0.55 : 0 };
 }
