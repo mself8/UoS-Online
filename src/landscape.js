@@ -119,9 +119,23 @@ class RoadMask {
       if ((i - (x - this.x0)) ** 2 + (j - (z - this.z0)) ** 2 <= r * r + 0.5) arr[j * this.w + i] = 1;
     }
   }
+  // 줄마다 경계와 만나는 x 를 한 번 구해 두고 칸을 훑는다 (pointInPoly 와 같은 셈·같은 판정: 점 오른쪽에 만나는 점이 홀수 개면 안)
   fillPoly(pts, arr = this.a) {
-    const b = bounds(pts);
-    for (let z = Math.floor(b.minz); z <= b.maxz; z++) for (let x = Math.floor(b.minx); x <= b.maxx; x++) if (pointInPoly(x, z, pts)) this.disc(x, z, 0.5, arr);
+    const b = bounds(pts), xs = [];
+    for (let z = Math.floor(b.minz); z <= b.maxz; z++) {
+      xs.length = 0;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j];
+        if ((zi > z) !== (zj > z)) xs.push(((xj - xi) * (z - zi)) / (zj - zi) + xi);
+      }
+      if (!xs.length) continue;
+      xs.sort((p, q) => p - q);
+      let k = 0;
+      for (let x = Math.floor(b.minx); x <= b.maxx; x++) {
+        while (k < xs.length && xs[k] <= x) k++;
+        if ((xs.length - k) & 1) this.disc(x, z, 0.5, arr);
+      }
+    }
   }
   // side: 인도 면도 막힌 곳으로 본다 (가로수, 가로등은 false)
   on(x, z, pad = 0, side = true) {

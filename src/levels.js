@@ -317,7 +317,9 @@ export function gradeLevels(data, terrain) {
   // 경사로 판 위도 같은 식으로 (땅에 깔린 길이 판 밑에 묻히거나 끝에서 판과 겹쳐 깜빡이지 않게): 경사로 가운데 선은 hidden 보도가 잇는다
   const rampP = LEVELS.filter((L) => L.ramp || L.walk).map((L) => L.pts);
   const stairRect = stairs.map((st) => { const w = st.S.w / 2 + 0.3, Q = (u, v) => [st.S.a[0] + st.d[0] * u + st.n[0] * v, st.S.a[1] + st.d[1] * u + st.n[1] * v]; return [Q(-1.6, -w), Q(st.len + 1.6, -w), Q(st.len + 1.6, w), Q(-1.6, w)]; }); // 길 끝 둥근 마감(반지름 1.5m 쯤)이 계단 단을 덮지 않게
-  const inStair = (x, z) => stairRect.some((R) => pip(x, z, R)) || rampP.some((R) => pip(x, z, R));
+  // 둘레 네모 밖이면 다각형 안일 수 없어 건너뛴다 (보행로를 0.5m 마다 묻는 셈이라 다각형을 다 도는 일이 많았다)
+  const stairBox = [...stairRect, ...rampP].map((R) => [R, bbox(R)]);
+  const inStair = (x, z) => stairBox.some(([R, b]) => !(x < b.minx || x > b.maxx || z < b.minz || z > b.maxz) && pip(x, z, R));
   const WALK = new Set(['footway', 'path', 'pedestrian', 'cycleway']);
   for (let k = data.roads.length - 1; k >= 0; k--) {
     const r = data.roads[k];
