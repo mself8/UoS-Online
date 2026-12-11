@@ -208,6 +208,8 @@ const ROAD_POSTS = [{ a: [-195.1, -145.0], b: [-195.4, -150.6], n: 10 }, { a: [-
   // 가로등 앞까지 검은 말뚝(허리 아래 0.9m 남짓, 위쪽에 흰 반사 띠 셋). 자리: 게임 차도(gates.js 왕복 2차로 동쪽 길) 가운데에서 동쪽 3.9m
   // (연석 3.5m + 0.4m), 횡단보도(-303.93,-79.74) 북쪽 끝 너머 0.5m 부터. 간격은 말뚝 키에 견준 사진 원근으로 1.4m 남짓
   { a: [-300.45, -82.4], b: [-301.15, -89.42], n: 6, h: 0.9, r: 0.08, color: '#26282b', bands: [0.66, 0.73, 0.8] }];
+// 같은 사진: 볼라드 줄 북쪽 끝 바로 뒤(1m 남짓)에 회색 기둥 흰 공 등 하나, 볼라드와 같은 줄 (게임에는 이 길 동쪽 보도에 등이 없었다)
+const C100_EAST_LAMPS = [[-300.84, -90.71]];
 // 고무 과속방지턱 (차도를 가로지르는 낮은 띠, 노랑·검정 토막): 정문 진입로 (gates.js 왕복 2차로) 섬 머리 동쪽 12m.
 // 위키미디어 '100주년기념관.jpg'(2026-05) 확대: 앞 길 아래 차로에 노랑·검정 토막 띠 (폭 0.5m 남짓, 위 차로는 나무에 가림),
 // V-World 항공사진: 같은 자리에 차도 전체를 가로지르는 노랑·검정 점선 띠 (가운데 (-312.4,-64.2)). a → b 는 게임 차도 가운데 선 위 그 자리에서 양쪽 가까지
@@ -457,7 +459,7 @@ export function planRest(data) {
   //   선베드 자리가 비움 구역이라 길가 벤치 자리 찾기가 그 너머(징검돌 동쪽)까지 밀려 나가 선베드를 마주 보고 섰다
   const noBench = [[[SUNBEDS.x - 1.2, SUNBEDS.stones[0] - 3], [SUNBEDS.x + 6, SUNBEDS.stones[0] - 3], [SUNBEDS.x + 6, SUNBEDS.stones[1] + 0.5], [SUNBEDS.x - 1.2, SUNBEDS.stones[1] + 0.5]]];
   const D = HB_DECK, grades = [{ pts: [[-D.w / 2 - 0.5, -D.l / 2 - 0.5], [D.w / 2 + 0.5, -D.l / 2 - 0.5], [D.w / 2 + 0.5, D.l / 2 + 0.5], [-D.w / 2 - 0.5, D.l / 2 + 0.5]].map(([u, v]) => hbLocal(D, u, v)), blend: 3 }]; // 데크 터 다지기
-  return { keep, trees, noBench, grades, noTree: [ISLAND_NO_TREE, WALK_SOUTH_NO_TREE, WALK_SOUTH_EAST_NO_TREE, HQ_EAST_NO_TREE, HQ_TOP_EAST_NO_TREE].map((P) => P.map((q) => q.slice())), lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...[-3.3, -1.1, 1.1, 3.3].map((v) => { const [x, z] = hbLocal(HB_DECK, HB_DECK.w / 2 + 0.45, v); return { x, z, type: 'bollard' }; }), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), ...BLVD_LAMPS.filter(([x, z]) => Math.hypot(x - ISLAND_TWIN_LAMP.x, z - ISLAND_TWIN_LAMP.z) > 3).map(([x, z]) => (BLVD_BANNERS.some(([bx, bz]) => bx === x && bz === z) ? { x, z, type: 'gbanner', ax: 1, az: 0 } : { x, z, type: 'globe' })), { ...ISLAND_TWIN_LAMP }], holes: [SIDAE_BED, ...SIDAE_WEST_BED, [WALK_NORTH_BED.a, [WALK_NORTH_BED.a[0], WALK_NORTH_BED.back], [WALK_NORTH_BED.b[0], WALK_NORTH_BED.back], WALK_NORTH_BED.b]].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
+  return { keep, trees, noBench, grades, noTree: [ISLAND_NO_TREE, WALK_SOUTH_NO_TREE, WALK_SOUTH_EAST_NO_TREE, HQ_EAST_NO_TREE, HQ_TOP_EAST_NO_TREE].map((P) => P.map((q) => q.slice())), lamps: [...JN_MASTS.map(([x, z]) => ({ x, z, type: 'mast' })), ...[-3.3, -1.1, 1.1, 3.3].map((v) => { const [x, z] = hbLocal(HB_DECK, HB_DECK.w / 2 + 0.45, v); return { x, z, type: 'bollard' }; }), ...SIDAE_LAMPS.map(([x, z]) => ({ x, z, type: 'lantern' })), ...C100_EAST_LAMPS.map(([x, z]) => ({ x, z, type: 'globe' })), ...BLVD_LAMPS.filter(([x, z]) => Math.hypot(x - ISLAND_TWIN_LAMP.x, z - ISLAND_TWIN_LAMP.z) > 3).map(([x, z]) => (BLVD_BANNERS.some(([bx, bz]) => bx === x && bz === z) ? { x, z, type: 'gbanner', ax: 1, az: 0 } : { x, z, type: 'globe' })), { ...ISLAND_TWIN_LAMP }], holes: [SIDAE_BED, ...SIDAE_WEST_BED, [WALK_NORTH_BED.a, [WALK_NORTH_BED.a[0], WALK_NORTH_BED.back], [WALK_NORTH_BED.b[0], WALK_NORTH_BED.back], WALK_NORTH_BED.b]].map((P) => P.map((q) => q.slice())) }; // holes: 건물 둘레 포장을 빼낼 볼록 면 (paths.js) — 화단 흙이 보이게
 }
 
 const colored = (g, hex) => {
