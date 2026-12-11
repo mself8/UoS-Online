@@ -1083,16 +1083,27 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
       return null;
     };
+    // 먼 마름모 (DIAMOND_FAR): 항공사진에서 27m 보다 먼 곳에 본 줄. at = 가운데 차로 마름모 자리(항공), d = 횡단보도 가운데에서 거리.
+    // 그 횡단보도로 들어오는 쪽 d 앞 점이 at 에서 6m 안이면 그 자리 모든 차로(버스 차로 포함)에 하나씩 더 긋는다
+    const DIAMOND_FAR = [
+      // 망우로 회기역 남쪽 횡단보도 (-53.5,-669.2) 의 동쪽(서쪽으로 가는 차로): V-World z19 에 횡단보도 가운데에서 60m 남짓 앞 세 차로에 마름모 셋
+      // ((0.9,-696.7), (2.0,-693.9), (3.1,-691.0)). 27m 자리는 건물 그늘이라 안 보임 (그대로 둠)
+      { at: [2.0, -693.9], d: 58.8 },
+    ];
     for (const sg of signals) for (const sp of sg.stops) {
       if (sp.exit) continue;
-      const s0 = walkTo(sg.road.pts, sg.x, sg.z), hit = along(sg.road, s0 - sp.dir * (sg.half + 27), false);
-      if (!hit) continue;
-      const { p, r: cr } = hit, dirE = hit.flip ? -sp.dir : sp.dir;
-      const n = cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2));
-      for (let k = cr.bus ? 1 : 0; k < n; k++) {
-        const off = dirE * laneOffset(cr, k), x = p.x - p.dz * off, z = p.z + p.dx * off;
-        if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
-        diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
+      const s0 = walkTo(sg.road.pts, sg.x, sg.z);
+      for (const far of [null, ...DIAMOND_FAR]) {
+        const hit = along(sg.road, s0 - sp.dir * (sg.half + (far ? far.d : 27)), false);
+        if (!hit) continue;
+        const { p, r: cr } = hit, dirE = hit.flip ? -sp.dir : sp.dir;
+        if (far && Math.hypot(p.x - far.at[0], p.z - far.at[1]) > 6) continue;
+        const n = cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2));
+        for (let k = cr.bus && !far ? 1 : 0; k < n; k++) {
+          const off = dirE * laneOffset(cr, k), x = p.x - p.dz * off, z = p.z + p.dx * off;
+          if (carC.other(x, z, idOf.get(cr)) || onZ(x, z) || lotR.on(x, z)) continue;
+          diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
+        }
       }
     }
   }
