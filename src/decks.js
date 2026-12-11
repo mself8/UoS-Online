@@ -114,6 +114,13 @@ export function planDecks(data, terrain) {
     if (fit) { tmin = Math.min(...fit.map((f) => f[1])); tmax = Math.max(...fit.map((f) => f[2])); } // 높이 격자는 가장 넓은 폭으로
     const D = { P, smin, smax, tmin, tmax, name: main.name || main.t };
     D.lo = fit ? (s) => fitAt(fit, s)[0] : () => tmin; D.hi = fit ? (s) => fitAt(fit, s)[1] : () => tmax; // 이 자리 판 양쪽 가
+    // 판 위 인도 면(수치지형도, world.js 가 넣은 sidewalk 면): 땅 그림(paintGround)에 칠하지 않게 onDeck 표시.
+    // 판 밑이 비어 있어 비스듬히 보면 판 가 밑 땅에 칠한 붉은 보도 띠가 보였다 (청량리역 고가 서쪽 반, 철길 옆)
+    for (const r of data.roads) {
+      if (!r.area || !r.sidewalk || r.onDeck) continue;
+      const Q = r.pts.map((p) => project(P, ...p));
+      if (Q.filter((q) => q.s > smin && q.s < smax && q.t > D.lo(q.s) - 0.5 && q.t < D.hi(q.s) + 0.5).length >= Q.length * 0.8) r.onDeck = true;
+    }
     // 어깨 찾기: 가운데 줄 땅 높이, 3m 창으로 바깥 오르막이 0.1m/m 아래가 되는 곳 (40m 까지)
     const hc = (s0) => { const p = pointAt(P, s0); return terrain.heightAt(p.x, p.z); };
     let slo = smin, shi = smax;

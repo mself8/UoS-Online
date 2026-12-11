@@ -351,7 +351,7 @@ function paintGround(data, rect, size) {
   for (const a of areas) if (a.t === 'area:mulch' && a.wallBed) mulch(a); // 벽 밑 화단 (rest.js SIDAE_BED): 위 건물 앞 판석 띠(벽에서 1.6m)보다 나중에
 
   // 보행 광장(면)
-  for (const r of data.roads.filter((r) => r.area && r.pts.length > 3)) {
+  for (const r of data.roads.filter((r) => r.area && r.pts.length > 3 && !r.onDeck)) { // onDeck: 차도 다리 판 위 인도 면 (decks.js)
     if (r.paving === 'brick') fill(r.pts, '#ad6f5c', 'brick');
     else fill(r.pts, inCampus(r.pts) ? '#bcb7ad' : '#b0aba1', 'slab');
   }
