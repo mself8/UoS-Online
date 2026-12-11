@@ -33,6 +33,7 @@ const BUS_LANE = { 망우로: () => true, 왕산로: (r) => r.pts[Math.floor(r.p
 // 판 위 일방 차도 (OSM residential 이라 BIG 밖): 짝을 잇지 않고 저마다 차로 수(ROAD_FIX lanes)와 폭(w)으로. 왼쪽 가는 노란 실선 (r.yl, 마주 오는 차도와 노란 겹선)
 // 청량리역 고가: 항공사진에 노란 겹선과 흰 점선 차선 (world.js ROAD_FIX 근거)
 const DECK_LANES = new Set(['청량리역고가도로교']);
+const deckLane = (r) => DECK_LANES.has((r.name || '').replace(/\s/g, '')); // 이름 띄어쓰기가 다른 토막도 (청량리역 고가도로교)
 const isLink = (r) => /_link$/.test(r.osmT || r.t);
 const isPrimary = (r) => /^(primary|trunk)$/.test(r.osmT || '');
 
@@ -126,13 +127,13 @@ function splitAtForks(data) {
 export function planLanes(data) {
   splitAtMedians(data);
   splitAtForks(data);
-  const roads = data.roads.filter((r) => (BIG.has(r.t) || DECK_LANES.has(r.name)) && !r.area && r.pts.length > 1);
+  const roads = data.roads.filter((r) => (BIG.has(r.t) || deckLane(r)) && !r.area && r.pts.length > 1);
   const box = (r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...zs) - 30, Math.max(...zs) + 30]; };
   const B = new Map(roads.map((r) => [r, box(r)]));
   // 1) 짝 찾기: 5m 마다 같은 이름 큰길 가운데 가장 가까운 나란한 선 (4~25m, 끝점에 걸린 것은 빼고)
   const info = new Map();
   for (const r of roads) {
-    if (isLink(r) || !r.name || DECK_LANES.has(r.name)) continue;
+    if (isLink(r) || !r.name || deckLane(r)) continue;
     const S = samples(r.pts, 2.5);
     if (S.length < 2) continue;
     const vote = new Map();
@@ -221,12 +222,12 @@ export function planLanes(data) {
       r.lanes = n;
       if (!r.w) r.w = +(n * lw + 2 * EDGE).toFixed(2);
       r.lw = +((r.w - 2 * EDGE) / n).toFixed(2);
-      if (DECK_LANES.has(r.name) && r.oneway) r.yl = true;
+      if (deckLane(r) && r.oneway) r.yl = true;
     }
     r.bus = !!BUS_LANE[r.name]?.(r) && isPrimary(r) && (r.med || !r.oneway) && lanesPerDir(r) >= 2;
   }
   // 판 위 마주 달리는 두 차도는 한 무리 번호: paths.js 가 한 길로 보아 맞닿은 노란선을 지우지 않고, 횡단보도도 두 차도에 다 긋는다
-  { const dp = new Map(); for (const r of roads) if (DECK_LANES.has(r.name)) { if (!dp.has(r.name)) dp.set(r.name, ++pairs); r.pair = dp.get(r.name); } }
+  { const dp = new Map(); for (const r of roads) if (deckLane(r)) { const k = r.name.replace(/\s/g, ''); if (!dp.has(k)) dp.set(k, ++pairs); r.pair = dp.get(k); } }
   placePairs(info, pid);
   return { pairs, conflicts };
 }
