@@ -30,6 +30,9 @@ const NAME_LANES = { 왕산로: { one: 3, two: 6, lw: 3.4 }, 망우로: { one: 3
 // 방향마다 가장 안쪽 차로가 버스 차로: 일반 차로와 사이에 파란 겹선 (중앙버스전용차로 청색 복선), 승용차는 들어가지 않는다
 // (갈림 조각 r.fork 는 짝 쪽으로 모여드는 꼬리가 길어 짝 판정을 25% 로 느슨하게)
 const BUS_LANE = { 망우로: () => true, 왕산로: (r) => r.pts[Math.floor(r.pts.length / 2)][0] < -880 };
+// 판 위 일방 차도 (OSM residential 이라 BIG 밖): 짝을 잇지 않고 저마다 차로 수(ROAD_FIX lanes)와 폭(w)으로. 왼쪽 가는 노란 실선 (r.yl, 마주 오는 차도와 노란 겹선)
+// 청량리역 고가: 항공사진에 노란 겹선과 흰 점선 차선 (world.js ROAD_FIX 근거)
+const DECK_LANES = new Set(['청량리역고가도로교']);
 const isLink = (r) => /_link$/.test(r.osmT || r.t);
 const isPrimary = (r) => /^(primary|trunk)$/.test(r.osmT || '');
 
@@ -123,13 +126,13 @@ function splitAtForks(data) {
 export function planLanes(data) {
   splitAtMedians(data);
   splitAtForks(data);
-  const roads = data.roads.filter((r) => BIG.has(r.t) && !r.area && r.pts.length > 1);
+  const roads = data.roads.filter((r) => (BIG.has(r.t) || DECK_LANES.has(r.name)) && !r.area && r.pts.length > 1);
   const box = (r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...zs) - 30, Math.max(...zs) + 30]; };
   const B = new Map(roads.map((r) => [r, box(r)]));
   // 1) 짝 찾기: 5m 마다 같은 이름 큰길 가운데 가장 가까운 나란한 선 (4~25m, 끝점에 걸린 것은 빼고)
   const info = new Map();
   for (const r of roads) {
-    if (isLink(r) || !r.name) continue;
+    if (isLink(r) || !r.name || DECK_LANES.has(r.name)) continue;
     const S = samples(r.pts, 2.5);
     if (S.length < 2) continue;
     const vote = new Map();
@@ -218,9 +221,12 @@ export function planLanes(data) {
       r.lanes = n;
       if (!r.w) r.w = +(n * lw + 2 * EDGE).toFixed(2);
       r.lw = +((r.w - 2 * EDGE) / n).toFixed(2);
+      if (DECK_LANES.has(r.name) && r.oneway) r.yl = true;
     }
     r.bus = !!BUS_LANE[r.name]?.(r) && isPrimary(r) && (r.med || !r.oneway) && lanesPerDir(r) >= 2;
   }
+  // 판 위 마주 달리는 두 차도는 한 무리 번호: paths.js 가 한 길로 보아 맞닿은 노란선을 지우지 않고, 횡단보도도 두 차도에 다 긋는다
+  { const dp = new Map(); for (const r of roads) if (DECK_LANES.has(r.name)) { if (!dp.has(r.name)) dp.set(r.name, ++pairs); r.pair = dp.get(r.name); } }
   placePairs(info, pid);
   return { pairs, conflicts };
 }
@@ -319,7 +325,8 @@ export function laneMarks(r) {
     }
   } else if (r.oneway) {
     // 짝 없는 한쪽 차도 (나들목, 연결로): 양쪽 흰 실선, 사이에 흰 점선
-    line(-r.w / 2 + 0.38, 'white'); line(r.w / 2 - 0.38, 'white');
+    if (r.yl) line(-r.w / 2 + 0.15, 'yellow'); else line(-r.w / 2 + 0.38, 'white'); // yl: 마주 오는 차도와 맞닿는 왼쪽 가 (둘이 노란 겹선)
+    line(r.w / 2 - 0.38, 'white');
     for (let k = 1; k < n; k++) line(-r.w / 2 + EDGE + k * r.lw, 'white', [3, 5]);
   } else {
     // 왕복: 가운데 노란 겹선, 양쪽 흰 실선, 제 방향 차로 사이 흰 점선

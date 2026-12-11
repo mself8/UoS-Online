@@ -1176,7 +1176,9 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       // 같은 훑기, 길 그래프가 끊긴 곳은 마지막 방향으로 곧게 이어 봄
       { at: [-309.6, -557.1], free: true }, // 망우로, 셋 (앞 신호 (-240,-596) 80m)
       { at: [17.0, -689.5], free: true, force: true }, // 망우로 회기역 남쪽, 동쪽으로 가는 차로 셋 (앞 신호 (77.6,-711.3) 64m). 게임은 여기서 갈라진 길과 하나 된 길이 겹침 → force
-      { at: [-896.3, -30.6], free: true },  // 왕산로, 셋 (앞 신호 (-848,-85.5) 73m)
+      { at: [-896.3, -30.6], free: true },
+      // 청량리역 고가 동쪽 가는 차로 안쪽 둘 (항공 (-895.7,149.3)/(-894.1,152.0): 판 위라 북쪽으로 4m 밀린 것을 되돌림, 앞 횡단보도 (-857,171) 45m)
+      { at: [-898.5, 154.0], free: true, only: [[-897.7, 152.7], [-899.3, 155.3]] },  // 왕산로, 셋 (앞 신호 (-848,-85.5) 73m)
     ];
     const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
     const lanePt = (h, dir, k) => { const off = (h.flip ? -dir : dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
@@ -1232,7 +1234,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     if (L < 6) continue;
     const clear = (o) => (a, b) => { const [mx, mz] = midOf(a, b, o); return a.s > 3 && b.s < L - 3 && !carC.other(mx, mz, id) && !lotR.on(mx, mz) && !filR.on(mx, mz) && !onZebra(mx, mz); };
     const both = (f, g) => (a, b) => f(a, b) && g(a, b);
-    if (r.lw && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary')) {
+    if (r.lw && (r.t === 'secondary' || r.t === 'secondary_link' || r.t === 'tertiary' || r.yl)) { // yl: 판 위 일방 차도 (lanes.js DECK_LANES)
       // 큰길: 차로 수와 우측통행에 맞춘 선 (lanes.js). 왕복은 가운데 노란 겹선, 오가는 차도를 따로 그린 짝은 저마다 왼쪽 가에 노란 실선
       // 짝 사이 거리는 길을 따라 조금씩 달라서, 가운데 노란 실선은 점마다 짝까지 거리를 두 차도 med 비로 나눈 자리에 둔다
       // (두 선이 포개져 노란 겹선이 되게). 예전에는 거리의 절반이라, 차로 수가 다른 짝(전농로 다리 동쪽 3 · 서쪽 5)은
