@@ -1151,6 +1151,9 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       { at: [-748.5, -215.0] },   // 왕산로 (-755,-209) 둘레, 둘 보임 (하나는 차에 가린 듯) + 그 앞 "50" 글씨 셋
       { at: [-816.0, -128.8] },   // 왕산로, 셋
       { at: [-168.2, -636.4] },   // 망우로, 둘
+      // 서울시립대로 남쪽으로 가는 두 차로, 둘 ((-675.9,188.8), (-673.5,190.8)). 앞 신호 횡단보도 (-709,244) 까지 63m 인데 게임에선 그 사이 길이
+      //   신호 길과 다른 토막이라 위 찾기로 못 닿음 → free: 가까운 차로가 있는 차도에 바로 (차로 가운데로)
+      { at: [-674.7, 189.8], free: true },
     ];
     const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
     const lanePt = (h, dir, k) => { const off = (h.flip ? -dir : dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
@@ -1165,6 +1168,22 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
             const h = along(sg.road, s0 - sp.dir * (sg.half + d), false);
             if (!h) continue;
             for (let k = 0; k < laneN(h.r); k++) { const [x, z] = lanePt(h, sp.dir, k), e = Math.hypot(x - E.at[0], z - E.at[1]); if (!best || e < best.e) best = { e, h, dir: sp.dir }; }
+          }
+        }
+      }
+      if (E.free && (!best || best.e > 3)) {
+        // 신호 길과 이어지지 않은 토막: at 에 가장 가까운 차로 가진 차도, 일방·분리대 길이면 길 방향, 아니면 at 쪽 차로들
+        best = null;
+        for (const r of roads) {
+          if (!car[r.t] || !r.lw) continue;
+          for (let i = 1; i < r.pts.length; i++) {
+            const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez);
+            if (L < 1e-6) continue;
+            const t = Math.max(0, Math.min(1, ((E.at[0] - ax) * ex + (E.at[1] - az) * ez) / (L * L))), qx = ax + ex * t, qz = az + ez * t;
+            if (Math.hypot(E.at[0] - qx, E.at[1] - qz) > r.w / 2 + 1) continue;
+            const h = { r, p: { x: qx, z: qz, dx: ex / L, dz: ez / L }, flip: false }, o = (E.at[0] - qx) * -h.p.dz + (E.at[1] - qz) * h.p.dx;
+            const dir = r.oneway || r.med ? 1 : Math.sign(o) || 1;
+            for (let k = 0; k < laneN(r); k++) { const [x, z] = lanePt(h, dir, k), e = Math.hypot(x - E.at[0], z - E.at[1]); if (!best || e < best.e) best = { e, h, dir }; }
           }
         }
       }
