@@ -1165,6 +1165,10 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       { at: [-386.8, 203.1], free: true },  // 전농로, 둘
       { at: [-821.0, 417.2], free: true }, { at: [-810.4, 415.9], free: true }, // 서울시립대로 빗금 분리대 양쪽 (서쪽 둘, 동쪽 하나)
       { at: [-751.8, 327.4], free: true }, { at: [-758.8, 323.2], free: true }, // 서울시립대로 빗금 분리대 양쪽 (둘, 하나)
+      // 같은 훑기, 길 그래프가 끊긴 곳은 마지막 방향으로 곧게 이어 봄
+      { at: [-309.6, -557.1], free: true }, // 망우로, 셋 (앞 신호 (-240,-596) 80m)
+      { at: [17.0, -689.5], free: true, force: true }, // 망우로 회기역 남쪽, 동쪽으로 가는 차로 셋 (앞 신호 (77.6,-711.3) 64m). 게임은 여기서 갈라진 길과 하나 된 길이 겹침 → force
+      { at: [-896.3, -30.6], free: true },  // 왕산로, 셋 (앞 신호 (-848,-85.5) 73m)
     ];
     const laneN = (cr) => (cr.oneway || cr.med ? cr.lanes : Math.max(1, Math.floor(cr.lanes / 2)));
     const lanePt = (h, dir, k) => { const off = (h.flip ? -dir : dir) * laneOffset(h.r, k); return [h.p.x - h.p.dz * off, h.p.z + h.p.dx * off]; };
