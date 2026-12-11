@@ -117,8 +117,14 @@ export function buildCourts(data, terrain, opts) {
   const H0 = meshHeight(terrain);
   // 단 위 코트는 단 높이 (가장자리 25cm 까지: 울타리 기둥)
   const plats = data.areas.filter((a) => a.level !== undefined);
+  // 둘레 네모 (+0.25m) 밖 점은 다각형 안도 아니고 가장자리에서 0.25m 넘게 떨어져 있어 바로 건너뛴다 (꼭짓점마다 다섯 번씩 묻는 높이라 셈이 많았다)
+  const pb = plats.map((a) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of a.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0 - 0.25, x1 + 0.25, z0 - 0.25, z1 + 0.25]; });
   const H = (x, z) => {
-    for (const a of plats) if (pointInPoly(x, z, a.pts) || distToPoly(x, z, a.pts) < 0.25) return a.level;
+    for (let k = 0; k < plats.length; k++) {
+      const b = pb[k], a = plats[k];
+      if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
+      if (pointInPoly(x, z, a.pts) || distToPoly(x, z, a.pts) < 0.25) return a.level;
+    }
     return H0(x, z);
   };
   const group = new THREE.Group(), colliders = [], surfaces = [], frames = [], sports = []; // sports: 농구, 족구 코트 틀 (sports.js)
