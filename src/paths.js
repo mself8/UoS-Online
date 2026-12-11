@@ -439,13 +439,19 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 //   대학본부 앞 주차장 진입로 (-177.4,-148): V-World z19 사진은 그 자리 아스팔트에 흰 화살표 하나뿐 (사용자 2026-12-06: 항공샷에 맞게)
 //   정문 안 진입로 남쪽 차로 (-376.2,-38.3): 항공사진 횡단보도 줄무늬는 북쪽 차로(z -46.2 ~ -41.8)에만 있다 (world.js ROAD_FIX)
 const NO_ZEBRA = [[-177.4, -148.0, 3], [-376.2, -38.3, 2], [-94.1, 30.5, 2], [163.4, -58.4, 2], [-185.0, 57.6, 2], [-185.2, 56.1, 2], [-216.2, -120.3, 2]]; // 뒤 셋은 XWALKS 에 항공사진 자리로 다시 둠. 마지막: 동문탑 갈림목 남서쪽 길 — 360도 사진 1 에 줄 없이 벽돌 화단이 이어지고 항공도 줄 없음
-// 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w): 차도 선 없이 주차장 면만 있는 입구를
+// 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w, 줄 사이 step: 없으면 0.9): 차도 선 없이 주차장 면만 있는 입구를
 // 길 가 보도가 가로지르는 곳. 창의혁신관 서쪽 주차장 입구: V-World 항공사진 북쪽 길 남쪽 가 줄무늬 x -55.1 ~ -42.7 (14줄), z -222.5 ~ -220.6 (양옆 보도 A003 …440/…441 이 끊긴 자리)
 const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 },
   // 청량리역 고가 동쪽 끝, 북쪽 벽돌 보도가 전농로37길 들머리를 건너는 횡단보도 (청량리역 → 정문 등교 길): V-World z19 흰 줄 일곱
   //   (밝기로 잼: 줄 사이 0.9m, 띠 방향 20°, 줄 길이 2.05m). 게임 보도 선이 길과 꼭짓점에서 만나 저절로 안 그려졌다
-  //   lift 0.2: 고가 판 윗면(decks.js, 판 끝 비탈)이 이 들머리 동쪽 반을 땅보다 0.1m 남짓 위로 덮어 줄 둘이 가려졌다 (0.14 도 한 줄 가림)
+  //   lift 0.2: 고가 판 끝 언저리라 차도 띠가 땅(줄 밑면)보다 몇 cm 높게 깔려 (아래로 쏜 광선: (-746.35,230.6) 땅 7.153, 차도 7.253)
+  //   기본 높이 줄 둘이 덮였다 (0.14 도 한 줄 가림). 판 높이 경계(decks.js deckAt)에 걸친 조각 탓으로 보임
   { x: -748.04, z: 229.99, dx: 0.342, dz: -0.94, half: 1.0, w: 6.6, lift: 0.2 },
+  // 그 남동쪽, 서울시립대로 서쪽 보도가 전농로37길 들머리(두 갈래가 큰길에 붙는 곳)를 건너는 긴 횡단보도: V-World z19 흰 줄을 하나씩 찾아 잼
+  //   (roadw/bars.py). 줄 길이 2.5m 짜리가 두 열로 나란히 (열 가운데 사이 3.0m), 줄 사이 1.13m, 두 열이 반 칸 엇갈림.
+  //   큰길 쪽 열 17줄 (-719.0,248.0) ~ (-728.8,263.2), 골목 쪽 열 13줄 (-723.1,248.8) ~ (-730.2,260.3), 줄 방향 32°.
+  //   게임 들머리 모서리가 실제보다 좁아 큰길 쪽 열 북쪽 두 줄·남쪽 한 줄은 보도에 얹혀 뺐다 (14줄)
+  { x: -723.76, z: 256.01, dx: 0.845, dz: 0.534, half: 1.25, w: 15.79, step: 1.127 }, { x: -726.34, z: 254.39, dx: 0.845, dz: 0.534, half: 1.25, w: 14.66, step: 1.127 },
   // 21세기관 남쪽 길가 주차장 두 입구를 가로지르는 횡단보도 (V-World 항공사진: 세로 흰 줄 다섯, 길 남쪽 가를 따라 걷는 자리. 수치지형도 입구 사이 섬 …7564)
   { x: -94.5, z: 35.8, dx: 0, dz: 1, half: 1.2, w: 5.4 }, { x: -78.2, z: 36.9, dx: -0.066, dz: 0.998, half: 1.4, w: 5.0 },
   // 시대인재관 주출입구 남서쪽, 앞 길에서 남서쪽으로 갈라지는 길(폭 9m) 들머리를 가로지르는 횡단보도: V-World 항공사진 흰 줄 아홉
@@ -964,9 +970,9 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     return false;
   });
   // 횡단보도 줄: 차 방향(dx, dz)으로 길이 2 half, 폭 w 를 0.9m 간격으로 가로지르는 0.45m 흰 줄
-  const stripes = (px, pz, dx, dz, half, w, lift = LIFT.line) => {
+  const stripes = (px, pz, dx, dz, half, w, lift = LIFT.line, step = 0.9) => {
     const nx = -dz, nz = dx;
-    for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += 0.9) {
+    for (let k = -w / 2 + 0.6; k <= w / 2 - 0.5; k += step) {
       const cx = px + nx * k, cz = pz + nz * k;
       for (const [s0, s1] of [[-half, 0], [0, half]]) {
         lines.drape([[s0, -0.225], [s1, -0.225], [s1, 0.225], [s0, 0.225]].map(([s, t]) => [cx + dx * s + nx * t, cz + dz * s + nz * t]), lift, C.paint, NONE);
@@ -1003,7 +1009,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
       }
     });
   }
-  for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w, c.lift); }
+  for (const c of XWALKS) { zebra.push(c); stripes(c.x, c.z, c.dx, c.dz, c.half, c.w, c.lift, c.step); }
   for (const m of ROAD_MARKS) {
     if (m.yline) continue;
     const L = Math.hypot(m.dx, m.dz), dx = m.dx / L, dz = m.dz / L, nx = -dz, nz = dx;
