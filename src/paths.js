@@ -247,10 +247,12 @@ export class Builder {
     const m = 1;
     this.inB = (x, z) => x > terrain.x0 + m && x < terrain.x0 + terrain.w - m && z > terrain.z0 + m && z < terrain.z0 + terrain.d - m;
   }
+  // 꼭짓점마다 부르니 새 Vector3 를 만들지 않고 한 개를 다시 쓴다 (값은 Vector3.normalize 와 같은 셈: 길이로 나누기 = 1/길이 곱하기)
   normalAt(x, z) {
-    const H = this.H, e = this.e;
-    const n = new THREE.Vector3(H(x - e, z) - H(x + e, z), 2 * e, H(x, z - e) - H(x, z + e));
-    return n.normalize();
+    const H = this.H, e = this.e, n = this._n || (this._n = { x: 0, y: 0, z: 0 });
+    const nx = H(x - e, z) - H(x + e, z), ny = 2 * e, nz = H(x, z - e) - H(x, z + e), k = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+    n.x = nx * k; n.y = ny * k; n.z = nz * k;
+    return n;
   }
   vert(x, y, z, n, c, p) {
     this.pos.push(x, y, z); this.nor.push(n.x, n.y, n.z); this.col.push(c.r, c.g, c.b); this.pat.push(p[0], p[1], p[2]);
@@ -292,15 +294,18 @@ export class Builder {
     for (let i = 1; i + 1 < Q.length; i++) this.drapeTri([Q[0], Q[i], Q[i + 1]], lift, color, pat);
   }
   drapeTri(T, lift, color, pat) {
-    if (!T.every((p) => this.inB(p[0], p[1]))) return;
+    const [A0, B0, C0] = T;
+    if (!this.inB(A0[0], A0[1]) || !this.inB(B0[0], B0[1]) || !this.inB(C0[0], C0[1])) return;
     const { x0, z0, step } = this.G, H = this.H;
+    // 지형 삼각형 하나 안이면 그대로 (지형이 평면이라 정확하다). 칸 i, j 와 반쪽을 수 하나로 (거의 모든 세모가 여기서 끝나 배열·글자를 만들지 않는다)
+    const cell = (fx, fz) => { const i = Math.floor(fx), j = Math.floor(fz); return (i * 65536 + j) * 2 + (fx - i + fz - j > 1 ? 1 : 0); };
+    const c0 = cell((A0[0] - x0) / step, (A0[1] - z0) / step);
+    if (cell((B0[0] - x0) / step, (B0[1] - z0) / step) === c0 && cell((C0[0] - x0) / step, (C0[1] - z0) / step) === c0) {
+      return this.tri([[A0[0], H(A0[0], A0[1]) + lift, A0[1]], [B0[0], H(B0[0], B0[1]) + lift, B0[1]], [C0[0], H(C0[0], C0[1]) + lift, C0[1]]], color, pat);
+    }
     const g = T.map(([x, z]) => [(x - x0) / step, (z - z0) / step]);
     const Y = T.map(([x, z]) => H(x, z) + lift);
     const emit = (P) => this.tri(P.map(([x, z], k) => [x, Y[k] ?? H(x, z) + lift, z]), color, pat);
-    // 지형 삼각형 하나 안이면 그대로 (지형이 평면이라 정확하다)
-    const cell = ([fx, fz]) => { const i = Math.floor(fx), j = Math.floor(fz); return `${i},${j},${fx - i + fz - j > 1 ? 1 : 0}`; };
-    const c0 = cell(g[0]);
-    if (cell(g[1]) === c0 && cell(g[2]) === c0) return emit(T);
     // 지형 칸, 대각선(b-c)으로 잘라 조각을 모은다
     const clip = (poly, f) => {
       const out = [];
@@ -567,7 +572,8 @@ function straighten(P, closed, deg = 12, tol = 0.8) {
 }
 
 export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [], deckAt = null }) {
-  const H0 = meshHeight(terrain), H = deckAt ? (x, z) => deckAt(x, z) ?? H0(x, z) : H0; // 차도 다리 판 위는 판 높이 (decks.js)
+  const H0 = meshHeight(terrain), DB = deckAt && deckAt.box; // 차도 다리 판 위는 판 높이 (decks.js). DB: 모든 판을 두른 네모 (밖이면 판을 묻지 않는다)
+  const H = !deckAt ? H0 : DB ? (x, z) => (x < DB[0] || x > DB[1] || z < DB[2] || z > DB[3] ? H0(x, z) : deckAt(x, z) ?? H0(x, z)) : (x, z) => deckAt(x, z) ?? H0(x, z);
   const step = opts.low ? 2.5 : 1.5;
   // under: 차도 다리 판 밑을 지나는 길 (world.js ROAD_FIX). 판 위 높이(H)가 아니라 땅 높이(H0)로 깔고, 판 밑 토막은 차도 덮개(carC)에서 빼
   // 판 위 보도·차선이 이 길에 막혀 끊기지 않게 한다 (청량리역 고가 밑 남북 service 길이 판 위에 아스팔트 띠로 올라와 남쪽 붉은 보도를 끊었다)

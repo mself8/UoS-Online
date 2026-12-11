@@ -394,5 +394,7 @@ export function buildDecks(decks, terrain, opts = {}) {
     }
     return null;
   };
+  // 모든 판을 두른 네모 (paths.js 가 이 밖 점은 at() 을 부르지 않고 땅 높이로 바로 간다: 길 꼭짓점 높이 물음 1370만 번 거의 다가 판에서 멀다)
+  at.box = [Math.min(...decks.map((D) => D.minx)), Math.max(...decks.map((D) => D.maxx)), Math.min(...decks.map((D) => D.minz)), Math.max(...decks.map((D) => D.maxz))];
   return { at, bottomAt, group, surfaces, walls, count: decks.length, decks };
 }
