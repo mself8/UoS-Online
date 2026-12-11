@@ -344,7 +344,7 @@ export function buildDecks(decks, terrain, opts = {}) {
     const vx = (k, l) => { const s = D.smin + (D.smax - D.smin) * k / ns, t = D.lo(s) + (D.hi(s) - D.lo(s)) * l / nt, p = pointAt(D.P, s), x = p.x + p.nx * t, z = p.z + p.nz * t; return [x, vmesh(D, x, z) - 0.01, z]; };
     for (let k = 0; k < ns; k++) for (let l = 0; l < nt; l++) {
       const a = vx(k, l), b = vx(k + 1, l), c = vx(k + 1, l + 1), d = vx(k, l + 1);
-      pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      pos.push(...a, ...c, ...b, ...a, ...d, ...c); // 법선이 위로 (s 앞, t 오른쪽이라 a b c 차례면 아래를 본다: 그림자 normalBias 0.6m 가 판 밑 면 아래로 찾아가 빗금 줄무늬가 났다)
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); top.push(g);
   }
