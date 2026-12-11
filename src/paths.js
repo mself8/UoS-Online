@@ -441,6 +441,13 @@ const BODY = 6; // 길 몸통 띠 조각 길이 (지형 굴곡은 drape 가 따�
 const NO_ZEBRA = [[-177.4, -148.0, 3], [-376.2, -38.3, 2], [-94.1, 30.5, 2], [163.4, -58.4, 2], [-185.0, 57.6, 2], [-185.2, 56.1, 2], [-216.2, -120.3, 2]]; // 뒤 셋은 XWALKS 에 항공사진 자리로 다시 둠. 마지막: 동문탑 갈림목 남서쪽 길 — 360도 사진 1 에 줄 없이 벽돌 화단이 이어지고 항공도 줄 없음
 // 손으로 둔 횡단보도 (가운데 x, z, 차가 지나는 방향 dx, dz, 줄 길이의 절반 half, 가로지르는 폭 w, 줄 사이 step: 없으면 0.9): 차도 선 없이 주차장 면만 있는 입구를
 // 길 가 보도가 가로지르는 곳. 창의혁신관 서쪽 주차장 입구: V-World 항공사진 북쪽 길 남쪽 가 줄무늬 x -55.1 ~ -42.7 (14줄), z -222.5 ~ -220.6 (양옆 보도 A003 …440/…441 이 끊긴 자리)
+// 색을 칠한 차도 (선 겹에 차선보다 낮게 깐다. 차도 겹에 다른 색 띠를 겹치면 얼룩이 진다): pts 차도 가운데 선, w 칠 폭, from · to 앞뒤 끝에서 비울 길이
+const TINTS = [
+  // 망우로18다길 (회기역에서 학교 북쪽으로 오는 골목): V-World 항공사진에서 망우로18마길 갈림목 바로 남쪽부터 남쪽 끝(배봉산 숲 앞)까지
+  // 길 전체가 붉은 갈색 칠. 가로 단면을 1m 마다 재면 햇빛 든 동쪽 반이 붉은 기 +5 ~ +10 (갈림목 북쪽 회색 구간은 같은 자리 -8 ~ -12),
+  // 서쪽 반은 건물 그림자. 수치지형도 도로 면은 OSM 선 동쪽 3.3m ~ 서쪽 2.3m (폭 5.6m), 게임 차도는 6.5m 라 거의 다 칠한다
+  { pts: [[117.06, -359.18], [121.42, -327.24], [123.1, -310.31], [125.6, -285.0], [125.88, -275.17], [127.65, -256.47], [128.94, -243.66]], w: 6.0, col: 'tintRed', from: 2.5, to: 0.3 },
+];
 const XWALKS = [{ x: -48.9, z: -221.55, dx: 0, dz: 1, half: 0.95, w: 12.4 },
   // 서울시립대로 동쪽 보도가 서울시립대로18길 들머리를 건너는 노란 횡단보도: V-World z19 에 흰 줄과 노란 줄이 엇갈린 판 (가운데 (-683.8,233.8),
   //   골목을 가로질러 8m 남짓, 줄 길이 4m 남짓). 게임 보도 선이 골목과 만나는 점 (-684.5,234.6), 골목 방향, 게임 골목 폭 6.5m
@@ -530,7 +537,7 @@ export function clipConvex(poly, clip) {
   }
   return out;
 }
-const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, stripe: 0.036, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, line: 0.088, lineY: 0.094, lineB: 0.1 };
+const LIFT = { over: 0.082, fill: 0.008, side: 0.012, lot: 0.012, apron: 0.018, plaza: 0.024, plazaBrick: 0.03, stripe: 0.036, edge: 0.042, walk: 0.048, brick: 0.054, slab: 0.06, road: 0.075, tint: 0.08, line: 0.088, lineY: 0.094, lineB: 0.1 };
 // 주차 칸 줄용: 거의 곧은 꼭짓점(꺾임 12° 미만, 줄에서 0.8m 안)을 빼서 칸이 마디마다 새로 시작해 어긋나지 않게
 function straighten(P, closed, deg = 12, tol = 0.8) {
   let Q = P.map((p) => p.slice()), changed = true;
@@ -561,7 +568,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // lot: 주차장 면도 차도와 같은 빛 (항공사진: 한 빛. 밝게 두면 통로 띠가 주차장 한가운데 어두운 네모로 보였다 — 대학본부 남서쪽 주차장)
   const C = {
     brick: lin('#ad6f5c'), block: lin('#9e968a'), edge: lin('#b3afa6'), walk: lin('#a9a59c'), white: lin('#d3d0c8'), slab: lin('#bdb8ae'), steps: lin('#c4c0b6'), mulch: lin('#3a342d'), stone: lin('#a8a8a3'),
-    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'),
+    asphalt: lin('#47494c'), alley: lin('#55575a'), lot: lin('#47494c'), yard: lin('#a19d94'), curb: lin('#c2beb4'), island: lin('#b1ada4'), yellow: lin('#e0ad24'), blue: lin('#2a62c4'), paint: lin('#ecece6'), tintRed: lin('#6b4a41'),
   };
   const car = { service: 1, living_street: 1, unclassified: 1, residential: 1, tertiary: 1, secondary_link: 1, secondary: 1 };
   const roads = data.roads.filter((r) => !r.area && r.pts.length > 1 && !r.br); // 다리는 bridges.js 가 판으로 놓는다
@@ -1221,6 +1228,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         diamond(x, z, p.dx, p.dz); diamonds.push([+x.toFixed(1), +z.toFixed(1)]);
       }
     }
+  }
+
+  for (const T of TINTS) {
+    const S = resample(T.pts, 1), L = S[S.length - 1].s;
+    lines.strip(S, -T.w / 2, T.w / 2, LIFT.tint, C[T.col], ASPH, (a, b) => a.s >= (T.from || 0) && b.s <= L - (T.to || 0));
   }
 
   // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
