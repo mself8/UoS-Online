@@ -1144,9 +1144,11 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         for (const s0 of [0.3, L - 0.45]) if (free(s0)) lines.drape([at(s0, oL), at(s0 + 0.15, oL), at(s0 + 0.15, oR), at(s0, oR)], LIFT.lineY, C.yellow, NONE);
       }
     } else if (r.lanes === 2) {
-      // 왕복 2차로 (정문 진입로, 100주년기념관 동쪽 길): 사진처럼 노란 겹선
-      lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE, clear(-0.2));
-      lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE, clear(0.2));
+      // 왕복 2차로 (gates.js: 정문 진입로, 100주년기념관 동쪽 길): 가운데 노란 홑 실선, 양쪽 연석 옆 노란 실선 (주정차 금지).
+      // 위키미디어 '100주년기념관.jpg'(2026-05) 확대: 두 길 모두 가운데 노란 선은 하나 (진입로는 섬 머리에서만 두 갈래로 벌어진다),
+      // 양쪽 연석 옆에 노란 실선. 동대문구청 360도 사진 1 (동문탑 갈림목)에서 본 진입로 동쪽 끝도 같다 (예전에는 노란 겹선으로 그렸다)
+      lines.strip(S, -0.075, 0.075, LIFT.lineY, C.yellow, NONE, clear(0));
+      for (const side of [-1, 1]) { const eo = side * (w / 2 - 0.35), e1 = eo + side * 0.15; lines.strip(S, Math.min(eo, e1), Math.max(eo, e1), LIFT.lineY, C.yellow, NONE, clear(eo)); }
     } else if (r.oneway) {
       // 일방통행 (캠퍼스 순환로, 정문 회전 교차로, 통제기 섬 양옆): 중앙선 없이 차로 가운데 흰 직진 화살표.
       // 항공사진: 전농관 남쪽 순환로에 노란 선이 없고 흰 화살표 표시가 보인다 (OSM oneway=yes, 사용자 2026-12 확인)
