@@ -497,6 +497,12 @@ const ROAD_MARKS = [{ arrow: true, x: -193.3, z: -147.6, dx: 0.021, dz: 1, len: 
   // yline: 노란 겹선 (꼭짓점 목록). 정문 안 진입로 두 한 방향 차로(world.js ROAD_FIX, cl) 사이: V-World 항공사진 노란 실선 z -41.3, 횡단보도 서쪽 끝 x -378 까지.
   //   게임 두 차로가 맞닿는 자리 (북쪽 차로 남쪽 가와 남쪽 차로 북쪽 가 사이 가운데)
   { yline: [[-393.6, -41.15], [-388.0, -41.45], [-378.2, -41.45]] }];
+// 노면 속도 글씨 (아래 ROAD_TEXT 그리기): V-World z19 항공사진에서 본 흰 "50" (안전속도 5030). at = 항공에서 잰 글씨 가운데
+const ROAD_TEXT = [
+  { text: '50', at: [-614.0, 105.4] }, { text: '50', at: [-635.2, 130.8] }, // 전농로, 청량리역 길 횡단보도 (-624,118) 양쪽 12m 지나서 (가는 차로마다 하나씩 보이는 곳만)
+  // 왕산로: 가는 쪽 세 차로에 하나씩 ((-757.5,-218.75), (-754.5,-216.7), (-751.9,-215.15)). all: 그 쪽 모든 차로에 (항공 자리가 게임 차로와 1.5m 어긋나 하나씩 맞추면 둘이 겹침)
+  { text: '50', at: [-754.5, -216.7], all: true },
+];
 // 볼록 다각형 clip 으로 poly 를 자른다 (둘 다 [x, z] 꼭짓점, 방향은 아무쪽이나)
 export function clipConvex(poly, clip) {
   let ar = 0; for (let i = 0; i < clip.length; i++) { const [ax, az] = clip[i], [bx, bz] = clip[(i + 1) % clip.length]; ar += ax * bz - bx * az; }
@@ -1036,6 +1042,45 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const S = resample(m.yline, 1);
     lines.strip(S, -0.27, -0.12, LIFT.lineY, C.yellow, NONE);
     lines.strip(S, 0.12, 0.27, LIFT.lineY, C.yellow, NONE);
+  }
+  // 노면 속도 글씨 (ROAD_TEXT): 항공사진(V-World z19)에서 본 흰 "50". at 에 가장 가까운 차도(차로가 있는 길)의 가까운 차로 가운데로 옮기고,
+  // 그 차로로 가는 차에서 바로 읽히게 (글자 위가 가는 쪽, 첫 글자가 왼쪽). 글자는 가는 쪽으로 긴 꼴 (폭 0.6m, 길이 3m, 획 0.2m)
+  {
+    const GW = 0.6, GL = 3.0, GAP = 0.3, SW = 0.2, R = GW / 2;
+    const arc = (cu, cv, a0, a1, n = 6) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cu + Math.cos(a) * R, cv + Math.sin(a) * R]; });
+    const PI = Math.PI;
+    // 글자 획 (u: 왼쪽 0 → 오른쪽 GW, v: 차 쪽 0 → 먼 쪽 GL)
+    const GLYPH = {
+      0: [[...arc(R, GL - R, 0, PI), ...arc(R, R, PI, 2 * PI), [GW, GL - R]]],
+      5: [[[GW, GL], [0, GL], [0, GL * 0.56], [GW - R, GL * 0.56], ...arc(GW - R, GL * 0.56 - R, PI / 2, 0), [GW, R], ...arc(GW - R, R, 0, -PI / 2), [0.1, 0]]],
+      3: [[[0, GL], [GW - R, GL], ...arc(GW - R, GL - R, PI / 2, 0), [GW, GL * 0.5 + R], ...arc(GW - R, GL * 0.5 + R, 0, -PI / 2), [0.15, GL * 0.5]],
+        [[GW - R, GL * 0.5], ...arc(GW - R, GL * 0.5 - R, PI / 2, 0), [GW, R], ...arc(GW - R, R, 0, -PI / 2), [0, 0]]],
+    };
+    for (const T of ROAD_TEXT) {
+      let best = null;
+      for (const r of data.roads) {
+        if (r.area || !car[r.t] || !r.lw || r.pts.length < 2) continue;
+        for (let i = 1; i < r.pts.length; i++) {
+          const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez);
+          if (L < 1e-6) continue;
+          const t = Math.max(0, Math.min(1, ((T.at[0] - ax) * ex + (T.at[1] - az) * ez) / (L * L))), qx = ax + ex * t, qz = az + ez * t, d = Math.hypot(T.at[0] - qx, T.at[1] - qz);
+          if (d > r.w / 2 + 1) continue;
+          const dx = ex / L, dz = ez / L, o = (T.at[0] - qx) * -dz + (T.at[1] - qz) * dx;
+          const sg = r.oneway || r.med ? 1 : Math.sign(o) || 1, n = r.oneway || r.med ? r.lanes : Math.max(1, Math.floor(r.lanes / 2));
+          for (let k = 0; k < n; k++) { const off = sg * laneOffset(r, k), e = Math.abs(off - o); if (!best || e < best.e) best = { e, x: qx - dz * off, z: qz + dx * off, tx: dx * sg, tz: dz * sg, at: T.all ? Array.from({ length: n }, (_, j) => sg * laneOffset(r, j)).map((f) => [qx - dz * f, qz + dx * f]) : null }; }
+        }
+      }
+      if (!best || best.e > 2.5) continue;
+      const { tx, tz } = best, nx = -tz, nz = tx, total = T.text.length * GW + (T.text.length - 1) * GAP;
+      for (const [cx, cz] of best.at || [[best.x, best.z]]) [...T.text].forEach((ch, i) => {
+        const u0 = -total / 2 + i * (GW + GAP);
+        for (const line of GLYPH[ch] || []) for (let j = 1; j < line.length; j++) {
+          const P = (u, v) => [cx + nx * (u0 + u) + tx * (v - GL / 2), cz + nz * (u0 + u) + tz * (v - GL / 2)];
+          const [ua, va] = line[j - 1], [ub, vb] = line[j], l = Math.hypot(ub - ua, vb - va) || 1e-6, su = (ub - ua) / l * SW / 2, sv = (vb - va) / l * SW / 2;
+          lines.drape([P(ua - su + sv, va - sv - su), P(ub + su + sv, vb + sv - su), P(ub + su - sv, vb + sv + su), P(ua - su - sv, va - sv + su)], LIFT.line, C.paint, NONE);
+        }
+      });
+    }
   }
 
   // 정지선: 교차로 무리를 매긴 뒤(signals.js), 교차로로 들어오는 쪽에만. 선 위 다섯 점 가운데 셋 넘게 다른 차도 위면 교차로 안이라 두지 않는다
