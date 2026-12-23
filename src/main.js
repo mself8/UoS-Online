@@ -15,12 +15,14 @@ import { SeoulNight } from './seoulview.js';
 import { Ducks } from './ducks.js';
 import { Starlight } from './starlight.js';
 import { Professors } from './professors.js';
+import { countVisit } from './visits.js';
 
 const $ = (id) => document.getElementById(id);
 window.__uosStarted = true; // 코드가 읽혔다 (index.html 의 멈춤 안내를 끈다)
 const params = new URLSearchParams(location.search);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const low = params.get('gfx') === 'low' || (isMobile && params.get('gfx') !== 'high');
+countVisit(isMobile); // 방문 수 (불러오기 전에 바로: 다 받기 전에 나간 사람도 센다)
 
 function progress(p, text) {
   $('loadbar').style.width = `${Math.round(p * 100)}%`;

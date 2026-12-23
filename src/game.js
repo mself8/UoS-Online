@@ -2554,7 +2554,7 @@ export class Game {
   }
   openSystem() {
     const gfx = new URLSearchParams(location.search).get('gfx');
-    this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p>`, [
+    this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요. 방문 수를 세지만 이름 같은 개인 정보는 보내지 않아요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p>`, [
       { label: '🏠 처음 화면으로', sub: '저장하고 나가요', onClick: () => this.stop() },
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
       { label: '📝 업데이트 내역', sub: '캠퍼스가 바뀐 기록', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
