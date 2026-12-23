@@ -1,9 +1,13 @@
 // 캠퍼스 세계 만들기: 지형, 바닥 그림, 건물, 나무, 물, 충돌 정보
 import * as THREE from 'three';
+import { splitTwoSided } from './twosided.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { FACADES, ROWS, FLOOR_V, paintFacade, townRoof } from './facades.js';
 import { buildLandscape, roadW, LANDMARKS } from './landscape.js';
 import { buildPaths, paverPattern, meshHeight } from './paths.js';
+import { openRevisit } from './revisit.js';
+import { paintReady, paintJob } from './paintjobs.js';
+import { Brush, drawBrush } from './brush.js';
 import { planGates, buildGates } from './gates.js';
 import { grassTint } from './season.js';
 import { planEntrances, entranceWalks, buildEntrances, surfaceHeight, LOOKS } from './entrances.js';
@@ -211,17 +215,23 @@ export class Grid {
 
 // ------------------------------------------------------------ 색, 무늬
 
+// 잡음 화소 (RGBA, 회색): 바닥 그림 결 무늬(그림 일꾼에게 화소로 보낸다)와 detail 텍스처가 같이 쓴다
+function noisePixels(size, seed, amp) {
+  const d = new Uint8ClampedArray(size * size * 4);
+  const r = rng(seed);
+  for (let i = 0; i < size * size; i++) {
+    const v = 128 + (r() - 0.5) * amp * 2;
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+    d[i * 4 + 3] = 255;
+  }
+  return d;
+}
 function noiseCanvas(size, seed, amp = 40) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
   const img = g.createImageData(size, size);
-  const r = rng(seed);
-  for (let i = 0; i < size * size; i++) {
-    const v = 128 + (r() - 0.5) * amp * 2;
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
-    img.data[i * 4 + 3] = 255;
-  }
+  img.data.set(noisePixels(size, seed, amp));
   g.putImageData(img, 0, 0);
   return c;
 }
@@ -246,10 +256,12 @@ function runsOutside(P, inside) {
   return runs;
 }
 
+const mkCanvas = (w, h) => { const t = document.createElement('canvas'); t.width = w; t.height = h; return t; }; // drawBrush 무늬 캔버스
 function paintGround(data, rect, size) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const mc = document.createElement('canvas'); mc.width = mc.height = size / 2;
-  const g = c.getContext('2d'), gm = mc.getContext('2d');
+  // 붓질은 적기만 하고 (Brush) 그리기는 그림 일꾼이 한다 (brush.js, 맨 끝 paintJob). 적는 차례·값은 예전에 바로 그리던 것과 같다
+  const g = new Brush(), gm = new Brush();
   const sx = size / rect.w, sz = size / rect.d;
   const X = (x) => (x - rect.x0) * sx, Z = (z) => (z - rect.z0) * sz;
   const path = (ctx, pts, close) => {
@@ -361,7 +373,8 @@ function paintGround(data, rect, size) {
   const isCar = (t) => rank[t] >= 2;
   // 보행로 (띠보다 조금 좁게). 사람이 가로질러 다니는 흙·포장 마당(walkOpen, rest.js) 안 토막은 칠하지 않는다
   const openYard = data.areas.filter((a) => a.walkOpen);
-  const inOpenYard = (x, z) => openYard.some((a) => pointInPoly(x, z, a.pts));
+  const oyB = openYard.map((a) => polyBounds(a.pts)); // 테두리 상자 밖이면 안을 묻지 않는다 (1m 마다 묻는다, 결과 같음)
+  const inOpenYard = (x, z) => openYard.some((a, k) => { const B = oyB[k]; return x >= B.minx && x <= B.maxx && z >= B.minz && z <= B.maxz && pointInPoly(x, z, a.pts); });
   for (const r of roads) {
     if (isCar(r.t)) continue;
     const w = roadW(r) || 2, campus = inCampus(r.pts);
@@ -373,11 +386,17 @@ function paintGround(data, rect, size) {
   // 다른 차도와 만나는 끝만 둥글게 칠해 꺾인 이음매에 틈이 없게
   const cars = roads.filter((r) => isCar(r.t));
   const segD = (p, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], L = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / L)); return Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t); };
-  const joined = (p, self) => cars.some((o) => o !== self && o.pts.some((q, i) => i > 0 && segD(p, o.pts[i - 1], q) < 1));
+  // 길마다 1m 넓힌 bbox 를 미리 (그 밖 점은 토막 거리 1m 안일 수 없다, 결과 같음). 예전엔 길 끝마다 차도 천여 개 토막을 다 재어 불러오기 0.3초
+  const carBox = new Map(cars.map((o) => { const xs = o.pts.map((q) => q[0]), zs = o.pts.map((q) => q[1]); return [o, [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...zs) - 1, Math.max(...zs) + 1]]; }));
+  // 상자를 16m 칸에 나눠 담아 둔다: 점을 품은 상자는 모두 점이 든 칸에 있다 (길 끝마다 차도 천여 개 상자를 다 보던 것, 결과 같음)
+  const carBk = new Map();
+  for (const o of cars) { const B = carBox.get(o); for (let i = Math.floor(B[0] / 16); i <= Math.floor(B[1] / 16); i++) for (let j = Math.floor(B[2] / 16); j <= Math.floor(B[3] / 16); j++) { const k = i * 65536 + j; let L = carBk.get(k); if (!L) carBk.set(k, (L = [])); L.push(o); } }
+  const joined = (p, self) => (carBk.get(Math.floor(p[0] / 16) * 65536 + Math.floor(p[1] / 16)) || []).some((o) => { if (o === self) return false; const B = carBox.get(o); return p[0] >= B[0] && p[0] <= B[1] && p[1] >= B[2] && p[1] <= B[3] && o.pts.some((q, i) => i > 0 && segD(p, o.pts[i - 1], q) < 1); });
   g.lineCap = gm.lineCap = 'butt';
   // 흙 공터(area:dirt) 안을 지나는 통로·service 길은 칠하지 않는다 (paths.js 의 3D 띠와 같이): 1m 마다 끊어 공터 밖 토막만
   const dirt = data.areas.filter((a) => a.t === 'area:dirt');
-  const inDirt = (x, z) => dirt.some((a) => pointInPoly(x, z, a.pts));
+  const dirtB = dirt.map((a) => polyBounds(a.pts)); // 테두리 상자 밖이면 안을 묻지 않는다 (결과 같음)
+  const inDirt = (x, z) => dirt.some((a, k) => { const B = dirtB[k]; return x >= B.minx && x <= B.maxx && z >= B.minz && z <= B.maxz && pointInPoly(x, z, a.pts); });
   const outRuns = (P) => runsOutside(P, inDirt);
   for (const r of cars) {
     const w = (roadW(r) || 4) - 0.3;
@@ -402,11 +421,14 @@ function paintGround(data, rect, size) {
   // 결 (자글자글한 질감)
   g.globalCompositeOperation = 'overlay';
   g.globalAlpha = 0.18;
-  g.fillStyle = g.createPattern(noiseCanvas(256, 7, 50), 'repeat');
+  g.fillStyle = g.createPattern({ w: 256, h: 256, data: noisePixels(256, 7, 50) }, 'repeat');
   g.fillRect(0, 0, size, size);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
-  return { canvas: c, mask: mc };
+  // texs: 이 그림으로 만든 텍스처 (groundMaterial 이 넣는다: 그림을 다 받으면 다시 올린다)
+  const texs = [], job = { b: [g.pack(), gm.pack()] };
+  paintJob('brush', job, [c, mc], texs, () => { drawBrush(c.getContext('2d'), job.b[0], mkCanvas); drawBrush(mc.getContext('2d'), job.b[1], mkCanvas); });
+  return { canvas: c, mask: mc, texs };
 }
 
 // ------------------------------------------------------------ 건물
@@ -659,7 +681,11 @@ function smoothMainRoad(data, terrain) {
     S[k].y = a / w;
   }
   // 건물 (길 가까운 것만): 안이나 3m 안은 그대로, 8m 까지 조금씩
-  const near = data.buildings.filter((b) => b.pts.length >= 3 && b.pts.some(([x, z]) => S.some((p) => Math.abs(p.x - x) < 60 && Math.abs(p.z - z) < 60)));
+  // 표본을 칸에 나눠 담아 둔다 (칸 폭을 잴 거리보다 1m 넓게: 찾는 표본은 점이 든 칸과 이웃 여덟 칸 안에 다 있다. 결과 같음)
+  const bucket = (cs, n) => { const M = new Map(); for (let k = 0; k < n; k++) { const key = Math.floor(S[k].x / cs) * 65536 + Math.floor(S[k].z / cs); let L = M.get(key); if (!L) M.set(key, (L = [])); L.push(k); } return M; };
+  const around = (M, cs, x, z, f) => { const ci = Math.floor(x / cs), cj = Math.floor(z / cs); for (let a = ci - 1; a <= ci + 1; a++) for (let c = cj - 1; c <= cj + 1; c++) { const L = M.get(a * 65536 + c); if (L) for (const k of L) if (f(k)) return true; } return false; };
+  const B60 = bucket(61, S.length);
+  const near = data.buildings.filter((b) => b.pts.length >= 3 && b.pts.some(([x, z]) => around(B60, 61, x, z, (k) => Math.abs(S[k].x - x) < 60 && Math.abs(S[k].z - z) < 60)));
   const keepB = (x, z) => {
     let d = Infinity;
     for (const b of near) { if (pointInPoly(x, z, b.pts)) return 0; d = Math.min(d, closestOnPoly(x, z, b.pts).d); }
@@ -670,17 +696,20 @@ function smoothMainRoad(data, terrain) {
   // 칸 앞만 0.5m 높아지고 칸 뒤(옹벽 …776 위, levels.js 로 정한 높이)는 그대로라 칸이 0.6 ~ 0.8m 기울었다)
   const planed = data.areas.filter((a) => a.planed).map((a) => ({ pts: a.pts, ...polyBounds(a.pts) }));
   let n = 0;
+  // 가장 가까운 표본: 이웃 칸 표본만 (거리가 같으면 앞 표본, 예전 차례대로 훑을 때와 같은 답). 맨 끝 표본은 예전처럼 빼고
+  const CS = reach + 4, BR = bucket(CS, S.length - 1);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * step, z = z0 + j * step;
-    if (planed.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && pointInPoly(x, z, a.pts))) continue;
     let best = null;
-    for (let k = 0; k < S.length - 1; k++) {
+    around(BR, CS, x, z, (k) => {
       const p = S[k];
-      if (Math.abs(p.x - x) > reach + 3 || Math.abs(p.z - z) > reach + 3) continue;
+      if (Math.abs(p.x - x) > reach + 3 || Math.abs(p.z - z) > reach + 3) return false;
       const d = Math.hypot(x - p.x, z - p.z);
-      if (!best || d < best.d) best = { d, k };
-    }
+      if (!best || d < best.d || (d === best.d && k < best.k)) best = { d, k };
+      return false;
+    });
     if (!best || best.d > reach) continue;
+    if (planed.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && pointInPoly(x, z, a.pts))) continue;
     const e = Math.max(0, best.d - halfW) / blend, sm = 1 - e * e * (3 - 2 * e), w = sm * keepB(x, z);
     if (w <= 0) continue;
     const kk = j * nx + i;
@@ -825,46 +854,31 @@ function siteHeights(data, terrain) {
 }
 
 // 담쟁이가 비워 둘 창 자리 (facades.js paintFloor 의 창 배치를 그대로 따른다). 벽 W(wallOf), 판 왼쪽 아래 (s0, y0) 기준
-const GLASSY = new Set(['glass', 'curtain', 'fins', 'shop', 'pilotis', 'arcade', 'grid']);
 function ivyHoles(S, pts, bay, uOff, base, fh, n, F3) { // F3: frame3d 가 있으면 유리 면이라도 내민 기둥·층 띠 앞에는 잎
-  const kindOf = (f) => (f === 0 && S.ground && S.ground !== 'same' ? S.ground : f === n - 1 && S.top && S.top !== 'same' ? S.top : S.win);
-  const winH = S.winH ?? 0.5, v1 = 1 - (1 - winH) * 0.42, v0 = v1 - winH;
-  const cells = (w) => { // 칸(bay) 안 창 [시작, 끝] 비율
-    if (w === 'ribbon') return [[0, 1]];
-    const per = w === 'pair' ? 2 : w === 'slit' ? (S.split || 4) : 1, cw = 128 / per, out = [];
-    const ww = w === 'slit' ? cw * 0.42 * (S.winW ?? 1) * 2 : cw * (S.winW ?? 0.5) * (w === 'pair' ? 1.6 : 1), w2 = Math.min(ww, cw - 4);
-    for (let k = 0; k < per; k++) out.push([(k * cw + (cw - w2) / 2) / 128, (k * cw + (cw + w2) / 2) / 128]);
-    return out;
-  };
-  const mh = 0.02 / bay, mv = 0.02 / fh; // 잎은 창틀 바로 옆까지
+  // 셈은 그림 일꾼에서 한다 (ivypaint.js ivyHoleFn 'facade'): 여기서는 그 셈에 쓸 값만 모은다
+  const st = { ground: S.ground, top: S.top, win: S.win, winH: S.winH, split: S.split, winW: S.winW }, f3 = F3 ? { pw: F3.pw, slab: F3.slab } : null;
   return (W, s0, y0) => {
     let start = 0;
     for (let k = 0; k < W.i; k++) { const [a, c] = [pts[k], pts[(k + 1) % pts.length]]; start += Math.hypot(c[0] - a[0], c[1] - a[1]); }
-    return (s, y) => {
-      const yy = y0 + y - base, f = Math.floor(yy / fh);
-      if (f < 0 || f >= n) return false;
-      const w = kindOf(f);
-      if (w === 'none' || w === 'solid' || w === 'blank') return false;
-      const tv = yy / fh - f;
-      if (F3 && (w === 'grid' || w === 'arcade')) { // 기둥은 둘레 길이 bay 배수 자리 (frame3d 와 같게)
-        const q = (start + W.len - (s0 + s)) / bay, fq = q - Math.floor(q), pf = ((F3.pw ?? 0.5) / 2 + 0.12) / bay, sl = ((F3.slab ?? 0.3) / 2 + 0.08) / fh;
-        return !(fq < pf || fq > 1 - pf || tv < sl || tv > 1 - sl);
-      }
-      if (GLASSY.has(w)) return true;
-      if (tv < v0 - mv || tv > v1 + mv) return false;
-      const q = (start + W.len - (s0 + s)) / bay + uOff, fr = q - Math.floor(q);
-      return cells(w).some(([a, c]) => fr > a - mh && fr < c + mh);
-    };
+    return { kind: 'facade', S: st, bay, uOff, base, fh, n, F3: f3, start, len: W.len, s0, y0 };
   };
 }
 
+// 늘어나는 Float32 배열 (외관 벽 정점): room(m) 으로 m 칸 자리를 만들고 a[n…] 에 바로 적는다. push 는 유리 지붕 세모가 쓴다
+class GrowF32 {
+  constructor(k) { this.a = new Float32Array(k); this.n = 0; }
+  room(m) { if (this.n + m > this.a.length) { const b = new Float32Array(Math.max(this.a.length * 2, this.n + m)); b.set(this.a.subarray(0, this.n)); this.a = b; } return this.a; }
+  push(x, y, z) { const k = arguments.length, a = this.room(k); a[this.n++] = x; a[this.n++] = y; if (k > 2) a[this.n++] = z; } // 유리 지붕 roofTri (RT = push('glass')): 2·3개씩
+  take() { const r = this.a.slice(0, this.n); this.a = new Float32Array(0); return r; }
+}
 function buildBuildings(data, terrain, opts) {
   const parts = {}; // 외관 이름 -> 벽 정점
   const specs = {};
-  const roof = { pos: [], nor: [], col: [] };
+  const roof = { pos: new GrowF32(3 << 14), nor: new GrowF32(3 << 14), col: new GrowF32(3 << 14) }; // 지붕 면도 처음부터 Float32 배열에 (예전엔 보통 배열에 쌓고 끝에 옮겼다, 반올림은 같은 한 번)
   const colliders = [], labels = [], domes = [], arts = [];
   const tint = new THREE.Color(), rc = new THREE.Color();
-  const push = (key) => (parts[key] ||= { pos: [], nor: [], uv: [], col: [] });
+  // 외관 벽 정점은 처음부터 Float32 배열에 적는다: 보통 배열에 push 하고 다 쌓은 뒤 Float32 로 옮기는 데 0.3초 남짓 걸렸다 (적는 값의 반올림은 같다)
+  const push = (key) => (parts[key] ||= { pos: new GrowF32(3 << 12), nor: new GrowF32(3 << 12), uv: new GrowF32(2 << 12), col: new GrowF32(3 << 12) });
   const RV = FLOOR_V;
 
   const glassFrames = [];
@@ -902,13 +916,21 @@ function buildBuildings(data, terrain, opts) {
   };
   // 차도 위에는 기둥을 세우지 않는다 (국제학사 신관~본관 무벽 통로: 수치지형도 도로경계가 지붕 밑을 지나 안뜰 차도로 이어진다)
   const CAR_T = new Set(['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary_link', 'secondary']);
-  let carSegs = null;
+  // 토막을 16m 칸에 나눠 담아 둔다: 점을 품을 수 있는 토막(상자가 점을 품음)은 모두 점이 든 칸에 있다 (기둥마다 모든 차도 토막을 돌던 것, 결과 같음)
+  let carSegs = null, carBk = null;
   const onCar = (x, z) => {
-    carSegs ||= data.roads.filter((r) => CAR_T.has(r.t) && !r.area && !r.tn && r.pts.length > 1).flatMap((r) => r.pts.slice(1).map((q, i) => {
-      const a = r.pts[i], h = (r.w || 5) / 2 + 0.4;
-      return { a, b: q, h, x0: Math.min(a[0], q[0]) - h, x1: Math.max(a[0], q[0]) + h, z0: Math.min(a[1], q[1]) - h, z1: Math.max(a[1], q[1]) + h };
-    }));
-    return carSegs.some(({ a, b, h, x0, x1, z0, z1 }) => {
+    if (!carSegs) {
+      carSegs = data.roads.filter((r) => CAR_T.has(r.t) && !r.area && !r.tn && r.pts.length > 1).flatMap((r) => r.pts.slice(1).map((q, i) => {
+        const a = r.pts[i], h = (r.w || 5) / 2 + 0.4;
+        return { a, b: q, h, x0: Math.min(a[0], q[0]) - h, x1: Math.max(a[0], q[0]) + h, z0: Math.min(a[1], q[1]) - h, z1: Math.max(a[1], q[1]) + h };
+      }));
+      carBk = new Map();
+      for (const sg of carSegs) for (let i = Math.floor(sg.x0 / 16); i <= Math.floor(sg.x1 / 16); i++) for (let j = Math.floor(sg.z0 / 16); j <= Math.floor(sg.z1 / 16); j++) {
+        const k = i * 65536 + j; let L = carBk.get(k); if (!L) carBk.set(k, (L = [])); L.push(sg);
+      }
+    }
+    const L = carBk.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16));
+    return !!L && L.some(({ a, b, h, x0, x1, z0, z1 }) => {
       if (x < x0 || x > x1 || z < z0 || z > z1) return false;
       const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-9)));
       return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < h;
@@ -1098,9 +1120,14 @@ function buildBuildings(data, terrain, opts) {
       const nx = (z1 - z0) / len, nz = -(x1 - x0) / len; // 바깥쪽
       const quad = (ya0, ya1, yb0, yb1, va, vb) => {
         // (p0 아래, p1 위, p1 아래), (p0 아래, p0 위, p1 위)
-        P.pos.push(x0, ya0, z0, x1, yb1, z1, x1, ya1, z1, x0, ya0, z0, x0, yb0, z0, x1, yb1, z1);
-        P.uv.push(u0, va, u1, vb, u1, va, u0, va, u0, vb, u1, vb);
-        for (let k = 0; k < 6; k++) { P.nor.push(nx, 0, nz); P.col.push(tint.r, tint.g, tint.b); }
+        const a = P.pos.room(18); let n = P.pos.n;
+        a[n] = x0; a[n + 1] = ya0; a[n + 2] = z0; a[n + 3] = x1; a[n + 4] = yb1; a[n + 5] = z1; a[n + 6] = x1; a[n + 7] = ya1; a[n + 8] = z1;
+        a[n + 9] = x0; a[n + 10] = ya0; a[n + 11] = z0; a[n + 12] = x0; a[n + 13] = yb0; a[n + 14] = z0; a[n + 15] = x1; a[n + 16] = yb1; a[n + 17] = z1; P.pos.n = n + 18;
+        const u = P.uv.room(12); n = P.uv.n;
+        u[n] = u0; u[n + 1] = va; u[n + 2] = u1; u[n + 3] = vb; u[n + 4] = u1; u[n + 5] = va; u[n + 6] = u0; u[n + 7] = va; u[n + 8] = u0; u[n + 9] = vb; u[n + 10] = u1; u[n + 11] = vb; P.uv.n = n + 12;
+        const N = P.nor.room(18), C = P.col.room(18), r = tint.r, g = tint.g, bl = tint.b; n = P.nor.n;
+        for (let k = 0; k < 18; k += 3) { N[n + k] = nx; N[n + k + 1] = 0; N[n + k + 2] = nz; C[n + k] = r; C[n + k + 1] = g; C[n + k + 2] = bl; }
+        P.nor.n = P.col.n = n + 18;
       };
       const seg = [x0, z0, x1, z1];
       for (const [ya, yb, va, vb] of (plainG && faceMatch(blankG, nx, nz, seg) ? plainG : plain && faceMatch(b.blank, nx, nz, seg) ? plain : bands)) quad(ya, ya, yb, yb, va, vb);
@@ -1322,10 +1349,10 @@ function buildBuildings(data, terrain, opts) {
   let seed = 11;
   for (const [key, P] of Object.entries(parts)) {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(P.pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(P.nor, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(P.uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(P.col, 3));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P.pos.take(), 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(P.nor.take(), 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(P.uv.take(), 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(P.col.take(), 3));
     let mat;
     const glass = key === 'glass';
     if (glass) {
@@ -1340,11 +1367,12 @@ function buildBuildings(data, terrain, opts) {
     mesh.receiveShadow = opts.shadows;
     mesh.userData.facade = !glass;
     group.add(mesh);
+    if (glass) splitTwoSided(mesh); // 뒷면, 앞면 메시 둘로 (twosided.js: 프레임마다 셰이더를 다시 고르지 않게)
   }
   const rg = new THREE.BufferGeometry();
-  rg.setAttribute('position', new THREE.Float32BufferAttribute(roof.pos, 3));
-  rg.setAttribute('normal', new THREE.Float32BufferAttribute(roof.nor, 3));
-  rg.setAttribute('color', new THREE.Float32BufferAttribute(roof.col, 3));
+  rg.setAttribute('position', new THREE.Float32BufferAttribute(roof.pos.take(), 3));
+  rg.setAttribute('normal', new THREE.Float32BufferAttribute(roof.nor.take(), 3));
+  rg.setAttribute('color', new THREE.Float32BufferAttribute(roof.col.take(), 3));
   const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
   // 눈 오는 날엔 위를 보는 지붕 면이 하얘진다
   roofMat.onBeforeCompile = (sh) => {
@@ -2081,9 +2109,14 @@ const SIDEWALK_BRICK = [[-793.7, 203.4], [-879.1, 152.0]];
 // OSM 계단 선의 끝이 차도 가운데에 찍힌 곳(차도에서 보도로 오르는 계단)은 차도 가장자리 + 30cm 에서 자른다.
 const CAR_T = new Set(['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary_link', 'secondary']);
 function trimStepsAtRoads(data) {
-  const cars = data.roads.filter((r) => CAR_T.has(r.t) && !r.area && r.pts.length > 1);
-  const inCar = (x, z) => cars.some((r) => {
-    const h = (roadW(r) || 4.6) / 2 + 0.3;
+  // 길마다 반폭(h)과 h 만큼 넓힌 bbox 를 미리: 그 밖 점은 토막 bbox 검사에서 어차피 다 빠진다 (결과 같음). 예전엔 물을 때마다
+  // 차도 천여 개의 토막을 다 훑어 불러오기 0.4초 남짓
+  const cars = data.roads.filter((r) => CAR_T.has(r.t) && !r.area && r.pts.length > 1).map((r) => {
+    const h = (roadW(r) || 4.6) / 2 + 0.3, xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]);
+    return { r, h, x0: Math.min(...xs) - h, x1: Math.max(...xs) + h, z0: Math.min(...zs) - h, z1: Math.max(...zs) + h };
+  });
+  const inCar = (x, z) => cars.some(({ r, h, x0, x1, z0, z1 }) => {
+    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
     for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
       if (Math.min(ax, bx) - h > x || Math.max(ax, bx) + h < x || Math.min(az, bz) - h > z || Math.max(az, bz) + h < z) continue;
@@ -2118,6 +2151,7 @@ export function coreRect(data, terrain) {
 
 // ------------------------------------------------------------ 전체 조립
 export async function buildWorld(data, opts, progress) {
+  const RV = openRevisit(opts); // 다시 찾을 때 빠르게: 담아 둔 무거운 셈 결과 (revisit.js)
   const terrain = new Terrain(data.terrain);
   const scene = new THREE.Group();
   fixRoads(data);
@@ -2288,6 +2322,7 @@ export async function buildWorld(data, opts, progress) {
     G.tex.colorSpace = THREE.SRGBColorSpace;
     G.tex.anisotropy = opts.anisotropy;
     G.maskTex = new THREE.CanvasTexture(G.mask);
+    G.texs.push(G.tex, G.maskTex);
   }
   const groundTex = G.tex, maskTex = G.maskTex;
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0 });
@@ -2335,7 +2370,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   DK.group.name = '차도 다리'; scene.add(DK.group);
   progress(0.66); await tick(); // 길 짓기(buildPaths)가 이 단계의 절반 넘게 걸린다
   for (const c of DK.walls) { B.colliders.push(c); grid.add(c, c); }
-  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes, ...RSP.holes], deckAt: DK.at });
+  const paths = buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU: SEASON_U.uSnow, isBlocked, entrances: EP.list, keepOut: lawnKeep, holes: [...GAR.holes, ...LVP.pathHoles, ...WLP.holes, ...RSP.holes], deckAt: DK.at, revisit: RV });
   paths.group.name = '길'; scene.add(paths.group);
   progress(0.84); await tick();
   const TAC = buildTactile(paths.zebra || [], terrain, { walkOn: paths.walkOn, carOn: paths.carOn, snowU: SEASON_U.uSnow }, opts); // 횡단보도 진입부 점자블록
@@ -2356,7 +2391,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   K.group.name = '코트'; scene.add(K.group);
   const SD = ST ? buildStadium(ST, terrain, opts) : { group: new THREE.Group(), colliders: [], surfaces: [] };
   SD.group.name = '운동장'; scene.add(SD.group);
-  const V = buildCars([...paths.stalls, ...STREET_PARK, ...LOOSE_CARS], terrain, opts);
+  const V = buildCars([...paths.stalls, ...STREET_PARK, ...LOOSE_CARS], terrain, { ...opts, heightAt: ((M) => (x, z) => DK.at(x, z) ?? M(x, z))(meshHeight(terrain)) }); // 판 위 칸 (청량리역 동쪽 진입로)의 차가 판 밑 땅에 섰다
   V.group.name = '차'; scene.add(V.group);
   const BUS = buildDepotBuses(terrain, opts); // 버스 차고지의 버스 두 대 (buses.js)
   BUS.group.name = '버스'; scene.add(BUS.group);
@@ -2457,7 +2492,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
   progress(0.92, '나무를 심는 중…');
   await tick();
 
-  const L = buildLandscape(data, terrain, isBlocked, { ...opts, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...STREET_TREES, ...POND_GARDEN_CHERRIES, ...POND_SOUTH_FORSYTHIA], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED, POND_SOUTH_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES, ...(RSP.noTree || [])], noBench: RSP.noBench, pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
+  await paths.gapsReady; // 틈 메움 칸 (길 깔기 일꾼이 셈하면 여기서 받는다)
+  const L = buildLandscape(data, terrain, isBlocked, { ...opts, revisit: RV, snowU: SEASON_U.uSnow, entrances: EP.list, waters, keepOut, gapCells: paths.gapCells, fillets: paths.fillets, fixedTrees: [...RSP.trees, ...LOT_TREES, ...STREET_TREES, ...POND_GARDEN_CHERRIES, ...POND_SOUTH_FORSYTHIA], fixedLamps: RSP.lamps, beds: [POND_GARDEN_BED, POND_SOUTH_BED], wireBalls: POND_GARDEN_BALLS, noTree: [...(MLP ? [MLP.noTree] : []), ...NO_BIG_TREES, ...(RSP.noTree || [])], noBench: RSP.noBench, pondSkip: MLP?.pond ? [MLP.pond.keep] : [] });
   L.group.name = '조경'; scene.add(L.group);
   // 길, 광장 포장은 지형 그물 위 1~9cm 에 그린다 (paths.js LIFT). 그려진 그물은 5m 칸을 세모 둘로 나눈 면이라
   // 높이 함수(네 귀 쌍선형)보다 칸 가운데서 몇 cm 높을 수 있다. 자전거 바퀴가 묻히지 않게 그 차이와 포장 두께만큼 올린다
@@ -2497,6 +2533,25 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95) * (0.94 + dn * 0.
     areaLabels.push({ name: a.name, x: a.c[0], y: terrain.heightAt(a.c[0], a.c[1]) + 4, z: a.c[1], kind: 'area' });
   }
 
+  await paintReady(); // 담쟁이·건물 외관·바닥 그림은 그림 일꾼이 그린다 (paintjobs.js)
+  await paths.ready; // 길 세모는 길 깔기 일꾼이 그동안 쌓는다 (paths.js): 첫 화면 전에 다 받는다
+  // 건물 묶음(물체 2,400여 개)은 지은 뒤 움직이지 않는다 (밖으로 내주는 것은 묶음·부딪힘 상자·이름표뿐, 이름으로 찾는 벽화도 보이기만 바꾼다).
+  // 자리 행렬을 지금 한 번 셈해 두고 프레임마다 다시 셈하지 않는다. 세상 묶음과 장면은 늘 제자리(단위 행렬)라 지금 셈한 값이 프레임마다
+  // 셈하던 값과 같다. 건물 안 것을 나중에 옮기려면 그 물체의 matrixAutoUpdate, matrixWorldAutoUpdate 를 다시 켜야 한다
+  B.group.updateMatrixWorld(true);
+  B.group.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
+  // 그림자 그리기: 인스턴스 메시(나무, 차, 기둥 …)와 보통 메시가 three 의 깊이 재질 하나를 같이 쓰면, 장면 차례대로 그리다 둘이
+  // 바뀔 때마다 셰이더를 다시 고른다 (프레임마다 40번 남짓). 인스턴스 메시에는 깊이 재질을 따로 준다: three 안의 것과 같은
+  // new MeshDepthMaterial() 이고, 그릴 때마다 three 가 같은 값(면, 그림, 알파 기준 …)을 넣는다. three 가 재질마다 깊이 재질을
+  // 따로 만드는 경우(그림·알파 기준, 변위, 잘라내기)는 재질마다 하나씩. 인스턴스 색이 있고 없음도 셰이더가 달라 따로
+  const instDepth = new Map();
+  scene.traverse((o) => {
+    if (!o.isInstancedMesh || !o.castShadow || o.customDepthMaterial || Array.isArray(o.material)) return;
+    const m = o.material, own = (m.clipShadows && m.clippingPlanes?.length) || (m.displacementMap && m.displacementScale !== 0) || (m.alphaMap && m.alphaTest > 0) || (m.map && m.alphaTest > 0) || m.alphaToCoverage;
+    const k = (own ? m.uuid : '') + '|' + (o.instanceColor !== null) + (o.morphTexture != null);
+    if (!instDepth.has(k)) instDepth.set(k, new THREE.MeshDepthMaterial());
+    o.customDepthMaterial = instDepth.get(k);
+  });
   let lastT = 0;
   return {
     scene, terrain, grid, colliders: B.colliders, isBlocked, waters, signSpots: SG.spots, // signSpots: 가게 간판 앞 자리 (game.js 장소)

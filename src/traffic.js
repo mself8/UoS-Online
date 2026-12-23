@@ -181,22 +181,48 @@ export function buildTraffic(data, world, opts = {}) {
   const update = (dt, who) => {
     dt = Math.min(dt, 0.1);
     const P = peds();
+    // 걷는 사람은 10m 칸에 나눠 두고 차마다 둘레 칸만 본다 (예전엔 차마다 사람 수백 명을 다 훑어 이 함수 시간의 2/3 를 썼다).
+    // 칸은 ±10.5m 로 넉넉히 보고 고르는 판정(10m 안)은 그대로라 보는 사람이 같다. gap 은 가장 작은 값이라 보는 차례와 상관없다
+    const PG = new Map(), cell = (v) => Math.floor(v / 10);
+    for (const p of P) if (p.on && Math.abs(p.x) < 2e6 && Math.abs(p.z) < 2e6) { const k = cell(p.x) * 1e6 + cell(p.z), b = PG.get(k); if (b) b.push(p); else PG.set(k, [p]); }
+    // 차도 같은 10m 칸에 나눠 두고, 앞차는 둘레 칸에서만 찾는다 (예전엔 차마다 차 70여 대를 다 훑어 이 함수 시간의 절반을 썼다).
+    // 차가 움직이면 바로 칸을 옮겨 칸은 늘 지금 자리다. 앞차로 칠 수 있는 차는 앞으로 9.2m + 두 차 반길이, 옆으로 1.6m 안이라
+    // 앞 방향 길이가 1 에 가까우면 둘레 R 안에 다 든다 (아니면 예전처럼 다 훑는다). gap 은 가장 작은 값이라 보는 차례와 상관없다
+    const CG = new Map(), odd = [], ckey = (o) => (Math.abs(o.x) < 1e6 && Math.abs(o.z) < 1e6 ? cell(o.x) * 1e6 + cell(o.z) : null);
+    const put = (o) => { const k = o.cellK = ckey(o); if (k === null) odd.push(o); else { const b = CG.get(k); if (b) b.push(o); else CG.set(k, [o]); } };
+    let hlMax = 2.4;
+    for (const o of cars) { put(o); if ((o.hl || 2.4) > hlMax) hlMax = o.hl; }
     for (const c of cars) {
       if (c.wait > 0) { c.wait -= dt; c.v = 0; }
       else {
         // 앞을 본다: 같은 쪽으로 가는 차, 사람
         const ahead = at(c.s, c.dir, Math.min(c.s.L, c.d)), fx = ahead.dx, fz = ahead.dz;
         let gap = 99;
-        for (const o of cars) {
-          if (o === c || o.hidden !== c.hidden) continue;
+        const front = (o) => {
+          if (o === c || o.hidden !== c.hidden) return;
           const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz;
-          if (f <= 0 || f > 9.2 + (c.hl || 2.4) + (o.hl || 2.4)) continue;
+          if (f <= 0 || f > 9.2 + (c.hl || 2.4) + (o.hl || 2.4)) return;
           const side = Math.abs(dx * fz - dz * fx);
           if (side < 1.6 && o.fx * fx + o.fz * fz > -0.2) gap = Math.min(gap, f - (c.hl || 2.4) - (o.hl || 2.4)); // 마주 오는 차는 빼고 (버스는 길다)
+        };
+        const F2 = fx * fx + fz * fz;
+        if (c.cellK === null || !(F2 > 0.98 && F2 < 1.02)) for (const o of cars) front(o);
+        else {
+          const R = (9.2 + (c.hl || 2.4) + hlMax + 1.6) / 0.98 + 0.5;
+          for (let i = cell(c.x - R), i1 = cell(c.x + R); i <= i1; i++) for (let j = cell(c.z - R), j1 = cell(c.z + R); j <= j1; j++) {
+            const b = CG.get(i * 1e6 + j);
+            if (b) for (const o of b) front(o);
+          }
+          for (const o of odd) front(o);
         }
         const look = (px, pz) => { const dx = px - c.x, dz = pz - c.z, f = dx * fx + dz * fz; const hl = c.hl || 2.4; if (f > 0 && f < 6.6 + hl && Math.abs(dx * fz - dz * fx) < 1.7) gap = Math.min(gap, f - hl - 0.8); };
         if (who && !c.hidden) look(who.x, who.z);
-        if (!c.hidden) for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
+        if (c.hidden) { /* 지하 통로 안 */ } else if (Math.abs(c.x) < 1e6 && Math.abs(c.z) < 1e6) {
+          for (let i = cell(c.x - 10.5), i1 = cell(c.x + 10.5); i <= i1; i++) for (let j = cell(c.z - 10.5), j1 = cell(c.z + 10.5); j <= j1; j++) {
+            const b = PG.get(i * 1e6 + j);
+            if (b) for (const p of b) if (Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
+          }
+        } else for (const p of P) if (p.on && Math.abs(p.x - c.x) < 10 && Math.abs(p.z - c.z) < 10) look(p.x, p.z);
         let want = Math.min(c.vmax, Math.max(0, gap) * 0.9);
         // 신호: 빨강이면 정지선 앞에 선다. 노랑은 멈출 수 있을 만큼 떨어져 있을 때만.
         // 토막 끝이 45m 안이면 다음 토막을 미리 골라 그 토막의 정지선도 본다 (토막 들머리 바로 뒤 정지선에 못 서고 지나가지 않게)
@@ -272,6 +298,7 @@ export function buildTraffic(data, world, opts = {}) {
       let dy = goalYaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       c.yaw = c.x === 0 && c.z === 0 ? goalYaw : c.yaw + dy * Math.min(1, dt * 8);
       c.x = x; c.z = z; c.y = (yf + yb) / 2 + LIFT; c.fx = hx; c.fz = hz;
+      { const k = ckey(c); if (k !== c.cellK) { const b = c.cellK === null ? odd : CG.get(c.cellK); b.splice(b.indexOf(c), 1); put(c); } } // 칸 옮기기
       c.hidden = c.s.under && !(world.visibleAt && world.visibleAt(x, z)); // 지하 통로 안
       o3.position.set(c.x, c.y, c.z); o3.rotation.set(0, c.yaw, Math.atan2(yf - yb, 3.2), 'YZX'); o3.scale.setScalar(c.hidden ? 0 : 1); o3.updateMatrix();
       for (const m of sets[c.kind]) m.setMatrixAt(c.slot, o3.matrix);

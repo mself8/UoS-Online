@@ -6,18 +6,14 @@ import * as THREE from 'three';
 import { roadW } from './landscape.js';
 import { laneMarks, stopSpans, laneOffset } from './lanes.js';
 import { groupSignals } from './signals.js';
+import { meshHeight, subtractConvex, Builder, DrapeRec, newDrapeStream, replayDrape, geometryOf, pathHeights } from './drape.js';
+import { GAP_R, GAP_KEEP, GAP_FIELD, gapsFrom, packGaps, unpackGaps, gapDrapes } from './gapfill.js';
+import { pointInPoly, polyBox, inBox } from './pip.js'; // 같은 다각형을 거듭 물을 때 빠른 짝홀 판정, 상자 거르기 (답은 같다)
+export { meshHeight, Builder };
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
   return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
-}
-function pointInPoly(x, z, pts) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, zi] = pts[i], [xj, zj] = pts[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
 }
 
 // 점에서 다각형 둘레까지 거리
@@ -29,18 +25,6 @@ function polyEdgeDist(x, z, P) {
     m = Math.min(m, Math.hypot(x - ax - ex * t, z - az - ez * t));
   }
   return m;
-}
-
-// 지형 메시와 똑같이 삼각형으로 높이를 구한다 (격자 칸을 b-c 대각선으로 나눈 메시)
-export function meshHeight(terrain) {
-  const { x0, z0, step, nx, nz, h } = terrain;
-  return (x, z) => {
-    let fx = (x - x0) / step, fz = (z - z0) / step;
-    fx = Math.min(Math.max(fx, 0), nx - 1.0001); fz = Math.min(Math.max(fz, 0), nz - 1.0001);
-    const i = fx | 0, j = fz | 0, ax = fx - i, az = fz - j;
-    const a = h[j * nx + i], b = h[j * nx + i + 1], c = h[(j + 1) * nx + i], d = h[(j + 1) * nx + i + 1];
-    return ax + az <= 1 ? a + (b - a) * ax + (c - a) * az : d + (c - d) * (1 - ax) + (b - d) * (1 - az);
-  };
 }
 
 // 바닥 무늬 (1.2m 한 장, 240px): 빨강 = 벽돌 블록 헤링본(20x10cm), 초록 = 화강석 판석(60x30cm), 파랑 = 아스팔트 알갱이
@@ -82,6 +66,20 @@ export const PATTERN_GLSL = `
   diffuseColor.rgb *= patF * (0.92 + dnT * 0.16);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95), uSnow * (0.45 - pat.z * 0.3) * smoothstep(0.35, 0.75, dnT));`;
 
+// 다각형 변을 줄(z = z0 + (j + 0.5) * res, j0..j1)마다 걸칠 수 있는 것만 모아 둔다 (앞뒤 한 줄 여유). 줄마다 모든 변을 돌지 않게:
+// 만나는 점 셈과 판정은 부르는 쪽이 예전과 같은 식으로 하고, 점들은 정렬하니 모은 차례는 상관없다 (답이 같다)
+function edgeRows(pts, z0, res, j0, j1) {
+  const B = Array.from({ length: j1 - j0 + 1 }, () => []);
+  for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+    const za = Math.min(pts[a][1], pts[b][1]), zb = Math.max(pts[a][1], pts[b][1]);
+    const ja = Math.max(j0, Math.floor((za - z0) / res - 0.5) - 1), jb = Math.min(j1, Math.ceil((zb - z0) / res - 0.5) + 1);
+    for (let j = ja; j <= jb; j++) B[j - j0].push(a, b);
+  }
+  return B;
+}
+// 점 두 개면 맞바꾸기만 (sort 와 같은 차례)
+const sortNum = (X) => { if (X.length === 2) { if (X[0] > X[1]) { const t = X[0]; X[0] = X[1]; X[1] = t; } } else if (X.length > 2) X.sort((p, q) => p - q); };
+
 // 길 격자 (0.5m): 경계석을 끊을 자리
 export class Raster {
   constructor(terrain, res = 0.5) {
@@ -96,10 +94,17 @@ export class Raster {
     }
   }
   disc(x, z, r) {
-    const R = r / this.res, cx = (x - this.x0) / this.res, cz = (z - this.z0) / this.res;
-    for (let j = Math.floor(cz - R); j <= cz + R; j++) for (let i = Math.floor(cx - R); i <= cx + R; i++) {
-      if (i < 0 || j < 0 || i >= this.w || j >= this.d) continue;
-      if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2 <= R * R) this.a[j * this.w + i] = 1;
+    const R = r / this.res, cx = (x - this.x0) / this.res, cz = (z - this.z0) / this.res, RR = R * R;
+    // 줄마다 원 안 칸은 이어진 한 구간이다 ((i + 0.5 - cx)² 이 가운데서 멀수록 커지기만 해서): 어림한 구간(앞뒤 한 칸 여유)을 같은 판정으로 깎아 구간째 칠한다.
+    // 칸마다 묻던 것과 답이 같다 (차도 둘레 넓은 원을 1m 마다 찍어 칸 수가 많았다)
+    const ilo = Math.max(0, Math.floor(cx - R)), ihi = Math.min(this.w - 1, Math.floor(cx + R));
+    const jlo = Math.max(0, Math.floor(cz - R)), jhi = Math.min(this.d - 1, Math.floor(cz + R));
+    for (let j = jlo; j <= jhi; j++) {
+      const dz2 = (j + 0.5 - cz) ** 2, h = Math.sqrt(Math.max(0, RR - dz2));
+      let a = Math.max(ilo, Math.ceil(cx - 0.5 - h) - 1), b = Math.min(ihi, Math.floor(cx - 0.5 + h) + 1);
+      while (a <= b && !((a + 0.5 - cx) ** 2 + dz2 <= RR)) a++;
+      while (b >= a && !((b + 0.5 - cx) ** 2 + dz2 <= RR)) b--;
+      for (let k = j * this.w + a, e = j * this.w + b; k <= e; k++) this.a[k] = 1; // 짧은 구간이라 fill 부르기보다 빠르다
     }
   }
   // pad: 가장자리에서 이만큼 바깥 칸까지 (얇은 띠가 다각형 경계에 걸칠 때, 예: 교차로 모서리 호 둘레의 경계석)
@@ -110,21 +115,40 @@ export class Raster {
     // 칸 가운데가 안에 있으면 칠한다 (점을 찍어 원으로 칠하면 경계가 격자에 딱 맞는 다각형은 한 칸도 안 칠해졌다)
     const i0 = Math.max(0, Math.floor((minx - this.x0) / this.res)), i1 = Math.min(this.w - 1, Math.floor((maxx - this.x0) / this.res));
     const j0 = Math.max(0, Math.floor((minz - this.z0) / this.res)), j1 = Math.min(this.d - 1, Math.floor((maxz - this.z0) / this.res));
-    if (!pad) { // 줄마다 변과 만나는 x 를 구해 그 오른쪽 개수가 홀수인 칸만 칠한다 (pointInPoly 와 같은 식이라 답이 같다).
-      // 칸마다 다각형 전체를 돌던 때는 넓고 꼭짓점 많은 광장 면이 불러오기를 5초 남짓 잡아먹었다
-      const n = pts.length, X = [];
-      for (let j = j0; j <= j1; j++) {
-        const z = this.z0 + (j + 0.5) * this.res; X.length = 0;
-        for (let a = 0, b = n - 1; a < n; b = a++) { const [xi, zi] = pts[a], [xj, zj] = pts[b]; if ((zi > z) !== (zj > z)) X.push(((xj - xi) * (z - zi)) / (zj - zi) + xi); }
-        if (!X.length) continue;
-        X.sort((p, q) => p - q);
-        for (let i = i0, p = 0; i <= i1; i++) { const x = this.x0 + (i + 0.5) * this.res; while (p < X.length && X[p] <= x) p++; if ((X.length - p) & 1) this.a[j * this.w + i] = 1; }
+    // 줄마다 변과 만나는 x 를 구해 그 오른쪽 개수가 홀수인 칸만 칠한다 (pointInPoly 와 같은 식이라 답이 같다).
+    // 칸마다 다각형 전체를 돌던 때는 넓고 꼭짓점 많은 광장 면이 불러오기를 5초 남짓 잡아먹었다
+    const n = pts.length, X = [], EB = n >= 12 && j1 >= j0 ? edgeRows(pts, this.z0, this.res, j0, j1) : null;
+    // 꼭짓점 좌표를 숫자 배열로 한 번 풀어 둔다 (줄마다 [x, z] 를 풀어 쓰던 것. 값은 같다)
+    const PX = new Float64Array(n), PZ = new Float64Array(n);
+    for (let a = 0; a < n; a++) { PX[a] = pts[a][0]; PZ[a] = pts[a][1]; }
+    // 칸 가운데 x 보다 작거나 같은 점 수가 m 인 칸은 cx >= X[m-1], cx < X[m] 인 칸들: 칸마다 세지 않고 구간째 칠한다 (첫 칸은 어림한 뒤 같은 식으로 바로잡는다)
+    const x0 = this.x0, res = this.res, cxOf = (i) => x0 + (i + 0.5) * res;
+    const first = (b) => { let i = Math.min(i1 + 1, Math.max(i0, Math.ceil((b - x0) / res - 0.5))); while (i > i0 && cxOf(i - 1) >= b) i--; while (i <= i1 && cxOf(i) < b) i++; return i; };
+    for (let j = j0; j <= j1; j++) {
+      const z = this.z0 + (j + 0.5) * this.res; X.length = 0;
+      if (EB) { const E = EB[j - j0]; for (let e = 0; e < E.length; e += 2) { const a = E[e], b = E[e + 1], zi = PZ[a], zj = PZ[b]; if ((zi > z) !== (zj > z)) { const xi = PX[a]; X.push(((PX[b] - xi) * (z - zi)) / (zj - zi) + xi); } } }
+      else for (let a = 0, b = n - 1; a < n; b = a++) { const zi = PZ[a], zj = PZ[b]; if ((zi > z) !== (zj > z)) { const xi = PX[a]; X.push(((PX[b] - xi) * (z - zi)) / (zj - zi) + xi); } }
+      if (!X.length) continue;
+      sortNum(X);
+      const L = X.length, base = j * this.w;
+      for (let m = (L & 1) ? 0 : 1; m <= L; m += 2) {
+        const s = m ? first(X[m - 1]) : i0, e = m < L ? first(X[m]) : i1 + 1;
+        if (e > s) this.a.fill(1, base + s, base + e);
       }
-      return;
     }
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const x = this.x0 + (i + 0.5) * this.res, z = this.z0 + (j + 0.5) * this.res;
-      if (pointInPoly(x, z, pts) || (pad > 0 && polyEdgeDist(x, z, pts) < pad)) this.a[j * this.w + i] = 1;
+    if (!(pad > 0)) return;
+    // 둘레에서 pad 안: 변마다 그 변 상자(+pad) 안 칸만 polyEdgeDist 와 같은 식으로 잰다 (가장 가까운 변 거리 < pad 는 어느 한 변 거리 < pad 와 같다).
+    // 예전엔 상자 안 칸마다 모든 변을 두 번(안팎, 거리) 돌았다. 이미 칠한 칸은 건너뛴다 (결과 같음)
+    for (let e = 0; e < n; e++) {
+      const [ax, az] = pts[e], [bx, bz] = pts[(e + 1) % n], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
+      const ia = Math.max(i0, Math.floor((Math.min(ax, bx) - pad - this.x0) / this.res)), ib = Math.min(i1, Math.floor((Math.max(ax, bx) + pad - this.x0) / this.res));
+      const ja = Math.max(j0, Math.floor((Math.min(az, bz) - pad - this.z0) / this.res)), jb = Math.min(j1, Math.floor((Math.max(az, bz) + pad - this.z0) / this.res));
+      for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) {
+        const k = j * this.w + i; if (this.a[k] === 1) continue;
+        const x = this.x0 + (i + 0.5) * this.res, z = this.z0 + (j + 0.5) * this.res;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
+        if (Math.hypot(x - ax - ex * t, z - az - ez * t) < pad) this.a[k] = 1;
+      }
     }
   }
   on(x, z) {
@@ -148,7 +172,12 @@ class Cover {
       const [ax, az] = pts[s - 1], [bx, bz] = pts[s], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - this.x0) / res)), i1 = Math.min(this.w - 1, Math.floor((Math.max(ax, bx) + r - this.x0) / res));
       const j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - this.z0) / res)), j1 = Math.min(this.d - 1, Math.floor((Math.max(az, bz) + r - this.z0) / res));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      // 줄마다 선에서 r 안인 띠가 걸친 x 구간만 (한 칸씩 여유. 띠 밖 칸은 아래 거리 검사에서 어차피 빠진다): 길고 비스듬한 토막이 상자 네모를 다 돌았다
+      const hw = Math.abs(ez) > 1e-6 ? Math.abs(r * Math.sqrt(LL) / ez) : 0;
+      for (let j = j0; j <= j1; j++) {
+        let ia = i0, ib = i1;
+        if (hw) { const xc = ax + (this.z0 + (j + 0.5) * res - az) * ex / ez; ia = Math.max(i0, Math.floor((xc - hw - this.x0) / res - 0.5) - 1); ib = Math.min(i1, Math.ceil((xc + hw - this.x0) / res - 0.5) + 1); }
+        for (let i = ia; i <= ib; i++) {
         const x = this.x0 + (i + 0.5) * res, z = this.z0 + (j + 0.5) * res;
         const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
         const dx = x - ax - ex * t, dz = z - az - ez * t;
@@ -156,6 +185,7 @@ class Cover {
         const k = j * this.w + i;
         if (this.id[k] === id) continue; // 같은 길이 두 번 세지 않게
         this.id[k] = id; if (this.n[k] < 255) this.n[k]++;
+        }
       }
     }
   }
@@ -197,216 +227,6 @@ function resample(pts, step) {
     p.dx = dx; p.dz = dz; p.nx = -dz * m; p.nz = dx * m;
   }
   return out;
-}
-
-// 볼록 다각형 p 에서 볼록 다각형 h 를 뺀 조각들 (볼록 다각형 목록)
-function subtractConvex(p, h) {
-  let cx = 0, cz = 0;
-  for (const [x, z] of h) { cx += x; cz += z; }
-  cx /= h.length; cz /= h.length;
-  const out = [];
-  let rem = p;
-  for (let i = 0; i < h.length && rem.length >= 3; i++) {
-    const a = h[i], b = h[(i + 1) % h.length];
-    const side = (q) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
-    const sc = side([cx, cz]) >= 0 ? 1 : -1; // 안쪽 부호
-    const cut = (poly, keepIn) => {
-      const o = [];
-      for (let j = 0; j < poly.length; j++) {
-        const u = poly[j], v = poly[(j + 1) % poly.length], su = side(u) * sc, sv = side(v) * sc;
-        const iu = keepIn ? su >= 0 : su < 0, iv = keepIn ? sv >= 0 : sv < 0;
-        if (iu) o.push(u);
-        if (iu !== iv) { const t = su / (su - sv); o.push([u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]); }
-      }
-      return o;
-    };
-    const outside = cut(rem, false);
-    if (outside.length >= 3) out.push(outside);
-    rem = cut(rem, true);
-  }
-  return out;
-}
-
-// 늘어나는 Float32 배열: 길 정점이 백만 개를 넘어 보통 배열(숫자 하나 8바이트, 늘릴 때마다 복사)로 쌓으면
-// 불러오는 동안 메모리가 순간 1GB 가까이 올라가 아이폰 사파리가 탭을 다시 띄웠다. push(x, y, z) 와 length 만 쓴다
-class F32 {
-  constructor() { this.a = new Float32Array(1 << 12); this.length = 0; }
-  push(x, y, z) {
-    if (this.length + 3 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
-    const a = this.a, n = this.length;
-    a[n] = x; a[n + 1] = y; a[n + 2] = z; this.length = n + 3;
-  }
-  take() { const r = this.a.slice(0, this.length); this.a = new Float32Array(0); return r; } // 다 쓴 뒤 한 번: 딱 맞는 배열을 주고 속 배열은 놓는다
-}
-
-export class Builder {
-  constructor(H, terrain) {
-    this.H = H; this.pos = new F32(); this.nor = new F32(); this.col = new F32(); this.pat = new F32(); this.e = 2.0;
-    this.G = { x0: terrain.x0, z0: terrain.z0, step: terrain.step, nx: terrain.nx, nz: terrain.nz };
-    // 지형 밖으로 나간 길은 깔지 않는다 (허공에 뜬다)
-    const m = 1;
-    this.inB = (x, z) => x > terrain.x0 + m && x < terrain.x0 + terrain.w - m && z > terrain.z0 + m && z < terrain.z0 + terrain.d - m;
-  }
-  // 꼭짓점마다 부르니 새 Vector3 를 만들지 않고 한 개를 다시 쓴다 (값은 Vector3.normalize 와 같은 셈: 길이로 나누기 = 1/길이 곱하기)
-  normalAt(x, z) {
-    const H = this.H, e = this.e, n = this._n || (this._n = { x: 0, y: 0, z: 0 });
-    const nx = H(x - e, z) - H(x + e, z), ny = 2 * e, nz = H(x, z - e) - H(x, z + e), k = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
-    n.x = nx * k; n.y = ny * k; n.z = nz * k;
-    return n;
-  }
-  vert(x, y, z, n, c, p) {
-    this.pos.push(x, y, z); this.nor.push(n.x, n.y, n.z); this.col.push(c.r, c.g, c.b); this.pat.push(p[0], p[1], p[2]);
-  }
-  // 띠: samples 를 따라 옆 방향 o0~o1 사이를 덮는다 (지형 굴곡은 drape 가 따른다)
-  // o0, o1: 옆 거리 (+ 는 진행 방향 오른쪽). 점마다 다르면 함수 (p) => 거리
-  strip(S, o0, o1, lift, color, pat, keep) {
-    const f0 = typeof o0 === 'function' ? o0 : () => o0, f1 = typeof o1 === 'function' ? o1 : () => o1;
-    for (let k = 0; k < S.length - 1; k++) {
-      const a = S[k], b = S[k + 1];
-      if (keep && !keep(a, b)) continue;
-      this.drape([[a, f0(a)], [b, f0(b)], [b, f1(b)], [a, f1(a)]].map(([p, t]) => [p.x + p.nx * t, p.z + p.nz * t]), lift, color, pat);
-    }
-  }
-  // 지형에 붙여 까는 볼록 다각형 ([x, z] 들, 지형 위 lift m). 지형 삼각형 경계에서 잘라 조각마다 지형과 나란히 둔다.
-  // 그냥 꼭짓점만 지형에 맞추면 가운데가 지형 굴곡보다 떠오르거나 파묻혀, 땅이 비치거나 다른 겹과 높이가 엇갈린다
-  inHole(x, z) {
-    return this.holes.some((h) => {
-      if (x < h.minx || x > h.maxx || z < h.minz || z > h.maxz) return false;
-      let sgn = 0;
-      for (let i = 0; i < h.pts.length; i++) {
-        const a = h.pts[i], b = h.pts[(i + 1) % h.pts.length], c = (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]);
-        if (c !== 0) { if (sgn && Math.sign(c) !== sgn) return false; sgn = Math.sign(c); }
-      }
-      return true;
-    });
-  }
-  drape(Q, lift, color, pat) {
-    if (this.holes?.length) {
-      let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
-      for (const [x, z] of Q) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
-      let pieces = null;
-      for (const h of this.holes) {
-        if (h.minx > maxx || h.maxx < minx || h.minz > maxz || h.maxz < minz) continue;
-        pieces = (pieces || [Q]).flatMap((pc) => subtractConvex(pc, h.pts));
-      }
-      if (pieces) { for (const pc of pieces) for (let i = 1; i + 1 < pc.length; i++) this.drapeTri([pc[0], pc[i], pc[i + 1]], lift, color, pat); return; }
-    }
-    for (let i = 1; i + 1 < Q.length; i++) this.drapeTri([Q[0], Q[i], Q[i + 1]], lift, color, pat);
-  }
-  drapeTri(T, lift, color, pat) {
-    const [A0, B0, C0] = T;
-    if (!this.inB(A0[0], A0[1]) || !this.inB(B0[0], B0[1]) || !this.inB(C0[0], C0[1])) return;
-    const { x0, z0, step } = this.G, H = this.H;
-    // 지형 삼각형 하나 안이면 그대로 (지형이 평면이라 정확하다). 칸 i, j 와 반쪽을 수 하나로 (거의 모든 세모가 여기서 끝나 배열·글자를 만들지 않는다)
-    const cell = (fx, fz) => { const i = Math.floor(fx), j = Math.floor(fz); return (i * 65536 + j) * 2 + (fx - i + fz - j > 1 ? 1 : 0); };
-    const c0 = cell((A0[0] - x0) / step, (A0[1] - z0) / step);
-    if (cell((B0[0] - x0) / step, (B0[1] - z0) / step) === c0 && cell((C0[0] - x0) / step, (C0[1] - z0) / step) === c0) {
-      return this.tri([[A0[0], H(A0[0], A0[1]) + lift, A0[1]], [B0[0], H(B0[0], B0[1]) + lift, B0[1]], [C0[0], H(C0[0], C0[1]) + lift, C0[1]]], color, pat);
-    }
-    const g = T.map(([x, z]) => [(x - x0) / step, (z - z0) / step]);
-    const Y = T.map(([x, z]) => H(x, z) + lift);
-    const emit = (P) => this.tri(P.map(([x, z], k) => [x, Y[k] ?? H(x, z) + lift, z]), color, pat);
-    // 지형 칸, 대각선(b-c)으로 잘라 조각을 모은다
-    const clip = (poly, f) => {
-      const out = [];
-      for (let k = 0; k < poly.length; k++) {
-        const a = poly[k], b = poly[(k + 1) % poly.length], fa = f(a), fb = f(b);
-        if (fa >= 0) out.push(a);
-        if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-      }
-      return out;
-    };
-    const pieces = [];
-    const i0 = Math.floor(Math.min(g[0][0], g[1][0], g[2][0])), i1 = Math.floor(Math.max(g[0][0], g[1][0], g[2][0]));
-    const j0 = Math.floor(Math.min(g[0][1], g[1][1], g[2][1])), j1 = Math.floor(Math.max(g[0][1], g[1][1], g[2][1]));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      let q = clip(g, (p) => p[0] - i); if (q.length < 3) continue;
-      q = clip(q, (p) => i + 1 - p[0]); if (q.length < 3) continue;
-      q = clip(q, (p) => p[1] - j); if (q.length < 3) continue;
-      q = clip(q, (p) => j + 1 - p[1]); if (q.length < 3) continue;
-      for (const sd of [1, -1]) {
-        const h = clip(q, (p) => sd * (1 - (p[0] - i) - (p[1] - j)));
-        if (h.length >= 3) pieces.push(h.map(([fx, fz]) => [x0 + fx * step, z0 + fz * step]));
-      }
-    }
-    // 조각 꼭짓점이 원래 삼각형 면에서 1mm 안이면 자를 필요가 없다
-    const [A, B, C] = T, den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
-    let flat = Math.abs(den) > 1e-9;
-    for (const pc of pieces) for (const [x, z] of pc) {
-      if (!flat) break;
-      const l1 = ((B[1] - C[1]) * (x - C[0]) + (C[0] - B[0]) * (z - C[1])) / den, l2 = ((C[1] - A[1]) * (x - C[0]) + (A[0] - C[0]) * (z - C[1])) / den;
-      if (Math.abs(l1 * Y[0] + l2 * Y[1] + (1 - l1 - l2) * Y[2] - H(x, z) - lift) > 0.001) flat = false;
-    }
-    if (flat) return emit(T);
-    for (const pc of pieces) for (let k = 1; k + 1 < pc.length; k++) {
-      const P = [pc[0], pc[k], pc[k + 1]];
-      if (Math.abs((P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[1][1] - P[0][1]) * (P[2][0] - P[0][0])) < 1e-6) continue; // 쪼가리
-      this.tri(P.map(([x, z]) => [x, H(x, z) + lift, z]), color, pat);
-    }
-  }
-  quad(P, color, pat, normal) {
-    if (!P.every((p) => this.inB(p[0], p[2]))) return;
-    // 윗면이 위를 보게 감는다
-    const ux = P[1][0] - P[0][0], uz = P[1][2] - P[0][2], vx = P[3][0] - P[0][0], vz = P[3][2] - P[0][2];
-    const up = uz * vx - ux * vz > 0;
-    const order = up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-    for (const i of order) { const p = P[i]; this.vert(p[0], p[1], p[2], normal || this.normalAt(p[0], p[2]), color, pat); }
-  }
-  // 세운 면 (경계석 옆면, 계단 챌판): 양면. 법선은 모양에서 구한다
-  wall(A, B, y0a, y1a, y0b, y1b, color) {
-    if (!this.inB(A[0], A[1]) || !this.inB(B[0], B[1])) return;
-    if (this.holes?.length && this.inHole((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) return; // 경사로 구멍 안 경계석
-    const ex = B[0] - A[0], ez = B[1] - A[1], L = Math.hypot(ex, ez) || 1;
-    const n = new THREE.Vector3(-ez / L, 0, ex / L), m = n.clone().negate();
-    const P = [[A[0], y0a, A[1]], [B[0], y0b, B[1]], [B[0], y1b, B[1]], [A[0], y1a, A[1]]];
-    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i][0], P[i][1], P[i][2], n, color, [0, 0, 0]);
-    for (const i of [0, 2, 1, 0, 3, 2]) this.vert(P[i][0], P[i][1], P[i][2], m, color, [0, 0, 0]);
-  }
-  tri(P, color, pat) {
-    if (!P.every((p) => this.inB(p[0], p[2]))) return;
-    const ux = P[1][0] - P[0][0], uz = P[1][2] - P[0][2], vx = P[2][0] - P[0][0], vz = P[2][2] - P[0][2];
-    const order = uz * vx - ux * vz > 0 ? [0, 1, 2] : [0, 2, 1];
-    for (const i of order) { const p = P[i]; this.vert(p[0], p[1], p[2], this.normalAt(p[0], p[2]), color, pat); }
-  }
-  // 면(광장, 앞마당): 2.5m 칸으로 잘라 지형을 따라 깐다
-  // holes: 빼낼 볼록 다각형 목록 (예: 주차장 삼각형). 그 안은 깔지 않는다 (같은 높이 다른 면과 겹치지 않게)
-  polygon(pts, lift, color, pat, cell = 2.5, holes = null) {
-    let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
-    for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
-    const clip = (poly, axis, v, keepLess) => {
-      const out = [];
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i], b = poly[(i + 1) % poly.length];
-        const ia = keepLess ? a[axis] <= v : a[axis] >= v, ib = keepLess ? b[axis] <= v : b[axis] >= v;
-        if (ia) out.push(a);
-        if (ia !== ib) { const t = (v - a[axis]) / (b[axis] - a[axis]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-      }
-      return out;
-    };
-    for (let x = Math.floor(minx / cell) * cell; x < maxx; x += cell) for (let z = Math.floor(minz / cell) * cell; z < maxz; z += cell) {
-      let q = clip(pts, 0, x, false); if (q.length < 3) continue;
-      q = clip(q, 0, x + cell, true); if (q.length < 3) continue;
-      q = clip(q, 1, z, false); if (q.length < 3) continue;
-      q = clip(q, 1, z + cell, true); if (q.length < 3) continue;
-      let tris;
-      try { tris = THREE.ShapeUtils.triangulateShape(q.map(([a, b]) => new THREE.Vector2(a, b)), []); } catch (e) { continue; }
-      const hs = [...(holes || []), ...(this.holes || [])].filter((h) => h.maxx > x && h.minx < x + cell && h.maxz > z && h.minz < z + cell); // this.holes: 경사로 구멍, 길을 빼는 올린 마당 (levels.js cutPaths)
-      for (const t of tris) {
-        let pieces = [t.map((i) => q[i])];
-        for (const h of hs) pieces = pieces.flatMap((pc) => subtractConvex(pc, h.pts));
-        for (const pc of pieces) for (let k = 1; k + 1 < pc.length; k++) this.drapeTri([pc[0], pc[k], pc[k + 1]], lift, color, pat);
-      }
-    }
-  }
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos.take(), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.take(), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(this.col.take(), 3));
-    g.setAttribute('pat', new THREE.BufferAttribute(this.pat.take(), 3));
-    g.computeBoundingSphere();
-    return g;
-  }
 }
 
 export function pavedMaterial(paver, detail, opts, offset, snowU) {
@@ -541,12 +361,23 @@ const ROAD_MARKS = [{ arrow: true, x: -193.3, z: -147.6, dx: 0.021, dz: 1, len: 
   // gl: 갈림목 길잡이 선 (꼭짓점 목록, 노란 테두리 안 토막만). 같은 갈림목 V-World z19 (빛·대비 올려 본 판 scratchpad gj_zoom.jpg):
   //   분홍 노면색깔유도선 (실선 폭 0.45m, 북동 차로에서 들어와 남쪽 차도로) 과 흰 점선 둘 (서쪽 긴 줄, 분홍 왼쪽 줄)
   { gl: [[-516.6, -49.0], [-517.4, -46.9], [-517.9, -42.6], [-517.7, -37.6], [-517.1, -33.3], [-515.9, -28.3], [-514.5, -24.0], [-513.1, -19.7]], col: 'pink', w: 0.45 },
+  // 분홍 유도선 테두리 밖 토막 (항공 vw_cgs: 테두리 북쪽 가에서 북북동으로 12m, 흰 차로 점선 오른쪽에 붙어 북쪽 횡단보도 앞에서 끝남)
+  { gl: [[-513.84, -21.97], [-513.1, -19.7], [-511.9, -16.4], [-510.6, -13.9], [-509.4, -12.0], [-508.4, -10.6]], col: 'pink', w: 0.45, free: true },
   { gl: [[-528.43, -53.29], [-527.36, -47.57], [-526.79, -41.14], [-526.86, -36.14], [-527.71, -31.5], [-529.14, -27.93], [-530.57, -25.43]], dash: [0.9, 0.9] },
   { gl: [[-527.0, -53.86], [-524.5, -52.57], [-522.0, -51.29], [-520.0, -49.71], [-519.0, -47.21], [-518.93, -42.57], [-519.07, -37.57], [-518.86, -32.57], [-518.21, -28.29], [-517.36, -24.71]], dash: [0.9, 0.9] },
   // (남쪽 가 서쪽 길 → 남쪽 길 굽은 점선은 테두리 밖인데 게임은 그 자리에 보행섬 끝이 3 ~ 4m 북쪽으로 나와 있어 긋지 않았다)
   // 청량리역 고가 서쪽 끝 갈림목 (판 위): 같은 꼴 빗금 테두리인데 항공사진 빛은 흰색 (노란 기 (r+g)/2 - b 가 3 ~ 8, 정문 노란 테두리는 22, 흰 횡단보도와 같은 밝기).
   //   V-World z19 로 잰 네 모서리를 평행사변형으로 고르고, 판이 땅에서 6 ~ 7m 라 항공이 3.5m 북쪽으로 찍힌 것을 되돌림 (서쪽 정지선은 3m)
   { ybox: [[-846.3, 174.5], [-823.9, 188.1], [-831.1, 200.5], [-853.5, 186.9]], col: 'paint' },
+  //   테두리 안 흰 점선 (항공사진, 같은 3.5m 되돌림): 서쪽 차로에서 동쪽 차로로 가는 길잡이 줄 하나 (테두리 안만),
+  //   남쪽 진입로(decks.js 갈래 판)로 굽는 줄 둘 — 서쪽 머리에서 남쪽으로, 동쪽 차로에서 남서쪽으로. 둘 다 테두리 밖 진입로 가운데(-847.6, 204.4)에서 만난다 (free: 테두리 밖도 긋는다)
+  { gl: [[-849.5, 179.75], [-841.38, 183.81], [-833.88, 187.56], [-827.0, 191.6], [-821.4, 196.0]], dash: [1.0, 1.0] },
+  { gl: [[-849.5, 179.75], [-848.56, 182.9], [-847.6, 186.6], [-846.7, 190.4], [-846.7, 194.75], [-847.0, 198.5], [-847.3, 202.25], [-847.6, 204.4]], dash: [1.0, 1.0], free: true },
+  // 남쪽 역 진입로 (decks.js 갈래 판) 어귀: 항공사진 노란 가운데 겹선 (테두리 남쪽 4m 에서 남남서로 23.5m, 끝에서 흰 점선 굽은 줄로 바뀜)과
+  //   북쪽 가는 차로(3차로, 폭 9.1m)의 정지선 (테두리 남쪽 가에서 5 ~ 8m). 차로 화살표는 꼴(직진·좌회전)을 못 읽어 넣지 않았다. 같은 3.5m 되돌림
+  { yline: [[-847.69, 204.9], [-853.94, 214.9], [-860.19, 224.9]] },
+  { stop: true, x: -843.47, z: 207.22, dx: 0.53, dz: -0.848, o0: -4.55, o1: 4.55 },
+  { gl: [[-828.56, 195.4], [-830.75, 196.0], [-834.5, 197.25], [-838.25, 198.5], [-841.4, 200.1], [-843.9, 201.6], [-846.4, 203.2], [-847.6, 204.4]], dash: [1.0, 1.0], free: true },
 ];
 // 노면 속도 글씨 (아래 ROAD_TEXT 그리기): V-World z19 항공사진에서 본 흰 "50" (안전속도 5030). at = 항공에서 잰 글씨 가운데
 const ROAD_TEXT = [
@@ -590,9 +421,11 @@ function straighten(P, closed, deg = 12, tol = 0.8) {
   return Q;
 }
 
-export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [], deckAt = null }) {
-  const H0 = meshHeight(terrain), DB = deckAt && deckAt.box; // 차도 다리 판 위는 판 높이 (decks.js). DB: 모든 판을 두른 네모 (밖이면 판을 묻지 않는다)
-  const H = !deckAt ? H0 : DB ? (x, z) => (x < DB[0] || x > DB[1] || z < DB[2] || z > DB[3] ? H0(x, z) : deckAt(x, z) ?? H0(x, z)) : (x, z) => deckAt(x, z) ?? H0(x, z);
+export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU, isBlocked, entrances = [], keepOut = [], holes = [], deckAt = null, revisit = null }) {
+  const { H, H0 } = pathHeights(terrain, deckAt); // 차도 다리 판 위는 판 높이 (decks.js), 판을 두른 네모 밖은 땅 높이
+  // 길 깔기 일꾼: 세모 쌓기(지형에 붙여 자르기, 높이·법선 재기)가 이 함수 시간의 절반 넘게 걸려, 여기서는 부름만 적고(DrapeRec) 일꾼이 쌓는다.
+  // 그동안 화면 쪽은 나머지 세상을 짓는다. 일꾼을 못 쓰면(오래된 브라우저) 예전처럼 여기서 바로 쌓는다
+  const W = startWorker();
   const step = opts.low ? 2.5 : 1.5;
   // under: 차도 다리 판 밑을 지나는 길 (world.js ROAD_FIX). 판 위 높이(H)가 아니라 땅 높이(H0)로 깔고, 판 밑 토막은 차도 덮개(carC)에서 빼
   // 판 위 보도·차선이 이 길에 막혀 끊기지 않게 한다 (청량리역 고가 밑 남북 service 길이 판 위에 아스팔트 띠로 올라와 남쪽 붉은 보도를 끊었다)
@@ -604,7 +437,10 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     return runs;
   };
   // 층: 면(광장, 주차장) < 보도 < 차도 < 선. 겹치면 위층이 이긴다
-  const base = new Builder(H, terrain), ground = new Builder(H, terrain), road = new Builder(H, terrain), lines = new Builder(H, terrain);
+  // 일꾼마다 제 몫(SPLIT)의 줄을 따로 적는다: 쌓기(면·보도·차도·선)는 서로 상관없이 제 부름 순서만 지키면 된다. 줄을 복사하지 않고 옮겨 보낸다
+  const streams = W && SPLIT.map(() => newDrapeStream()), share = [];
+  SPLIT.forEach((ids, k) => { for (const id of ids) share[id] = k; });
+  const [base, ground, road, lines] = [0, 1, 2, 3].map((i) => (W ? new DrapeRec(streams[share[i]], i, [H, H0]) : new Builder(H, terrain)));
   // 지형을 그리지 않는 구멍(지하 주차장 경사로)에는 아무것도 깔지 않는다 (경사로 바닥은 garage.js 가 깐다)
   const HB = holes.map((pts) => ({ pts, minx: Math.min(...pts.map((p) => p[0])), maxx: Math.max(...pts.map((p) => p[0])), minz: Math.min(...pts.map((p) => p[1])), maxz: Math.max(...pts.map((p) => p[1])) }));
   for (const b of [base, ground, road, lines]) b.holes = HB;
@@ -638,7 +474,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   // 차도 옆 4.5m 띠: 이 안을 따라가는 인도는 흰 보도블록, 잔디 사이나 건물 가까이 난 길은 붉은 벽돌 (사용자 2026-12)
   const nearCar = new Raster(terrain, 1);
   for (const r of roads) if (car[r.t] && !aisle(r)) nearCar.line(r.pts, widthOf(r) / 2 + 4.5);
-  const lots = data.areas.filter((a) => a.t === 'amenity=parking');
+  const lots = data.areas.filter((a) => a.t === 'amenity=parking'), lotBox = lots.map((a) => polyBox(a.pts)); // lotBox: 주차장 상자 (lotOf 거르기)
   const dirtYards = data.areas.filter((a) => a.t === 'area:dirt'); // 흙 공터 (lots.js dirt: OSM 주차장이 실제로는 맨흙)
   for (const a of lots) lotR.poly(a.pts);
   // 띠 조각 가운데 (옆으로 o 만큼)
@@ -885,6 +721,14 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const islands = (data.islands || []).map((I) => I.pts).map((pts) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } return { pts, a, b, c, d }; });
   for (const I of data.islands || []) for (const f of I.flares || []) filR.poly(f.pts, 0.35);
   const fills = (data.islands || []).flatMap((I) => (I.flares || []).filter((f) => !f.edge).map((f) => f.pts)); // 차로 사이 틈 채움: 모서리 호 경계석도 두지 않는다
+  // 길 꺾은선 상자가 점 p 의 ±61m 네모와 겹치나: 안 겹치면 어느 꼭짓점도 ±60m 안일 수 없다 (모서리 호 경계석의 near 고르기, 결과 같음).
+  // 모서리 호마다 1,556 개 길의 꼭짓점을 다 훑었다. 토막도 점에서 h 넘게 떨어진 상자면 거리 셈(Math.hypot)을 건너뛴다
+  //   RB: roads[i] 상자 (처음 물을 때 한 번 잰다. 길이가 모자라면 undefined 비교가 거짓이라 거르지 않는다)
+  let RB = null;
+  const near61 = (i, p) => {
+    if (!RB) { RB = new Float64Array(roads.length * 4); roads.forEach((o, j) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const [x, z] of o.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } RB[4 * j] = a; RB[4 * j + 1] = b; RB[4 * j + 2] = c; RB[4 * j + 3] = d; }); }
+    const k = 4 * i; return !(RB[k] > p[0] + 61 || RB[k + 1] < p[0] - 61 || RB[k + 2] > p[1] + 61 || RB[k + 3] < p[1] - 61);
+  };
   const onIsland = (x, z) => islands.some((I) => x > I.a - 0.5 && x < I.b + 0.5 && z > I.c - 0.5 && z < I.d + 0.5 && (pointInPoly(x, z, I.pts) || polyEdgeDist(x, z, I.pts) < 0.4));
   {
     const nodes = new Map(), kf = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
@@ -943,8 +787,8 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         filR.poly(poly, 0.35);
         if (!hasCurb(A.r) && !hasCurb(B.r)) continue;
         // 호가 다른 차도(갈래가 아닌 길) 아스팔트나 섬을 지나가는 곳은 경계석을 두지 않는다 (로터리 갈래가 촘촘한 곳)
-        const near = roads.filter((o) => o !== A.r && o !== B.r && car[o.t] && o.pts.some(([x, z]) => Math.abs(x - p[0]) < 60 && Math.abs(z - p[1]) < 60));
-        const onOther = (x, z) => onIsland(x, z) || fills.some((P) => pointInPoly(x, z, P)) || near.some((o) => { const h = widthOf(o) / 2 - 0.05; for (let i = 1; i < o.pts.length; i++) { const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)); if (Math.hypot(x - ax - ex * t, z - az - ez * t) < h) return true; } return false; });
+        const near = roads.filter((o, i) => o !== A.r && o !== B.r && car[o.t] && near61(i, p) && o.pts.some(([x, z]) => Math.abs(x - p[0]) < 60 && Math.abs(z - p[1]) < 60));
+        const onOther = (x, z) => onIsland(x, z) || fills.some((P) => pointInPoly(x, z, P)) || near.some((o) => { const h = widthOf(o) / 2 - 0.05; for (let i = 1; i < o.pts.length; i++) { const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i]; if (x < Math.min(ax, bx) - h - 1e-6 || x > Math.max(ax, bx) + h + 1e-6 || z < Math.min(az, bz) - h - 1e-6 || z > Math.max(az, bz) + h + 1e-6) continue; const ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL)); if (Math.hypot(x - ax - ex * t, z - az - ez * t) < h) return true; } return false; });
         // 호를 따라 경계석 (안쪽 R - curbW ~ R), 윗면과 양 옆면
         for (let k = 0; k < n; k++) {
           const [c0, s0] = arc[k], [c1, s1] = arc[k + 1];
@@ -1039,9 +883,12 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   const wbs = walks.map((wk) => bb(wk.pts));
   const done = [], zebra = [], signals = [], diamonds = []; // signals: 큰길 횡단보도 신호등 자리 (signals.js, traffic.js)
   // 다른 차도가 이 점을 지나가나 (끝나는 길이면 괜찮다: 골목 입구 앞 횡단보도)
+  // 차도 꼭짓점 상자(+h)에서 벗어난 점은 어느 토막에서도 h 안이 아니라 그 차도는 거짓이다: 상자만 보고 넘긴다 (같은 답)
+  const ptsBox = new WeakMap(), boxOfPts = (P) => { let b = ptsBox.get(P); if (!b) ptsBox.set(P, (b = bb(P))); return b; };
   const throughOther = (cr, P) => cars.some((o) => {
     if (o === cr) return false;
     const h = widthOf(o) / 2 + 0.5, e0 = o.pts[0], e1 = o.pts[o.pts.length - 1];
+    const ob = boxOfPts(o.pts); if (P[0] < ob[0] - h - 1e-6 || P[0] > ob[1] + h + 1e-6 || P[1] < ob[2] - h - 1e-6 || P[1] > ob[3] + h + 1e-6) return false;
     if (Math.hypot(e0[0] - P[0], e0[1] - P[1]) < h + 2.5 || Math.hypot(e1[0] - P[0], e1[1] - P[1]) < h + 2.5) return false;
     for (let i = 1; i < o.pts.length; i++) {
       const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
@@ -1064,10 +911,14 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     }
   };
   let crossings = 0;
+  // 보행로 상자를 32m 칸 색인에 넣어 차도 상자와 같은 칸에 걸친 보행로만, 원래 번호 차례대로 본다 (상자가 안 겹치는 보행로는 아래에서 바로 돌아갔다. 같은 답)
+  const WG = 32, wGrid = new Map();
+  wbs.forEach((b, wi) => { for (let i = Math.floor(b[0] / WG); i <= Math.floor(b[1] / WG); i++) for (let j = Math.floor(b[2] / WG); j <= Math.floor(b[3] / WG); j++) { const k = i * 100003 + j; let L = wGrid.get(k); if (!L) wGrid.set(k, (L = [])); L.push(wi); } });
   for (const cr of cars) {
-    const w = widthOf(cr), cb = bb(cr.pts);
-    walks.forEach((wk, wi) => {
-      const wb = wbs[wi];
+    const w = widthOf(cr), cb = bb(cr.pts), wNear = new Set();
+    for (let i = Math.floor(cb[0] / WG); i <= Math.floor(cb[1] / WG); i++) for (let j = Math.floor(cb[2] / WG); j <= Math.floor(cb[3] / WG); j++) for (const wi of wGrid.get(i * 100003 + j) || []) wNear.add(wi);
+    [...wNear].sort((a, b) => a - b).forEach((wi) => {
+      const wk = walks[wi], wb = wbs[wi];
       if (wb[1] < cb[0] || wb[0] > cb[1] || wb[3] < cb[2] || wb[2] > cb[3]) return;
       for (let i = 1; i < cr.pts.length; i++) for (let j = 1; j < wk.pts.length; j++) {
         const X = segX(cr.pts[i - 1], cr.pts[i], wk.pts[j - 1], wk.pts[j]);
@@ -1109,7 +960,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const YB = ROAD_MARKS.filter((m) => m.ybox).map((m) => m.ybox);
     for (const m of ROAD_MARKS) if (m.gl) {
       const S = resample(m.gl, 0.3), hw = (m.w || 0.15) / 2;
-      const keep = (a, b) => YB.some((P) => pointInPoly((a.x + b.x) / 2, (a.z + b.z) / 2, P)) && (!m.dash || ((a.s + b.s) / 2) % (m.dash[0] + m.dash[1]) < m.dash[0]);
+      const keep = (a, b) => (m.free || YB.some((P) => pointInPoly((a.x + b.x) / 2, (a.z + b.z) / 2, P))) && (!m.dash || ((a.s + b.s) / 2) % (m.dash[0] + m.dash[1]) < m.dash[0]);
       lines.strip(S, -hw, hw, LIFT.line, m.col === 'pink' ? C.pink : C.paint, NONE, keep);
     }
   }
@@ -1198,6 +1049,13 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     const lenOf = (P) => { let L = lenMemo.get(P); if (L === undefined) { L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); lenMemo.set(P, L); } return L; };
     const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6;
     let carByName = null, carAll = null;
+    // 길 끝마다 맞닿는 차도 후보(원래 목록 차례 그대로)를 한 번만 고른다: 같은 길 끝을 마름모 찾기가 수백 번 물으며 그때마다 모든 차도 끝을 쟀다 (같은 답)
+    const candMemo = new WeakMap();
+    const candOf = (r, list, side, end) => {
+      let m = candMemo.get(r);
+      if (!m || m.pts !== r.pts) candMemo.set(r, (m = { pts: r.pts }));
+      return m[side] ||= list.filter((q) => q !== r && (near(q.pts[0], end) || near(q.pts[q.pts.length - 1], end)));
+    };
     const along = (r, sAt, flip, depth = 0) => {
       const L = lenOf(r.pts);
       if (sAt >= 0 && sAt <= L) { const p = pointAt(r.pts, sAt); return p && { p, r, flip }; }
@@ -1208,7 +1066,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
         carByName = new Map(); carAll = [];
         for (const q of data.roads) { if (q.area || !car[q.t] || q.pts.length < 2) continue; carAll.push(q); if (!carByName.has(q.name)) carByName.set(q.name, []); carByName.get(q.name).push(q); }
       }
-      for (const q of r.name ? carByName.get(r.name) || [] : carAll) {
+      for (const q of candOf(r, r.name ? carByName.get(r.name) || [] : carAll, sAt < 0 ? 'a' : 'b', end)) {
         if (q === r) continue;
         if (!near(q.pts[0], end) && !near(q.pts[q.pts.length - 1], end)) continue;
         const Lq = lenOf(q.pts);
@@ -1303,10 +1161,27 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
   }
 
   // 4) 차선: 교차로(다른 차도 위), 모서리, 주차장 안, 횡단보도는 비운다
-  const onZebra = (x, z) => zebra.some((c) => { const ex = x - c.x, ez = z - c.z, a = ex * c.dx + ez * c.dz, b = -ex * c.dz + ez * c.dx; return Math.abs(a) < c.half + 0.9 && Math.abs(b) < c.w / 2 + 0.6; });
+  const zebraHit = (c, x, z) => { const ex = x - c.x, ez = z - c.z, a = ex * c.dx + ez * c.dz, b = -ex * c.dz + ez * c.dx; return Math.abs(a) < c.half + 0.9 && Math.abs(b) < c.w / 2 + 0.6; };
+  // 횡단보도마다 닿는 점은 가운데에서 hypot(가로 한계, 세로 한계) / 방향 길이 안이다: 그 상자를 8m 칸 색인에 넣고 점이 든 칸의 것만 본다
+  // (같은 식, "있나" 묻기라 차례는 상관없다. 방향 길이가 0 인 것은 늘 본다. 차선 토막마다 모든 횡단보도를 돌았다)
+  let zIdx = null, zAll = null, zN = -1;
+  const onZebra = (x, z) => {
+    if (zN !== zebra.length) {
+      zN = zebra.length; zIdx = new Map(); zAll = [];
+      for (const c of zebra) {
+        const rad = Math.hypot(c.half + 0.9, c.w / 2 + 0.6) / Math.hypot(c.dx, c.dz) + 1e-6;
+        if (!Number.isFinite(rad)) { zAll.push(c); continue; }
+        for (let i = Math.floor((c.x - rad) / 8); i <= Math.floor((c.x + rad) / 8); i++) for (let j = Math.floor((c.z - rad) / 8); j <= Math.floor((c.z + rad) / 8); j++) {
+          const k = i * 100003 + j; let L = zIdx.get(k); if (!L) zIdx.set(k, (L = [])); L.push(c);
+        }
+      }
+    }
+    const L = zIdx.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8));
+    return (!!L && L.some((c) => zebraHit(c, x, z))) || zAll.some((c) => zebraHit(c, x, z));
+  };
   const dashed = (len, gap) => (a, b) => ((a.s + b.s) / 2) % (len + gap) < len;
   // 정차금지 노란 테두리(ROAD_MARKS ybox) 안은 차선을 긋지 않는다 (항공사진: 테두리 안엔 가운데선·차선 없이 갈림 길잡이 점선만)
-  const YBOX = ROAD_MARKS.filter((m) => m.ybox).map((m) => m.ybox), inYBox = (x, z) => YBOX.some((P) => pointInPoly(x, z, P));
+  const YBOX = ROAD_MARKS.filter((m) => m.ybox).map((m) => m.ybox), YB = YBOX.map(polyBox), inYBox = (x, z) => YBOX.some((P, k) => inBox(YB[k], x, z) && pointInPoly(x, z, P));
   for (const r of roads) {
     if (!car[r.t] || aisle(r)) continue;
     const w = widthOf(r), campus = campusOf.get(r), id = idOf.get(r);
@@ -1413,7 +1288,7 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const q of taken.get(key(i + di, j + dj)) || []) if (!apart(q, Bx)) return true;
     return false;
   };
-  const lotOf = (x, z) => lots.find((a) => pointInPoly(x, z, a.pts));
+  const lotOf = (x, z) => lots.find((a, k) => inBox(lotBox[k], x, z) && pointInPoly(x, z, a.pts));
   // 칸 하나: 통로 쪽 가장자리 가운데 (ox, oz), 통로 방향 (ux, uz), 안쪽 방향 (nx, nz), 폭 sw (lots.js 줄은 항공사진 칸 폭, 2.3m 인 곳도 있다)
   const tryStall = (ox, oz, ux, uz, nx, nz, selfId, lot, sw = SW, fill) => {
     const P = (a, b) => [ox + ux * a + nx * b, oz + uz * a + nz * b];
@@ -1523,30 +1398,100 @@ export function buildPaths(data, terrain, opts, { paver, detail, inCampus, snowU
 
   // 6) 틈 메우기: 포장 면 사이에 남은 폭 1.6m 이하 잔디 띠 (차도와 인도, 인도와 건물 둘레 포장 사이 …)는 옆 포장으로 메운다.
   //    실제로는 경계석에 보도가 바로 붙고 건물 둘레 포장이 보도까지 이어진다 (사용자 2026-12: 곳곳에 잔디가 삐져나옴)
-  const gapFill = fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curbW, lots, islands: data.islands || [], fillets: filR, entrances, keepOut, inCampus });
-  {
-    const look = { [K.car]: [C.asphalt, ASPH], [K.white]: [C.white, SLAB], [K.brick]: [C.brick, BRICK], [K.slab]: [C.slab, SLAB], [K.apron]: [apronC, SLAB], [K.lot]: [C.lot, ASPH], [K.walk]: [C.walk, SLAB], [K.island]: [C.island, SLAB] };
-    for (const [x0, z0, x1, z1, k] of gapFill.rects) base.drape([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], LIFT.fill, ...look[k]);
-    for (let t = 0; t < gapFill.tris.length; t += 2) base.drape(gapFill.tris[t], LIFT.fill, ...look[gapFill.tris[t + 1]]);
+  //    다시 찾을 때는 브라우저에 담아 둔 결과를 쓴다 (revisit.js: 코드·자료가 같으면 값도 같다)
+  const gapArgs = { roads, car, walkT, walkKind, K, widthOf, hasCurb, curbW, lots, islands: data.islands || [], fillets: filR, entrances, keepOut, inCampus };
+  //    일꾼이 있으면 격자만 여기서 칠하고 메움 셈과 깔기는 면(base) 일꾼이 한다 (gapJob: 면 쌓기 맨 끝에 깐다, 칸 목록은 먼저 돌려준다)
+  const look = { [K.car]: [C.asphalt, ASPH], [K.white]: [C.white, SLAB], [K.brick]: [C.brick, BRICK], [K.slab]: [C.slab, SLAB], [K.apron]: [apronC, SLAB], [K.lot]: [C.lot, ASPH], [K.walk]: [C.walk, SLAB], [K.island]: [C.island, SLAB] };
+  const cachedGaps = revisit ? revisit.take('fillGaps', unpackGaps) : undefined;
+  let gapFill = cachedGaps, gapJob = null;
+  if (!gapFill && W) {
+    const plainLook = {};
+    for (const [k, [c, p]] of Object.entries(look)) plainLook[k] = [{ r: c.r, g: c.g, b: c.b }, p];
+    gapJob = { ...gapRaster(data, gapArgs), K, id: 0, lift: LIFT.fill, look: plainLook };
+  } else if (!gapFill) gapFill = fillGaps(data, gapArgs);
+  if (gapFill) {
+    gapDrapes(base, gapFill, look, LIFT.fill);
+    if (!cachedGaps && revisit) revisit.put('fillGaps', () => packGaps(gapFill));
   }
 
   const group = new THREE.Group();
   const add = (B, offset, order, name) => {
-    const m = new THREE.Mesh(B.geometry(), pavedMaterial(paver, detail, opts, offset, snowU));
+    const m = new THREE.Mesh(W ? new THREE.BufferGeometry() : B.geometry(), pavedMaterial(paver, detail, opts, offset, snowU)); // 일꾼: 세모는 다 쌓이면 넣는다
     m.receiveShadow = opts.shadows; m.renderOrder = order; m.name = name;
     group.add(m);
+    return m;
   };
-  add(base, -1, 0, '면'); add(ground, -2, 0, '보도'); add(road, -3, 0, '차도'); add(lines, -5, 1, '선');
+  const meshes = [add(base, -1, 0, '면'), add(ground, -2, 0, '보도'), add(road, -3, 0, '차도'), add(lines, -5, 1, '선')];
   // zebra, walkOn, carOn: 횡단보도 진입부 점자블록 (tactile.js)
-  return { group, crossings, signals, diamonds, stalls, gapCells: gapFill.cells, fillets: filR, zebra, walkOn: (x, z) => walkC.any(x, z) || areaR.on(x, z), carOn: (x, z) => carC.any(x, z), tris: (ground.pos.length + road.pos.length + lines.pos.length + base.pos.length) / 9 };
+  // gapCells: 메운 칸 (landscape.js 가 관목을 피한다). 일꾼이 메움을 셈하면 gapsReady 가 풀릴 때 채운다 (world.js 가 나무 심기 전에 기다린다)
+  const res = { group, crossings, signals, diamonds, stalls, gapCells: gapFill ? gapFill.cells : null, gapsReady: Promise.resolve(), fillets: filR, zebra, walkOn: (x, z) => walkC.any(x, z) || areaR.on(x, z), carOn: (x, z) => carC.any(x, z), tris: 0 };
+  const count = () => { res.tris = meshes.reduce((t, m) => t + (m.geometry.attributes.position?.count || 0), 0) / 3; };
+  if (!W) { count(); res.ready = Promise.resolve(); return res; }
+  let gapsGot = null, gapsDone = null;
+  if (gapJob) res.gapsReady = new Promise((resolve) => { gapsDone = resolve; });
+  const gotGaps = (g, packed) => {
+    if (gapsGot) return; gapsGot = g; res.gapCells = g.cells; gapsDone();
+    if (revisit) revisit.put('fillGaps', () => packed || packGaps(g));
+  };
+  // ready: 일꾼들이 쌓은 배열을 메시에 넣으면 풀린다 (world.js 가 첫 화면 전에 기다린다). 일꾼 셋이 나눠 쌓는다 (SPLIT).
+  // 모듈을 다 부른 일꾼에게는 줄을 옮겨 보낸다 (복사 없이). 아직 못 떴으면 복사해 보내고 여기 남겨, 일꾼이 실패하면 남은 줄로 여기서 쌓는다
+  const outs = [], T = terrain, base0 = { terrain: { x0: T.x0, z0: T.z0, step: T.step, nx: T.nx, nz: T.nz, w: T.w, d: T.d, h: T.h }, decks: deckAt?.state ? deckAt.state() : null };
+  res.ready = Promise.all(W.map((Wk, k) => new Promise((resolve) => {
+    const ids = SPLIT[k], n = streams[k].n, S = streams[k].a, keep = Wk.ready ? null : S, gap = gapJob && ids.includes(gapJob.id) ? gapJob : null;
+    const arg = { H, H0, terrain, n, after: gap && ((bs) => { if (!gapsGot) gotGaps(gapsFrom(gap)); gapDrapes(bs[gap.id], gapsGot, gap.look, gap.lift); }) };
+    // 먼저 끝난 일꾼의 배열은 받는 대로 지오메트리로 만든다 (경계 구 셈이 오래 걸린다): 화면 쪽이 남은 일꾼을 기다리는 동안 해 둔다
+    const finish = (arrs) => { ids.forEach((id, j) => { outs[id] = arrs[j] && geometryOf(arrs[j]); }); resolve(); }; // 줄이 없어 못 깐 층은 null
+    const local = (why, L) => { console.warn('길 깔기 일꾼 실패, 화면 쪽에서 쌓는다:', why); finish(replayHere(L, ids, arg)); };
+    Wk.onmessage = (e) => {
+      if (e.data.ready) return;
+      if (e.data.gaps) { gotGaps(unpackGaps(e.data.gaps), e.data.gaps); return; }
+      Wk.terminate();
+      if (e.data.error) local(e.data.error, new Float64Array(e.data.stream)); else finish(e.data.out);
+    };
+    Wk.onerror = (e) => { e.preventDefault?.(); Wk.terminate(); local(e.message || 'worker error', keep); }; // 줄을 보낸 뒤 못 떴다 (보내기 전 실패는 startWorker 가 거른다)
+    const msg = { ...base0, stream: S.buffer, n, ids, gap }; // gap: 격자는 복사해 보낸다 (일꾼이 실패하면 여기서 셈)
+    if (Wk.ready) Wk.postMessage(msg, [S.buffer]); else Wk.postMessage(msg);
+  }))).then(() => { meshes.forEach((m, i) => { if (outs[i]) m.geometry = outs[i]; }); count(); });
+  return res;
+}
+
+// 일꾼이 실패했을 때 남은 줄로 여기서 쌓는다 (줄이 없으면 그 길은 비운다: 불러오기가 멈추지 않게)
+function replayHere(L, ids, { H, H0, terrain, n, after }) {
+  if (!L) { console.error('길 줄이 없어 그 층을 못 깐다:', ids); return ids.map(() => null); }
+  const bs = [0, 1, 2, 3].map((id) => (ids.includes(id) ? new Builder(H, terrain) : null));
+  replayDrape(L.subarray(0, n), bs, [H, H0]);
+  if (after) after(bs); // 틈 메우기 (면 쌓기 맨 끝)
+  return ids.map((id) => bs[id].arrays());
+}
+
+// 일꾼은 이 모듈을 부를 때 미리 띄운다: 일꾼 모듈(three 포함)을 부르는 데 1.6초 걸렸고, 길 짓기 중에 띄우면 그 사이 화면 쪽이 바빠
+// 줄을 보낸 뒤 0.7초를 더 기다렸다. 두 번째 세상 짓기부터는 그때 새로 띄운다. 못 쓰면 null (일꾼 하나라도 못 띄우면 일꾼 없이)
+function newWorker() {
+  if (typeof Worker === 'undefined' || globalThis.__noPathWorker) return null;
+  try {
+    const W = new Worker(new URL('./pathworker.js', import.meta.url), { type: 'module' });
+    W.ready = false; W.onmessage = (e) => { if (e.data.ready) W.ready = true; };
+    W.onerror = (e) => { e.preventDefault?.(); W.failed = true; }; // 못 떴다 (파일 없음, 모듈 일꾼을 모르는 브라우저): 길 짓기 전에 알면 일꾼 없이 짓는다
+    return W;
+  } catch (e) { return null; }
+}
+// 일꾼 셋의 몫: 차도(세모 절반 남짓) / 면 / 보도·선 (일꾼 둘일 때 면·보도·선이 차도보다 0.4초 늦어 화면 쪽이 기다렸다)
+const SPLIT = [[2], [0], [1, 3]];
+const newWorkers = () => { const L = SPLIT.map(() => newWorker()); if (L.every(Boolean)) return L; for (const W of L) W?.terminate(); return null; };
+let preWorkers = newWorkers();
+function startWorker() {
+  let L = preWorkers || newWorkers(); preWorkers = null;
+  if (L && L.some((W) => W.failed)) { for (const W of L) W.terminate(); L = null; }
+  return L;
 }
 
 // 포장 면 사이 얇은 잔디 띠 찾기 (0.25m 격자). 칸마다 바닥 종류를 칠하고, 잔디 칸에서 네 방향(가로, 세로, 두 대각)으로
 // 양쪽이 모두 포장에 막히고 그 사이가 1.6m 이하이면 메운다. 메우는 색은 차도가 아닌 쪽 (건물 둘레 > 광장 > 인도 > 주차장).
 // 차도 둘 사이는 0.75m 이하만 아스팔트로 (더 넓으면 일부러 둔 중앙 녹지). 꽃밭, 물, 잔디 단(keepOut) 은 건드리지 않는다.
 // 포장 쪽으로 한 칸 더 깔아 칸 가장자리에 남는 잔디도 덮는다 (포장 밑이라 보이지 않는다).
-function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curbW, lots, islands, fillets, entrances, keepOut, inCampus }) {
-  const R = 0.25, MAXW = 1.6, KEEP = 15, FIELD = 9; // FIELD: 운동장, 코트 (옆 틈은 메우되 그 색으로는 칠하지 않는다)
+// 틈 메우기 1) 격자 칠하기 (화면 쪽: 길·건물 자료와 함수를 쓴다). 2) 메움 셈은 gapfill.js gapsFrom (일꾼에서도 돈다)
+function gapRaster(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curbW, lots, islands, fillets, entrances, keepOut, inCampus }) {
+  const R = GAP_R, KEEP = GAP_KEEP, FIELD = GAP_FIELD; // FIELD: 운동장, 코트 (옆 틈은 메우되 그 색으로는 칠하지 않는다)
   let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
   for (const [x, z] of data.campus) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z); }
   bx0 -= 4; bz0 -= 4; bx1 += 4; bz1 += 4;
@@ -1557,13 +1502,18 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
     let c = 1e9, d = -1e9;
     for (const p of pts) { c = Math.min(c, p[1]); d = Math.max(d, p[1]); }
     const j0 = Math.max(0, Math.ceil((c - bz0) / R - 0.5)), j1 = Math.min(NZ - 1, Math.floor((d - bz0) / R - 0.5)), xs = [];
+    const EB = pts.length >= 12 && j1 >= j0 ? edgeRows(pts, bz0, R, j0, j1) : null, n = pts.length;
+    // 꼭짓점 좌표를 숫자 배열로 한 번 풀어 둔다 (줄마다 [x, z] 를 풀어 쓰던 것. 값은 같다)
+    const PX = new Float64Array(n), PZ = new Float64Array(n);
+    for (let a = 0; a < n; a++) { PX[a] = pts[a][0]; PZ[a] = pts[a][1]; }
     for (let j = j0; j <= j1; j++) {
       const z = cz(j); xs.length = 0;
-      for (let i = 0, k = pts.length - 1; i < pts.length; k = i++) { const [xi, zi] = pts[i], [xk, zk] = pts[k]; if ((zi > z) !== (zk > z)) xs.push(xi + ((z - zi) * (xk - xi)) / (zk - zi)); }
-      xs.sort((a, b) => a - b);
+      if (EB) { const E = EB[j - j0]; for (let e = 0; e < E.length; e += 2) { const i = E[e], k = E[e + 1], zi = PZ[i], zk = PZ[k]; if ((zi > z) !== (zk > z)) { const xi = PX[i]; xs.push(xi + ((z - zi) * (PX[k] - xi)) / (zk - zi)); } } }
+      else for (let i = 0, k = n - 1; i < n; k = i++) { const zi = PZ[i], zk = PZ[k]; if ((zi > z) !== (zk > z)) { const xi = PX[i]; xs.push(xi + ((z - zi) * (PX[k] - xi)) / (zk - zi)); } }
+      sortNum(xs);
       for (let k = 0; k + 1 < xs.length; k += 2) {
         const i0 = Math.max(0, Math.ceil((xs[k] - bx0) / R - 0.5)), i1 = Math.min(NX - 1, Math.floor((xs[k + 1] - bx0) / R - 0.5));
-        for (let i = i0; i <= i1; i++) T[j * NX + i] = v;
+        if (i1 >= i0) T.fill(v, j * NX + i0, j * NX + i1 + 1);
       }
     }
     if (pad > 0) line([...pts, pts[0]], pad, v);
@@ -1600,7 +1550,25 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
     else if (walkT(r) && !r.underBand) line(r.pts, widthOf(r) / 2 + (walkKind.get(r) === K.brick || walkKind.get(r) === K.white ? 0.15 : 0), walkKind.get(r) || K.walk);
   }
   for (const r of roads) if (car[r.t]) line(r.pts, widthOf(r) / 2 + (hasCurb(r) ? curbW : 0), K.car);
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (!T[j * NX + i] && fillets.on(cx(i), cz(j))) T[j * NX + i] = K.car;
+  // 모서리 호 격자: fillets.on 이 칸마다 재던 칸 번호를 열마다·줄마다 한 번만 잰다 (같은 x, z 로 같은 식이라 답이 같다. 1000만 칸을 두 번씩 불렀다)
+  if (fillets instanceof Raster) {
+    const F = fillets, IX = new Int32Array(NX);
+    for (let i = 0; i < NX; i++) IX[i] = Math.floor((cx(i) - F.x0) / F.res);
+    for (let j = 0; j < NZ; j++) {
+      const fj = Math.floor((cz(j) - F.z0) / F.res);
+      if (fj < 0 || fj >= F.d) continue;
+      const base = fj * F.w;
+      // 그 줄에서 칠한 칸(1)이 있는 열 범위만 돈다 (IX 는 i 따라 늘기만 한다. 범위 밖 칸은 1 이 아니라 어차피 안 바뀐다)
+      const f0 = Math.max(0, IX[0]), f1 = Math.min(F.w - 1, IX[NX - 1]);
+      if (f1 < f0) continue;
+      const row = F.a.subarray(base + f0, base + f1 + 1), lo = row.indexOf(1);
+      if (lo < 0) continue;
+      const flo = f0 + lo, fhi = f0 + row.lastIndexOf(1);
+      let a = 0, b = NX;
+      while (a < b) { const m = (a + b) >> 1; if (IX[m] < flo) a = m + 1; else b = m; }
+      for (let i = a, q = j * NX + a; i < NX && IX[i] <= fhi; i++, q++) { const fi = IX[i]; if (!T[q] && F.a[base + fi] === 1) T[q] = K.car; }
+    }
+  } else for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (!T[j * NX + i] && fillets.on(cx(i), cz(j))) T[j * NX + i] = K.car;
   for (const I of islands) { poly(I.pts, K.island); for (const f of I.flares || []) poly(f.pts, K.car); }
   const fieldT = { 'leisure=pitch': 1, 'leisure=track': 1, 'leisure=playground': 1, 'leisure=stadium': 1 };
   for (const a of data.areas) if (fieldT[a.t]) poly(a.pts, FIELD);
@@ -1608,103 +1576,25 @@ function fillGaps(data, { roads, car, walkT, walkKind, K, widthOf, hasCurb, curb
   for (const p of keepOut) poly(p, KEEP);
   // 캠퍼스 밖은 지킨다 (줄마다 경계와 만나는 점으로 안팎)
   const C = data.campus;
+  // 변마다 걸칠 수 있는 줄(앞뒤 한 줄 더)에만 넣어 두고 줄마다 그 변만 본다 (만나는 점은 같은 식, 정렬하니 넣은 차례는 상관없다)
+  const EB = Array.from({ length: NZ }, () => []);
+  for (let i = 0, k = C.length - 1; i < C.length; k = i++) {
+    const za = Math.min(C[i][1], C[k][1]), zb = Math.max(C[i][1], C[k][1]);
+    const ja = Math.max(0, Math.floor((za - bz0) / R - 0.5) - 1), jb = Math.min(NZ - 1, Math.ceil((zb - bz0) / R - 0.5) + 1);
+    for (let j = ja; j <= jb; j++) EB[j].push(i, k);
+  }
   for (let j = 0; j < NZ; j++) {
-    const z = cz(j), xs = [];
-    for (let i = 0, k = C.length - 1; i < C.length; k = i++) { const [xi, zi] = C[i], [xk, zk] = C[k]; if ((zi > z) !== (zk > z)) xs.push(xi + ((z - zi) * (xk - xi)) / (zk - zi)); }
+    const z = cz(j), xs = [], E = EB[j];
+    for (let e = 0; e < E.length; e += 2) { const [xi, zi] = C[E[e]], [xk, zk] = C[E[e + 1]]; if ((zi > z) !== (zk > z)) xs.push(xi + ((z - zi) * (xk - xi)) / (zk - zi)); }
     xs.sort((a, b) => a - b);
-    for (let i = 0, n = 0; i < NX; i++) { const x = cx(i); while (n < xs.length && xs[n] < x) n++; if (!(n & 1)) T[j * NX + i] = KEEP; }
-  }
-  const hard = (v) => v > 0 && v < KEEP;
-  const lim = Math.round(MAXW / R), F = new Uint8Array(NX * NZ);
-  const pref = [K.apron, K.slab, K.white, K.brick, K.walk, K.lot, K.island];
-  // 네 방향마다 그 방향으로 늘어선 칸 줄을 따라가며 잔디 칸이 이어진 토막을 찾는다 (칸마다 한 번씩만 본다)
-  for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-    const L = di && dj ? Math.floor(lim / Math.SQRT2) : lim, diag = di && dj ? Math.SQRT2 : 1;
-    // 줄 첫 칸: 한 칸 앞이 격자 밖인 칸 = 왼쪽 열(di) + 위나 아래 줄(dj). 칸 줄들은 서로 겹치지 않아 순서는 상관없다 (예전엔 칸 전체를 훑어 골랐다)
-    const starts = [];
-    if (di) for (let j = 0; j < NZ; j++) starts.push(0, j);
-    if (dj) { const jb = dj > 0 ? 0 : NZ - 1; for (let i = di ? 1 : 0; i < NX; i++) starts.push(i, jb); }
-    for (let s = 0; s < starts.length; s += 2) {
-      let i = starts[s], j = starts[s + 1], prev = KEEP, run = 0, ri = 0, rj = 0;
-      for (; i >= 0 && j >= 0 && i < NX && j < NZ; i += di, j += dj) {
-        const v = T[j * NX + i];
-        if (!v) { if (!run) { ri = i; rj = j; } run++; continue; }
-        if (run && run <= L && hard(prev) && hard(v)) {
-          let f = 0;
-          if (prev === K.car && v === K.car) f = run * R * diag <= 0.75 ? K.car : 0;
-          else f = pref.find((p) => p === prev || p === v);
-          if (f) for (let k = 0; k < run; k++) { const q = (rj + dj * k) * NX + ri + di * k; if (!F[q]) F[q] = f; }
-        }
-        run = 0; prev = v;
-      }
+    // 칸마다 세던 것을 구간째 칠한다: 왼쪽 경계 수가 n 인 칸은 cx > xs[n-1] 이고 cx <= xs[n] 인 칸들 (첫 칸은 어림한 뒤 같은 cx 식으로 바로잡는다. 답이 같다)
+    const first = (b) => { let i = Math.max(0, Math.min(NX, Math.ceil((b - bx0) / R - 0.5))); while (i > 0 && cx(i - 1) > b) i--; while (i < NX && cx(i) <= b) i++; return i; };
+    for (let n = 0; n <= xs.length; n += 2) {
+      const s = n ? first(xs[n - 1]) : 0, e = n < xs.length ? first(xs[n]) : NX;
+      if (e > s) T.fill(KEEP, j * NX + s, j * NX + e);
     }
   }
-  // 쐐기 끝 톱니 없애기: 네 방향으로만 재면 비스듬한 쐐기(ㄱ자 갈림 안쪽, 비스듬히 만나는 보도 사이)에서 메움 끝이 줄마다 달라
-  // 0.5 ~ 1m 계단(톱니)이 된다. 지름 MAXW 원이 통째로 들어가는 잔디(꽃밭 · 물 · 캠퍼스 밖도 원이 들어갈 수 있는 곳으로 친다)는
-  // 메우지 않고, 원이 안 들어가는 얇은 잔디는 이웃 메움 색으로 이어 메운다 (4칸 = 1m 까지). 메움 끝이 원호가 된다.
-  // 거리는 5-7 챔퍼 (한 칸 5, 대각 7)
-  const F0 = F.slice(); // 네 방향 메움 (조경이 나무를 두지 않는 칸은 이것도 그대로 둔다: 이 다듬기로 나무 자리가 바뀌지 않게)
-  {
-    const N = NX * NZ, INF = 60000, D = new Uint16Array(N), RR = Math.round((MAXW / 2 / R) * 5);
-    const chamfer = () => {
-      for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-        const q = j * NX + i; let v = D[q]; if (!v) continue;
-        if (i > 0) v = Math.min(v, D[q - 1] + 5);
-        if (j > 0) { v = Math.min(v, D[q - NX] + 5); if (i > 0) v = Math.min(v, D[q - NX - 1] + 7); if (i + 1 < NX) v = Math.min(v, D[q - NX + 1] + 7); }
-        D[q] = Math.min(v, INF);
-      }
-      for (let j = NZ - 1; j >= 0; j--) for (let i = NX - 1; i >= 0; i--) {
-        const q = j * NX + i; let v = D[q]; if (!v) continue;
-        if (i + 1 < NX) v = Math.min(v, D[q + 1] + 5);
-        if (j + 1 < NZ) { v = Math.min(v, D[q + NX] + 5); if (i + 1 < NX) v = Math.min(v, D[q + NX + 1] + 7); if (i > 0) v = Math.min(v, D[q + NX - 1] + 7); }
-        D[q] = Math.min(v, INF);
-      }
-    };
-    for (let q = 0; q < N; q++) D[q] = hard(T[q]) ? 0 : INF; // 포장에서 떨어진 거리
-    chamfer();
-    for (let q = 0; q < N; q++) D[q] = D[q] > RR ? 0 : INF;  // 원 가운데가 될 수 있는 칸에서 떨어진 거리
-    chamfer();
-    const thin = (q) => !T[q] && D[q] > RR; // 어떤 원에도 들지 않는 잔디
-    let left = [];
-    for (let q = NX; q < N - NX; q++) {
-      if (!thin(q)) { F[q] = 0; continue; }
-      if (!F[q]) left.push(q);
-    }
-    for (let it = 0; it < 4 && left.length; it++) {
-      const add = [], rest = [];
-      for (const q of left) { const v = F[q - 1] || F[q + 1] || F[q - NX] || F[q + NX]; if (v) add.push(q, v); else rest.push(q); }
-      if (!add.length) break;
-      for (let k = 0; k < add.length; k += 2) F[add[k]] = add[k + 1];
-      left = rest;
-    }
-  }
-  // 포장 쪽으로 한 칸 더
-  const G = F.slice();
-  for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) {
-    const v = F[j * NX + i]; if (!v) continue;
-    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (j + dj) * NX + i + di; if (!G[q] && hard(T[q])) G[q] = v; }
-  }
-  // 줄마다 같은 종류가 이어지는 칸을 한 직사각형으로
-  const rects = [], cells = [];
-  for (let j = 0; j < NZ; j++) {
-    for (let i = 0; i < NX;) {
-      const v = G[j * NX + i]; if (!v) { i++; continue; }
-      let e = i; while (e + 1 < NX && G[j * NX + e + 1] === v) e++;
-      rects.push([bx0 + i * R, bz0 + j * R, bx0 + (e + 1) * R, bz0 + (j + 1) * R, v]);
-      i = e + 1;
-    }
-  }
-  for (let q = 0; q < NX * NZ; q++) if (F[q] || F0[q]) cells.push(cx(q % NX), cz(Math.floor(q / NX)));
-  // 메움 가장자리 계단을 비스듬히: 잔디 칸의 이웃 두 칸(가로 하나, 세로 하나)이 같은 메움이면 그 모서리 쪽 반 칸(세모)도 깐다
-  const tris = [];
-  for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) {
-    const q = j * NX + i; if (G[q] || T[q]) continue;
-    const l = G[q - 1], r = G[q + 1], u = G[q - NX], d = G[q + NX];
-    const x0 = bx0 + i * R, z0 = bz0 + j * R, x1 = x0 + R, z1 = z0 + R;
-    if (l && l === u) tris.push([[x0, z0], [x1, z0], [x0, z1]], l);
-    if (r && r === u) tris.push([[x0, z0], [x1, z0], [x1, z1]], r);
-    if (l && l === d) tris.push([[x0, z0], [x1, z1], [x0, z1]], l);
-    if (r && r === d) tris.push([[x1, z0], [x1, z1], [x0, z1]], r);
-  }
-  return { rects, cells, tris };
+  return { T, NX, NZ, bx0, bz0 };
 }
+// 틈 메우기 한 번에 (일꾼 없이): 격자 칠하기 + 메움 셈 (gapfill.js)
+function fillGaps(data, args) { return gapsFrom({ ...gapRaster(data, args), K: args.K }); }

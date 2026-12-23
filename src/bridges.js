@@ -7,7 +7,9 @@
 // 둥근 머리 기둥, 위아래 가로대, 촘촘한 세로살). 울타리는 다른 길이 갈라지는 곳과 다리 끝에서 끊는다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { boxRec, boxXRec, expandBoxRecs } from './boxni.js';
 import { meshHeight } from './paths.js';
+import { polyBox, inBox } from './pip.js';
 
 function pointInPoly(x, z, pts) {
   let inside = false;
@@ -31,19 +33,18 @@ function resample(pts, step) {
   return out;
 }
 
-// 두 점 사이 네모 막대 (a, b: [x, y, z])
-const _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+// 두 점 사이 네모 막대 (a, b: [x, y, z]). 모두 add() 에서 펼쳐 합치니 표시(boxXRec)만 넣는다: 합칠 때 이어진 상자들과 한 배열에 적는다.
+// BoxGeometry(sx, sy, L) → applyMatrix4(lookAt 행렬) → translate(가운데) 를 펼친 것과 같은 값 (translate 는 makeTranslation 행렬을 먹인다)
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function beam(a, b, sx, sy) {
   _a.set(...a); _b.set(...b);
   const L = _a.distanceTo(_b);
-  const g = new THREE.BoxGeometry(sx, sy, L);
   const up = Math.abs(_b.x - _a.x) + Math.abs(_b.z - _a.z) < 1e-4 ? new THREE.Vector3(1, 0, 0) : _up;
-  _m.lookAt(_a, _b, up);
-  g.applyMatrix4(_m);
-  g.translate((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2);
-  return g;
+  const m = new THREE.Matrix4().lookAt(_a, _b, up); // lookAt 은 돌림 칸만 쓴다 (예전에 함께 쓰던 행렬도 다른 칸은 늘 단위 행렬 값)
+  return boxXRec(sx, sy, L, [m, new THREE.Matrix4().makeTranslation((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2)]);
 }
-const post = (x, y0, y1, z, s) => { const g = new THREE.BoxGeometry(s, y1 - y0, s); g.translate(x, (y0 + y1) / 2, z); return g; };
+// 기둥 상자: 모두 add() 에서 펼쳐 합치니 표시만 넣어 두고 add() 에서 이어진 기둥을 한 배열에 바로 적는다 (boxni.js expandBoxRecs, 같은 값)
+const post = (x, y0, y1, z, s) => boxRec(s, y1 - y0, s, x, (y0 + y1) / 2, z);
 
 // 판재 무늬 (다리를 가로지르는 나무 판)
 function plankTexture() {
@@ -88,6 +89,10 @@ export function planBridges(data, terrain, waters) {
   }
 }
 
+// 토막 a-b 가 네모 B [x0, x1, z0, z1] 에 걸치는가 (토막 bbox 로만: 넉넉히 참)
+function segBoxHit(a, b, B) {
+  return Math.max(a[0], b[0]) >= B[0] && Math.min(a[0], b[0]) <= B[1] && Math.max(a[1], b[1]) >= B[2] && Math.min(a[1], b[1]) <= B[3];
+}
 function distPoly(x, z, pts) {
   let d = Infinity;
   for (let i = 0; i < pts.length; i++) {
@@ -105,6 +110,7 @@ export function buildBridges(data, terrain, waters, opts) {
   const group = new THREE.Group(), surfaces = [], walls = [];
   const deckW = [], deckC = [], under = [], woodR = [], metalR = [], piers = [];
   const H = (x, z) => terrain.heightAt(x, z), HM = meshHeight(terrain);
+  let bldBox = null; // 건물 상자 (구름다리 끝 찾기에서 처음 쓸 때 만든다)
   const waterAt = (x, z) => waters.find((w) => pointInPoly(x, z, w.pts));
   const CAR = new Set(['service', 'residential', 'tertiary', 'secondary', 'primary', 'trunk', 'unclassified', 'living_street']);
   const carRoads = data.roads.filter((o) => !o.area && !o.br && CAR.has(o.t) && o.pts.length > 1);
@@ -137,7 +143,8 @@ export function buildBridges(data, terrain, waters, opts) {
     // flat 다리의 끝은 건물 안 (법학관 구름다리 → 2층 문, entrances.js 다섯째 값): 판이 건물 벽을 넘는 곳을 막는다.
     //   막지 않으면 판 끝에서 1층을 비운 필로티 동을 지나 땅으로 떨어졌다 (사용자 2026-12-08). bottom: 판 밑 길·필로티에서는 막지 않는다
     if (r.flat) {
-      const inB = (x, z) => data.buildings.some((o) => o.pts && pointInPoly(x, z, o.pts));
+      const BB = (bldBox ||= data.buildings.map((o) => (o.pts ? polyBox(o.pts) : null))); // 건물 상자 (밖이면 다각형 판정이 늘 거짓, pip.js)
+      const inB = (x, z) => data.buildings.some((o, k) => o.pts && inBox(BB[k], x, z) && pointInPoly(x, z, o.pts));
       const k = P.findIndex((p) => inB(p.x, p.z));
       if (k > 0) {
         const A = P[k - 1], B = P[k];
@@ -251,8 +258,10 @@ export function buildBridges(data, terrain, waters, opts) {
   // 하늘못 물가 나무 울타리
   const walksAll = data.roads.filter((r) => !r.area && r.pts.length > 1 && ['footway', 'pedestrian', 'path', 'steps', 'cycleway'].includes(r.t));
   const brEnds = data.roads.filter((r) => r.br).flatMap((r) => [r.pts[0], r.pts[r.pts.length - 1]]);
-  const nearOther = (x, z, self) => walksAll.some((o) => {
-    if (o === self) return false;
+  // 보행로 상자를 2.41m 넓혀 그 밖이면 건너뛴다 (토막까지 거리 < 2.4 인 점은 그 상자 안. 답은 같다)
+  const walkBox = walksAll.map((o) => { const b = polyBox(o.pts); return [b[0] - 2.41, b[1] + 2.41, b[2] - 2.41, b[3] + 2.41]; });
+  const nearOther = (x, z, self) => walksAll.some((o, k) => {
+    if (o === self || !inBox(walkBox[k], x, z)) return false;
     for (let i = 1; i < o.pts.length; i++) {
       const [ax, az] = o.pts[i - 1], [bx, bz] = o.pts[i], ex = bx - ax, ez = bz - az, LL = ex * ex + ez * ez || 1e-9;
       const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / LL));
@@ -261,8 +270,14 @@ export function buildBridges(data, terrain, waters, opts) {
     return false;
   });
   const pond = waters.filter((w) => w.name === '하늘못');
+  // 못 bbox 를 8m 넓힌 네모: 그 밖 점은 못까지 8m 넘어 (d0 - hw < 4.5 를 못 채움, hw 는 많아야 2.5) 울타리 자리가 될 수 없다.
+  // 예전엔 지도 모든 보행로의 1m 마다 못 둘레까지 거리를 네 번씩 재어 불러오기 0.15초 남짓 (결과 같음)
+  const PB = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const w of pond) for (const [x, z] of w.pts) { PB[0] = Math.min(PB[0], x - 8); PB[1] = Math.max(PB[1], x + 8); PB[2] = Math.min(PB[2], z - 8); PB[3] = Math.max(PB[3], z + 8); }
+  const nearPond = (x, z) => x >= PB[0] && x <= PB[1] && z >= PB[2] && z <= PB[3];
   for (const r of walksAll) {
     if (r.br || r.t === 'steps' || !pond.length) continue;
+    if (!r.pts.some(([x, z]) => nearPond(x, z)) && !r.pts.some((q, i) => i > 0 && segBoxHit(r.pts[i - 1], q, PB))) continue;
     const hw = r.t === 'pedestrian' ? 2.5 : 1.3;
     const P = resample(r.pts, 1);
     let run = [];
@@ -285,6 +300,7 @@ export function buildBridges(data, terrain, waters, opts) {
       run = [];
     };
     for (let i = 0; i < P.length; i++) {
+      if (!nearPond(P[i].x, P[i].z)) { flush(); continue; }
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
       const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
       // 물 쪽: 두 옆 가운데 물에 가까운 쪽
@@ -315,7 +331,7 @@ export function buildBridges(data, terrain, waters, opts) {
 
   const add = (list, mat, cast = true) => {
     if (!list.length) return;
-    const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mat);
+    const m = new THREE.Mesh(mergeGeometries(expandBoxRecs(list)), mat);
     m.castShadow = opts.shadows && cast; m.receiveShadow = opts.shadows; group.add(m);
   };
   const pt = plankTexture(); pt.repeat.set(1, 0.25);

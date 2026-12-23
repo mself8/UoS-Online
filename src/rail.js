@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { roadW } from './landscape.js';
 import { meshHeight } from './paths.js';
+import { polyBox } from './pip.js';
 
 const GAUGE = 1.435, RIBBON = 2.7, STEP = 4;
 
@@ -33,15 +34,20 @@ const segHits = (ax, az, bx, bz, P) => pointInPoly(ax, az, P) || pointInPoly(bx,
   const D = P[(i + 1) % P.length], cr = (px, pz, qx, qz, rx, rz) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
   return cr(ax, az, bx, bz, ...C) * cr(ax, az, bx, bz, ...D) < 0 && cr(...C, ...D, ax, az) * cr(...C, ...D, bx, bz) < 0;
 });
+// 조각 상자와 보행로 토막 상자가 1cm 넘게 떨어져 있으면 segHits 를 묻지 않는다 (끝점이 안에 있거나 변과 엇갈리려면 상자가 겹쳐야 한다. 같은 답).
+// 모든 보행로 토막(수천 개)마다 조각마다 다각형을 다 돌았다
 function cutByFootways(pts, roads, half = 1.5) {
   let pieces = [pts];
+  const BX = new Map(), box = (P) => { let b = BX.get(P); if (!b) { b = polyBox(P); BX.set(P, b); } return b; }, M = 0.01;
   for (const r of roads) {
     if (r.t !== 'footway') continue;
     for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.1) continue;
+      const x0 = Math.min(ax, bx) - M, x1 = Math.max(ax, bx) + M, z0 = Math.min(az, bz) - M, z1 = Math.max(az, bz) + M;
+      if (pieces.every((P) => { const b = box(P); return b[0] > x1 || b[1] < x0 || b[2] > z1 || b[3] < z0; })) continue;
       const nx = -(bz - az) / L, nz = (bx - ax) / L, c = nx * ax + nz * az;
-      pieces = pieces.flatMap((P) => (segHits(ax, az, bx, bz, P) ? [keepSide(P, nx, nz, c - half), keepSide(P, -nx, -nz, -(c + half))].filter((q) => q.length >= 3) : [P]));
+      pieces = pieces.flatMap((P) => { const b = box(P); if (b[0] > x1 || b[1] < x0 || b[2] > z1 || b[3] < z0) return [P]; return segHits(ax, az, bx, bz, P) ? [keepSide(P, nx, nz, c - half), keepSide(P, -nx, -nz, -(c + half))].filter((q) => q.length >= 3) : [P]; });
     }
   }
   return pieces;
@@ -66,12 +72,14 @@ class SegGrid {
     const z0 = Math.floor(Math.min(seg.az, seg.bz) / c), z1 = Math.floor(Math.max(seg.az, seg.bz) / c);
     for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = i * 100003 + j; if (!this.m.has(k)) this.m.set(k, []); this.m.get(k).push(seg); }
   }
-  near(x, z, r) {
-    const c = this.c, out = new Set();
+  // 근처 칸 선분마다 f(s), 참이 나오면 그만두고 참. 칸 둘에 걸친 선분은 두 번 볼 수 있어 "있나"·"가장 가까운 거리" 묻기에만 쓴다
+  // (예전 near 는 부를 때마다 Set 을 만들어 겹친 선분을 걸렀다. 답은 같다)
+  some(x, z, r, f) {
+    const c = this.c;
     for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
-      const a = this.m.get(i * 100003 + j); if (a) for (const s of a) out.add(s);
+      const a = this.m.get(i * 100003 + j); if (a) for (let k = 0; k < a.length; k++) if (f(a[k])) return true;
     }
-    return out;
+    return false;
   }
 }
 const segDist = (s, x, z) => {
@@ -99,15 +107,20 @@ export function planRails(data, terrain) {
     for (const [x, z] of b.pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
     return { pts: b.pts, minx, maxx, minz, maxz, station: b.kind === 'train_station' };
   });
-  // station: 선상역사(청량리역, 회기역)는 선로 위에 걸친 건물이라 그 밑 선로 띠도 고르게 편다
-  const inBuilding = (x, z, pad = 0, station = true) => blds.some((b) => (station || !b.station) && x > b.minx - pad && x < b.maxx + pad && z > b.minz - pad && z < b.maxz + pad && pointInPoly(x, z, b.pts));
+  // station: 선상역사(청량리역, 회기역)는 선로 위에 걸친 건물이라 그 밑 선로 띠도 고르게 편다.
+  // 점이 다각형 안이어야 참이라 그 점이 든 칸(16m)의 건물만 보면 된다 (안에 든 점은 늘 그 건물 bbox 안, bbox 가 걸친 칸마다 넣어 둔다).
+  // 예전엔 부를 때마다 건물 5천 채를 다 훑어, 선로 둘레 격자점마다 불러 불러오기 0.3초 남짓 들었다
+  const BC = 16, bkt = new Map(), cell = (i, j) => i * 65536 + j;
+  for (const b of blds) for (let i = Math.floor(b.minx / BC); i <= Math.floor(b.maxx / BC); i++) for (let j = Math.floor(b.minz / BC); j <= Math.floor(b.maxz / BC); j++) {
+    const k = cell(i, j); let L = bkt.get(k); if (!L) bkt.set(k, (L = [])); L.push(b);
+  }
+  const inBuilding = (x, z, pad = 0, station = true) => {
+    const L = bkt.get(cell(Math.floor(x / BC), Math.floor(z / BC)));
+    return !!L && L.some((b) => (station || !b.station) && x > b.minx - pad && x < b.maxx + pad && z > b.minz - pad && z < b.maxz + pad && pointInPoly(x, z, b.pts));
+  };
   // 점마다 엇갈리는 길이 덮는가 (길 폭 절반 + 1m 안, 길과 선로가 25도 넘게 엇갈림)
   const crossed = (x, z, tx, tz, pad = 1) => {
-    for (const s of roads.near(x, z, 10)) {
-      if (Math.abs(s.dx * tx + s.dz * tz) > 0.9) continue;
-      if (segDist(s, x, z) < s.w + pad) return true;
-    }
-    return false;
+    return roads.some(x, z, 10, (s) => !(Math.abs(s.dx * tx + s.dz * tz) > 0.9) && segDist(s, x, z) < s.w + pad);
   };
   const tracks = lines.map((r) => {
     const P = resample(r.pts, STEP);
@@ -128,7 +141,7 @@ export function planRails(data, terrain) {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * step, z = z0 + j * step;
     let d = Infinity;
-    for (const s of segs.near(x, z, 12)) d = Math.min(d, segDist(s, x, z));
+    segs.some(x, z, 12, (s) => { d = Math.min(d, segDist(s, x, z)); return false; });
     dist[j * nx + i] = d;
   }
   const mask = new Uint8Array(nx * nz);
@@ -136,9 +149,7 @@ export function planRails(data, terrain) {
     const k = j * nx + i, x = x0 + i * step, z = z0 + j * step;
     if (dist[k] > 4) continue;
     if (inBuilding(x, z, 1.5, false)) continue;
-    let nearRoad = false;
-    for (const s of roads.near(x, z, 10)) if (segDist(s, x, z) < s.w + 2.5) { nearRoad = true; break; }
-    if (!nearRoad) mask[k] = 1;
+    if (!roads.some(x, z, 10, (s) => segDist(s, x, z) < s.w + 2.5)) mask[k] = 1;
   }
   // 선로 띠 안에서만 이웃끼리 평균 (띠 밖 땅에 끌리지 않게): 약 40m 길이로 고르게 펴진다
   const h = terrain.h, tmp = new Float32Array(h.length);
@@ -186,26 +197,40 @@ function sleeperTexture() {
 }
 
 // 긴 띠/면을 모으는 도구
+const QUAD_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 class Buf {
-  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; }
-  quad(a, b, c, d, uv = [[0, 0], [1, 0], [1, 1], [0, 1]], col = null) {
-    const k = this.p.length / 3;
+  // 값을 처음부터 Float32 배열(색인은 Uint32)에 적는다: 예전엔 JS 배열에 쌓고 geo() 에서 Float32 로 바꿨다 (반올림은 같은 한 번이라 값이 같다)
+  constructor() { this.P = new Float32Array(3 << 12); this.N = new Float32Array(3 << 12); this.T = new Float32Array(2 << 12); this.C = new Float32Array(3 << 12); this.I = new Uint32Array(3 << 11); this.np = 0; this.nt = 0; this.nc = 0; this.ni = 0; }
+  // 꼭짓점 a, b, c, d ([x, y, z]), uv 넷 ([u, v]), col [r, g, b]. 펼쳐 넣기(...)와 임시 배열 없이 같은 차례로 바로 넣는다
+  quad(a, b, c, d, uv = QUAD_UV, col = null) {
+    const k = this.np / 3;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz) || 1;
     nx /= L; ny /= L; nz /= L;
-    for (const [q, t] of [[a, uv[0]], [b, uv[1]], [c, uv[2]], [d, uv[3]]]) { this.p.push(...q); this.n.push(nx, ny, nz); this.uv.push(...t); if (col) this.c.push(...col); }
-    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    this.P = grow(this.P, this.np, 12); this.N = grow(this.N, this.np, 12); this.T = grow(this.T, this.nt, 8); this.I = grow(this.I, this.ni, 6);
+    const P = this.P, N = this.N, T = this.T, I = this.I, o = this.np, t = this.nt, j = this.ni;
+    P[o] = a[0]; P[o + 1] = a[1]; P[o + 2] = a[2]; P[o + 3] = b[0]; P[o + 4] = b[1]; P[o + 5] = b[2];
+    P[o + 6] = c[0]; P[o + 7] = c[1]; P[o + 8] = c[2]; P[o + 9] = d[0]; P[o + 10] = d[1]; P[o + 11] = d[2];
+    for (let q = o; q < o + 12; q += 3) { N[q] = nx; N[q + 1] = ny; N[q + 2] = nz; }
+    T[t] = uv[0][0]; T[t + 1] = uv[0][1]; T[t + 2] = uv[1][0]; T[t + 3] = uv[1][1]; T[t + 4] = uv[2][0]; T[t + 5] = uv[2][1]; T[t + 6] = uv[3][0]; T[t + 7] = uv[3][1];
+    if (col) { this.C = grow(this.C, this.nc, 12); const C = this.C; for (let q = this.nc; q < this.nc + 12; q += 3) { C[q] = col[0]; C[q + 1] = col[1]; C[q + 2] = col[2]; } this.nc += 12; }
+    I[j] = k; I[j + 1] = k + 1; I[j + 2] = k + 2; I[j + 3] = k; I[j + 4] = k + 2; I[j + 5] = k + 3;
+    this.np += 12; this.nt += 8; this.ni += 6;
   }
   geo() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    if (this.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setIndex(this.i);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.P.subarray(0, this.np), 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N.subarray(0, this.np), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.T.subarray(0, this.nt), 2));
+    if (this.nc) g.setAttribute('color', new THREE.Float32BufferAttribute(this.C.subarray(0, this.nc), 3));
+    // setIndex(JS 배열) 과 같은 고르기: 65535 이상인 색인이 있으면 Uint32, 아니면 Uint16
+    const I = this.I.subarray(0, this.ni); let big = false;
+    for (let i = I.length - 1; i >= 0; --i) if (I[i] >= 65535) { big = true; break; }
+    g.setIndex(new (big ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute)(I, 1));
     return g;
   }
 }
+const grow = (A, used, k) => { if (used + k <= A.length) return A; const B = new A.constructor(Math.max(A.length * 2, used + k)); B.set(A.subarray(0, used)); return B; };
 
 // 다각형을 d 만큼 안쪽(음수) / 바깥(양수)으로
 function offsetPoly(pts, d) {
@@ -266,6 +291,7 @@ export function buildRails(plan, data, terrain, opts) {
 
   // 승강장: 레일 윗면보다 높은 콘크리트 단, 가장자리 노란 점자 띠, 지붕(shelter)
   const plat = [], platSide = [], roofs = [], posts = [], yellow = [];
+  const stations = data.buildings.filter((b) => b.kind === 'train_station'); // 선상역사 (승강장 지붕을 그 밑에선 뺀다)
   for (const a0 of data.areas) {
     if (a0.t !== 'railway=platform') continue;
     for (const cut of cutByFootways(a0.pts, data.roads)) { // 보행로가 가로지르면 조각마다 (cutByFootways)
@@ -277,35 +303,114 @@ export function buildRails(plan, data, terrain, opts) {
       for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) if (pointInPoly(x, z, pts)) ys.push(HM(x, z));
     }
-    const y0 = Math.min(...ys) - 0.3, top = Math.max(...ys) + 1.15;
-    yellow.push(flatPoly(pts, top));
-    plat.push(flatPoly(offsetPoly(pts, -0.75), top + 0.01));
-    for (let i = 0; i < pts.length; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
-      if (L < 0.05) continue;
-      const g = new THREE.PlaneGeometry(L, top - y0);
-      g.rotateY(Math.atan2(-(bz - az), bx - ax));
-      g.translate((ax + bx) / 2, (top + y0) / 2, (az + bz) / 2);
-      platSide.push(g);
-    }
-    let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
-    for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
-    colliders.push({ pts, minx, maxx, minz, maxz, top });
-    if (!a.shelter) continue;
-    // 지붕: 승강장 긴 축을 따라 기둥, 그 위 얇은 판
+    // 긴 축: 높이 토막과 지붕이 쓴다
     const cx = a.c[0], cz = a.c[1];
     let sxx = 0, szz = 0, sxz = 0;
     for (const [x, z] of pts) { sxx += (x - cx) ** 2; szz += (z - cz) ** 2; sxz += (x - cx) * (z - cz); }
-    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(ang), uz = Math.sin(ang);
+    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(ang), uz = Math.sin(ang), vx = -uz, vz = ux;
     const proj = pts.map(([x, z]) => (x - cx) * ux + (z - cz) * uz), u0 = Math.min(...proj), u1 = Math.max(...proj);
-    const rt = top + 3.6;
+    const span = (u) => { // 긴 축 u 자리 가로 단면 [t0, t1] (t: 가로 방향)
+      let t0 = Infinity, t1 = -Infinity;
+      for (let i = 0, k = pts.length - 1; i < pts.length; k = i++) {
+        const pa = (pts[i][0] - cx) * ux + (pts[i][1] - cz) * uz - u, pb = (pts[k][0] - cx) * ux + (pts[k][1] - cz) * uz - u;
+        if ((pa >= 0) === (pb >= 0)) continue;
+        const f = pa / (pa - pb), t = (pts[i][0] + (pts[k][0] - pts[i][0]) * f - cx) * vx + (pts[i][1] + (pts[k][1] - pts[i][1]) * f - cz) * vz;
+        t0 = Math.min(t0, t); t1 = Math.max(t1, t);
+      }
+      return t0 > t1 ? null : [t0, t1];
+    };
+    const mid = (u) => { const q = span(u); return q && [cx + ux * u + vx * (q[0] + q[1]) / 2, cz + uz * u + vz * (q[0] + q[1]) / 2]; };
+    const half = (P, c, sg) => { // (p - 중심)·u 가 c 보다 sg 쪽인 부분만
+      const o = [];
+      for (let i = 0; i < P.length; i++) {
+        const A = P[i], B = P[(i + 1) % P.length], da = sg * ((A[0] - cx) * ux + (A[1] - cz) * uz - c), db = sg * ((B[0] - cx) * ux + (B[1] - cz) * uz - c);
+        if (da >= 0) o.push(A);
+        if ((da >= 0) !== (db >= 0)) { const f = da / (da - db); o.push([A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f]); }
+      }
+      return o;
+    };
+    const clip = (P, lo, hi) => half(half(P, lo, 1), hi, -1);
+    // 높이 토막: 승강장 땅 높낮이가 0.6m 안이면 예전처럼 한 장 (땅 최고점 + 1.15). 넘으면 긴 축으로 약 2m 토막마다 그 토막 땅 최고점 + 1.15 를 잡는다.
+    // 회기역 남서쪽 두 승강장은 끝 20m 땅이 4m 솟는데, 승강장 전체를 그 높이로 평평하게 두어 역 쪽 선로 옆에선 승강장이 5m 벽이었다
+    // (선로는 땅을 따라 깔린다)
+    let strips;
+    if (Math.max(...ys) - Math.min(...ys) <= 0.6) strips = [[-1e9, 1e9, Math.max(...ys) + 1.15, Math.min(...ys) - 0.3]];
+    else {
+      strips = [];
+      const n = Math.max(1, Math.round((u1 - u0) / 2)), du = (u1 - u0) / n;
+      for (let k = 0; k < n; k++) {
+        const ua = u0 + k * du, ub = ua + du, hs = [];
+        for (let q = 0; q <= 2; q++) {
+          const u = Math.min(u1 - 0.01, Math.max(u0 + 0.01, ua + q * du / 2)), sp = span(u);
+          if (!sp) continue;
+          for (let t = sp[0]; t < sp[1] + 0.5; t += 1) { const tt = Math.min(t, sp[1]); hs.push(HM(cx + ux * u + vx * tt, cz + uz * u + vz * tt)); }
+        }
+        pts.forEach(([x, z], m) => { if (proj[m] >= ua - 1e-6 && proj[m] <= ub + 1e-6) hs.push(H(x, z)); });
+        if (!hs.length) continue;
+        strips.push([k ? ua : -1e9, k < n - 1 ? ub : 1e9, Math.max(...hs) + 1.15, Math.min(...hs) - 0.3]);
+      }
+    }
+    const one = strips.length === 1, inset = offsetPoly(pts, -0.75);
+    // 토막마다 평평하면 계단(지붕은 2m 판이 엇갈린 줄무늬)이 되어, 윗면은 토막 가운데 높이를 잇는 꺾은선을 따라 기울인다 (토막 경계에서 이어진다)
+    const mids = strips.map((q) => [(Math.max(q[0], u0) + Math.min(q[1], u1)) / 2, q[2]]);
+    const prof = (u) => {
+      if (u <= mids[0][0]) return mids[0][1];
+      for (let k = 1; k < mids.length; k++) if (u <= mids[k][0]) { const [ua, ha] = mids[k - 1], [ub, hb] = mids[k]; return ha + (hb - ha) * (u - ua) / (ub - ua || 1); }
+      return mids[mids.length - 1][1];
+    };
+    const bend = (g, flat, off) => { // flat 높이(±0.3m) 꼭짓점을 그 자리 윤곽 높이 + off 로
+      if (one) return g;
+      const Q = g.attributes.position;
+      for (let i = 0; i < Q.count; i++) { const y = Q.getY(i); if (Math.abs(y - flat) <= 0.3) Q.setY(i, y + prof((Q.getX(i) - cx) * ux + (Q.getZ(i) - cz) * uz) + off - flat); }
+      g.computeVertexNormals();
+      return g;
+    };
+    for (const [sa, sb, top, y0] of strips) {
+      const P = one ? pts : clip(pts, sa, sb);
+      if (P.length < 3) continue;
+      yellow.push(bend(flatPoly(P, top), top, 0));
+      const I = one ? inset : clip(inset, sa, sb);
+      if (I.length >= 3) plat.push(bend(flatPoly(I, top + 0.01), top + 0.01, 0.01));
+      for (let i = 0; i < P.length; i++) {
+        const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length], L = Math.hypot(bx - ax, bz - az);
+        if (L < 0.05) continue;
+        const g = new THREE.PlaneGeometry(L, top - y0);
+        g.rotateY(Math.atan2(-(bz - az), bx - ax));
+        g.translate((ax + bx) / 2, (top + y0) / 2, (az + bz) / 2);
+        platSide.push(bend(g, top, 0));
+      }
+      let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+      for (const [x, z] of P) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+      colliders.push({ pts: P, minx, maxx, minz, maxz, top });
+    }
+    if (!a.shelter) continue;
+    // 지붕: 승강장 긴 축을 따라 기둥, 그 위 얇은 판 (승강장 윗면 + 3.6m, 윗면처럼 기울인다)
     const roofPts = offsetPoly(pts, -0.4);
-    const rg = new THREE.ExtrudeGeometry(new THREE.Shape(roofPts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: 0.25, bevelEnabled: false });
-    rg.rotateX(-Math.PI / 2); rg.translate(0, rt, 0);
-    roofs.push(rg);
+    // 선상역사 밑은 지붕을 뺀다: 회기역은 역 건물(6m 평지붕)이 승강장 가운데를 덮는데, 승강장 지붕 판(승강장 위 3.6m)이 그보다
+    // 높아 역 지붕 위로 파란 띠 둘이 떠 보였다 (항공사진엔 역 지붕만 보인다). 0.5m 마다 승강장 가로 단면 가운데가 역 건물 안인지 보고,
+    // 밖인 토막(1m 넘는)만 지붕을 반평면 둘로 잘라 깐다. 역 건물에 안 걸친 승강장은 예전 그대로 한 장
+    const underSt = (x, z) => stations.some((b) => pointInPoly(x, z, b.pts));
+    const open = [];
+    for (let u = u0, a = null; u <= u1 + 0.5; u += 0.5) {
+      const m = u <= u1 ? mid(u) : null, out = m && !underSt(m[0], m[1]);
+      if (out && a === null) a = u;
+      if (!out && a !== null) { open.push([a, u - 0.5]); a = null; }
+    }
+    const whole = open.length === 1 && open[0][0] <= u0 + 0.5 && open[0][1] >= u1 - 1;
+    const runs = whole ? [[-1e9, 1e9]] : open.filter(([a, b]) => b - a > 1).map(([a, b]) => [a <= u0 + 0.5 ? -1e9 : a, b >= u1 - 0.5 ? 1e9 : b]);
+    for (const [ra, rb] of runs) for (const [sa, sb, top] of strips) {
+      const lo = Math.max(ra, sa), hi = Math.min(rb, sb);
+      if (hi - lo < 0.05) continue;
+      const RP = whole && one ? roofPts : clip(roofPts, lo, hi);
+      if (RP.length < 3) continue;
+      const rg = new THREE.ExtrudeGeometry(new THREE.Shape(RP.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: 0.25, bevelEnabled: false });
+      rg.rotateX(-Math.PI / 2); rg.translate(0, top + 3.6, 0);
+      roofs.push(bend(rg, top + 3.6, 3.6));
+    }
     for (let u = u0 + 4; u < u1 - 2; u += 9) {
       const x = cx + ux * u, z = cz + uz * u;
-      if (!pointInPoly(x, z, pts)) continue;
+      if (!pointInPoly(x, z, pts) || (!whole && underSt(x, z))) continue;
+      const top = prof(u), rt = top + 3.6;
       const g = new THREE.BoxGeometry(0.28, rt - top, 0.28); g.translate(x, (top + rt) / 2, z);
       posts.push(g);
     }
@@ -363,9 +468,7 @@ export function buildRails(plan, data, terrain, opts) {
       // 다른 선로가 없는 쪽에 기둥
       for (const side of [1, -1]) {
         const off = 2.9 * side, px = b.x - b.tz * off, pz = b.z + b.tx * off;
-        let clear = true;
-        for (const s of all.near(px, pz, 4)) if (s.t !== t && segDist(s, px, pz) < 2.4) { clear = false; break; }
-        if (!clear) continue;
+        if (all.some(px, pz, 4, (s) => s.t !== t && segDist(s, px, pz) < 2.4)) continue; // 다른 선로가 가깝다
         const y = H(px, pz) - 0.3, top = yb + 7.4;
         const g = new THREE.BoxGeometry(0.32, top - y, 0.32); g.translate(px, (y + top) / 2, pz); poleG.push(g);
         // 선로 위로 뻗은 팔

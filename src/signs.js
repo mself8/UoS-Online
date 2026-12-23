@@ -5,6 +5,8 @@
 // 상표 그림은 그리지 않고 가게 이름만 쓴다. 색은 업종별 팔레트에서 이름으로 고른다.
 import * as THREE from 'three';
 import { roadW } from './landscape.js';
+import { SIGN_FONT, drawSigns } from './signpaint.js';
+import { paintJob } from './paintjobs.js';
 
 // 간판을 달지 않는 장소 (가게가 아닌 곳, 따로 그리는 곳)
 const SKIP = new Set(['police', 'school', 'kindergarten', 'place_of_worship', 'bicycle_rental', 'townhall', 'social_facility', 'peak', 'yes',
@@ -110,8 +112,10 @@ export function buildSigns(signs, floorOf, opts = {}) {
   }
   // 2) 글씨 아틀라스 (선반 쌓기). 간판 높이 H 에 글씨 칸 높이 SH px
   const SH = 26, AW = 2048, items = [];
-  const font = (px) => `bold ${px}px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Nanum Gothic", sans-serif`;
-  const meas = document.createElement('canvas').getContext('2d');
+  const font = SIGN_FONT;
+  // 글꼴 글은 한 번만 넣고(넣을 때마다 글꼴을 다시 읽는다), 같은 이름(편의점, 카페 체인) 폭은 한 번만 잰다. 잰 값은 같다
+  const meas = document.createElement('canvas').getContext('2d'), width28 = new Map();
+  meas.font = font(28);
   for (const w of walls.values()) {
     const { b, e } = w;
     const base = b.base ?? b.y0, floorH = floorOf(b);
@@ -121,8 +125,8 @@ export function buildSigns(signs, floorOf, opts = {}) {
     const rows = [[]];
     for (const s of w.list) {
       const name = s.poi.name.trim();
-      meas.font = font(28);
-      const tw = meas.measureText(name).width;
+      let tw = width28.get(name);
+      if (tw === undefined) { tw = meas.measureText(name).width; width28.set(name, tw); }
       const H = Math.min(0.62, fh * 0.2);
       let W = Math.min(Math.max(1.6, (tw / 28) * H * 1.15 + H * 0.9), 6.5, e.len - 0.6);
       if (W < 1.2) continue;
@@ -149,21 +153,17 @@ export function buildSigns(signs, floorOf, opts = {}) {
   }
   const AH = Math.min(4096, 2 ** Math.ceil(Math.log2(cy + SH + 2)));
   const cv = document.createElement('canvas'); cv.width = AW; cv.height = AH;
-  const g = cv.getContext('2d');
-  g.textAlign = 'center'; g.textBaseline = 'middle';
+  // 간판 칸 그리기는 그림 일꾼이 한다 (signpaint.js, 일꾼을 못 쓰면 여기서). 넘치는 칸은 빼고(skip), 칸마다 [x, y, 폭, 이름, 바탕색, 글색]
+  const list = [];
   for (const it of items) {
     if (it.py + SH > AH) { it.skip = true; continue; }
     const grp = GROUP[it.s.poi.cat] || 'other', pal = PAL[grp], [bg, fg] = pal[hash(it.name) % pal.length];
-    g.fillStyle = bg; g.fillRect(it.px, it.py, it.pw, SH);
-    g.fillStyle = fg;
-    let px = 19; g.font = font(px);
-    while (px > 10 && g.measureText(it.name).width > it.pw - 14) { px -= 2; g.font = font(px); }
-    g.fillText(it.name, it.px + it.pw / 2, it.py + SH / 2 + 1, it.pw - 10);
-    // 테두리 띠
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(it.px, it.py, it.pw, 2); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(it.px, it.py + SH - 2, it.pw, 2);
+    list.push([it.px, it.py, it.pw, it.name, bg, fg]);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const job = { SH, list };
+  paintJob('signs', job, [cv], [tex], () => drawSigns(cv.getContext('2d'), job));
   // 3) 판 (앞면 + 위·아래·양옆, 벽에서 6cm 띄워 10cm 두께)
   const pos = [], nor = [], uv = [];
   // 반시계(앞면): 건물 벽(world.js)과 같은 돌림 (a, c, b), (a, d, c)

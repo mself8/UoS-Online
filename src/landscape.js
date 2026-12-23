@@ -26,18 +26,11 @@ import { POND, planPond, buildPond } from './pond.js';
 import { nearEmblem } from './emblem.js';
 import { OSM_LAMPS, OSM_SAME, FILL_R, PHOTO_LAMPS, LED_ROAD } from './streetlamps.js';
 import { brickTexture } from './levels.js';
+import { pointInPoly } from './pip.js'; // 같은 다각형을 거듭 물을 때 빠른 짝홀 판정 (답은 같다)
 
 function rng(seed) {
   let s = (seed >>> 0) || 1;
   return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
-}
-function pointInPoly(x, z, pts) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, zi] = pts[i], [xj, zj] = pts[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
 }
 // 같은 안팎 검사를 꼭짓점 많은 다각형에 여러 번 할 때: z 2m 띠마다 그 띠에 걸친 변만 본다 (pointInPoly 와 같은 식이라 답이 같다).
 // 캠퍼스 경계(꼭짓점 340개 남짓)를 나무 자리마다 다 돌아 불러오기가 0.6초 남짓 걸렸다
@@ -114,9 +107,14 @@ class RoadMask {
   }
   disc(x, z, r, arr = this.a) {
     const ci = Math.round(x - this.x0), cj = Math.round(z - this.z0), R = Math.ceil(r);
-    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
-      if (i < 0 || j < 0 || i >= this.w || j >= this.d) continue;
-      if ((i - (x - this.x0)) ** 2 + (j - (z - this.z0)) ** 2 <= r * r + 0.5) arr[j * this.w + i] = 1;
+    // 줄마다 원 안 칸은 이어진 한 구간이다: 어림한 구간(앞뒤 한 칸 여유)을 같은 판정으로 깎아 구간째 칠한다 (칸마다 묻던 것과 답이 같다)
+    const X = x - this.x0, rr = r * r + 0.5, ilo = Math.max(0, ci - R), ihi = Math.min(this.w - 1, ci + R);
+    for (let j = Math.max(0, cj - R); j <= Math.min(this.d - 1, cj + R); j++) {
+      const dz2 = (j - (z - this.z0)) ** 2, h = Math.sqrt(Math.max(0, rr - dz2));
+      let a = Math.max(ilo, Math.ceil(X - h) - 1), b = Math.min(ihi, Math.floor(X + h) + 1);
+      while (a <= b && !((a - X) ** 2 + dz2 <= rr)) a++;
+      while (b >= a && !((b - X) ** 2 + dz2 <= rr)) b--;
+      for (let k = j * this.w + a, e = j * this.w + b; k <= e; k++) arr[k] = 1; // 짧은 구간이라 fill 부르기보다 빠르다
     }
   }
   // 줄마다 경계와 만나는 x 를 한 번 구해 두고 칸을 훑는다 (pointInPoly 와 같은 셈·같은 판정: 점 오른쪽에 만나는 점이 홀수 개면 안)
@@ -186,6 +184,39 @@ function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCode
 
 // ---------------------------------------------------------------- 계획 세우기
 export const LAMP_STATS = {}; // 시험용: OSM 등 세운 수·못 세운 수, 규칙으로 채운 캠퍼스 등 수
+// 다시 찾을 때 (revisit.js): 심을 자리 셈(plan: 나무·관목·가로등·벤치·안내판 자리, 다 칠한 길 격자, 가로등 셈 LAMP_STATS)을 담아 두고 꺼내 쓴다.
+// 코드·자료가 같으면 값도 같다. 격자 둘(각 200만 칸)은 같은 값이 이어진 줄 길이로 접어 담는다. 담기(접기)는 불러오기가 끝난 뒤 한가할 때,
+// 셈 바로 뒤에 베껴 둔 것으로 한다 (뒤에서 자리 값을 고쳐도 담는 값은 그대로)
+function rle(A) {
+  const v = [], n = [];
+  for (let i = 0; i < A.length;) { const x = A[i]; let j = i + 1; while (j < A.length && A[j] === x) j++; v.push(x); n.push(j - i); i = j; }
+  return { v: Uint8Array.from(v), n: Uint32Array.from(n) };
+}
+function unrle(R, len) {
+  if (!R || !(R.v instanceof Uint8Array) || !(R.n instanceof Uint32Array) || R.v.length !== R.n.length) return null;
+  const A = new Uint8Array(len); let o = 0;
+  for (let k = 0; k < R.v.length; k++) { if (o + R.n[k] > len) return null; if (R.v[k]) A.fill(R.v[k], o, o + R.n[k]); o += R.n[k]; }
+  return o === len ? A : null;
+}
+function planOf(data, terrain, isBlocked, opts) {
+  const rv = opts.revisit, w = Math.ceil(terrain.w), d = Math.ceil(terrain.d);
+  const got = rv?.take('plan', (o) => {
+    if (!o || o.x0 !== terrain.x0 || o.z0 !== terrain.z0 || o.w !== w || o.d !== d || ![o.lamps, o.trees, o.benches, o.signs].every(Array.isArray)) return null;
+    const a = unrle(o.a, w * d), s = unrle(o.s, w * d);
+    if (!a || !s) return null;
+    const mask = Object.create(RoadMask.prototype);
+    mask.x0 = terrain.x0; mask.z0 = terrain.z0; mask.res = 1; mask.w = w; mask.d = d; mask.a = a; mask.s = s; // 생성자가 두는 값과 같은 차례
+    Object.assign(LAMP_STATS, o.stats);
+    return { lamps: o.lamps, trees: o.trees, benches: o.benches, signs: o.signs, mask };
+  });
+  if (got) return got;
+  const P = plan(data, terrain, isBlocked, opts);
+  if (rv) {
+    const c = structuredClone({ lamps: P.lamps, trees: P.trees, benches: P.benches, signs: P.signs, stats: LAMP_STATS }), a = P.mask.a.slice(), s = P.mask.s.slice();
+    rv.put('plan', () => ({ ...c, x0: P.mask.x0, z0: P.mask.z0, w, d, a: rle(a), s: rle(s) }));
+  }
+  return P;
+}
 const LAWN_TRIES = 2.8; // 잔디 칸마다 뽑아 보는 횟수 (칸 가득 캠퍼스일 때 목표 그루 수의 배)
 function plan(data, terrain, isBlocked, opts) {
   // 나무·관목·벤치 자리 뽑기: 길·건물·면·잔디 칸마다 제 자리(첫·끝 점, 칸 번호)로 씨앗을 따로 둔다 (2026-12-06).
@@ -695,7 +726,7 @@ function bannerCloths(w, h, dx, y, lamps, terrain, opts, ang) {
 }
 
 export function buildLandscape(data, terrain, isBlocked, opts) {
-  const P = plan(data, terrain, isBlocked, opts);
+  const P = planOf(data, terrain, isBlocked, opts);
   const group = new THREE.Group();
   const T = buildTreeMeshes(P.trees, terrain, opts);
   T.group.name = '나무'; // 배봉산 정상 연출이 보는 쪽 나무를 잠깐 치울 때 찾는다 (seoulview.js clearView)

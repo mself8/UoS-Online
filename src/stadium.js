@@ -6,6 +6,8 @@
 //   서쪽 곧은 100m 레인 5개는 북쪽 스탠드까지, 동쪽 50m 레인 5개, 북쪽 레인 너머 농구장 두 면,
 //   서쪽, 북쪽, 동쪽 계단식 스탠드. 동쪽 스탠드 뒤(맨 윗단 뒤 걷는 길 끝)는 과학기술관 쪽 길로 떨어지는 옹벽 5m.
 import * as THREE from 'three';
+import { splitTwoSided } from './twosided.js';
+import { boxNIXform, boxXRec, expandBoxRecs } from './boxni.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 const A = (3.9 * Math.PI) / 180;
@@ -252,11 +254,10 @@ export function buildStadium(S, terrain, opts) {
     g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv');
     return g;
   };
-  const boxUV = (u0, u1, v0, v1, y0, y1) => {
-    const g = new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0);
-    g.translate((u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2);
-    return g.applyMatrix4(local);
-  };
+  // 펼친 상자 (boxni.js: BoxGeometry → translate → applyMatrix4(local) 와 같은 값). boxUV 는 표시(boxXRec)만 목록에 넣고
+  // add() 가 합칠 때 이어진 상자들을 한 배열에 적는다. tint 할 상자(boxG)는 색을 칠해야 하니 바로 만든다
+  const boxArgs = (u0, u1, v0, v1, y0, y1) => [u1 - u0, y1 - y0, v1 - v0, [new THREE.Matrix4().makeTranslation((u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2), local]];
+  const boxUV = (...a) => boxXRec(...boxArgs(...a)), boxG = (...a) => boxNIXform(...boxArgs(...a));
   const minAlong = (u0, u1, v0, v1) => {
     let lo = Infinity;
     for (let a = 0; a <= 1; a += 0.1) for (let b = 0; b <= 1; b += 0.5) lo = Math.min(lo, terrain.heightAt(...W(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b)), terrain.heightAt(...W(u0 + (u1 - u0) * b, v0 + (v1 - v0) * a)));
@@ -290,7 +291,7 @@ export function buildStadium(S, terrain, opts) {
         const vb = Math.min(h0, r.v1);
         if (vb - va > 0.05) {
           const rr = { ...r, v0: va, v1: vb };
-          solid.push(tint(boxUV(rr.u0, rr.u1, rr.v0, rr.v1, Math.min(L, minAlong(rr.u0, rr.u1, rr.v0, rr.v1)) - 0.6, top), '#dcdad4', '#b4b3ae'));
+          solid.push(tint(boxG(rr.u0, rr.u1, rr.v0, rr.v1, Math.min(L, minAlong(rr.u0, rr.u1, rr.v0, rr.v1)) - 0.6, top), '#dcdad4', '#b4b3ae'));
           surfaces.push({ e, ...rr, y: top });
         }
         va = Math.max(va, h1);
@@ -314,7 +315,7 @@ export function buildStadium(S, terrain, opts) {
   const roofParts = [];
   {
     const y0 = standTop[0] + ROOF.clear, y1 = y0 + ROOF.t, top = y1 + ROOF.mastUp;
-    solid.push(tint(boxUV(ROOF.u0, ROOF.u1, ROOF.v0, ROOF.v1, y0, y1), '#eef0ee', '#cfd2d1'));
+    solid.push(tint(boxG(ROOF.u0, ROOF.u1, ROOF.v0, ROOF.v1, y0, y1), '#eef0ee', '#cfd2d1'));
     const du = ROOF.stayU - ROOF.mastU, dy = y1 - top, len = Math.hypot(du, dy);
     for (let i = 0; i < ROOF.masts; i++) {
       const v = ROOF.v0 + 0.6 + (ROOF.v1 - ROOF.v0 - 1.2) * i / (ROOF.masts - 1);
@@ -328,7 +329,7 @@ export function buildStadium(S, terrain, opts) {
   const dug = [], dugDark = [];
   for (const [v0, v1] of DUG.spans) {
     const roofY = Math.max(L + 2.35, stepTops[0][DUG.steps - 1].top);
-    solid.push(tint(boxUV(DUG.u0, DUG.u1, v0, v1, L - 0.4, Y0 + 0.025), '#bdbab3', '#bdbab3')); // 땅 위 풀 그림(9cm 안)을 덮게 조금 높게
+    solid.push(tint(boxG(DUG.u0, DUG.u1, v0, v1, L - 0.4, Y0 + 0.025), '#bdbab3', '#bdbab3')); // 땅 위 풀 그림(9cm 안)을 덮게 조금 높게
     surfaces.push({ e, u0: DUG.u0, u1: DUG.u1, v0, v1, y: Y0 + 0.025 });
     for (const [a, b] of [[v0, v0 + 0.2], [v1 - 0.2, v1]]) dug.push(boxUV(DUG.u0, DUG.u1 + 0.12, a, b, L - 0.1, roofY));
     dug.push(boxUV(DUG.u0, DUG.u1 + 0.12, v0, v1, roofY - 0.25, roofY));
@@ -388,8 +389,10 @@ export function buildStadium(S, terrain, opts) {
 
   const add = (list, mat, cast = true) => {
     if (!list.length) return;
-    const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (!mat.vertexColors && g.attributes.color) g.deleteAttribute('color'); if (!mat.map && g.attributes.uv) g.deleteAttribute('uv'); return g; })), mat);
+    // expandBoxRecs: 상자 표시는 한 배열에 펼쳐 적고, 다른 것은 펼친다(index 가 있으면)
+    const m = new THREE.Mesh(mergeGeometries(expandBoxRecs(list).map((g) => { if (!mat.vertexColors && g.attributes.color) g.deleteAttribute('color'); if (!mat.map && g.attributes.uv) g.deleteAttribute('uv'); return g; })), mat);
     m.castShadow = opts.shadows && cast; m.receiveShadow = opts.shadows; group.add(m);
+    return m;
   };
   add(solid, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
   const metal = new THREE.MeshStandardMaterial({ color: '#2f3337', roughness: 0.5, metalness: 0.4 });
@@ -401,8 +404,9 @@ export function buildStadium(S, terrain, opts) {
   add(dug, new THREE.MeshStandardMaterial({ color: '#eceeed', roughness: 0.6 }));
   add(dugDark, new THREE.MeshStandardMaterial({ color: '#45494d', roughness: 0.8 }));
   const nt = netTexture();
-  add(nets, new THREE.MeshStandardMaterial({ map: nt, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
-  add(gnet, new THREE.MeshStandardMaterial({ map: nt, color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false);
+  // 그물은 뒷면, 앞면 둘로 (twosided.js)
+  splitTwoSided(add(nets, new THREE.MeshStandardMaterial({ map: nt, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false));
+  splitTwoSided(add(gnet, new THREE.MeshStandardMaterial({ map: nt, color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, depthWrite: false, roughness: 0.8 }), false));
 
   // 조명탑: 기둥·받침·머리 틀·등 몸통은 회색 쇠, 등 앞 유리는 밤에 빛난다. 머리 앞에 빛 번짐, 바닥에 흰 빛
   const steel = [], housings = [], lenses = [], flares = [];

@@ -9,6 +9,7 @@
 //   (옆 건물 벽이 묻히지 않게) 판을 그 위에 얹는다. rail: 관목 대신 쇠 난간. abut: 바깥이 테니스장 단인 변은 벽, 난간을 두지 않는다.
 //   경사로(와 walk 가 있는 마당) 위를 지나는 땅의 보도는 잘라내고, 가운데 선(a→b, walk)을 hidden 보도로 걷는 길 그물에 잇는다.
 import * as THREE from 'three';
+import { boxXRec, expandBoxRecs } from './boxni.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 export const LEVELS = [
@@ -267,12 +268,13 @@ export function gradeLevels(data, terrain) {
         if (!b.pts || b.pts.length < 3) continue;
         const B = bbox(b.pts);
         for (let i = Math.floor(B.minx / 40); i <= Math.floor(B.maxx / 40); i++) for (let j = Math.floor(B.minz / 40); j <= Math.floor(B.maxz / 40); j++) {
-          const k = i * 100003 + j; let L = bIdx.get(k); if (!L) bIdx.set(k, (L = [])); L.push(b);
+          const k = i * 100003 + j; let L = bIdx.get(k); if (!L) bIdx.set(k, (L = [])); L.push([b, b.pts, B]);
         }
       }
     }
+    // 건물 상자(1e-6 m 넓힘) 밖이면 pip 이 늘 거짓이라 건너뛴다 (pip.js polyBox 와 같은 까닭. 꼭짓점 배열이 바뀌었으면 상자 없이)
     const L = bIdx.get(Math.floor(x / 40) * 100003 + Math.floor(z / 40));
-    return !!L && L.some((b) => !b.canopy && !b.lift && b.pts.length >= 3 && pip(x, z, b.pts));
+    return !!L && L.some(([b, P, B]) => !b.canopy && !b.lift && b.pts.length >= 3 && (b.pts !== P || !(x < B.minx - 1e-6 || x > B.maxx + 1e-6 || z < B.minz - 1e-6 || z > B.maxz + 1e-6)) && pip(x, z, b.pts));
   };
   // 바깥이 더 높은 가장자리 (계단으로 오르는 쪽): 5m 격자 비탈이 판 위로 솟으니, 그 안쪽 띠(와 계단 자리)는 지형을 그리지 않는다 (지형 셰이더 구멍)
   // 그려진 지형 메시 높이 (격자 칸을 b-c 대각선으로 나눈 삼각형, world.js 지형 메시와 같게)
@@ -351,6 +353,10 @@ export function gradeLevels(data, terrain) {
   for (let k = data.roads.length - 1; k >= 0; k--) {
     const r = data.roads[k];
     if (r.area || !WALK.has(r.t) || r.pts.length < 2) continue;
+    // 길 상자(1e-6 m 넓힘)가 어느 계단 상자와도 안 겹치면 촘촘한 점 모두 inStair 가 거짓이다: 점을 만들지 않고 건너뛴다 (지도의 보행로 전부를 0.5m 로 나눴다)
+    let rx0 = Infinity, rx1 = -Infinity, rz0 = Infinity, rz1 = -Infinity;
+    for (const [x, z] of r.pts) { if (x < rx0) rx0 = x; if (x > rx1) rx1 = x; if (z < rz0) rz0 = z; if (z > rz1) rz1 = z; }
+    if (!stairBox.some(([, b]) => !(rx1 + 1e-6 < b.minx || rx0 - 1e-6 > b.maxx || rz1 + 1e-6 < b.minz || rz0 - 1e-6 > b.maxz))) continue;
     const dense = [];
     for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
@@ -390,10 +396,9 @@ export function buildLevels(G, terrain, opts = {}) {
     g.computeVertexNormals(); list.push(g);
   };
   const boxAt = (list, cx, cz, dx, dz, w, l, y0, y1) => { // 가운데, 방향(길이 축), 폭, 길이
-    const g = new THREE.BoxGeometry(w, y1 - y0, l);
     // 오른손 기준축 (X × Y = Z): (-dz, 0, dx) 로 두면 거울상이 되어 면이 뒤집혀(안쪽만 그려져) 단 윗면이 비어 보였다
     const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(dz, 0, -dx), new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, 0, dz)).setPosition(cx, (y0 + y1) / 2, cz);
-    list.push(g.applyMatrix4(m));
+    list.push(boxXRec(w, y1 - y0, l, [m])); // 모두 add() 에서 합치니 표시만 넣고, 합칠 때 이어진 상자들을 한 배열에 펼쳐 적는다 (boxni.js, BoxGeometry.applyMatrix4 → toNonIndexed 와 같은 값)
   };
   const strip = (ax, az, bx, bz, nx, nz, w, top) => { // 선 a-b 에서 n 쪽으로 폭 w 인 충돌 띠
     const c = [[ax, az], [bx, bz], [bx + nx * w, bz + nz * w], [ax + nx * w, az + nz * w]];
@@ -478,6 +483,9 @@ export function buildLevels(G, terrain, opts = {}) {
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : dd + (c - dd) * (1 - u) + (b - dd) * (1 - v);
   };
   const inHole = (x, z) => G.holes.some((h) => { const dx = x - h.o[0], dz = z - h.o[1], u = dx * h.t[0] + dz * h.t[1], v = -dx * h.t[1] + dz * h.t[0]; return u > h.r[0] && u < h.r[1] && v > h.r[2] && v < h.r[3]; });
+  // 마당 판 안인가: 상자 밖이면 pip 가 늘 거짓이라 건너뛴다 (z 는 정확히, x 는 1e-6 여유. 단마다 점 15개 × 마당 수십 개를 다 셈했다)
+  const LB = LEVELS.map((L) => [L.pts, bbox(L.pts)]);
+  const inLevel = (x, z) => LB.some(([P, b]) => !(z < b.minz || z > b.maxz || x < b.minx - 1e-6 || x > b.maxx + 1e-6) && pip(x, z, P));
   for (const s of G.stairs) {
     const { d, n, len, y0, y1, steps } = s, w = s.S.w, tread = len / steps, rise = (y1 - y0) / steps;
     const P = (u, v) => [s.S.a[0] + d[0] * u + n[0] * v, s.S.a[1] + d[1] * u + n[1] * v];
@@ -490,7 +498,7 @@ export function buildLevels(G, terrain, opts = {}) {
       for (const v of [-w / 2, -w / 4, 0, w / 4, w / 2]) for (const u of [u0, (u0 + u1) / 2, u1]) {
         const [x, z] = P(u, v);
         gl = Math.min(gl, H(x, z));
-        if (!inHole(x, z) && !LEVELS.some((L) => pip(x, z, L.pts))) gh = Math.max(gh, HM(x, z)); // 마당 판 밑 땅은 판이 덮는다
+        if (!inHole(x, z) && !inLevel(x, z)) gh = Math.max(gh, HM(x, z)); // 마당 판 밑 땅은 판이 덮는다
       }
       const last = k === steps - 1;
       if (last && !topInYard) for (const v of [-w / 2, 0, w / 2]) { const [x, z] = P(u1 + 0.3, v); if (!inHole(x, z)) gh = Math.max(gh, HM(x, z)); }
@@ -540,7 +548,7 @@ export function buildLevels(G, terrain, opts = {}) {
   }
   const add = (list, mat, name) => {
     if (!list.length) return;
-    const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; })), mat);
+    const m = new THREE.Mesh(mergeGeometries(expandBoxRecs(list).map((g) => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; })), mat);
     m.name = name; m.castShadow = !!opts.shadows; m.receiveShadow = !!opts.shadows;
     group.add(m);
   };
@@ -572,16 +580,17 @@ export function buildLevels(G, terrain, opts = {}) {
     add(list, brick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.88 }), '마당 판');
   }
   add(wall, new THREE.MeshStandardMaterial({ color: '#b4b1aa', roughness: 0.9, side: THREE.DoubleSide }), '옹벽');
-  for (const [c, list] of Object.entries(walls)) {
+  for (const [c, L0] of Object.entries(walls)) {
     const brick = c === '#9c7766'; // 벽돌 화단 턱: 계단 챌판과 같은 무늬 (벽 방향 좌표, 높이)
+    const list = brick ? expandBoxRecs(L0) : L0; // 꼭짓점마다 무늬 좌표를 매기려면 상자 표시를 먼저 펼친다 (꼭짓점마다 같은 셈이라 값이 같다)
     if (brick) for (const g of list) { const p = g.attributes.position, nm = g.attributes.normal, uv = []; for (let k = 0; k < p.count; k++) uv.push((Math.abs(nm.getX(k)) < 0.5 ? p.getX(k) : p.getZ(k)) / 1.2, (p.getY(k) * 2) / 1.2); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
     add(list, brick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, side: THREE.DoubleSide }), '옹벽');
   }
   add(hedge, new THREE.MeshStandardMaterial({ color: '#3d6234', roughness: 0.95 }), '관목');
   add(nose, new THREE.MeshStandardMaterial({ color: '#6c6b67', roughness: 0.9 }), '계단 미끄럼막이 홈');
-  for (const [c, list] of Object.entries(stepBy)) {
+  for (const [c, L0] of Object.entries(stepBy)) {
     // 계단 색 (S.color): 벽돌(#9c7766)은 마당 판과 같은 벽돌 무늬 (땅 좌표 1.2m 한 장, 챌판은 높이로)
-    const brick = c === '#9c7766';
+    const brick = c === '#9c7766', list = brick ? expandBoxRecs(L0) : L0; // 무늬 좌표를 매기려면 상자 표시를 먼저 펼친다
     if (brick) for (const g of list) { const p = g.attributes.position, nm = g.attributes.normal, uv = []; for (let k = 0; k < p.count; k++) { const up = Math.abs(nm.getY(k)) > 0.5; uv.push((up || Math.abs(nm.getX(k)) < 0.5 ? p.getX(k) : p.getZ(k)) / 1.2, (up ? p.getZ(k) : p.getY(k) * 2) / 1.2); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
     add(list, brick ? new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.9 }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }), '계단');
   }

@@ -71,6 +71,9 @@ async function boot() {
     low, shadows: !low, msaa: !low,
     groundSize: low || maxTex < 4096 ? 2048 : 4096,
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+    // 처음 칠할 잎 그림 계절 (trees.js): 타이틀 화면은 저장을 불러오기 전이라 늘 벚꽃 철이다 (아래 applySeason).
+    // 같은 계절로 지어 두면 첫 화면에서 잎 그림을 다시 칠하지 않는다 (예전엔 여름으로 칠한 뒤 첫 화면에서 벚꽃으로 다시 칠했다)
+    season: 'blossom',
   };
   const world = await buildWorld(data, opts, progress);
 
@@ -96,6 +99,9 @@ async function boot() {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
+  // 셰이더 만들기를 미리 맡긴다: 빛·안개까지 갖춘 지금 장면으로 재질마다 셰이더를 만들어 두면(gl 명령만 보내고 기다리지 않는다),
+  // 아래 사람·게임 준비를 하는 동안 그래픽 쪽이 만들고 첫 화면은 다 된 것을 쓴다. 예전엔 첫 화면에서 한꺼번에 만들며 기다렸다
+  renderer.compile(scene, camera);
 
   const input = new Input(canvas);
   if (input.isTouch) document.body.classList.add('touch');

@@ -9,8 +9,10 @@
 // 마당 바닥 쪽 건물 면의 유리문과 창은 사진이 없어 짐작 (계단이 닿는 곳이니 문이 있어야 한다).
 // 5m 지형 격자로는 곧은 옹벽을 깎을 수 없어 garage.js 경사로처럼 마당 안은 지형을 그리지 않고(셰이더 구멍) 높이는 마당 바닥, 계단 단으로 바꾼다.
 import * as THREE from 'three';
+import { boxXRec, expandBoxRecs } from './boxni.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 import { meshHeight } from './paths.js';
+import { rectBox, outRect } from './pip.js';
 
 // o: 계단 위 끝 가운데, t: 북쪽(계단이 내려가는 쪽). u = t 방향, v = 동쪽.
 // stair: 계단 길이, len: 북쪽 끝(북동 1층 별동 남쪽 면), v0/v1: 서쪽(계단 서쪽 가)·동쪽(옹벽 선), face: 건물 동쪽 면(u 7.7 → 23.4), corner: 건물 남쪽 면 u
@@ -138,13 +140,17 @@ export function wellHeights(WP, terrain) {
     F.tread = F.stair / F.steps;
     F.yAt = (u, v) => (u >= F.stair || (F.stairV !== undefined && v < F.stairV) ? F.floor : Math.max(F.floor, F.top - F.rise * Math.max(1, Math.ceil(u / F.tread - 1e-6))));
   }
+  // 상자 밖이면 local 을 셈하지 않는다 (pip.js rectBox: 답이 같다)
+  const wB = WP.wells.map((F) => rectBox(F.P, 0, F.len, F.v0, F.v1)), cB = WP.courts.map((F) => rectBox(F.P, 0, F.len, F.rim, F.vmax));
   terrain.heightAt = (x, z) => {
-    for (const F of WP.wells) {
-      const [u, v] = F.local(x, z);
+    for (let k = 0; k < WP.wells.length; k++) {
+      if (outRect(wB[k], x, z)) continue;
+      const F = WP.wells[k], [u, v] = F.local(x, z);
       if (u > 0 && u < F.len && v > F.v0 && v < F.v1) return F.yAt(u, v);
     }
-    for (const F of WP.courts) {
-      const [u, v] = F.local(x, z);
+    for (let k = 0; k < WP.courts.length; k++) {
+      if (outRect(cB[k], x, z)) continue;
+      const F = WP.courts[k], [u, v] = F.local(x, z);
       if (u > 0 && u < F.len && v > F.rim && v < F.vmax) return F.yAt(u, v);
     }
     return base(x, z);
@@ -170,12 +176,10 @@ export function buildWells(WP, opts = {}) {
   if (!WP?.wells.length && !WP?.courts?.length) return { group, colliders };
   const lists = { wall: [], cope: [], floor: [], step: [], metal: [], glass: [], frame: [], pave: [], panel: [], lite: [] };
   // 틀 좌표 상자: u0..u1, v0..v1, y0..y1
+  // 틀 기저로 돌리고 옮긴 상자 표시 (boxni.js boxXRec): 합칠 때 이어진 상자들을 한 배열에 펼쳐 적는다 (BoxGeometry → applyMatrix4 → translate → toNonIndexed 를 합친 것과 같은 값)
   const box = (F, list, u0, u1, v0, v1, y0, y1) => {
-    const g = new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0);
-    g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(F.tx, 0, F.tz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(F.nx, 0, F.nz)));
     const [cx, cz] = F.P((u0 + u1) / 2, (v0 + v1) / 2);
-    g.translate(cx, (y0 + y1) / 2, cz);
-    list.push(g);
+    list.push(boxXRec(u1 - u0, y1 - y0, v1 - v0, [new THREE.Matrix4().makeBasis(new THREE.Vector3(F.tx, 0, F.tz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(F.nx, 0, F.nz)), new THREE.Matrix4().makeTranslation(cx, (y0 + y1) / 2, cz)]));
   };
   const strip = (F, u0, u1, v0, v1, top) => { const c = F.rect(u0, u1, v0, v1); colliders.push({ pts: c, minx: Math.min(...c.map((p) => p[0])), maxx: Math.max(...c.map((p) => p[0])), minz: Math.min(...c.map((p) => p[1])), maxz: Math.max(...c.map((p) => p[1])), top }); };
   for (const F of WP.wells) {
@@ -263,7 +267,7 @@ export function buildWells(WP, opts = {}) {
   };
   for (const [k, list] of Object.entries(lists)) {
     if (!list.length) continue;
-    const m = new THREE.Mesh(mergeGeometries(list.map((g) => g.toNonIndexed())), mats[k]);
+    const m = new THREE.Mesh(mergeGeometries(expandBoxRecs(list)), mats[k]);
     m.castShadow = k !== 'glass' && k !== 'floor'; m.receiveShadow = true;
     if (k === 'wall') m.userData.noGroundCheck = true; // 벽 윗면은 갓돌 속에 묻힌다 (바닥 겹침 검사가 보이는 면만 보게)
     group.add(m);
