@@ -70,7 +70,7 @@ export async function openChangelog(onClose) {
   if (!box) {
     box = document.createElement('div');
     box.id = 'changelog'; box.className = 'overlay hidden';
-    box.innerHTML = `<div class="modal-box wide"><div class="modal-head"><b>📝 업데이트 내역</b><button class="x" title="닫기">✕</button></div>
+    box.innerHTML = `<div class="modal-box wide"><div class="modal-head"><b>업데이트 내역</b><button class="x" title="닫기">✕</button></div>
       <p class="muted small cl-intro">캠퍼스를 실제와 더 닮게 고칠 때마다 여기에 남겨요. 새로운 순서예요.</p><div class="cl-body"></div></div>`;
     document.body.appendChild(box);
     box.addEventListener('click', (e) => {

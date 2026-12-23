@@ -75,6 +75,8 @@ import {
 const SAVE_KEY = 'uos-online-save-v1';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 화면 모양 C (사용자 2026-12-23): 알림·창 제목·단추 글자에서 이모지를 뺀다. ©·®·™ 은 남기고, 이모지뿐인 글은 그대로 둔다
+const noEmoji = (s) => { const t = String(s).replace(/(?![©®™])\p{Extended_Pictographic}[\uFE0E\uFE0F]?(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F]?)*|[\uFE0F\u20E3]/gu, '').replace(/\s{2,}/g, ' ').trim(); return t || String(s); };
 const won = (n) => `₩${Math.round(n).toLocaleString('ko-KR')}`;
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -413,7 +415,7 @@ export class Game {
   // 주 퀘스트(노란 길)와 서브 퀘스트·고른 곳(파란 길)이 둘 다 있으면 G 를 눌렀을 때 어느 길을 따라갈지 단추로 고른다 (사용자 2026-12-09)
   autoChoose() {
     const q = MAIN_QUESTS[this.s.quest], d = this.dest, sq = d?.side && SIDE_QUESTS.find((o) => o.id === d.side);
-    this.modal('🧭 어느 길을 따라갈까요?', `<p class="muted small">고른 길을 따라 뛰어가요. 다시 ${this.input.isTouch ? '🧭 단추를 누르면' : 'G 를 누르면'} 멈춰요.</p>`, [
+    this.modal('🧭 어느 길을 따라갈까요?', `<p class="muted small">고른 길을 따라 뛰어가요. 다시 ${this.input.isTouch ? '메뉴의 [길 따라가기]를 누르면' : 'G 를 누르면'} 멈춰요.</p>`, [
       { label: `🟡 주 퀘스트 · ${q?.title || '노란 길'}`, cls: 'primary', onClick: () => this.toggleAuto(true, '', false, 'yellow') },
       { label: `🔵 ${sq ? `서브 퀘스트 · ${sq.title}` : `파란 길 · ${d?.name || '고른 곳'}`}`, cls: 'primary', onClick: () => this.toggleAuto(true, '', false, 'blue') },
       { label: '닫기' }]);
@@ -814,7 +816,7 @@ export class Game {
     this.current = cur;
     const pr = $('prompt');
     if (cur && !this.modalOpen && !this.cineOpen) {
-      pr.innerHTML = `<kbd>${this.input.isTouch ? '👆' : 'F'}</kbd>${esc(cur.text)}`;
+      pr.innerHTML = `<kbd>F</kbd>${esc(noEmoji(cur.text))}`;
       pr.classList.remove('hidden');
     } else pr.classList.add('hidden');
   }
@@ -2140,12 +2142,12 @@ export class Game {
     const row = (icon, t, sub) => `<div class="tt-item"><div>${icon} <b>${esc(t)}</b>${sub ? `<br><small>${sub}</small>` : ''}</div></div>`;
     // 주 퀘스트: 지금 것만 크게, 전체 순서는 한 단락으로 (17줄을 크게 늘어놓으면 서브 퀘스트가 한참 아래로 밀렸다)
     const cur = MAIN_QUESTS[s.quest], parts = cur && this.questParts(cur);
-    const main = (cur ? row('▶️', cur.title, esc(this.questDesc(cur)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : '')) : '')
-      + `<p class="muted small" style="margin:6px 4px 0;line-height:1.7">${MAIN_QUESTS.map((q, i) => `${i < s.quest ? '✅' : i === s.quest ? '▶️' : '⬜'} ${esc(q.title)}`).join(' · ')}</p>`;
+    const main = (cur ? row('▸', cur.title, esc(this.questDesc(cur)) + (parts ? `<br>${parts.map((o) => `${o.done ? '✓' : '○'} ${esc(o.name)}`).join('<br>')}` : '')) : '')
+      + `<p class="muted small" style="margin:6px 4px 0;line-height:1.7">${MAIN_QUESTS.map((q, i) => `${i < s.quest ? '✓' : i === s.quest ? '▸' : '○'} ${esc(q.title)}`).join(' · ')}</p>`;
     // 하고 있는 서브 퀘스트에 칸이 있으면 주 퀘스트처럼 '다음:'과 칸 목록 (1918년의 흔적·대동제 준비, 사용자 2026-12-10)
-    const sideSub = (q) => { const sp = s.sideOn === q.id && s.side?.[q.id] == null && this.questParts(q); return sp ? `${esc(this.questDesc(q))}<br>${sp.map((o) => `${o.done ? '✅' : '⬜'} ${esc(o.name)}`).join('<br>')}` : esc(q.desc); };
-    const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✅' : s.sideOn === q.id ? '▶️' : q.now?.(this) ? '⚡' : '⬜', q.title, sideSub(q)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
-    this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list big">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (⚡ 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list big">${side}</div>`, [{ label: '닫기' }], { wide: true });
+    const sideSub = (q) => { const sp = s.sideOn === q.id && s.side?.[q.id] == null && this.questParts(q); return sp ? `${esc(this.questDesc(q))}<br>${sp.map((o) => `${o.done ? '✓' : '○'} ${esc(o.name)}`).join('<br>')}` : esc(q.desc); };
+    const side = SIDE_QUESTS.map((q) => row(s.side?.[q.id] != null ? '✓' : s.sideOn === q.id ? '▸' : q.now?.(this) ? '!' : '○', q.title, sideSub(q)).replace('<div class="tt-item">', `<div class="tt-item side-row" data-side="${q.id}">`)).join('');
+    this.modal('📋 퀘스트', `<h4 style="margin:4px 0">주 퀘스트 · 순서대로 모두</h4><div class="tt-list big">${main}</div><h4 style="margin:14px 0 4px">서브 퀘스트 · 언제든 (! 지금 할 수 있어요 · 누르면 수락·길 안내)</h4><div class="tt-list big">${side}</div>`, [{ label: '닫기' }], { wide: true });
     $('m-body').onclick = (e) => { const r = e.target.closest('[data-side]'); if (r) this.openSide(r.dataset.side); };
   }
 
@@ -2171,9 +2173,9 @@ export class Game {
     $('c-date').textContent = this.dateText();
     // 주 퀘스트 칸은 늘 주 퀘스트 (사용자 2026-12-07 "주 퀘스트는 계속 유지 … 노란색으로"). 서브·번개·지도 길 안내는 아래 서브 칸에 파랑으로
     const q = MAIN_QUESTS[s.quest], sq = q?.target === 'story' ? this.story.hud() : null, p = this.player.pos;
-    if (sq) { $('q-title').textContent = sq.title; $('q-desc').textContent = sq.desc; }
+    if (sq) { $('q-title').textContent = noEmoji(sq.title); $('q-desc').textContent = noEmoji(sq.desc); }
     else {
-      $('q-title').textContent = q ? q.title : '모든 퀘스트 완료!';
+      $('q-title').textContent = q ? noEmoji(q.title) : '모든 퀘스트 완료!';
       $('q-desc').textContent = q && q.goal.action === 'class' && !s.tt.list.length ? '먼저 정문 앞 레드포스 PC방에서 수강신청을 하고, 수업 시간에 강의 건물로 가세요' : q ? this.questDesc(q) : '자유롭게 캠퍼스 생활을 즐겨 보세요.';
     }
     const tg = this.targetPos();
@@ -2191,7 +2193,7 @@ export class Game {
     ].filter(Boolean);
     // 줄 모양이 바뀔 때만 다시 그리고, 걷는 동안 바뀌는 거리 글자는 제자리에서 바꾼다
     //   (통째로 다시 그리면 누르는 사이 줄이 새것으로 바뀌어 클릭이 씹혔다, 사용자 2026-12-08 "서브 퀘스트 보기가 안 눌려")
-    const ul = $('side'), shape = rows.map((r) => `<li class="sq"${r.attr || ''}><div class="sq-title">${esc(r.t)}</div><div class="sq-desc">${esc(r.sub)}</div><div class="sq-dist"></div></li>`).join('');
+    const ul = $('side'), shape = rows.map((r) => `<li class="sq"${r.attr || ''}><div class="sq-title">${esc(noEmoji(r.t))}</div><div class="sq-desc">${esc(noEmoji(r.sub))}</div><div class="sq-dist"></div></li>`).join('');
     if (shape !== this._sideH) { this._sideH = shape; ul.innerHTML = shape; }
     ul.querySelectorAll('.sq-dist').forEach((el, k) => { if (el.textContent !== rows[k].far) el.textContent = rows[k].far; });
     const tb = this.ttBar();
@@ -2211,7 +2213,7 @@ export class Game {
   toast(text, cls = '') {
     const el = document.createElement('div');
     el.className = `toast ${cls}`;
-    el.textContent = text;
+    el.textContent = noEmoji(text);
     if (cls.includes('gold')) sfx.play('chime'); // 도장·업적·퀘스트 같은 금색 알림
     $('toasts').appendChild(el);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
@@ -2230,11 +2232,12 @@ export class Game {
 
   // ---------------------------------------------------------- 대화창
   modal(title, html, buttons = [], opt = {}) {
-    $('m-title').textContent = title;
+    $('m-title').textContent = noEmoji(title);
     $('m-body').innerHTML = html;
     $('m-body').onclick = null;
     const mb = $('modal').querySelector('.modal-box');
     mb.classList.toggle('wide', !!opt.wide);
+    mb.classList.toggle('sys', !!opt.sys); // Esc 메뉴: 왼쪽 목록 + 오른쪽 내 정보 (look_c.css)
     // opt.bg: 미리 흐리게 만든 작은 가게 사진 (placeinfo.js shopBg) 을 어둡게 덮어 깐다. 다음 창을 열면 지워진다
     mb.style.background = opt.bg ? `linear-gradient(rgba(10,12,16,.55), rgba(10,12,16,.8)), url('${opt.bg}') center / cover` : '';
     mb.scrollTop = 0;
@@ -2243,7 +2246,7 @@ export class Game {
     for (const b of buttons) {
       const el = document.createElement('button');
       el.className = `btn ${b.cls || ''} ${this.guideClass(b)}`.trim(); // 퀘스트 단추 안내 테 (guideClass)
-      el.innerHTML = `<span>${b.raw ? b.label : esc(b.label)}</span>${b.sub ? `<small>${esc(b.sub)}</small>` : ''}`;
+      el.innerHTML = `<span>${b.raw ? b.label : esc(noEmoji(b.label))}</span>${b.sub ? `<small>${esc(noEmoji(b.sub))}</small>` : ''}`;
       el.disabled = !!b.disabled;
       el.onclick = () => {
         if (!b.keep) this.closeModal();
@@ -2553,23 +2556,30 @@ export class Game {
     this.openBag();
   }
   openSystem() {
-    const gfx = new URLSearchParams(location.search).get('gfx');
-    this.modal('⚙️ 메뉴', `<p class="muted small">진행은 이 브라우저에 자동 저장돼요. 방문 수를 세지만 이름 같은 개인 정보는 보내지 않아요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p>`, [
-      { label: '🏠 처음 화면으로', sub: '저장하고 나가요', onClick: () => this.stop() },
+    const gfx = new URLSearchParams(location.search).get('gfx'), s = this.s, ttl = currentTitle(s), q = MAIN_QUESTS[s.quest];
+    // 화면 모양 C (사용자 2026-12-23): 왼쪽 큰 글자 목록, 오른쪽 내 정보 (HUD 에서 뺀 이름·돈·학점이 여기로)
+    const card = `<div class="sys-card"><b>${esc(s.name)}</b><span class="sys-ttl" title="${esc(ttl.desc)}">${esc(ttl.name)}</span>`
+      + `<p>${esc(deptOf(s).name)} ${s.graduated ? '졸업생' : `${this.catalog.yearOf(s)}학년`} · 학번 ${esc(s.sid)}</p>`
+      + `<dl><dt>레벨</dt><dd>Lv.${s.lv} · ${s.xp} / ${this.xpNeed()}</dd><dt>가진 돈</dt><dd>${won(s.money)}</dd>`
+      + `<dt>학점</dt><dd>${s.credits}학점 · 평점 ${s.gc ? (s.gp / s.gc).toFixed(2) : '-'}</dd><dt>주 퀘스트</dt><dd>${q ? esc(noEmoji(q.title)) : '모두 완료'}</dd></dl>`
+      + '<p class="sys-note">진행은 이 브라우저에 자동 저장돼요. 방문 수를 세지만 이름 같은 개인 정보는 보내지 않아요.<br>지도 © OpenStreetMap contributors (ODbL) · 고도 AWS Terrain Tiles · 3D three.js<br>서울시립대학교 계산지능및데이터분석연구실에서 만들었습니다.</p></div>';
+    this.modal('메뉴', card, [
+      { label: '계속하기', cls: 'primary' },
       { label: '지금 저장하기', onClick: () => { this.save(); this.toast('저장했어요'); } },
-      { label: '📝 업데이트 내역', sub: '캠퍼스가 바뀐 기록', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
-      { label: `🎵 배경 음악: ${this.bgm.on ? '켜짐' : '꺼짐'}`, sub: '바꾸기', keep: true, onClick: () => { this.bgm.toggle(); this.openSystem(); } },
-      { label: `🔊 효과음: ${sfx.on ? '켜짐' : '꺼짐'}`, sub: '바꾸기', keep: true, onClick: () => { sfx.toggle(); this.openSystem(); } },
-      { label: '💬 피드백 남기기', sub: '버그·아이디어를 만든 사람에게', keep: true, onClick: () => openFeedback(this) },
-      { label: `계절: ${SETTING_LABEL(seasonSetting())}`, sub: '바꾸기', keep: true, onClick: () => this.openSeason() },
-      { label: gfx === 'low' ? '그래픽: 낮음 → 높음으로' : '그래픽: 높음 → 낮음으로', sub: '새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
-      { label: '처음부터 다시 하기', sub: '저장이 지워져요', keep: true, onClick: () => {
+      { label: '업데이트 내역', onClick: () => { this.overlayOpen = true; openChangelog(() => { this.overlayOpen = false; }); } },
+      { label: '배경 음악', sub: this.bgm.on ? '켜짐' : '꺼짐', keep: true, onClick: () => { this.bgm.toggle(); this.openSystem(); } },
+      { label: '효과음', sub: sfx.on ? '켜짐' : '꺼짐', keep: true, onClick: () => { sfx.toggle(); this.openSystem(); } },
+      { label: '개발자에게 한마디', sub: '버그·아이디어', keep: true, onClick: () => openFeedback(this) },
+      { label: '계절', sub: SETTING_LABEL(seasonSetting()), keep: true, onClick: () => this.openSeason() },
+      { label: '그래픽', sub: gfx === 'low' ? '낮음 · 누르면 높음으로 새로고침' : '높음 · 누르면 낮음으로 새로고침', onClick: () => { this.save(); const u = new URL(location.href); u.searchParams.set('gfx', gfx === 'low' ? 'high' : 'low'); location.href = u; } },
+      { label: '처음 화면으로', sub: '저장하고 나가요', onClick: () => this.stop() },
+      { label: '처음부터 다시 하기', sub: '저장이 지워져요', cls: 'warn', keep: true, onClick: () => {
         this.modal('정말 지울까요?', '<p>지금까지의 진행이 모두 사라져요.</p>', [
           { label: '지우고 새로 시작', cls: 'primary nokey', onClick: () => { localStorage.removeItem(SAVE_KEY); location.reload(); } },
           { label: '취소' },
         ]);
       } },
-    ]);
+    ], { sys: true });
   }
 
   // 계절 고르기: 자동이면 학사 일정(1학기 3월~6월, 2학기 9월~12월)을 따른다
@@ -2596,8 +2606,11 @@ export class Game {
     });
     $('q-fold').addEventListener('click', (e) => { e.stopPropagation(); this.foldQuest(); });
     this.foldQuest(localStorage.getItem('uos.questFold') ?? (this.input.isTouch ? '1' : '0')); // 휴대폰은 처음에 접어 둔다
+    // 휴대폰 메뉴 (look_c.css): 둥근 단추로 목록을 펼치고, 목록에서 고르면 다시 접는다
+    $('mb-toggle').addEventListener('click', () => $('menu-btns').classList.toggle('open'));
     document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
       const w = b.dataset.open;
+      $('menu-btns').classList.remove('open');
       if (this.photo.on || this.cineOpen) return;
       if (this.chat.on && w !== 'chat') this.chat.close();
       if (w === 'auto') { this.toggleAuto(); return; }

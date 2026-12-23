@@ -12,6 +12,7 @@
 <link rel="preload" href="./data/courses.json" as="fetch" crossorigin>
 <link rel="preload" href="./data/menus.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="./src/style.css">
+<link rel="stylesheet" href="./src/look_c.css"><!-- 화면 모양 C (2026-12-23) -->
 <!-- 글꼴: 본문 Pretendard, 큰 제목 Black Han Sans (둘 다 SIL OFL) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
@@ -61,13 +62,14 @@
 <!-- 타이틀 / 입학 -->
 <div id="title" class="screen hidden">
   <div class="title-card">
+    <small class="kicker">UNIVERSITY OF SEOUL</small>
     <div class="logo big">UoS<span>Online</span></div>
     <p class="sub">서울시립대 캠퍼스 RPG</p>
     <div id="title-main">
       <button id="btn-continue" class="btn primary hidden">이어하기</button>
       <button id="btn-new" class="btn">새로 입학하기</button>
-      <button id="btn-map" class="btn">🗺️ 캠퍼스 3D 지도</button>
-      <button id="btn-changelog" class="btn link">📝 업데이트 내역</button>
+      <button id="btn-map" class="btn">캠퍼스 3D 지도</button>
+      <button id="btn-changelog" class="btn link">업데이트 내역</button>
       <button id="btn-credits" class="btn link">만든 사람들</button>
       <p id="save-info" class="muted small"></p>
     </div>
@@ -100,6 +102,7 @@
   <div id="topright">
     <div id="clock" class="panel"><b id="c-time">08:30</b><span id="c-date"></span></div>
     <div id="minimap-wrap" class="panel"><canvas id="minimap" width="180" height="180"></canvas><small>© OSM</small></div>
+    <div id="where"></div>
   </div>
 
   <!-- 왼쪽 위 묶음: 프로필 바로 아래에 퀘스트 칸이 붙는다 (칭호가 길어 프로필이 두 줄이 돼도 겹치지 않게) -->
@@ -107,7 +110,6 @@
   <div id="profile" class="panel">
     <div class="who"><b id="p-name"></b> <span id="p-id" class="muted"></span></div>
     <div class="muted small" id="p-college"></div>
-    <div class="bar-row"><span id="t-lv">Lv.1</span><div class="bar xp"><i id="b-xp"></i></div><em id="t-xp"></em></div>
     <div class="stats"><span id="t-money"></span><span id="t-credit"></span><span id="t-gpa"></span></div>
   </div>
 
@@ -123,25 +125,26 @@
   </div>
   </div>
 
-  <div id="where" class="pill"></div>
+  <div id="lvline" class="bar-row"><span id="t-lv">Lv.1</span><div class="bar xp"><i id="b-xp"></i></div><em id="t-xp"></em></div>
   <div id="prompt" class="pill hidden"></div>
   <div id="toasts"></div>
   <div id="rush" class="hidden"></div>
 
   <!-- 단축키 줄: 키는 키캡 모양, 항목 하나는 줄을 바꾸지 않는다 (좁은 화면에선 항목 사이에서 두 줄로) -->
   <!-- 단축키 줄: 꼭 필요한 키만 늘 보이고 나머지는 '단축키 더 보기'로 펼친다 (사용자 2026-12-09 "맨 밑에 잇는 단축키 설명 접고 필수 잇는 단축키도 잇으면 좋을 듯") -->
-  <div id="hotkeys" class="muted small"><span><kbd>WASD</kbd>이동</span><span><kbd>Shift</kbd>달리기(자전거도)</span><span><kbd>Space</kbd>점프</span><span><kbd>F</kbd>상호작용</span><span><kbd>G</kbd>길 자동 따라가기</span><span class="hk-x"><kbd>마우스</kbd>방향 (화면 클릭, <kbd>Esc</kbd>로 풀기)</span><span class="hk-x"><kbd>Alt</kbd>둘러보기</span><span class="hk-x"><kbd>V</kbd>1인칭</span><span class="hk-x"><kbd>클릭</kbd>손</span><span class="hk-x"><kbd>우클릭</kbd>당겨 보기</span><span class="hk-x"><kbd>Q</kbd>퀘스트 보기</span><span class="hk-x"><kbd>Space</kbd>·<kbd>Enter</kbd>넘기기</span><button id="hk-toggle" type="button" tabindex="-1">⌨️ 단축키 더 보기</button></div>
+  <div id="hotkeys" class="muted small"><span><kbd>WASD</kbd>이동</span><span><kbd>Shift</kbd>달리기(자전거도)</span><span><kbd>Space</kbd>점프</span><span><kbd>F</kbd>상호작용</span><span class="hk-x"><kbd>마우스</kbd>방향 (화면 클릭, <kbd>Esc</kbd>로 풀기)</span><span class="hk-x"><kbd>Alt</kbd>둘러보기</span><span class="hk-x"><kbd>V</kbd>1인칭</span><span class="hk-x"><kbd>클릭</kbd>손</span><span class="hk-x"><kbd>우클릭</kbd>당겨 보기</span><span class="hk-x"><kbd>Space</kbd>·<kbd>Enter</kbd>넘기기</span><button id="hk-toggle" type="button" tabindex="-1">단축키 더 보기</button></div>
   <div id="aim"></div><!-- 화면 가운데 기준점: 누르면 손이 이 점 쪽으로 (game.js hand) -->
   <div id="menu-btns">
-    <button data-open="quest" data-key="Q" title="퀘스트 보기 (Q)">📋</button>
-    <button id="auto-btn" data-open="auto" data-key="G" title="길 자동 따라가기 켜기·끄기 (G)">🧭</button>
-    <button data-open="map" data-key="M" title="지도 (M)">🗺️</button>
-    <button data-open="tt" data-key="T" title="시간표 (T)">🗓️</button>
-    <button data-open="stamps" data-key="B" title="도장판 (B)">🏅</button>
-    <button data-open="chat" data-key="P" title="단톡방 (P)" class="hidden">💬<i id="chat-badge" class="hidden"></i></button>
-    <button data-open="camera" data-key="C" title="사진기 (C)">📷</button>
-    <button data-open="bag" data-key="Tab" title="가방 (Tab)">🎒</button>
-    <button data-open="system" data-key="Esc" title="메뉴, 처음 화면으로 (Esc)">⚙️</button>
+    <button id="mb-toggle" type="button" aria-label="메뉴 펼치기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button data-open="quest" title="퀘스트 보기 (Q)"><kbd>Q</kbd>퀘스트</button>
+    <button id="auto-btn" data-open="auto" title="길 자동 따라가기 켜기·끄기 (G)"><kbd>G</kbd>길 따라가기</button>
+    <button data-open="map" title="지도 (M)"><kbd>M</kbd>지도</button>
+    <button data-open="tt" title="시간표 (T)"><kbd>T</kbd>시간표</button>
+    <button data-open="stamps" title="도장판 (B)"><kbd>B</kbd>도장판</button>
+    <button data-open="chat" title="단톡방 (P)" class="hidden"><kbd>P</kbd>단톡방<i id="chat-badge" class="hidden"></i></button>
+    <button data-open="camera" title="사진기 (C)"><kbd>C</kbd>사진기</button>
+    <button data-open="bag" title="가방 (Tab)"><kbd>Tab</kbd>가방</button>
+    <button data-open="system" title="메뉴, 처음 화면으로 (Esc)"><kbd>Esc</kbd>메뉴</button>
   </div>
 </div>
 
@@ -178,7 +181,7 @@
   <div id="stick"><i></i></div>
   <div id="tbtns">
     <button id="t-act">F</button>
-    <button id="t-jump">⤒</button>
+    <button id="t-jump">점프</button>
     <button id="t-run">달리기</button>
   </div>
 </div>
@@ -187,10 +190,10 @@
 <div id="mapview" class="overlay hidden">
   <div class="map-box">
     <div class="map-head"><b>캠퍼스 지도</b><span class="muted small">건물이나 장소를 누르거나 검색하면 길을 안내해요 · 끌어서 옮기고 휠이나 두 손가락으로 확대</span>
-      <input id="map-search" type="search" placeholder="🔍 건물, 장소 검색" autocomplete="off" enterkeyhint="go">
+      <input id="map-search" type="search" placeholder="건물, 장소 검색" autocomplete="off" enterkeyhint="go">
       <button id="map-clear" class="btn small hidden">길 안내 끄기</button><button class="x" data-close>✕</button></div>
     <div class="map-body"><canvas id="bigmap"></canvas><div id="map-results" class="hidden"></div>
-      <div id="map-zoom"><button data-z="in" title="가까이 (+)">＋</button><button data-z="out" title="멀리 (−)">－</button><button data-z="me" title="내 자리">◎</button><button data-z="campus" title="캠퍼스">🏫</button><button data-z="all" title="역까지 전체 (0)">🚉</button></div></div>
+      <div id="map-zoom"><button data-z="in" title="가까이 (+)">＋</button><button data-z="out" title="멀리 (−)">－</button><button data-z="me" title="내 자리">◎</button><button data-z="campus" title="캠퍼스">캠퍼스</button><button data-z="all" title="역까지 전체 (0)">역까지</button></div></div>
     <div class="map-foot muted small">© OpenStreetMap contributors (ODbL)</div>
   </div>
 </div>

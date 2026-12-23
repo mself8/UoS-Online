@@ -8,9 +8,9 @@ const STEPS = [
   { id: 'alt', key: 'Alt', text: 'Alt 를 누른 채 마우스를 움직이면 걷는 방향은 그대로 두고 둘러봐요 (맥은 option)', desk: true, need: 0.8 },
   { id: 'fp', key: 'V', text: 'V 를 누르면 1인칭으로 봐요. 한 번 더 눌러 돌아와 보세요', desk: true }, // 사용자 2026-12-10 "v키도 처음 튜토리얼에 넣어줘"
   { id: 'run', key: 'Shift', text: 'Shift 를 누른 채 걸으면 달려요', touch: '오른쪽 아래 [달리기]를 켜고 걸어 보세요', need: 1.2 },
-  { id: 'jump', key: 'Space', text: 'Space 로 점프해 보세요', touch: '오른쪽 아래 ⤒ 단추로 점프해 보세요' },
-  { id: 'map', key: 'M', text: 'M 으로 지도를 열고, 한 번 더 눌러 닫아 보세요', touch: '오른쪽 🗺️ 단추로 지도를 열고 닫아 보세요' },
-  { id: 'auto', key: 'G', text: 'G 를 누르면 노란 길을 따라 선배에게 자동으로 뛰어가요', touch: '오른쪽 🧭 단추를 누르면 노란 길을 따라 선배에게 자동으로 뛰어가요' },
+  { id: 'jump', key: 'Space', text: 'Space 로 점프해 보세요', touch: '오른쪽 아래 [점프]를 눌러 보세요' },
+  { id: 'map', key: 'M', text: 'M 으로 지도를 열고, 한 번 더 눌러 닫아 보세요', touch: '오른쪽 위 작은 지도를 눌러 지도를 열고, 다시 닫아 보세요' },
+  { id: 'auto', key: 'G', text: 'G 를 누르면 노란 길을 따라 선배에게 자동으로 뛰어가요', touch: '오른쪽 둥근 메뉴 단추를 누르고 [길 따라가기]를 누르면 노란 길을 따라 선배에게 자동으로 뛰어가요' },
   { id: 'talk', key: 'F', text: '선배 앞에서 F 를 눌러 말을 걸어 보세요', touch: '선배 앞에서 오른쪽 아래 F 단추를 눌러 보세요' },
 ];
 const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -38,12 +38,12 @@ export class Tutorial {
     if (S.id === 'auto' && g.autoOn) T.v = 1;
     const prog = Math.min(1, T.v / (S.need || 1));
     this.el.querySelector('.tut-bar i').style.width = `${Math.round(prog * 100)}%`;
-    if (prog >= 1) { this.doneT = 0.9; this.el.classList.add('done'); this.el.querySelector('.tut-t').textContent = '✅ 잘했어요!'; }
+    if (prog >= 1) { this.doneT = 0.9; this.el.classList.add('done'); this.el.querySelector('.tut-t').textContent = '잘했어요!'; }
   }
   start() {
     const el = this.el = document.createElement('div');
     el.id = 'tut'; el.className = 'panel';
-    el.innerHTML = '<div class="tut-top"><b>🎮 조작 익히기</b><span class="tut-n"></span><button class="tut-skip">건너뛰기</button></div><div class="tut-row"><kbd class="tut-k"></kbd><span class="tut-t"></span></div><div class="tut-bar"><i></i></div>';
+    el.innerHTML = '<div class="tut-top"><b>조작 익히기</b><span class="tut-n"></span><button class="tut-skip">건너뛰기</button></div><div class="tut-row"><kbd class="tut-k"></kbd><span class="tut-t"></span></div><div class="tut-bar"><i></i></div>';
     el.querySelector('.tut-skip').onclick = () => { this.g.s.flags.tut = 'skip'; this.close(); this.g.save(); };
     document.getElementById('hud').appendChild(el);
     this.i = -1; this.next();
@@ -56,14 +56,14 @@ export class Tutorial {
     const el = this.el, touch = this.g.input.isTouch;
     el.classList.remove('done');
     el.querySelector('.tut-n').textContent = `${this.i + 1} / ${L.length}`;
-    el.querySelector('.tut-k').textContent = touch ? { walk: '🕹️', look: '👆', run: '🏃', jump: '⤒', map: '🗺️', auto: '🧭', talk: 'F' }[S.id] : S.key;
+    el.querySelector('.tut-k').textContent = touch ? { walk: '왼쪽 끌기', look: '오른쪽 끌기', run: '달리기', jump: '점프', map: '지도', auto: '메뉴', talk: 'F' }[S.id] : S.key;
     el.querySelector('.tut-t').textContent = touch ? S.touch : S.text;
     el.querySelector('.tut-bar').classList.toggle('hidden', S.id === 'talk');
   }
   finish() {
     this.g.s.flags.tut = 1;
     this.close();
-    this.g.toast(`🎮 조작 익히기 끝! 단축키는 ${this.g.input.isTouch ? '아래 단추에' : '화면 아래 줄에'} 늘 있어요`, 'good');
+    this.g.toast(`🎮 조작 익히기 끝! ${this.g.input.isTouch ? '메뉴는 오른쪽 둥근 단추에' : '단축키는 화면 왼쪽 아래 줄에'} 늘 있어요`, 'good');
   }
   close() { this.el?.remove(); this.el = null; this.i = -1; }
 }

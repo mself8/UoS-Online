@@ -141,7 +141,7 @@ async function boot() {
   const addLabel = (text, kind, getPos, maxD) => {
     const el = document.createElement('div');
     el.className = `lbl ${kind}`;
-    el.textContent = text;
+    el.textContent = String(text).replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '') || text; // 화면 모양 C: 이름표에 이모지 없이 (2026-12-23)
     el.style.display = 'none';
     labelLayer.appendChild(el);
     const L = { el, getPos, maxD, kind, shown: false };
@@ -302,7 +302,7 @@ async function boot() {
   };
   $('btn-map').onclick = enterMap;
   // 단축키 줄 펼치기·접기 (기본은 접힘, 고른 상태를 기억). 누른 뒤 포커스를 빼서 Space(점프)가 단추를 다시 누르지 않게
-  const hk = (open) => { $('hotkeys').classList.toggle('open', open); $('hk-toggle').textContent = open ? '⌨️ 접기' : '⌨️ 단축키 더 보기'; };
+  const hk = (open) => { $('hotkeys').classList.toggle('open', open); $('hk-toggle').textContent = open ? '접기' : '단축키 더 보기'; };
   try { hk(localStorage.getItem('uos.hotkeys') === '1'); } catch { hk(false); }
   $('hk-toggle').onclick = (e) => { const open = !$('hotkeys').classList.contains('open'); hk(open); try { localStorage.setItem('uos.hotkeys', open ? '1' : '0'); } catch { /* 저장 공간 없음 */ } e.currentTarget.blur(); };
   for (let i = 1; i <= 12; i++) $('in-bm').add(new Option(`${i}월`, i));

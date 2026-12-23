@@ -178,7 +178,7 @@ export class Chat {
       ['dakyung', '📢 공지: 학생증은 대학본부에서! 시간표는 미리 꼭 확인하기'],
     ];
     hi.forEach(([f, x], i) => this.queue(t + 1 + i * 1.5, f, x));
-    if (!quiet) g.toast(`💬 ${this.title()}에 들어왔어요 (${g.input.isTouch ? '💬 단추' : 'P'})`, 'gold');
+    if (!quiet) g.toast(`💬 ${this.title()}에 들어왔어요 (${g.input.isTouch ? '메뉴의 단톡방' : 'P'})`, 'gold');
     this.badge();
   }
   title() { return `26학번 ${this.g.deptName()} 단톡방`; }

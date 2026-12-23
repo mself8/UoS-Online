@@ -382,7 +382,7 @@ let TASK = null;
 const LITTER = ['빈 페트병', '과자 봉지', '종이컵', '빈 캔', '전단지', '아이스크림 막대'];
 const WALK = ['jajuteo', 'pond', 'deck', 'lawn']; // 줍깅에 들를 곳 후보 (학생회관에서 90~190m 바깥 쉼터): 셋을 골라 가까운 차례로. 그 장소 안(game.zoneOf)에 들면 줍는다
 async function outTask(g, club, k) {
-  const D = g.cine, s = g.s, A = ACTS[k], touch = g.input.isTouch, S1 = '동아리 선배', S2 = '동아리 동기', cam = touch ? '📷 단추' : 'C';
+  const D = g.cine, s = g.s, A = ACTS[k], touch = g.input.isTouch, S1 = '동아리 선배', S2 = '동아리 동기', cam = touch ? '메뉴의 사진기' : 'C';
   const spots = [];
   if (k === 'serve') {
     const left = WALK.map((id) => g.placeById[id]).filter((P) => P?.spot).sort(() => Math.random() - 0.5).slice(0, 3);
