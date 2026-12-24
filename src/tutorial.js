@@ -3,15 +3,15 @@
 // 순서: 걷기 → 마우스로 둘러보기 → Alt 둘러보기 → V 1인칭 → 달리기 → 점프 → 지도 → 길 자동 따라가기(선배에게) → F 로 선배에게 말 걸기.
 // 휴대폰은 조이스틱·단추로 알려 주고 Alt·V 단계는 뺀다. 건너뛰기 단추가 있고, 끝내거나 건너뛰면 s.flags.tut 에 적어 다시 뜨지 않는다 (game.js update → tick)
 const STEPS = [
-  { id: 'walk', key: 'W A S D', text: 'W A S D 키로 걸어 보세요', touch: '화면 왼쪽을 끌어 걸어 보세요', need: 4 },
-  { id: 'look', key: '마우스', text: '화면을 한 번 클릭하고 마우스를 움직여 방향을 바꿔 보세요 (Esc 를 누르면 마우스가 풀려요)', touch: '화면 오른쪽을 끌어 둘러보세요', need: 1.2 },
-  { id: 'alt', key: 'Alt', text: 'Alt 를 누른 채 마우스를 움직이면 걷는 방향은 그대로 두고 둘러봐요 (맥은 option)', desk: true, need: 0.8 },
-  { id: 'fp', key: 'V', text: 'V 를 누르면 1인칭으로 봐요. 한 번 더 눌러 돌아와 보세요', desk: true }, // 사용자 2026-12-10 "v키도 처음 튜토리얼에 넣어줘"
-  { id: 'run', key: 'Shift', text: 'Shift 를 누른 채 걸으면 달려요', touch: '오른쪽 아래 [달리기]를 켜고 걸어 보세요', need: 1.2 },
-  { id: 'jump', key: 'Space', text: 'Space 로 점프해 보세요', touch: '오른쪽 아래 [점프]를 눌러 보세요' },
-  { id: 'map', key: 'M', text: 'M 으로 지도를 열고, 한 번 더 눌러 닫아 보세요', touch: '오른쪽 위 작은 지도를 눌러 지도를 열고, 다시 닫아 보세요' },
-  { id: 'auto', key: 'G', text: 'G 를 누르면 노란 길을 따라 선배에게 자동으로 뛰어가요', touch: '오른쪽 둥근 메뉴 단추를 누르고 [길 따라가기]를 누르면 노란 길을 따라 선배에게 자동으로 뛰어가요' },
-  { id: 'talk', key: 'F', text: '선배 앞에서 F 를 눌러 말을 걸어 보세요', touch: '선배 앞에서 오른쪽 아래 F 단추를 눌러 보세요' },
+  { id: 'walk', key: 'W A S D', text: 'W A S D 로 걷기', touch: '화면 왼쪽을 끌어 걷기', need: 4 },
+  { id: 'look', key: '마우스', text: '화면을 클릭하고 마우스로 둘러보기 (Esc 로 풀기)', touch: '화면 오른쪽을 끌어 둘러보기', need: 1.2 },
+  { id: 'alt', key: 'Alt', text: 'Alt 를 누른 채 둘러보기: 걷는 방향은 그대로 (맥은 option)', desk: true, need: 0.8 },
+  { id: 'fp', key: 'V', text: 'V 로 1인칭, 한 번 더 눌러 돌아오기', desk: true }, // 사용자 2026-12-10 "v키도 처음 튜토리얼에 넣어줘"
+  { id: 'run', key: 'Shift', text: 'Shift 를 누른 채 걸어서 달리기', touch: '[달리기]를 켜고 걷기', need: 1.2 },
+  { id: 'jump', key: 'Space', text: 'Space 로 점프하기', touch: '[점프] 누르기' },
+  { id: 'map', key: 'M', text: 'M 으로 지도 열고 닫기', touch: '오른쪽 위 작은 지도를 눌러 열고 닫기' },
+  { id: 'auto', key: 'G', text: 'G 로 노란 길을 따라 선배에게 자동으로 가기', touch: '오른쪽 둥근 메뉴 → [길 따라가기]로 선배에게 자동으로 가기' },
+  { id: 'talk', key: 'F', text: '선배 앞에서 F 로 말 걸기', touch: '선배 앞에서 F 누르기' },
 ];
 const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
@@ -63,7 +63,7 @@ export class Tutorial {
   finish() {
     this.g.s.flags.tut = 1;
     this.close();
-    this.g.toast(`🎮 조작 익히기 끝! ${this.g.input.isTouch ? '메뉴는 오른쪽 둥근 단추에' : '단축키는 화면 왼쪽 아래 줄에'} 늘 있어요`, 'good');
+    this.g.toast(`🎮 조작 익히기 끝! ${this.g.input.isTouch ? '메뉴는 오른쪽 둥근 단추' : '단축키는 왼쪽 아래'}`, 'good');
   }
   close() { this.el?.remove(); this.el = null; this.i = -1; }
 }
