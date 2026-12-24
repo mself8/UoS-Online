@@ -64,6 +64,11 @@ body.cam-on #hud::before, body:has(#st-bars:not(.off)) #hud::before { opacity: 0
 .ttb { height: 24px; background: rgba(255,255,255,.14); }
 .ttb i { line-height: 24px; text-shadow: none; }
 
+/* 이야기 목표 줄(story.css #st-goal, 화면 아래 6초): 펼친 퀘스트 칸과 같은 문장이라 펼쳐 있을 땐 뺀다 (송윤 2026-12-24 "아래 줄 빼줘").
+   퀘스트 칸을 접었을 때(휴대폰은 처음에 접힘)·낮은 가로 화면(퀘스트 칸이 숨음)에선 할 일이 여기에만 보여 남긴다 */
+body:has(#quest:not(.folded)) #st-goal { display: none; }
+@media (max-height: 500px) { body:has(#quest:not(.folded)) #st-goal { display: block; } }
+
 /* 오른쪽 위: 시계 글자 → 둥근 미니맵 → 장소 이름 */
 #topright { top: max(26px, env(safe-area-inset-top)); right: 32px; gap: 10px; }
 #clock { display: block; padding: 0; text-align: right; background: none; box-shadow: none; text-shadow: var(--c-sh); }
