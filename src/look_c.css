@@ -163,6 +163,15 @@ body:has(#quest:not(.folded)) #st-goal { display: none; }
 body:has(#changelog:not(.hidden)) #title > * { visibility: hidden; } /* 처음 화면 위 업데이트 내역: 뒤 큰 로고가 글 사이로 비치지 않게 */
 #map-zoom button[data-z="campus"], #map-zoom button[data-z="all"] { width: auto; padding: 0 8px; font-size: 12px; font-weight: 700; }
 
+/* 도장판·도감·업적 (game.js openStamps): 그림 없이 이름을 새긴 도장. 찍은 것 = 붉은 테·붉은 글씨, 업적 = 금색 */
+.stamp .ico { display: none; }
+.stamp { padding: 10px; border: 1.5px dashed rgba(255,255,255,.28); font-size: 13px; font-weight: 700; line-height: 1.3; color: rgba(255,255,255,.45); word-break: keep-all; text-shadow: none; }
+.stamp.got { border: 2.5px solid #e2574c; background: rgba(226,87,76,.12); color: #ff9b92; }
+.stamp.got small { color: rgba(255,155,146,.75); }
+.stamp.ach { border-color: #e0b43c; background: rgba(224,180,60,.12); color: #ffd978; }
+#mm-tools button svg, .mm-time svg { display: block; }
+.mm-time svg { flex: none; opacity: .85; }
+
 /* Esc 메뉴 (game.js openSystem): 왼쪽 큰 글자 목록, 오른쪽 내 정보 */
 .modal-box.sys { width: min(920px, 92vw); display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 8vw; align-items: center; }
 .modal-box.sys .modal-head { grid-column: 1; grid-row: 1; margin-bottom: 18px; }

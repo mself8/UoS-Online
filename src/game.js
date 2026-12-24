@@ -933,7 +933,7 @@ export class Game {
     const s = this.s;
     const st = s.cats[c.id] ||= { love: 0, petDay: -1 };
     if (!st.met) { st.met = true; this.toast(c.famous ? `🌟 시립대 스타 고양이 ${c.name}를 만났다! 도감에 등록` : `🐱 고양이 도감에 ${c.name} 등록!`, 'good'); }
-    const hearts = '❤️'.repeat(Math.min(5, Math.floor(st.love / 2))) || '🤍';
+    const lv = Math.min(5, Math.floor(st.love / 2)), hearts = '●'.repeat(lv) + '○'.repeat(5 - lv); // 하트 이모지 대신 눈금 (화면 모양 C)
     const canPet = st.petDay !== this.day, gk = c.id === 'geongong';
     this.modal(c.famous ? `⭐ 스타 고양이 ${c.name}` : `고양이 ${c.name}`, `<p>${esc(c.note)}</p><p class="muted small">친밀도 ${hearts}</p>`, [
       // 건공이는 하루 한 번 뒤에도 더 쓰다듬을 수 있고, 잇달아 세 번 쓰다듬으면 거인이 된다 (아이디어 2026-12-08, npc.js Cats.giant)
@@ -1020,7 +1020,7 @@ export class Game {
     // 맨 위에 그 장소의 실제 사진·정보 (placeinfo.js placeMenuCard, 사용자 2026-12-08). 사진이 다른 건물 것이면 사진은 뺀다. 그 밑에 '알고 있나요?' 한 줄 (PLACE_KNOW)
     const own = list.flatMap((Q) => [].concat(Q.b || [])), blds = new Set(this.places.flatMap((Q) => [].concat(Q.b || [])));
     const card = placeMenuCard(list.flatMap((Q) => [...(PLACE_MENU_CARDS[Q.id] || []), ...Q.actions.flatMap((a) => a.card || [])]), (c) => own.length > 0 && blds.has(c.imgOf) && !own.includes(c.imgOf), [...new Set(list.flatMap((Q) => PLACE_KNOW[Q.id] || []))]);
-    const food = f ? `${f.why ? `<p>💬 ${esc(f.why)}</p>` : ''}<p class="muted small">📍 ${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>📒 맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
+    const food = f ? `${f.why ? `<p>${esc(f.why)}</p>` : ''}<p class="muted small">${esc(f.area)} · ${FOOD_TYPES[f.type]} · ${esc(f.kind)}${f.why ? ' · 에타 맛집 게시판에서 학생들이 꼽은 곳' : ''}<br>맛집 수첩 ${Object.keys(book).length}/${FOOD_SPOTS.length}${book[f.id] ? ' · 수첩에 적은 집' : ' · 처음 먹으면 수첩에 적어요 (경험치 +15)'}</p>` : '';
     this.modal(multi ? list.map((Q) => `${Q.icon} ${Q.name}`).join('  ') : `${P.icon} ${P.name}`, `${card}${food}<p class="muted small">${desc} ${this.timeText()}, 가진 돈 ${won(this.s.money)}</p>`, btns,
       { bg: shopBg(P.id)?.bg }); // 가게면 그 가게 사진을 흐리게 깐다 (사용자 2026-12-09). 건물 창(학생회관 등)은 안의 카페 사진을 깔지 않는다
   }
@@ -1562,7 +1562,7 @@ export class Game {
   // 식당: 오늘 식단(조식, 중식, 석식)과 지금 열린 코너
   restaurantMenu(P, r) {
     const s = this.s, h = this.hour, st = this.dining.status(r, this.day, h), d = st.day;
-    let html = `<p class="muted small">📍 ${esc(r.b)} ${esc(r.floor)} · ${esc(r.hours)}</p>`;
+    let html = `<p class="muted small">${esc(r.b)} ${esc(r.floor)} · ${esc(r.hours)}</p>`;
     if (!d) html += '<p>주말에는 문을 닫아요. 평일에 다시 와 주세요.</p>';
     else {
       html += `<div class="menu-date">${this.dining.dayLabel(this.day)}요일 식단 <span class="muted small">학교 식단표 ${esc(d.date)} 그대로</span></div>`;
@@ -2524,17 +2524,17 @@ export class Game {
       const m = s.cats[c.id];
       return `<div class="stamp ${m?.met ? 'got' : ''}"><div class="ico">🐱</div>${m?.met ? esc(c.name) : '???'}</div>`;
     }).join('');
-    this.modal(`🏅 도장판 ${got}/${st.length}`, `<div class="grid">${st.map((p) => `<div class="stamp ${s.stamps[p.id] ? 'got' : ''}"><div class="ico">${p.icon}</div>${esc(p.name)}</div>`).join('')}</div>
-      <p style="margin-top:16px"><b>📒 맛집 수첩</b> <span class="muted small">${Object.keys(s.food || {}).length}/${FOOD_SPOTS.length} · 처음 먹은 집을 적어요</span></p>${Object.entries(FOOD_TYPES).map(([t, label]) => { const L = FOOD_SPOTS.filter((f) => f.type === t); return `<p class="small" style="margin:10px 0 6px">${label} <span class="muted">${L.filter((f) => s.food?.[f.id]).length}/${L.length}</span></p><div class="grid">${L.map((f) => `<div class="stamp ${s.food?.[f.id] ? 'got' : ''}"><div class="ico">${f.icon}</div>${esc(f.name)}<br><small class="muted">${esc(f.area)}</small></div>`).join('')}</div>`; }).join('')}
-      <p style="margin-top:16px"><b>고양이 도감</b> <span class="muted small">${Object.values(s.cats).filter((c) => c.met).length}/${CATS.length}</span></p><div class="grid">${cats}</div>${this.fun.stickerHTML()}${achievementsHTML(s, esc)}`, []);
+    this.modal(`도장판 ${got}/${st.length}`, noEmoji(`<div class="grid">${st.map((p) => `<div class="stamp ${s.stamps[p.id] ? 'got' : ''}"><div class="ico">${p.icon}</div>${esc(p.name)}</div>`).join('')}</div>
+      <p style="margin-top:16px"><b>맛집 수첩</b> <span class="muted small">${Object.keys(s.food || {}).length}/${FOOD_SPOTS.length} · 처음 먹은 집을 적어요</span></p>${Object.entries(FOOD_TYPES).map(([t, label]) => { const L = FOOD_SPOTS.filter((f) => f.type === t); return `<p class="small" style="margin:10px 0 6px">${label} <span class="muted">${L.filter((f) => s.food?.[f.id]).length}/${L.length}</span></p><div class="grid">${L.map((f) => `<div class="stamp ${s.food?.[f.id] ? 'got' : ''}"><div class="ico">${f.icon}</div>${esc(f.name)}<br><small class="muted">${esc(f.area)}</small></div>`).join('')}</div>`; }).join('')}
+      <p style="margin-top:16px"><b>고양이 도감</b> <span class="muted small">${Object.values(s.cats).filter((c) => c.met).length}/${CATS.length}</span></p><div class="grid">${cats}</div>${this.fun.stickerHTML()}${achievementsHTML(s, esc)}`), []);
   }
   openBag() {
     const s = this.s;
     const rows = Object.entries(s.inv).filter(([, n]) => n > 0);
     const club = this.fun.club(), ttl = currentTitle(s);
     const bonds = Object.entries(s.bonds || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-    const mates = bonds.length ? `<p class="small">동기 ${bonds.map(([id, n]) => `${esc(CAST[id]?.name || id)} ${'💛'.repeat(Math.min(5, n))}`).join(' · ')}</p>` : '';
-    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${club.icon} ${esc(club.name)} (${esc(club.perk)})` : ''}${ttl ? ` · 칭호 「${esc(ttl.name)}」` : ''}</p>${mates}${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, [
+    const mates = bonds.length ? `<p class="small">동기 ${bonds.map(([id, n]) => `${esc(CAST[id]?.name || id)} ${'●'.repeat(Math.min(5, n))}${'○'.repeat(5 - Math.min(5, n))}`).join(' · ')}</p>` : '';
+    this.modal('🎒 가방', `<p class="muted small">가진 돈 ${won(s.money)} · 학번 ${s.sid}${club ? ` · ${esc(club.name)} (${esc(club.perk)})` : ''}${ttl ? ` · 칭호 「${esc(ttl.name)}」` : ''}</p>${mates}${rows.length ? '' : '<p class="muted">가방이 비어 있어요.</p>'}`, [
       { label: '📷 앨범', sub: '찍은 사진 보기', keep: true, onClick: () => openAlbum(this) },
       { label: '📱 학교생활', sub: '졸업사정 · 등록금 · 장학 · 다전공 · 공강 맛집 · 후문던전', keep: true, guide: ['nscholar', 'bill', 'major', ...(this.term > 0 ? ['vacation'] : [])], onClick: () => openLife(this) },
       { label: '💘 마음에 드는 사람', sub: s.cc?.end === 'couple' ? `${CAST[s.cc.id].name}${wa(CAST[s.cc.id].name)} 사귀는 중` : s.cc ? `${CAST[s.cc.id].name} · 친해지면 연락이 와요` : '고르면 친해질 때마다 장면이 열려요', keep: true, type: s.cc ? null : 'ccpick', onClick: () => openCC(this) }, // ccpick: 서브 퀘스트 '씨씨' 파란 테

@@ -13,7 +13,6 @@ const HOME = { x: -15, z: -95, d: 600, yaw: 0, pitch: 1.0 };
 const TOP_PITCH = P_MAX;
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const ALIAS = { 중도: '중앙도서관', 학관: '학생회관' };
-const POI_ICON = { cafe: '☕', restaurant: '🍚', fast_food: '🍔', bakery: '🥐', convenience: '🏪', books: '📖', bank: '🏦', atm: '🏧', post_office: '📮', optician: '👓', bicycle_rental: '🚲' };
 
 const squash = (s) => s.replace(/\s+/g, '');
 const choOf = (s) => [...s].map((ch) => { const c = ch.charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join('');
@@ -307,7 +306,7 @@ export class MapMode {
     if (b.h) rows.push(['높이', `약 ${Math.round(b.h)}m`]);
     if (b.area) rows.push(['바닥 넓이', `약 ${Math.round(b.area).toLocaleString()}m²`]);
     if (I.doors.length) rows.push(['출입구', `${I.doors.length}곳`]);
-    const here = [...I.places.map((P) => `${P.icon || '📍'} ${esc(P.name)}`), ...I.pois.filter((p) => !I.places.some((P) => P.name === p.name)).map((p) => `${POI_ICON[p.cat] || '📍'} ${esc(p.name)}`)];
+    const here = [...I.places.map((P) => esc(P.name)), ...I.pois.filter((p) => !I.places.some((P) => P.name === p.name)).map((p) => esc(p.name))];
     const url = I.no ? `https://www.uos.ac.kr/kor/html/auos/guide/map/map_view${String(I.no).padStart(2, '0')}.do` : null;
     box.innerHTML = `<div class="mm-ihead"><b>${esc(b.name || '이름 없는 건물')}</b><button class="x" data-mm="close" title="닫기">✕</button></div>
       <div class="muted small">${b.campus ? `서울시립대학교${I.no ? ` · 캠퍼스맵 ${I.no}번` : ''}` : '캠퍼스 밖 건물'}</div>
@@ -323,10 +322,10 @@ export class MapMode {
     const out = [], seen = new Set();
     const add = (o) => { if (seen.has(o.name)) return; seen.add(o.name); out.push({ ...o, key: squash(o.name), cho: choOf(squash(o.name)) }); };
     const blds = this.data.buildings.filter((b) => b.name && b.area > 40).sort((a, b) => (+!!b.campus - +!!a.campus) || b.area - a.area);
-    for (const b of blds.filter((b) => b.campus)) add({ name: b.name, icon: '🏫', kind: 'bld', b, x: b.c[0], z: b.c[1] });
-    for (const P of this.places) add({ name: P.name, icon: P.icon || '📍', kind: 'place', P, x: P.anchor[0], z: P.anchor[1] });
-    for (const p of this.data.pois.filter((p) => p.campus && p.name)) add({ name: p.name, icon: POI_ICON[p.cat] || '📍', kind: 'poi', x: p.p[0], z: p.p[1] });
-    for (const b of blds.filter((b) => !b.campus)) add({ name: b.name, icon: '🏢', kind: 'bld', b, x: b.c[0], z: b.c[1], far: true });
+    for (const b of blds.filter((b) => b.campus)) add({ name: b.name, kind: 'bld', b, x: b.c[0], z: b.c[1] });
+    for (const P of this.places) add({ name: P.name, kind: 'place', P, x: P.anchor[0], z: P.anchor[1] });
+    for (const p of this.data.pois.filter((p) => p.campus && p.name)) add({ name: p.name, kind: 'poi', x: p.p[0], z: p.p[1] });
+    for (const b of blds.filter((b) => !b.campus)) add({ name: b.name, kind: 'bld', b, x: b.c[0], z: b.c[1], far: true });
     this.dests = out;
   }
   search(q) {
@@ -336,7 +335,7 @@ export class MapMode {
     const want = ALIAS[q] ? squash(ALIAS[q]) : q, cho = isCho(q);
     const hits = this.dests.filter((d) => (cho ? d.cho.includes(q) : d.key.includes(want)))
       .sort((a, b) => (a.far ? 1 : 0) - (b.far ? 1 : 0) || (a.key.startsWith(want) ? 0 : 1) - (b.key.startsWith(want) ? 0 : 1) || a.key.length - b.key.length).slice(0, 9);
-    box.innerHTML = hits.length ? hits.map((d) => `<button data-i="${this.dests.indexOf(d)}">${d.icon} ${esc(d.name)}${d.far ? ' <small class="muted">캠퍼스 밖</small>' : ''}</button>`).join('')
+    box.innerHTML = hits.length ? hits.map((d) => `<button data-i="${this.dests.indexOf(d)}">${esc(d.name)}${d.far ? ' <small class="muted">캠퍼스 밖</small>' : ''}</button>`).join('')
       : '<div class="muted small">찾는 곳이 없어요</div>';
     box.classList.remove('hidden');
     return hits;
@@ -351,7 +350,7 @@ export class MapMode {
     if (hb) { this.select(hb); return; }
     this.flyTo({ x: d.x, z: d.z, d: 90, pitch: Math.max(0.55, Math.min(this.goal.pitch, 1.1)) });
     const box = $('mm-info');
-    box.innerHTML = `<div class="mm-ihead"><b>${d.icon} ${esc(d.name)}</b><button class="x" data-mm="close" title="닫기">✕</button></div>
+    box.innerHTML = `<div class="mm-ihead"><b>${esc(d.name)}</b><button class="x" data-mm="close" title="닫기">✕</button></div>
       <div class="muted small">${d.kind === 'poi' ? '캠퍼스 안 가게, 시설' : '캠퍼스 장소'}</div>`;
     box.classList.remove('hidden');
   }
